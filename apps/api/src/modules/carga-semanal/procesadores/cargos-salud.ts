@@ -59,7 +59,7 @@ interface FilaCargo {
 
 export interface ResumenCargosSalud {
   totalFilas: number
-  dimPuestos: { nuevos: number; modificados: number; eliminados: number }
+  dimPuestos: { nuevos: number; modificados: number; eliminados: number; sinActividadPrevia: number }
   dimPersonas: { nuevas: number; modificadas: number }
   dimActividadHechos: { aAbrir: number; aCerrar: number }
   gestionables: { puestosNuevos: number }
@@ -318,6 +318,7 @@ export async function parsearYDiffearCargosSalud(
       })
     : []
   const mapaActividadesAbiertas = new Map(actividadesAbiertas.map((a) => [a.idSialRol, a]))
+  const idsSinActividadPrevia = idsEliminadosPuestos.filter((id) => !mapaActividadesAbiertas.has(id))
 
   for (const id of idsNuevosPuestos) {
     diffs.push({
@@ -343,9 +344,10 @@ export async function parsearYDiffearCargosSalud(
   const resumen: ResumenCargosSalud = {
     totalFilas: filas.length,
     dimPuestos: {
-      nuevos:      diffs.filter((d) => d.tablaAfectada === 'dim_puestos'  && d.tipoDiff === 'nuevo').length,
-      modificados: diffs.filter((d) => d.tablaAfectada === 'dim_puestos'  && d.tipoDiff === 'modificado').length,
-      eliminados:  diffs.filter((d) => d.tablaAfectada === 'dim_puestos'  && d.tipoDiff === 'eliminado').length,
+      nuevos:             diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'nuevo').length,
+      modificados:        diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'modificado').length,
+      eliminados:         diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'eliminado').length,
+      sinActividadPrevia: idsSinActividadPrevia.length,
     },
     dimPersonas: {
       nuevas:      diffs.filter((d) => d.tablaAfectada === 'dim_personas' && d.tipoDiff === 'nuevo').length,
@@ -503,13 +505,43 @@ export async function aplicarCambiosCargosSalud(
   const idsAEliminar = eliminadosPuestos.filter((id) => delResol[id] !== 'mantener')
   const mapaFilas = new Map(filas.map((f) => [f.idSialRol, f]))
 
-  // Cerrar actividad de puestos eliminados
+  // Cerrar actividad de puestos eliminados que ya tenían actividad abierta
   if (idsAEliminar.length > 0) {
     console.log(`[cargos-salud] cerrando actividad de ${idsAEliminar.length} puestos eliminados...`)
     await prisma.dimActividadHechos.updateMany({
       where: { idSialRol: { in: idsAEliminar }, fechaHasta: null },
       data: { fechaHasta: fechaCorte },
     })
+  }
+
+  // Puestos eliminados sin actividad previa: abrir y cerrar en el mismo momento
+  // (registra que existieron en el padrón aunque nunca se procesó su apertura)
+  const idsEliminadosSinActividad = eliminadosPuestos.filter((id) => {
+    if (delResol[id] === 'mantener') return false
+    // solo los que siguen sin actividad tras el updateMany anterior
+    return true
+  })
+  if (idsEliminadosSinActividad.length > 0) {
+    const conActividad = await prisma.dimActividadHechos.findMany({
+      where: { idSialRol: { in: idsEliminadosSinActividad } },
+      select: { idSialRol: true },
+    })
+    const conActividadSet = new Set(conActividad.map((r) => r.idSialRol))
+    const sinActividad = idsEliminadosSinActividad.filter((id) => !conActividadSet.has(id))
+    if (sinActividad.length > 0) {
+      console.log(`[cargos-salud] registrando ${sinActividad.length} puestos eliminados sin actividad previa...`)
+      const registros = sinActividad.map((id) => ({
+        idSialRol:        id,
+        cuil:             null as string | null,
+        situacionRevista: null as string | null,
+        codigoCargo:      null as string | null,
+        fechaDesde:       fechaCorte,
+        fechaHasta:       fechaCorte,
+      }))
+      for (let i = 0; i < registros.length; i += LOTE) {
+        await prisma.dimActividadHechos.createMany({ data: registros.slice(i, i + LOTE) })
+      }
+    }
   }
 
   // Abrir actividad para puestos nuevos

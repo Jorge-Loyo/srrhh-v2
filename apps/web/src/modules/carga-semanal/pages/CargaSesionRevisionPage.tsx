@@ -42,12 +42,13 @@ function extraerResumen(informe: Record<string, unknown> | null, tipo: TipoCarga
     const per = (informe.dimPersonas        as any) ?? {}
     const act = (informe.dimActividadHechos as any) ?? {}
     return {
-      puestosNuevos:      Number(p.nuevos      ?? 0),
-      puestosModificados: Number(p.modificados  ?? 0),
-      puestosEliminados:  Number(p.eliminados   ?? 0),
-      personasNuevas:     Number(per.nuevas     ?? per.nuevos ?? 0),
-      actividadesAbrir:   Number(act.aAbrir     ?? act.abiertos ?? 0),
-      actividadesCerrar:  Number(act.aCerrar    ?? act.cerrados ?? 0),
+      puestosNuevos:      Number(p.nuevos             ?? 0),
+      puestosModificados: Number(p.modificados        ?? 0),
+      puestosEliminados:  Number(p.eliminados         ?? 0),
+      sinActividadPrevia: Number(p.sinActividadPrevia ?? 0),
+      personasNuevas:     Number(per.nuevas           ?? per.nuevos ?? 0),
+      actividadesAbrir:   Number(act.aAbrir           ?? act.abiertos ?? 0),
+      actividadesCerrar:  Number(act.aCerrar          ?? act.cerrados ?? 0),
       gestionables:       (informe.gestionables as any) ?? null,
       advertencias:       Array.isArray(informe.advertencias) ? informe.advertencias : [],
     }
@@ -108,12 +109,13 @@ function TabResumen({
   if ((tipo === 'cargos_salud' || tipo === 'bajas_salud') && res) {
     const r = res as any
     cards = [
-      { label: 'Puestos nuevos',       valor: r.puestosNuevos,      color: 'text-green-700 bg-green-50' },
-      { label: 'Puestos modificados',  valor: r.puestosModificados, color: 'text-yellow-700 bg-yellow-50' },
-      { label: 'Puestos eliminados',   valor: r.puestosEliminados,  color: 'text-red-700 bg-red-50' },
-      { label: 'Personas nuevas',      valor: r.personasNuevas,     color: 'text-blue-700 bg-blue-50' },
-      { label: 'Actividades a abrir',  valor: r.actividadesAbrir,   color: 'text-emerald-700 bg-emerald-50' },
-      { label: 'Actividades a cerrar', valor: r.actividadesCerrar,  color: 'text-orange-700 bg-orange-50' },
+      { label: 'Puestos nuevos',                valor: r.puestosNuevos,         color: 'text-green-700 bg-green-50' },
+      { label: 'Puestos modificados',           valor: r.puestosModificados,     color: 'text-yellow-700 bg-yellow-50' },
+      { label: 'Puestos bajados del padrón',    valor: r.puestosEliminados,      color: 'text-red-700 bg-red-50' },
+      { label: 'Personas nuevas',               valor: r.personasNuevas,         color: 'text-blue-700 bg-blue-50' },
+      { label: 'Nuevos registros en Hechos',    valor: r.actividadesAbrir,       color: 'text-emerald-700 bg-emerald-50' },
+      { label: 'Cierre de puestos',             valor: r.actividadesCerrar,      color: 'text-orange-700 bg-orange-50' },
+      ...(r.sinActividadPrevia > 0 ? [{ label: 'Sin actividad previa', valor: r.sinActividadPrevia, color: 'text-gray-700 bg-gray-100' }] : []),
     ]
   } else if ((tipo === 'arbol' || tipo === 'ocupacion_pou') && res) {
     const r = res as any
@@ -230,7 +232,7 @@ function TabResumen({
 
       {puestosEliminados.length > 0 && (
         <section className="space-y-1">
-          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🔴 Puestos eliminados — {puestosEliminados.length}</h3>
+          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🔴 Puestos bajados del padrón — {puestosEliminados.length}</h3>
           <div className="overflow-x-auto max-h-48 overflow-y-auto border rounded text-xs">
             <table className="w-full border-collapse">
               <thead className="bg-gray-50 sticky top-0">
@@ -264,7 +266,7 @@ function TabResumen({
 
       {actividadesAbrir.length > 0 && (
         <section className="space-y-1">
-          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🟢 Actividades a abrir — {actividadesAbrir.length}</h3>
+          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🟢 Nuevos registros en Hechos — {actividadesAbrir.length}</h3>
           <div className="overflow-x-auto max-h-48 overflow-y-auto border rounded text-xs">
             <table className="w-full border-collapse">
               <thead className="bg-gray-50 sticky top-0">
@@ -288,7 +290,7 @@ function TabResumen({
 
       {actividadesCerrar.length > 0 && (
         <section className="space-y-1">
-          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🟠 Actividades a cerrar — {actividadesCerrar.length}</h3>
+          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🟠 Cierre de puestos — {actividadesCerrar.length}</h3>
           <div className="overflow-x-auto max-h-48 overflow-y-auto border rounded text-xs">
             <table className="w-full border-collapse">
               <thead className="bg-gray-50 sticky top-0">
