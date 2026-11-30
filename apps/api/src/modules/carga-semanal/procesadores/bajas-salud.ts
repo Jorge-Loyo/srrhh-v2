@@ -237,14 +237,21 @@ export async function aplicarCambiosBajasSalud(
   }
   console.log(`[bajas-salud] dim_puestos OK`)
 
-  // dim_personas — marcar inactivo solo si el CUIL no tiene otros puestos activos
+  // dim_personas — marcar inactivo solo si el CUIL no tiene actividad abierta en otros puestos
   const cuilsUnicos = [...new Set(filas.filter((f) => f.cuil).map((f) => f.cuil))]
   if (cuilsUnicos.length > 0) {
-    const cuilsConPuestoActivo = await prisma.dimPuestos.findMany({
-      where: { cuil: { in: cuilsUnicos }, puestoHasta: null },
-      select: { cuil: true },
+    // Un CUIL sigue activo si tiene al menos una actividad abierta (fechaHasta = null)
+    // en un puesto que NO está en el archivo de bajas actual
+    const idsEnBaja = new Set(filas.map((f) => f.idSialRol))
+    const actividadesAbiertas = await prisma.dimActividadHechos.findMany({
+      where: { cuil: { in: cuilsUnicos }, fechaHasta: null },
+      select: { cuil: true, idSialRol: true },
     })
-    const cuilsActivos = new Set(cuilsConPuestoActivo.map((p) => p.cuil).filter(Boolean))
+    const cuilsActivos = new Set(
+      actividadesAbiertas
+        .filter((a) => a.cuil && !idsEnBaja.has(a.idSialRol))
+        .map((a) => a.cuil!)
+    )
     const cuilsAInactivar = cuilsUnicos.filter((c) => !cuilsActivos.has(c))
     for (let i = 0; i < cuilsAInactivar.length; i += LOTE) {
       await prisma.dimPersonas.updateMany({
