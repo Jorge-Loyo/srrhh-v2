@@ -11,6 +11,15 @@ export const dimIncidenciasQuerySchema = z.object({
 
 export type DimIncidenciasQuery = z.infer<typeof dimIncidenciasQuerySchema>
 
+export const paginadoQuerySchema = z.object({
+  page:           z.coerce.number().int().min(1).default(1),
+  limit:          z.coerce.number().int().min(1).max(200).default(50),
+  efector:        z.string().trim().min(1).optional(),
+  codigoRegistro: z.string().trim().min(1).optional(),
+})
+
+export type PaginadoQuery = z.infer<typeof paginadoQuerySchema>
+
 export const iniciarConcursoBodySchema = z.object({
   observaciones: z.string().trim().optional(),
 })

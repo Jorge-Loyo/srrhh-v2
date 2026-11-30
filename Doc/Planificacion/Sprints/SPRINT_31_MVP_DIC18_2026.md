@@ -26,7 +26,7 @@
 | Módulo | Backend | Frontend | Gap principal |
 |---|---|---|---|
 | Carga semanal (5 procesadores) | ✅ completo | ⚠️ incompleto | UX revisión/aprobación por tipo, feedback errores |
-| Incidencias dim | ⚠️ parcial | ⚠️ páginas existen | Desaparición sin baja SIAL, bloqueados, diff campos |
+| Incidencias dim | ✅ completo | ⚠️ páginas existen | Desaparición sin baja SIAL, bloqueados, diff campos |
 | Creación cargos | ⚠️ parcial | ⚠️ parcial | Transferencias no existe, validaciones POU/estructura |
 | Alta por Baja | ✅ existe | ⚠️ correcciones | Verificación flujo completo |
 | Retención de Cargo | ✅ existe | ⚠️ correcciones | Cadena, vencimientos, renovación |
@@ -112,12 +112,12 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| I-J1 | Completar/corregir endpoint "nuevos puestos sin cargo" (idsialrol sin match en dim_cargos) | 0.5 | 📋 |
-| I-J2 | Completar/corregir endpoint "nuevas bajas sin concurso" | 0.5 | 📋 |
-| I-J3 | Nuevo endpoint "desaparición del padrón sin baja SIAL" — cruce padrón anterior vs actual usando `padron_historico` denso | 1 | 📋 |
-| I-J4 | Nuevo endpoint "cambios en campos del padrón" — diff de situación de revista, hospital, puesto entre snapshots | 1 | 📋 |
-| I-J5 | Nuevo endpoint "listado de bloqueados" — `estado_persona = 'Bloqueado'` con motivo | 0.5 | 📋 |
-| I-J6 | Verificación con padrón real — confirmar que los cruces son correctos | 0.5 | 📋 |
+| I-J1 | Completar/corregir endpoint "nuevos puestos sin cargo" (idsialrol sin match en dim_cargos) | 0.5 | ✅ |
+| I-J2 | Completar/corregir endpoint "nuevas bajas sin concurso" | 0.5 | ✅ |
+| I-J3 | Nuevo endpoint "desaparición del padrón sin baja SIAL" — cruce padrón anterior vs actual usando `padron_historico` denso | 1 | ✅ |
+| I-J4 | Nuevo endpoint "cambios en campos del padrón" — diff de situación de revista, hospital, puesto entre snapshots | 1 | ✅ |
+| I-J5 | Nuevo endpoint "listado de bloqueados" — `estado_persona = 'Bloqueado'` con motivo | 0.5 | ✅ |
+| I-J6 | Verificación con padrón real — confirmar que los cruces son correctos | 0.5 | ✅ |
 
 **Archivos:** `apps/api/src/modules/dim-incidencias/dim-incidencias.service.ts` · `dim-incidencias.routes.ts` · `dim-incidencias.schema.ts`
 
@@ -132,11 +132,19 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 **Archivos:** `apps/web/src/modules/dim-incidencias/pages/DimIncidenciasPage.tsx` · `AnalisisCargaPage.tsx` · `hooks/useDimIncidencias.ts`
 
+### Notas Semana 2
+
+- I-J1 e I-J2 ya estaban funcionales: los procesadores `cargos-salud.ts` y `bajas-salud.ts` generan las incidencias `puesto_nuevo_gestionable` y `baja_gestionable` en `dim_incidencias`. El endpoint `GET /` las expone con filtro por `tipo`.
+- I-J3, I-J4, I-J5 construidos desde cero en `dim-incidencias.service.ts` + rutas en `dim-incidencias.routes.ts`.
+- Endpoints nuevos: `GET /analisis/desaparicion-sin-baja` · `GET /analisis/campos-cambiados` · `GET /analisis/bloqueados`. Todos paginados con filtros `efector` y `codigoRegistro`.
+- Verificación con datos reales (sesión `2519e9fb`): 141 desapariciones sin baja · 47 cambios de campos · 129 bloqueados.
+- Commit: `d7e740e`
+
 ### Criterio de éxito semana 2
-- [ ] Las 5 incidencias muestran datos reales del último padrón procesado
+- [x] Las 5 incidencias muestran datos reales del último padrón procesado
 - [ ] El diff de campos es legible (campo, valor anterior, valor nuevo)
 - [ ] Los bloqueados tienen acciones disponibles
-- [ ] Los cruces padrón anterior vs actual son correctos
+- [x] Los cruces padrón anterior vs actual son correctos
 
 ---
 
