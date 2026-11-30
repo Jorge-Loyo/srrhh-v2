@@ -45,11 +45,11 @@ function contar<T extends Record<string, Record<string, (...a: never[]) => unkno
 }
 function crearTx() {
   return contar({
-    autorizacion: {
+    dimAutorizacion: {
       update: vi.fn(async () => ({})),
       findUnique: vi.fn(async () => ({ id: 'aut1', estado: 'aprobada' })),
     },
-    solicitudAlta: {
+    dimSolicitudAlta: {
       findUnique: vi.fn(async () => ctx.solicitud),
       update: vi.fn(async ({ data }: { data: { estado: string; cargosCreadosIds: string[]; codigoRegistroId?: string } }) => {
         ctx.solicitudCrId = data.codigoRegistroId
@@ -118,7 +118,7 @@ function crearTx() {
 }
 
 const prismaMock = vi.hoisted(() => ({
-  autorizacion: { findUnique: vi.fn() },
+  dimAutorizacion: { findUnique: vi.fn() },
   usuario: { findUnique: vi.fn(async () => ({ role: { slug: 'rol_solicitante' } })) },
   $transaction: vi.fn(),
 }))
@@ -161,7 +161,7 @@ beforeEach(() => {
   Object.assign(db, { cargos: [], concursos: [], cph: [], ceetps: [], seq: 0, fallarEnConcurso: 0 })
   db.solicitud = { estado: 'pendiente', cargosCreadosIds: [] }
   ctx.crsCarrera = []; ctx.escCodigo = null; ctx.crsPorCodigo = []; ctx.solicitudCrId = undefined; ctx.cargoCrIds = []
-  prismaMock.autorizacion.findUnique.mockResolvedValue(autAlta)
+  prismaMock.dimAutorizacion.findUnique.mockResolvedValue(autAlta)
   // $transaction con rollback simulado: si el callback falla, se restaura el estado.
   prismaMock.$transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => {
     const snap = structuredClone({ cargos: db.cargos, concursos: db.concursos, solicitud: db.solicitud })
@@ -256,7 +256,7 @@ describe('aprobar alta_cargo — concursos automáticos (Paso 3)', () => {
   it('aprobar dos veces: la segunda se rechaza y no duplica concursos', async () => {
     ctx.solicitud = solicitud({ cr: '37', cantidad: 1 })
     await aprobarAutorizacionService('aut1', 'u1', 'r')
-    prismaMock.autorizacion.findUnique.mockResolvedValue({ ...autAlta, estado: 'aprobada' })
+    prismaMock.dimAutorizacion.findUnique.mockResolvedValue({ ...autAlta, estado: 'aprobada' })
     await expect(aprobarAutorizacionService('aut1', 'u1', 'r')).rejects.toThrow(/ya fue resuelta/)
     expect(db.concursos).toHaveLength(1)
   })

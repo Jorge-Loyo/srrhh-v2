@@ -441,12 +441,11 @@ export async function getConcursoCphByIdService(id: string) {
   // con `id` y no con concurso.id. Si hay una nueva solicitud pendiente, el
   // rechazo anterior ya no se informa.
   const [autorizacionPendiente, rechazada] = await Promise.all([
-    prisma.autorizacion.findFirst({
-      where: { referenciaId: id, tipo: 'concurso_cph', estado: 'pendiente' },
+    prisma.dimAutorizacion.findFirst({
       orderBy: { createdAt: 'desc' },
       select: { id: true, resolverPorRolSlug: true, createdAt: true },
     }),
-    prisma.autorizacion.findFirst({
+    prisma.dimAutorizacion.findFirst({
       where: { referenciaId: id, tipo: 'concurso_cph', estado: 'rechazada' },
       orderBy: { updatedAt: 'desc' },
       select: {
@@ -793,7 +792,7 @@ export async function patchConcursoCphService(id: string, body: PatchConcursoCph
     // Cambio estructural: director primero, luego sgrasv. Dedup: si ya hay una
     // autorización pendiente para este concurso, no crear otra (evita duplicar
     // cuando se vuelve a guardar sin haberse resuelto la anterior).
-    const pendiente = await prisma.autorizacion.findFirst({
+    const pendiente = await prisma.dimAutorizacion.findFirst({
       where: { referenciaId: id, tipo: 'concurso_cph', estado: 'pendiente' },
     })
     if (!pendiente) {
@@ -825,7 +824,7 @@ export async function patchConcursoCphService(id: string, body: PatchConcursoCph
       // Dedup: si ya hay una autorización pendiente para este concurso, no
       // crear otra (usa el client transaccional `tx` para que la lectura y la
       // posible escritura sean atómicas con el resto de la rama).
-      const pendiente = await tx.autorizacion.findFirst({
+      const pendiente = await tx.dimAutorizacion.findFirst({
         where: { referenciaId: id, tipo: 'concurso_cph', estado: 'pendiente' },
       })
       if (!pendiente) {

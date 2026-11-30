@@ -49,35 +49,54 @@ const TABLE_MAP = {
   concurso_cph: { model: 'etiquetaConcursoCph' as const, fk: 'concursoCphId' },
   concurso_ceetps: { model: 'etiquetaConcursoCeetps' as const, fk: 'concursoCeetpsId' },
   baja: { model: 'etiquetaBaja' as const, fk: 'bajaId' },
-  solicitud_alta: { model: 'etiquetaSolicitudAlta' as const, fk: 'solicitudAltaId' },
+  solicitud_alta: { model: 'dimEtiquetaSolicitudAlta' as const, fk: 'solicitudAltaId' },
+  dim_cargo: { model: 'dimEtiquetaCargo' as const, fk: 'codigoCargo' },
+  dim_concurso: { model: 'dimEtiquetaConcurso' as const, fk: 'concursoId' },
 } as const
 
 export async function asignarEtiquetaService(etiquetaId: string, body: AsignarEtiquetaBody) {
   const { entidad, entidadId } = body
   const { model, fk } = TABLE_MAP[entidad]
+
+  // dim_cargo: PK compuesta usa codigoCargo (varchar), no UUID
+  if (entidad === 'dim_cargo') {
+    await (prisma[model] as any).upsert({
+      where: { etiquetaId_codigoCargo: { etiquetaId, codigoCargo: entidadId } },
+      create: { etiquetaId, codigoCargo: entidadId },
+      update: {},
+    })
+    return
+  }
+
   await (prisma[model] as any).upsert({
     where: { [`etiquetaId_${fk}`]: { etiquetaId, [fk]: entidadId } },
     create: { etiquetaId, [fk]: entidadId },
     update: {},
   })
 
-  // Propagar siempre al cargo relacionado.
-  const cargoId = await resolverCargoId(entidad, entidadId, etiquetaId)
-  if (cargoId) {
-    await prisma.etiquetaCargo.upsert({
-      where: { etiquetaId_cargoId: { etiquetaId, cargoId } },
-      create: { etiquetaId, cargoId },
-      update: {},
-    })
+  // Propagar siempre al cargo relacionado (solo entidades legacy).
+  if (!['dim_cargo', 'dim_concurso'].includes(entidad)) {
+    const cargoId = await resolverCargoId(entidad, entidadId, etiquetaId)
+    if (cargoId) {
+      await prisma.etiquetaCargo.upsert({
+        where: { etiquetaId_cargoId: { etiquetaId, cargoId } },
+        create: { etiquetaId, cargoId },
+        update: {},
+      })
+    }
   }
 }
 
 export async function desasignarEtiquetaService(etiquetaId: string, body: AsignarEtiquetaBody) {
   const { entidad, entidadId } = body
   const { model, fk } = TABLE_MAP[entidad]
-  await (prisma[model] as any).deleteMany({
-    where: { etiquetaId, [fk]: entidadId },
-  })
+
+  if (entidad === 'dim_cargo') {
+    await (prisma[model] as any).deleteMany({ where: { etiquetaId, codigoCargo: entidadId } })
+    return
+  }
+
+  await (prisma[model] as any).deleteMany({ where: { etiquetaId, [fk]: entidadId } })
   // No se quita del cargo: la etiqueta le pertenece al cargo independientemente.
 }
 
@@ -98,7 +117,7 @@ async function resolverCargoId(entidad: AsignarEtiquetaBody['entidad'], entidadI
   }
   if (entidad === 'solicitud_alta') {
     // La solicitud puede tener N cargos creados; propagar a todos.
-    const s = await prisma.solicitudAlta.findUnique({ where: { id: entidadId }, select: { cargosCreadosIds: true } })
+    const s = await prisma.dimSolicitudAlta.findUnique({ where: { id: entidadId }, select: { cargosCreadosIds: true } })
     if (!s || s.cargosCreadosIds.length === 0) return null
     // Propagar a todos los cargos del lote (createMany con skipDuplicates).
     await prisma.etiquetaCargo.createMany({

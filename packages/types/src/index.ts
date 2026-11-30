@@ -1081,7 +1081,7 @@ export interface RoleJerarquia {
 // autorización de concurso genera tareas; se agregan tipos a medida que crecen
 // los flujos. `tipo`/`estado` viajan como string (VarChar en Postgres), con el
 // contrato tipado acá (mismo patrón que Notificacion.tipo).
-export type TipoTareaPendiente = 'rechazo_autorizacion_concurso'
+export type TipoTareaPendiente = 'rechazo_autorizacion_concurso' | 'notificacion_dim_concurso'
 
 export type EstadoTareaPendiente = 'pendiente' | 'resuelta'
 

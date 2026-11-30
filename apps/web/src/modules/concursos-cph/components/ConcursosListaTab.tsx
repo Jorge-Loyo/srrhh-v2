@@ -89,6 +89,10 @@ function respaldatoria(c: ConcursoCph): {
       badgeClass: 'bg-orange-100 text-orange-800',
     }
   }
+  // alta_por_baja sin expediente cargado: es una baja, solo falta el doc
+  if (c.concurso?.motivoConcurso === 'alta_por_baja') {
+    return { tipo: 'Baja', expediente: null, badgeClass: 'bg-orange-100 text-orange-800' }
+  }
   const expCargo = c.concurso?.cargo?.expediente
   if (expCargo) {
     return { tipo: 'Ampliación', expediente: expCargo, badgeClass: 'bg-blue-100 text-blue-700' }
@@ -227,6 +231,7 @@ export function ConcursosListaTab({
   // subEstado3. '' = todas. Filtra por sub_estado vía el param `etapa` al back.
   const [etapa, setEtapa] = useState<'' | 1 | 2 | 3 | 4 | 5>('')
   const [origen, setOrigen] = useState<'' | 'baja' | 'ampliacion' | 'cobertura'>('')
+  const [motivoConcurso, setMotivoConcurso] = useState<'' | 'alta_por_baja' | 'nuevo_cargo'>('')
   // Etapa 5: '' = todos, 'true' = con persona / validados, 'false' = sin.
   const [personaOm, setPersonaOm] = useState<'' | 'true' | 'false'>('')
   const [validado, setValidado] = useState<'' | 'true' | 'false'>('')
@@ -317,6 +322,11 @@ export function ConcursosListaTab({
     ...(subEstado && { subEstado }),
     ...(etapa !== '' && { etapa }),
     ...(origen && { origen }),
+    // motivoConcurso se mapea a origen para que useBandejaGestionDim lo convierta
+    // a motivoOrigen en el backend dim. En el backend legacy se ignora (no existe
+    // ese filtro en concursos-cph.service), pero no rompe nada.
+    ...(motivoConcurso === 'alta_por_baja' && !origen && { origen: 'baja' as const }),
+    ...(motivoConcurso === 'nuevo_cargo'   && !origen && { origen: 'ampliacion' as const }),
     ...(conFaltantes && { conFaltantes: true }),
     ...(personaOm && { personaOm: personaOm === 'true' }),
     ...(validado && { validado: validado === 'true' }),
@@ -651,6 +661,7 @@ export function ConcursosListaTab({
             </svg>
             Filtros avanzados
             {(etapa !== '' ||
+              motivoConcurso ||
               (!esCeetps && (subEstado || origen || personaOm || validado || puesto || conduccion)) ||
               fechaBajaDesde ||
               fechaBajaHasta ||
@@ -660,6 +671,7 @@ export function ConcursosListaTab({
               <span className="bg-secondary/20 text-secondary text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
                 {[
                   etapa !== '',
+                  motivoConcurso,
                   ...(!esCeetps ? [subEstado, origen, personaOm, validado, puesto, conduccion] : []),
                   fechaBajaDesde,
                   fechaBajaHasta,
@@ -726,6 +738,11 @@ export function ConcursosListaTab({
             chips.push({
               label: `Etapa: ${ETAPAS[etapa - 1]}`,
               onClear: () => resetPage(setEtapa)(''),
+            })
+          if (motivoConcurso)
+            chips.push({
+              label: `Motivo: ${motivoConcurso === 'alta_por_baja' ? 'Alta por baja' : 'Nuevo cargo'}`,
+              onClear: () => resetPage(setMotivoConcurso)(''),
             })
           if (origen)
             chips.push({
@@ -804,6 +821,7 @@ export function ConcursosListaTab({
                   setSubEstado('')
                   setEtapa('')
                   setOrigen('')
+                  setMotivoConcurso('')
                   setConFaltantes(false)
                   setPersonaOm('')
                   setValidado('')
@@ -857,6 +875,7 @@ export function ConcursosListaTab({
                         </th>
                       )}
                       <th className="px-3 py-3 font-semibold w-8" title="Estado" />
+                      <th className="px-4 py-3 font-semibold">Motivo</th>
                       <th className="px-4 py-3 font-semibold">Respaldatoria</th>
                       <th className="px-4 py-3 font-semibold">Puesto</th>
                       <th className="px-4 py-3 font-semibold">Especialidad</th>
@@ -864,7 +883,6 @@ export function ConcursosListaTab({
                       <th className="px-4 py-3 font-semibold">Repartición</th>
                       <th className="px-4 py-3 font-semibold">Etapa</th>
                       <th className="px-4 py-3 font-semibold">Sub-estado</th>
-                      <th className="px-4 py-3 font-semibold">Motivo</th>
                       <th className="px-4 py-3 font-semibold">Etiquetas</th>
                       <th className="px-4 py-3 font-semibold" />
                     </tr>
@@ -890,6 +908,14 @@ export function ConcursosListaTab({
                               title={semaforoLabel(c)}
                               aria-label={semaforoLabel(c)}
                             />
+                          </td>
+                          <td className="px-4 py-3">
+                            {c.concurso?.motivoConcurso === 'nuevo_cargo' && (
+                              <span className="badge-info text-xs">Nuevo cargo</span>
+                            )}
+                            {c.concurso?.motivoConcurso === 'alta_por_baja' && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">Alta por baja</span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-xs">
                             {(() => {
@@ -947,14 +973,6 @@ export function ConcursosListaTab({
                             />
                           </td>
                           <td className="px-4 py-3 text-gray-600">{subEstadoLabel(c.subEstado)}</td>
-                          <td className="px-4 py-3">
-                            {c.concurso?.motivoConcurso === 'nuevo_cargo' && (
-                              <span className="badge-info text-xs">Nuevo cargo</span>
-                            )}
-                            {c.concurso?.motivoConcurso === 'alta_por_baja' && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">Alta por baja</span>
-                            )}
-                          </td>
                           <td className="px-4 py-3">
                             <EtiquetasControl
                               entidad={esCeetps ? 'concurso_ceetps' : 'concurso_cph'}
@@ -1032,6 +1050,21 @@ export function ConcursosListaTab({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-5">
+              <section>
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                  Motivo
+                </p>
+                <select
+                  value={motivoConcurso}
+                  onChange={(e) => resetPage(setMotivoConcurso)(e.target.value as '' | 'alta_por_baja' | 'nuevo_cargo')}
+                  className="w-full h-10 px-3 border border-gray-300 rounded text-sm focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
+                >
+                  <option value="">Todos los motivos</option>
+                  <option value="alta_por_baja">Alta por baja</option>
+                  <option value="nuevo_cargo">Nuevo cargo</option>
+                </select>
+              </section>
+
               <section>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
                   Etiquetas
@@ -1267,6 +1300,7 @@ export function ConcursosListaTab({
             <div className="px-4 py-3 border-t border-gray-200 flex gap-2">
               {(subEstado ||
                 etapa !== '' ||
+                motivoConcurso ||
                 origen ||
                 personaOm ||
                 validado ||
@@ -1281,6 +1315,7 @@ export function ConcursosListaTab({
                   onClick={() => {
                     resetPage(setSubEstado)('')
                     resetPage(setEtapa)('')
+                    resetPage(setMotivoConcurso)('')
                     resetPage(setOrigen)('')
                     resetPage(setPersonaOm)('')
                     resetPage(setValidado)('')

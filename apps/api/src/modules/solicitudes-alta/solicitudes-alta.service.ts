@@ -71,7 +71,7 @@ export async function createSolicitudAltaService(
     body.codigoRegistroId ?? (await resolverCrPorCarrera(prisma, body.escalafonId, puestoCargo.nombre))?.id ?? null
 
   return prisma.$transaction(async (tx) => {
-    const solicitud = await tx.solicitudAlta.create({
+    const solicitud = await tx.dimSolicitudAlta.create({
       data: {
         hospitalId:       body.hospitalId,
         escalafonId:      body.escalafonId,
@@ -102,7 +102,7 @@ export async function createSolicitudAltaService(
       const etiqueta =
         (await tx.etiqueta.findUnique({ where: { nombre } })) ??
         (await tx.etiqueta.create({ data: { nombre } }))
-      await tx.etiquetaSolicitudAlta.create({
+      await tx.dimEtiquetaSolicitudAlta.create({
         data: { etiquetaId: etiqueta.id, solicitudAltaId: solicitud.id },
       })
     }
@@ -117,13 +117,13 @@ export async function createSolicitudAltaService(
         resolverPorRolSlug: 'director',
       })
     } else {
-      await tx.solicitudAlta.update({
+      await tx.dimSolicitudAlta.update({
         where: { id: solicitud.id },
         data: { estado: 'aprobada' },
       })
     }
 
-    return tx.solicitudAlta.findUnique({ where: { id: solicitud.id }, include })
+    return tx.dimSolicitudAlta.findUnique({ where: { id: solicitud.id }, include })
   }, SOLICITUDES_ALTA_TX_OPTS)
 }
 
@@ -229,7 +229,7 @@ export async function createSolicitudesAltaBatchService(
     const creadas: unknown[] = []
 
     for (const { item, literalPuesto, especialidadNombre, codigoRegistroId } of preparados) {
-      const solicitud = await tx.solicitudAlta.create({
+      const solicitud = await tx.dimSolicitudAlta.create({
         data: {
           hospitalId:       item.hospitalId,
           escalafonId:      item.escalafonId,
@@ -255,7 +255,7 @@ export async function createSolicitudesAltaBatchService(
         const etiqueta =
           (await tx.etiqueta.findUnique({ where: { nombre } })) ??
           (await tx.etiqueta.create({ data: { nombre } }))
-        await tx.etiquetaSolicitudAlta.create({
+        await tx.dimEtiquetaSolicitudAlta.create({
           data: { etiquetaId: etiqueta.id, solicitudAltaId: solicitud.id },
         })
       }
@@ -270,13 +270,13 @@ export async function createSolicitudesAltaBatchService(
           resolverPorRolSlug: 'director',
         })
       } else {
-        await tx.solicitudAlta.update({
+        await tx.dimSolicitudAlta.update({
           where: { id: solicitud.id },
           data: { estado: 'aprobada' },
         })
       }
 
-      creadas.push(await tx.solicitudAlta.findUnique({ where: { id: solicitud.id }, include }))
+      creadas.push(await tx.dimSolicitudAlta.findUnique({ where: { id: solicitud.id }, include }))
     }
 
     return creadas
@@ -371,11 +371,11 @@ export async function validarSolicitudAltaService(
   docRespaldatoria: string,
   resueltoPorId: string,
 ) {
-  const solicitud = await prisma.solicitudAlta.findUnique({ where: { id } })
+  const solicitud = await prisma.dimSolicitudAlta.findUnique({ where: { id } })
   if (!solicitud) throw AppError.notFound('Solicitud de alta no encontrada')
   if (solicitud.estado !== 'pendiente') throw AppError.badRequest('La solicitud ya fue resuelta')
 
-  const autorizacion = await prisma.autorizacion.findFirst({
+  const autorizacion = await prisma.dimAutorizacion.findFirst({
     where: { referenciaId: id, tipo: 'alta_cargo', estado: 'pendiente' },
   })
   if (!autorizacion) throw AppError.notFound('No hay autorización pendiente para esta solicitud')
@@ -402,8 +402,8 @@ export async function listSolicitudesAltaService(query: SolicitudesAltaQuery) {
   }
 
   const [total, filas] = await Promise.all([
-    prisma.solicitudAlta.count({ where }),
-    prisma.solicitudAlta.findMany({
+    prisma.dimSolicitudAlta.count({ where }),
+    prisma.dimSolicitudAlta.findMany({
       where,
       include,
       orderBy: { createdAt: 'desc' },
@@ -418,7 +418,7 @@ export async function listSolicitudesAltaService(query: SolicitudesAltaQuery) {
 
 // --- GET /:id --- detalle ---------------------------------------------------
 export async function getSolicitudAltaService(id: string) {
-  const solicitud = await prisma.solicitudAlta.findUnique({ where: { id }, include })
+  const solicitud = await prisma.dimSolicitudAlta.findUnique({ where: { id }, include })
   if (!solicitud) throw AppError.notFound('Solicitud de alta no encontrada')
   const [conCargos] = await adjuntarCargosCreados([solicitud])
   return conCargos!

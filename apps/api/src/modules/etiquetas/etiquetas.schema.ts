@@ -17,11 +17,12 @@ export const updateEtiquetaSchema = z.object({
   activo: z.boolean().optional(),
 })
 
-const entidadEnum = z.enum(['cargo', 'concurso_cph', 'concurso_ceetps', 'baja', 'solicitud_alta'])
+const entidadEnum = z.enum(['cargo', 'concurso_cph', 'concurso_ceetps', 'baja', 'solicitud_alta', 'dim_cargo', 'dim_concurso'])
 
 export const asignarEtiquetaSchema = z.object({
   entidad: entidadEnum,
-  entidadId: z.string().uuid(),
+  // dim_cargo usa codigoCargo (varchar), el resto UUID
+  entidadId: z.string().min(1),
 })
 
 export type EtiquetasQuery = z.infer<typeof etiquetasQuerySchema>

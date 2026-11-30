@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   useDimConcursos,
   useDimConcursoDetalle,
@@ -6,6 +7,7 @@ import {
   type DimConcurso,
   type TipoConcursoDim,
 } from '../hooks/useDimIncidencias'
+import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 
 const PAGE_SIZE = 50
 
@@ -14,6 +16,22 @@ const COLOR_ESTADO: Record<string, string> = {
   activo:      'bg-blue-100 text-blue-700',
   finalizado:  'bg-green-100 text-green-700',
   suspendido:  'bg-red-100 text-red-700',
+}
+
+const LABEL_ORIGEN: Record<string, string> = {
+  alta_por_baja: 'Alta por baja',
+  nuevo_cargo:   'Nuevo cargo',
+}
+
+// Si literal_puesto es el nombre de la carrera, mostrar especialidad en su lugar
+function puestoDisplay(literalPuesto: string, especialidad: string | null): string {
+  const esNombreCarrera = [
+    'nueva carrera profesional hospitalaria',
+    'nueva carrera enfermería',
+    'ceetps',
+  ].some((s) => literalPuesto.toLowerCase().includes(s))
+  if (esNombreCarrera && especialidad) return especialidad
+  return literalPuesto
 }
 
 function badgeEstado(estado: string) {
@@ -25,8 +43,26 @@ function badgeEstado(estado: string) {
   )
 }
 
+function linkLegacy(data: DimConcurso): string | null {
+  if (data.tipo === 'cph' && data.cph?.concursoCphLegacyId)
+    return `/concursos/cph/${data.cph.concursoCphLegacyId}/wizard`
+  if (data.tipo === 'ceetps' && data.ceetps?.concursoCeetpsLegacyId)
+    return `/concursos/ceetps/${data.ceetps.concursoCeetpsLegacyId}`
+  return null
+}
+
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-gray-800">{value}</p>
+    </div>
+  )
+}
+
 function DetalleConcurso({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, isLoading } = useDimConcursoDetalle(id)
+  const navigate = useNavigate()
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
@@ -45,9 +81,9 @@ function DetalleConcurso({ id, onClose }: { id: string; onClose: () => void }) {
               <Field label="Estado" value={badgeEstado(data.estado)} />
               <Field label="Efector" value={`${data.efector}${data.efectorRel.nombre ? ` — ${data.efectorRel.nombre}` : ''}`} />
               <Field label="CR" value={data.codigoRegistro} />
-              <Field label="Puesto" value={data.literalPuesto} />
+              <Field label="Puesto" value={puestoDisplay(data.literalPuesto, data.especialidad)} />
               <Field label="Especialidad" value={data.especialidad ?? '—'} />
-              <Field label="Motivo origen" value={data.motivoOrigen} />
+              <Field label="Motivo origen" value={LABEL_ORIGEN[data.motivoOrigen] ?? data.motivoOrigen.replace('_', ' ')} />
               <Field label="Código cargo" value={data.codigoCargo ?? '—'} />
             </div>
 
@@ -57,6 +93,33 @@ function DetalleConcurso({ id, onClose }: { id: string; onClose: () => void }) {
                 <p className="text-gray-700">{data.observaciones}</p>
               </div>
             )}
+
+            <div>
+              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Etiquetas</p>
+              <EtiquetasControl
+                entidad="dim_concurso"
+                entidadId={data.id}
+                asignadas={data.etiquetas.map((e) => e.etiqueta)}
+              />
+            </div>
+
+            {(() => {
+              const link = linkLegacy(data)
+              return link ? (
+                <div className="border-t pt-3">
+                  <button
+                    onClick={() => { onClose(); navigate(link) }}
+                    className="w-full px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    Ver concurso {data.tipo.toUpperCase()} →
+                  </button>
+                </div>
+              ) : (
+                <div className="border-t pt-3">
+                  <p className="text-xs text-gray-400 italic">Sin concurso legacy vinculado</p>
+                </div>
+              )
+            })()}
 
             {data.incidencia && (
               <div className="border-t pt-3">
@@ -103,15 +166,6 @@ function DetalleConcurso({ id, onClose }: { id: string; onClose: () => void }) {
   )
 }
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-xs text-gray-400">{label}</p>
-      <p className="text-gray-800">{value}</p>
-    </div>
-  )
-}
-
 export function DimConcursosPage() {
   const [page, setPage]                     = useState(1)
   const [tipo, setTipo]                     = useState<TipoConcursoDim | ''>('')
@@ -136,23 +190,16 @@ export function DimConcursosPage() {
         {data && <span className="text-sm text-gray-500">{data.total} concursos</span>}
       </div>
 
-      {/* Filtros */}
       <div className="flex flex-wrap gap-3">
-        <select
-          value={tipo}
-          onChange={(e) => { setTipo(e.target.value as TipoConcursoDim | ''); setPage(1) }}
-          className="border rounded px-3 py-1.5 text-sm"
-        >
+        <select value={tipo} onChange={(e) => { setTipo(e.target.value as TipoConcursoDim | ''); setPage(1) }}
+          className="border rounded px-3 py-1.5 text-sm">
           <option value="">Todos los tipos</option>
           <option value="cph">CPH</option>
           <option value="ceetps">CEETPS</option>
         </select>
 
-        <select
-          value={estado}
-          onChange={(e) => { setEstado(e.target.value); setPage(1) }}
-          className="border rounded px-3 py-1.5 text-sm"
-        >
+        <select value={estado} onChange={(e) => { setEstado(e.target.value); setPage(1) }}
+          className="border rounded px-3 py-1.5 text-sm">
           <option value="">Todos los estados</option>
           <option value="no_iniciado">No iniciado</option>
           <option value="activo">Activo</option>
@@ -160,22 +207,15 @@ export function DimConcursosPage() {
           <option value="suspendido">Suspendido</option>
         </select>
 
-        <input
-          placeholder="Efector (sigla)"
-          value={efector}
+        <input placeholder="Efector (sigla)" value={efector}
           onChange={(e) => { setEfector(e.target.value.toUpperCase()); setPage(1) }}
-          className="border rounded px-3 py-1.5 text-sm w-36"
-        />
+          className="border rounded px-3 py-1.5 text-sm w-36" />
 
-        <input
-          placeholder="Cód. registro"
-          value={codigoRegistro}
+        <input placeholder="Cód. registro" value={codigoRegistro}
           onChange={(e) => { setCodigoRegistro(e.target.value); setPage(1) }}
-          className="border rounded px-3 py-1.5 text-sm w-32"
-        />
+          className="border rounded px-3 py-1.5 text-sm w-32" />
       </div>
 
-      {/* Tabla */}
       {isLoading ? (
         <p className="text-sm text-gray-500">Cargando...</p>
       ) : !data?.rows.length ? (
@@ -185,7 +225,7 @@ export function DimConcursosPage() {
           <table className="min-w-full text-sm divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                {['Tipo', 'Estado', 'Efector', 'CR', 'Puesto', 'Especialidad', 'Origen', 'Creado', ''].map((h) => (
+                {['Tipo', 'Estado', 'Efector', 'CR', 'Carrera', 'Puesto', 'Especialidad', 'Origen', 'Creado', ''].map((h) => (
                   <th key={h} className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wide whitespace-nowrap">
                     {h}
                   </th>
@@ -200,31 +240,40 @@ export function DimConcursosPage() {
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{badgeEstado(c.estado)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <span className="font-mono">{c.efector}</span>
-                    {c.efectorRel.nombre && (
-                      <span className="ml-1 text-gray-400 text-xs">({c.efectorRel.nombre})</span>
-                    )}
+                    <span className="font-mono" title={c.efectorRel.nombre ?? undefined}>{c.efector}</span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap font-mono">{c.codigoRegistro}</td>
-                  <td className="px-3 py-2 max-w-xs truncate" title={c.literalPuesto}>
-                    {c.literalPuesto}
+                  <td className="px-3 py-2 whitespace-nowrap text-gray-500 text-xs">
+                    {c.carreraRel?.litCodReg ?? '—'}
+                  </td>
+                  <td className="px-3 py-2 max-w-xs truncate" title={puestoDisplay(c.literalPuesto, c.especialidad)}>
+                    {puestoDisplay(c.literalPuesto, c.especialidad)}
                   </td>
                   <td className="px-3 py-2 max-w-xs truncate text-gray-500" title={c.especialidad ?? ''}>
                     {c.especialidad ?? '—'}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-gray-500 text-xs">
-                    {c.motivoOrigen.replace('_', ' ')}
+                    {LABEL_ORIGEN[c.motivoOrigen] ?? c.motivoOrigen.replace('_', ' ')}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-gray-500 text-xs">
                     {new Date(c.createdAt).toLocaleDateString('es-AR')}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <button
-                      onClick={() => setDetalle(c)}
-                      className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50"
-                    >
-                      Ver
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => setDetalle(c)}
+                        className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50">
+                        Detalle
+                      </button>
+                      {(() => {
+                        const link = linkLegacy(c)
+                        return link ? (
+                          <a href={link}
+                            className="text-xs px-2 py-1 rounded border border-blue-300 text-blue-600 hover:bg-blue-50">
+                            Ver {c.tipo.toUpperCase()}
+                          </a>
+                        ) : null
+                      })()}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -233,24 +282,13 @@ export function DimConcursosPage() {
         </div>
       )}
 
-      {/* Paginación */}
       {data && data.pages > 1 && (
         <div className="flex items-center gap-3 text-sm">
-          <button
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="px-3 py-1 border rounded disabled:opacity-40"
-          >
-            ← Anterior
-          </button>
+          <button disabled={page === 1} onClick={() => setPage((p) => p - 1)}
+            className="px-3 py-1 border rounded disabled:opacity-40">← Anterior</button>
           <span className="text-gray-600">Página {page} de {data.pages}</span>
-          <button
-            disabled={page === data.pages}
-            onClick={() => setPage((p) => p + 1)}
-            className="px-3 py-1 border rounded disabled:opacity-40"
-          >
-            Siguiente →
-          </button>
+          <button disabled={page === data.pages} onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1 border rounded disabled:opacity-40">Siguiente →</button>
         </div>
       )}
 

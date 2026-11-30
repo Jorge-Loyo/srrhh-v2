@@ -3,6 +3,7 @@
 > Fuente de verdad del modelo de datos. Ninguna tabla se crea sin estar definida aquí primero.
 > Última actualización: 2026-10 — Cerrada la reescritura puesto/especialidad (Sprints 20/21/22 ✅). S21-5 eliminó la columna `personas.especialidad_principal` (ahora derivada en runtime). Base previa (2026-09-22): sincronizado contra `prisma/schema.prisma` — tablas de Árbol/Organigrama (`organigramas`, `organigrama_uploads`), POU (`pou`), KPI de dotación (`kpis_dotacion_snapshot`), Autorizaciones (`autorizaciones`), Solicitudes de alta (`solicitudes_alta`), Jerarquía de roles (`role_jerarquias`), Notificaciones (`notificaciones`), Jornadas de sorteo (`jornadas_sorteo`), Inscriptos a concurso (`inscriptos_concurso`), Postulantes (`postulantes`, `postulantes_concurso`) y campos faltantes de `cargos` (retención/cadena), `personas` (`especialidad_cph`), `concursos_cph` (validación padrón + INSAL), `bajas` (vínculo padrón) y `audit_logs` (método/ruta). Corregidos 2 desfases: `cantidad_cargos` no existe en `concursos_cph`/`concursos_ceetps` y `desierto` no pertenece al enum de estado de CPH.
 > Estado: VIGENTE
+> Última actualización: 2027-01 — Fases 8 y 9 completadas. Flujo incidencia → concurso → legacy documentado. Tablas `dim_incidencias`, `dim_concurso`, `dim_concurso_cph`, `dim_concurso_ceetps` agregadas.
 >
 > ✅ **Reescritura puesto/especialidad cerrada (Sprints 20/21/22):** el catálogo `puestos_cargo`/`especialidades_puesto` y la resolución contra catálogo del Dotaneitor v2 ya están implementados y mergeados. La **normalización a minúscula/sin tilde** quedó resuelta vía búsqueda `spanish_unaccent` (sin reescribir los datos crudos). Las especialidades se resuelven con el patrón `especialidadSolicitada ?? especialidadPuesto.nombre ?? especialidad_legacy`. Ver `Doc/Referencias/DOTANEITOR_DECISIONES.md`, `Doc/Referencias/AUDITORIA_ESPECIALIDAD.md` y `Doc/Planificacion/Sprints/SPRINT_22_dotaneitor_catalogo.md`.
 
@@ -1062,7 +1063,59 @@ Todas con PK compuesta `(etiqueta_id, <entidad>_id)` y `ON DELETE CASCADE` en am
 
 ---
 
-## Flujo del padrón semanal
+## Flujo incidencia → concurso → legacy (Fases 8 y 9)
+
+### Origen: carga semanal
+
+Al confirmar una carga semanal de `cargos_salud` o `bajas_salud`, el procesador detecta automáticamente puestos gestionables y crea `DimIncidencia` con estado `pendiente`:
+
+- **`baja_gestionable`:** puesto que desapareció del padrón y pertenece a una carrera gestionable (CR 22, 23, 37, 83, 85, 87). El `dim_cargos` correspondiente pasa a `validacion_vacante`.
+- **`puesto_nuevo_gestionable`:** puesto nuevo en el padrón de una carrera gestionable.
+
+La tabla `dim_gestionables` es la fuente de verdad de qué carreras son gestionables y qué tipo de concurso generan (CPH o CEETPS). Sin hardcodeo en los procesadores.
+
+### Acción del operador
+
+Desde `DimIncidenciasPage` el operador puede:
+
+1. **Iniciar concurso** → `POST /api/v1/dim-incidencias/:id/iniciar-concurso`
+2. **Descartar** → `POST /api/v1/dim-incidencias/:id/descartar` (con motivo opcional)
+
+### Transacción de inicio de concurso
+
+`iniciarConcursoService` ejecuta todo en una sola transacción Prisma:
+
+```
+1. Crear DimConcurso { tipo, motivoOrigen, efector, codigoRegistro, literalPuesto, ... }
+2. Crear hijo: DimConcursoCph o DimConcursoCeetps
+3. Buscar cargo legacy: DimCargos.cargoIdSistema → Cargo
+4. Si existe Cargo legacy:
+   a. createConcursoTx(tx, { cargoId, hospitalId, motivoConcurso: 'alta_por_baja', tipoConcurso, escalafonId })
+   b. DimConcurso.update { concursoLegacyId = concurso.id }
+   c. DimConcursoCph.update { concursoCphLegacyId = concursoCph.id }  -- o CEETPS
+5. DimIncidencia.update { estado: 'resuelta', concursoId: dimConcurso.id }
+```
+
+Si no existe cargo legacy (puesto sin `cargoIdSistema`), los campos de puente quedan en `null` y el `DimConcurso` existe solo en el mundo dim_*.
+
+### Navegación en frontend
+
+`DimConcursosPage` muestra todos los `DimConcurso`. La función `linkLegacy` resuelve la URL del wizard legacy:
+
+| Condición | Destino |
+|---|---|
+| `tipo = cph` y `cph.concursoCphLegacyId` existe | `/concursos/cph/:concursoCphLegacyId/wizard` |
+| `tipo = ceetps` y `ceetps.concursoCeetpsLegacyId` existe | `/concursos/ceetps/:concursoCeetpsLegacyId` |
+| Sin puente | Modal de detalle dim_* |
+
+### Invariantes
+
+- Un `DimConcurso` se crea únicamente por acción explícita del operador desde una `DimIncidencia`.
+- Una `DimIncidencia` tiene a lo sumo un `DimConcurso` (relación 1:1 via `concurso_id UNIQUE`).
+- Los campos de puente no tienen FK de BD — son UUIDs que el código resuelve cuando necesita cruzar mundos.
+- `createConcursoTx` acepta `usuarioId: string | null` para el caso de creación automática.
+
+---
 
 ```
 Archivo Excel semanal

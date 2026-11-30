@@ -284,7 +284,7 @@ export async function corregirTipoConcursoService(
     // 4) Autorizaciones del origen.
     const tipoAutOrigen = tipoOrigen === 'cph' ? 'concurso_cph' : 'concurso_ceetps'
     const tipoAutDestino = tipoDestino === 'cph' ? 'concurso_cph' : 'concurso_ceetps'
-    const pendientes = await tx.autorizacion.findMany({
+    const pendientes = await tx.dimAutorizacion.findMany({
       where: { referenciaId: detalleId, tipo: tipoAutOrigen, estado: 'pendiente' },
       select: { id: true, solicitadoPorId: true },
     })
@@ -314,7 +314,7 @@ export async function corregirTipoConcursoService(
     // 6) Mapeo de datos y baja del origen (las hijas se cuentan arriba; etiquetas CPH caen en cascada).
     const mapeo = tipoOrigen === 'cph' ? mapearCphACeetps(origen) : mapearCeetpsACph(origen)
     if (pendientes.length > 0) {
-      await tx.autorizacion.updateMany({
+      await tx.dimAutorizacion.updateMany({
         where: { id: { in: pendientes.map((p) => p.id) } },
         data: {
           estado: 'rechazada',
@@ -370,7 +370,7 @@ export async function corregirTipoConcursoService(
 
     // 8) Autorizaciones: el rechazo anterior (con su observación) se conserva en el destino;
     // si había una solicitud pendiente con la Etapa 1 completa, se re-emite para el nuevo tipo.
-    await tx.autorizacion.updateMany({
+    await tx.dimAutorizacion.updateMany({
       where: { referenciaId: detalleId, tipo: tipoAutOrigen, estado: 'rechazada', id: { notIn: pendientes.map((p) => p.id) } },
       data: { referenciaId: nuevoDetalleId, tipo: tipoAutDestino, referenciaTipo: tipoAutDestino },
     })
@@ -437,7 +437,7 @@ async function avisarCorreccion(
     const origenTipo = r.tipoDestino === 'cph' ? 'concurso_cph' : 'concurso_ceetps'
 
     // Quien cargó el alta, quien registró el concurso y quien pidió la autorización.
-    const solicitudAlta = await prisma.solicitudAlta.findFirst({
+    const solicitudAlta = await prisma.dimSolicitudAlta.findFirst({
       where: { cargosCreadosIds: { has: aviso.cargoId } },
       select: { solicitadoPorId: true },
     })

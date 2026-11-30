@@ -124,11 +124,11 @@ export async function obtenerDetalleService(id: string, rolSlug: string) {
 
   switch (notif.origenTipo) {
     case 'autorizacion': {
-      const aut = await prisma.autorizacion.findUnique({ where: { id: notif.origenId } })
+      const aut = await prisma.dimAutorizacion.findUnique({ where: { id: notif.origenId } })
       if (!aut) return null
 
       if (aut.tipo === 'alta_cargo') {
-        const solicitud = await prisma.solicitudAlta.findUnique({
+        const solicitud = await prisma.dimSolicitudAlta.findUnique({
           where:   { id: aut.referenciaId },
           include: { hospital: { select: { sigla: true, nombre: true } }, escalafon: { select: { nombre: true } } },
         })
@@ -148,39 +148,25 @@ export async function obtenerDetalleService(id: string, rolSlug: string) {
         }
       }
 
-      if (aut.tipo === 'concurso_cph') {
-        const cph = await prisma.concursoCph.findUnique({
+      if (aut.tipo === 'concurso_cph' || aut.tipo === 'concurso_ceetps' || aut.tipo === 'dim_concurso') {
+        const dc = await prisma.dimConcurso.findUnique({
           where:   { id: aut.referenciaId },
-          include: {
-            concurso: { include: { cargo: { select: { codigo: true, literalPuesto: true } }, hospital: { select: { sigla: true, nombre: true } } } },
+          select: {
+            id: true, tipo: true, estado: true, efector: true, codigoCargo: true,
+            cph:    { select: { subEstado: true, especialidadSolicitada: true, puestoSolicitado: true } },
+            ceetps: { select: { subEstado: true } },
           },
         })
-        if (!cph) return null
+        if (!dc) return null
         return {
-          tipo: 'concurso_cph' as const,
+          tipo: 'dim_concurso' as const,
           estado: aut.estado,
           concurso: {
-            cargo: cph.concurso.cargo, hospital: cph.concurso.hospital,
-            estadoConcurso: cph.estado, subEstado: cph.subEstado,
-            especialidadSolicitada: cph.especialidadSolicitada, puestoSolicitado: cph.puestoSolicitado,
-          },
-        }
-      }
-
-      if (aut.tipo === 'concurso_ceetps') {
-        const ceetps = await prisma.concursoCeetps.findUnique({
-          where:   { id: aut.referenciaId },
-          include: {
-            concurso: { include: { cargo: { select: { codigo: true, literalPuesto: true } }, hospital: { select: { sigla: true, nombre: true } } } },
-          },
-        })
-        if (!ceetps) return null
-        return {
-          tipo: 'concurso_ceetps' as const,
-          estado: aut.estado,
-          concurso: {
-            cargo: ceetps.concurso.cargo, hospital: ceetps.concurso.hospital,
-            estadoConcurso: ceetps.estado, subEstado: ceetps.subEstado,
+            codigoCargo: dc.codigoCargo, efector: dc.efector,
+            estadoConcurso: dc.estado,
+            subEstado: dc.cph?.subEstado ?? dc.ceetps?.subEstado ?? null,
+            especialidadSolicitada: dc.cph?.especialidadSolicitada ?? null,
+            puestoSolicitado: dc.cph?.puestoSolicitado ?? null,
           },
         }
       }
@@ -205,32 +191,28 @@ export async function obtenerDetalleService(id: string, rolSlug: string) {
       }
     }
 
-    case 'concurso_cph': {
-      const c = await prisma.concursoCph.findUnique({
-        where:   { id: notif.origenId },
-        include: { concurso: { include: { cargo: { select: { codigo: true, literalPuesto: true } }, hospital: { select: { sigla: true, nombre: true } } } } },
-      })
-      if (!c) return null
-      return {
-        tipo: 'concurso_cph' as const,
-        estado: null, // vino de una alerta de estancamiento, no de una autorización
-        concurso: {
-          cargo: c.concurso.cargo, hospital: c.concurso.hospital,
-          estadoConcurso: c.estado, subEstado: c.subEstado,
-          especialidadSolicitada: c.especialidadSolicitada, puestoSolicitado: c.puestoSolicitado,
+    case 'concurso_cph':
+    case 'concurso_ceetps':
+    case 'dim_concurso': {
+      const dc = await prisma.dimConcurso.findUnique({
+        where:  { id: notif.origenId },
+        select: {
+          id: true, tipo: true, estado: true, efector: true, codigoCargo: true,
+          cph:    { select: { subEstado: true, especialidadSolicitada: true, puestoSolicitado: true } },
+          ceetps: { select: { subEstado: true } },
         },
-      }
-    }
-
-    case 'concurso_ceetps': {
-      const c = await prisma.concursoCeetps.findUnique({
-        where:   { id: notif.origenId },
-        include: { concurso: { include: { cargo: { select: { codigo: true, literalPuesto: true } }, hospital: { select: { sigla: true, nombre: true } } } } },
       })
-      if (!c) return null
+      if (!dc) return null
       return {
-        tipo: 'concurso_ceetps' as const,
-        concurso: { cargo: c.concurso.cargo, hospital: c.concurso.hospital, estadoConcurso: c.estado, subEstado: null },
+        tipo: 'dim_concurso' as const,
+        estado: null,
+        concurso: {
+          codigoCargo: dc.codigoCargo, efector: dc.efector,
+          estadoConcurso: dc.estado,
+          subEstado: dc.cph?.subEstado ?? dc.ceetps?.subEstado ?? null,
+          especialidadSolicitada: dc.cph?.especialidadSolicitada ?? null,
+          puestoSolicitado: dc.cph?.puestoSolicitado ?? null,
+        },
       }
     }
 
@@ -252,62 +234,36 @@ const UMBRALES = [
 export async function materializarAlertasEstancamiento() {
   const ahora = new Date()
 
-  // CPH: activos y no_iniciados no suspendidos
-  const concursosCph = await prisma.concursoCph.findMany({
-    where: { estado: { in: ['activo', 'no_iniciado'] }, suspendido: false },
+  const concursos = await prisma.dimConcurso.findMany({
+    where: { estado: { notIn: ['finalizado', 'suspendido'] } },
     select: {
-      id: true,
-      subEstado: true,
-      updatedAt: true,
-      concurso: { select: { cargo: { select: { codigo: true } }, hospital: { select: { sigla: true } } } },
+      id: true, tipo: true, estado: true, updatedAt: true,
+      codigoCargo: true, efector: true,
+      cph:    { select: { subEstado: true, suspendido: true } },
+      ceetps: { select: { subEstado: true } },
     },
   })
 
-  for (const c of concursosCph) {
+  for (const c of concursos) {
+    if (c.tipo === 'cph' && c.cph?.suspendido) continue
     const diasSinMovimiento = Math.floor((ahora.getTime() - c.updatedAt.getTime()) / 86_400_000)
-    const cargoCodigo = c.concurso?.cargo?.codigo ?? c.id.slice(0, 8)
-    const hospitalSigla = c.concurso?.hospital?.sigla ?? ''
+    const cargoCodigo = c.codigoCargo ?? c.id.slice(0, 8)
+    const hospitalSigla = c.efector
+    const subEstado = c.cph?.subEstado ?? c.ceetps?.subEstado ?? c.estado
+    const rolSlugDestino = c.tipo === 'cph' ? 'concursales_cph' : 'concursales_ceetps'
+    const tipoLabel = c.tipo === 'cph' ? 'CPH' : 'CEETPS'
 
     for (const { dias, sufijo, rolSlug } of UMBRALES) {
       if (diasSinMovimiento < dias) continue
+      const rolEfectivo = c.tipo === 'cph' ? rolSlug : rolSlugDestino
       await crearNotificacion({
         tipo: 'concurso_estancado',
-        rolSlug,
-        titulo: `Concurso CPH sin movimiento (${dias}+ días)`,
-        mensaje: `El concurso ${cargoCodigo} — ${hospitalSigla} lleva ${diasSinMovimiento} días sin actualización. Sub-estado: ${c.subEstado ?? 'N/A'}.`,
-        origenTipo: 'concurso_cph',
+        rolSlug: rolEfectivo,
+        titulo: `Concurso ${tipoLabel} sin movimiento (${dias}+ días)`,
+        mensaje: `El concurso ${cargoCodigo} — ${hospitalSigla} lleva ${diasSinMovimiento} días sin actualización. Sub-estado: ${subEstado ?? 'N/A'}.`,
+        origenTipo: 'dim_concurso',
         origenId: c.id,
-        origenKey: `concurso_estancado:cph:${c.id}:${sufijo}`,
-      })
-    }
-  }
-
-  // CEETPS: sin_autorizar y autorizado
-  const concursosCeetps = await prisma.concursoCeetps.findMany({
-    where: { estado: { in: ['sin_autorizar', 'autorizado', 'en_proceso'] } },
-    select: {
-      id: true,
-      estado: true,
-      updatedAt: true,
-      concurso: { select: { cargo: { select: { codigo: true } }, hospital: { select: { sigla: true } } } },
-    },
-  })
-
-  for (const c of concursosCeetps) {
-    const diasSinMovimiento = Math.floor((ahora.getTime() - c.updatedAt.getTime()) / 86_400_000)
-    const cargoCodigo = c.concurso?.cargo?.codigo ?? c.id.slice(0, 8)
-    const hospitalSigla = c.concurso?.hospital?.sigla ?? ''
-
-    for (const { dias, sufijo } of UMBRALES) {
-      if (diasSinMovimiento < dias) continue
-      await crearNotificacion({
-        tipo: 'concurso_estancado',
-        rolSlug: 'concursales_ceetps',
-        titulo: `Concurso CEETPS sin movimiento (${dias}+ días)`,
-        mensaje: `El concurso ${cargoCodigo} — ${hospitalSigla} lleva ${diasSinMovimiento} días sin actualización. Estado: ${c.estado}.`,
-        origenTipo: 'concurso_ceetps',
-        origenId: c.id,
-        origenKey: `concurso_estancado:ceetps:${c.id}:${sufijo}`,
+        origenKey: `concurso_estancado:${c.tipo}:${c.id}:${sufijo}`,
       })
     }
   }

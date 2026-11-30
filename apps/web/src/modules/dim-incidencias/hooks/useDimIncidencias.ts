@@ -48,20 +48,17 @@ export interface DimIncidenciasFilters {
 export interface DimConcursoCph {
   id: string
   concursoId: string
-  eeBaja: string | null
   fechaBaja: string | null
-  eeConcurso: string | null
-  fechaEeConcurso: string | null
   ifAutorizacion: string | null
   fechaAutorizacion: string | null
   tipoGestion: string | null
   subEstado: string | null
-  subEstado3: string | null
 }
 
 export interface DimConcursoCeetps {
   id: string
   concursoId: string
+  fechaBaja: string | null
   expedienteConcurso: string | null
   fechaCaratulacion: string | null
   ifAutorizacion: string | null
@@ -80,14 +77,20 @@ export interface DimConcurso {
   especialidad: string | null
   codigoCargo: string | null
   estado: string
+  eeBaja: string | null
+  eeConcurso: string | null
+  fechaEeConcurso: string | null
+  fechaInicio: string | null
   observaciones: string | null
   sesionId: string | null
   createdAt: string
   updatedAt: string
   efectorRel: { nombre: string | null }
+  carreraRel: { litCodReg: string | null } | null
   cph: DimConcursoCph | null
   ceetps: DimConcursoCeetps | null
   incidencia: { id: string; tipo: TipoIncidencia } | null
+  etiquetas: { etiquetaId: string; concursoId: string; etiqueta: { id: string; nombre: string; color: string | null } }[]
 }
 
 export interface DimConcursosResponse {

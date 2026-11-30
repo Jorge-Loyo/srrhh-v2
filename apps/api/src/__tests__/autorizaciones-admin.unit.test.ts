@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // no se toca la base de datos.
 // =============================================================================
 
-const autorizacion = {
+const dimAutorizacion = {
   findUnique: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
@@ -20,11 +20,11 @@ const usuario = { findUnique: vi.fn() }
 const role = { findMany: vi.fn() }
 const notificacion = { findUnique: vi.fn(), create: vi.fn() }
 
-const tx = { autorizacion, concursoCph, usuario, role, notificacion }
+const tx = { dimAutorizacion, concursoCph, usuario, role, notificacion }
 
 vi.mock('../shared/prisma.js', () => ({
   prisma: {
-    autorizacion,
+    dimAutorizacion,
     concursoCph,
     usuario,
     role,

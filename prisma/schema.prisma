@@ -28,7 +28,7 @@ model Hospital {
   concursos           Concurso[]
   concursosCeetps     ConcursoCeetps[]
   concursosCph        ConcursoCph[]
-  solicitudesAlta     SolicitudAlta[]
+  solicitudesAlta     DimSolicitudAlta[]
   supervisorSiglas    UsuarioSigla[]    @relation("HospitalSiglas")
   usuarios            Usuario[]
 
@@ -167,7 +167,7 @@ model Escalafon {
   codigosRegistro CodigoRegistro[]
   concursosCeetps ConcursoCeetps[]
   puestosCargo    PuestoCargo[]
-  solicitudesAlta SolicitudAlta[]
+  solicitudesAlta DimSolicitudAlta[]
 
   @@map("escalafones")
 }
@@ -182,7 +182,8 @@ model CodigoRegistro {
   cargos                 Cargo[]
   escalafon              Escalafon       @relation(fields: [escalafonId], references: [id])
   concursosCphSolicitado ConcursoCph[]   @relation("CphCodigoRegistroSolicitado")
-  solicitudesAlta        SolicitudAlta[]
+  solicitudesAlta        DimSolicitudAlta[]
+  dimConcursosCph        DimConcursoCph[] @relation("DimCphCodigoRegistro")
 
   @@map("codigos_registro")
 }
@@ -228,6 +229,14 @@ model Persona {
   ocupaciones              Ocupacion[]
   ordenMeritoIntegrante    OrdenMeritoIntegrante[]
   padronHistorico          PadronHistorico[]
+  dimCphDesignado          DimConcursoCph[]        @relation("DimCphPersonaDesignada")
+  dimCeetpsDesignado       DimConcursoCeetps[]     @relation("DimCeetpsPersonaDesignada")
+  dimJuradosCph            DimMiembroJuradoCph[]
+  dimJuradosCeetps         DimMiembroJuradoCeetps[]
+  dimInscriptosCph         DimInscriptoCph[]
+  dimInscriptosCeetps      DimInscriptoCeetps[]
+  dimOrdenMeritoIntCph     DimOrdenMeritoIntegranteCph[]
+  dimOrdenMeritoIntCeetps  DimOrdenMeritoIntegranteCeetps[]
 
   @@index([numeroDoc])
   @@index([especialidadCph])
@@ -904,7 +913,7 @@ model Baja {
   snapshotVinculado     PadronSnapshot? @relation("BajaSnapshotVinculado", fields: [snapshotVinculadoId], references: [id])
   concursos             Concurso[]
   etiquetas             EtiquetaBaja[]
-  solicitudesAltaOrigen SolicitudAlta[]
+  solicitudesAltaOrigen DimSolicitudAlta[]
 
   @@index([cargoId])
   @@index([hospitalId])
@@ -912,7 +921,7 @@ model Baja {
   @@map("bajas")
 }
 
-model Autorizacion {
+model DimAutorizacion {
   id                 String             @id @default(uuid()) @db.Uuid
   tipo               TipoAutorizacion
   referenciaId       String             @map("referencia_id") @db.Uuid
@@ -929,10 +938,10 @@ model Autorizacion {
 
   @@index([referenciaId])
   @@index([resolverPorRolSlug, estado])
-  @@map("autorizaciones")
+  @@map("dim_autorizaciones")
 }
 
-model SolicitudAlta {
+model DimSolicitudAlta {
   id                   String                  @id @default(uuid()) @db.Uuid
   hospitalId           String                  @map("hospital_id") @db.Uuid
   escalafonId          String                  @map("escalafon_id") @db.Uuid
@@ -953,7 +962,7 @@ model SolicitudAlta {
   observaciones        String?
   createdAt            DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
-  etiquetas            EtiquetaSolicitudAlta[]
+  etiquetas            DimEtiquetaSolicitudAlta[]
   bajaOrigen           Baja?                   @relation(fields: [bajaOrigenId], references: [id])
   codigoRegistro       CodigoRegistro?         @relation(fields: [codigoRegistroId], references: [id])
   escalafon            Escalafon               @relation(fields: [escalafonId], references: [id])
@@ -965,7 +974,7 @@ model SolicitudAlta {
   @@index([hospitalId])
   @@index([estado])
   @@index([puestoCargoId])
-  @@map("solicitudes_alta")
+  @@map("dim_solicitudes_alta")
 }
 
 model UsuarioSigla {
@@ -979,6 +988,7 @@ model UsuarioSigla {
   @@map("usuario_siglas")
 }
 
+// referencia_tipo puede ser: 'concurso_cph' | 'concurso_ceetps' | 'dim_concurso'
 model ConcursoAsignado {
   referenciaId   String   @map("referencia_id") @db.Uuid
   referenciaTipo String   @map("referencia_tipo") @db.VarChar(20)
@@ -992,6 +1002,17 @@ model ConcursoAsignado {
   @@id([referenciaId, referenciaTipo])
   @@index([usuarioId])
   @@map("concursos_asignados")
+}
+
+model DimUsuarioEfector {
+  usuarioId String       @map("usuario_id") @db.Uuid
+  efector   String       @db.VarChar(20)
+  usuario   Usuario      @relation("DimUsuarioEfectores", fields: [usuarioId], references: [id], onDelete: Cascade)
+  efectorRel DimEfectores @relation(fields: [efector], references: [sigla], onDelete: Cascade)
+
+  @@id([usuarioId, efector])
+  @@index([efector])
+  @@map("dim_usuario_efectores")
 }
 
 model RoleJerarquia {
@@ -1015,8 +1036,8 @@ model Usuario {
   cuil                      String?               @unique @db.VarChar(11)
   nombre                    String?               @db.VarChar(120)
   apellido                  String?               @db.VarChar(120)
-  autorizacionesResueltas   Autorizacion[]        @relation("AutorizacionResueltaPor")
-  autorizacionesSolicitadas Autorizacion[]        @relation("AutorizacionSolicitadaPor")
+  autorizacionesResueltas   DimAutorizacion[]     @relation("AutorizacionResueltaPor")
+  autorizacionesSolicitadas DimAutorizacion[]     @relation("AutorizacionSolicitadaPor")
   bajasRegistradas          Baja[]
   cargosCreados             Cargo[]               @relation("CargosCreados")
   concursosRegistrados      Concurso[]
@@ -1029,14 +1050,18 @@ model Usuario {
   snapshotsProcesados       PadronSnapshot[]      @relation("SnapshotProcesadoPor")
   pouCargas                 PouCarga[]
   dimCargaSesiones          DimCargaSesion[]      @relation("DimCargaSesionUsuario")
-  solicitudesAlta           SolicitudAlta[]       @relation("SolicitudAltaSolicitadaPor")
+  solicitudesAlta           DimSolicitudAlta[]    @relation("SolicitudAltaSolicitadaPor")
   sorteosJuradoConfirmados  SorteoJurado[]        @relation("SorteoJuradoConfirmadoPor")
   sorteosJuradoGenerados    SorteoJurado[]        @relation("SorteoJuradoGeneradoPor")
   tareasCreadas             TareaPendiente[]      @relation("TareaCreadaPor")
   tareasRecibidas           TareaPendiente[]      @relation("TareaDestinatario")
   siglas                    UsuarioSigla[]        @relation("UsuarioSiglas")
+  dimEfectores              DimUsuarioEfector[]   @relation("DimUsuarioEfectores")
   hospital                  Hospital?             @relation(fields: [hospitalId], references: [id])
   role                      Role                  @relation(fields: [roleId], references: [id])
+  dimDesiertoRegistrados    DimConcursoDesierto[] @relation("DimDesiertoRegistradoPor")
+  dimSorteosConfirmados     DimSorteoJuradoCph[]  @relation("DimSorteoConfirmadoPor")
+  dimSorteosGenerados       DimSorteoJuradoCph[]  @relation("DimSorteoGeneradoPor")
 
   @@map("dim_usuarios")
 }
@@ -1083,11 +1108,13 @@ model Etiqueta {
   color           String?                  @db.VarChar(20)
   activo          Boolean                  @default(true)
   createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  bajas           EtiquetaBaja[]
-  cargos          EtiquetaCargo[]
-  concursosCeetps EtiquetaConcursoCeetps[]
-  concursos       EtiquetaConcursoCph[]
-  altas           EtiquetaSolicitudAlta[]
+  bajas              EtiquetaBaja[]
+  cargos             EtiquetaCargo[]
+  concursosCeetps    EtiquetaConcursoCeetps[]
+  concursos          EtiquetaConcursoCph[]
+  altas              DimEtiquetaSolicitudAlta[]
+  dimCargos          DimEtiquetaCargo[]
+  dimConcursos       DimEtiquetaConcurso[]
 
   @@map("etiquetas")
 }
@@ -1132,14 +1159,14 @@ model EtiquetaBaja {
   @@map("etiquetas_baja")
 }
 
-model EtiquetaSolicitudAlta {
+model DimEtiquetaSolicitudAlta {
   etiquetaId      String        @map("etiqueta_id") @db.Uuid
   solicitudAltaId String        @map("solicitud_alta_id") @db.Uuid
   etiqueta        Etiqueta      @relation(fields: [etiquetaId], references: [id], onDelete: Cascade)
-  solicitudAlta   SolicitudAlta @relation(fields: [solicitudAltaId], references: [id], onDelete: Cascade)
+  solicitudAlta   DimSolicitudAlta @relation(fields: [solicitudAltaId], references: [id], onDelete: Cascade)
 
   @@id([etiquetaId, solicitudAltaId])
-  @@map("etiquetas_solicitud_alta")
+  @@map("dim_etiquetas_solicitud_alta")
 }
 
 model OrdenMerito {
@@ -1200,7 +1227,9 @@ model PuestoCargo {
   especialidades             EspecialidadPuesto[]
   ocupacionesComoJefatura    Ocupacion[]          @relation("OcupacionCargoJefatura")
   escalafon                  Escalafon            @relation(fields: [escalafonId], references: [id])
-  solicitudesAlta            SolicitudAlta[]
+  solicitudesAlta            DimSolicitudAlta[]
+  dimConcursosCph            DimConcursoCph[]     @relation("DimCphPuestoCargo")
+  dimConcursosCeetps         DimConcursoCeetps[]  @relation("DimCeetpsPuestoCargo")
 
   @@unique([escalafonId, modalidad, nombre])
   @@index([escalafonId, modalidad])
@@ -1217,7 +1246,7 @@ model EspecialidadPuesto {
   cargos                  Cargo[]
   concursosCphSolicitados ConcursoCph[]
   puesto                  PuestoCargo     @relation(fields: [puestoCargId], references: [id], onDelete: Cascade)
-  solicitudesAlta         SolicitudAlta[]
+  solicitudesAlta         DimSolicitudAlta[]
 
   @@unique([puestoCargId, nombre])
   @@index([puestoCargId])
@@ -1433,6 +1462,7 @@ model DimEfectores {
   pouOcupacion       DimPouOcupacion[]
   incidencias        DimIncidencia[]
   concursos          DimConcurso[]
+  usuarioEfectores   DimUsuarioEfector[]
 
   @@map("dim_efectores")
 }
@@ -1445,6 +1475,7 @@ model DimCarreras {
   cargos         DimCargos[]
   puestos        DimPuestos[]
   tiposCargos    DimTiposCargos[]
+  listaPuestos   DimListaPuestos[]
   gestionable    DimGestionables?
 
   @@map("dim_carreras")
@@ -1486,6 +1517,7 @@ model DimCargos {
   dimEfector        DimEfectores?      @relation(fields: [efector], references: [sigla])
   dimTipoCargo      DimTiposCargos?    @relation(fields: [tipoCargoid], references: [id])
   dimEspecialidad   DimEspecialidades? @relation(fields: [especialidadId], references: [id])
+  etiquetas         DimEtiquetaCargo[]
 
   @@index([cargoIdSistema])
   @@index([codigoRegistro])
@@ -1506,6 +1538,8 @@ model DimTiposCargos {
   carrera        DimCarreras       @relation(fields: [codigoRegistro], references: [codigoRegistro])
   especialidades DimEspecialidades[]
   cargos         DimCargos[]
+  listaPuestos   DimListaPuestos[]
+  concursos      DimConcurso[]
 
   @@unique([codigoRegistro, nombre])
   @@index([codigoRegistro])
@@ -1514,16 +1548,39 @@ model DimTiposCargos {
 }
 
 model DimEspecialidades {
-  id           Int            @id @default(autoincrement())
-  tipoCargoid  Int            @map("tipo_cargo_id")
-  nombre       String         @db.VarChar(200)
-  activo       Boolean        @default(true)
-  tipoCargo    DimTiposCargos @relation(fields: [tipoCargoid], references: [id])
+  id           Int              @id @default(autoincrement())
+  tipoCargoid  Int              @map("tipo_cargo_id")
+  nombre       String           @db.VarChar(200)
+  activo       Boolean          @default(true)
+  tipoCargo    DimTiposCargos   @relation(fields: [tipoCargoid], references: [id])
   cargos       DimCargos[]
+  listaPuestos DimListaPuestos[]
+  concursos    DimConcurso[]
 
   @@unique([tipoCargoid, nombre])
   @@index([tipoCargoid])
   @@map("dim_especialidades")
+}
+
+model DimListaPuestos {
+  id             Int               @id @default(autoincrement())
+  codigoRegistro String            @map("codigo_registro") @db.VarChar(10)
+  tipoCargoid    Int               @map("tipo_cargo_id")
+  especialidadId Int?              @map("especialidad_id")
+  // Nombre desnormalizado: "MÉDICO DE PLANTA - CLÍNICA MÉDICA" o "MÉDICO DE PLANTA"
+  nombre         String            @db.VarChar(400)
+  activo         Boolean           @default(true)
+  carrera        DimCarreras       @relation(fields: [codigoRegistro], references: [codigoRegistro])
+  tipoCargo      DimTiposCargos    @relation(fields: [tipoCargoid], references: [id])
+  especialidad   DimEspecialidades? @relation(fields: [especialidadId], references: [id])
+  concursosCph   DimConcursoCph[]  @relation("DimCphListaPuesto")
+  concursosCeetps DimConcursoCeetps[] @relation("DimCeetpsListaPuesto")
+
+  @@unique([codigoRegistro, tipoCargoid, especialidadId])
+  @@index([codigoRegistro])
+  @@index([tipoCargoid])
+  @@index([activo])
+  @@map("dim_lista_puestos")
 }
 
 model DimPersonas {
@@ -1718,6 +1775,7 @@ model DimIncidencia {
   codigoRegistro String           @map("codigo_registro") @db.VarChar(10)
   efector        String           @db.VarChar(20)
   literalPuesto  String           @map("literal_puesto") @db.VarChar(200)
+  puesto         String?          @db.VarChar(200)
   especialidad   String?          @db.VarChar(200)
   cuil           String?          @db.VarChar(11)
   codigoCargo    String?          @map("codigo_cargo") @db.VarChar(30)
@@ -1741,65 +1799,463 @@ model DimConcurso {
   motivoOrigen        String             @map("motivo_origen") @db.VarChar(30)
   efector             String             @db.VarChar(20)
   codigoRegistro      String             @map("codigo_registro") @db.VarChar(10)
-  literalPuesto       String             @map("literal_puesto") @db.VarChar(200)
-  especialidad        String?            @db.VarChar(200)
+  tipoCargoid         Int?               @map("tipo_cargo_id")
+  especialidadId      Int?               @map("especialidad_id")
   codigoCargo         String?            @map("codigo_cargo") @db.VarChar(30)
-  estado              String             @default("no_iniciado") @db.VarChar(20)
+  estado              DimEstadoConcurso  @default(no_iniciado)
+  etapa               Int?               @db.SmallInt
+  eeBaja              String?            @map("ee_baja") @db.VarChar(150)
+  eeCreacion          String?            @map("ee_creacion") @db.VarChar(150)
+  eeConcurso          String?            @map("ee_concurso") @db.VarChar(150)
+  fechaInicio         DateTime?          @map("fecha_inicio") @db.Date
   observaciones       String?
   sesionId            String?            @map("sesion_id") @db.Uuid
-  /// UUID del registro en `concursos` (legacy). Sin FK formal para no acoplar mundos.
-  concursoLegacyId    String?            @map("concurso_legacy_id") @db.Uuid
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   efectorRel          DimEfectores       @relation(fields: [efector], references: [sigla])
   sesion              DimCargaSesion?    @relation(fields: [sesionId], references: [id], onDelete: SetNull)
+  tipoCargo           DimTiposCargos?    @relation(fields: [tipoCargoid], references: [id])
+  especialidad        DimEspecialidades? @relation(fields: [especialidadId], references: [id])
   incidencia          DimIncidencia?
   cph                 DimConcursoCph?
   ceetps              DimConcursoCeetps?
+  etiquetas           DimEtiquetaConcurso[]
+  desiertos           DimConcursoDesierto[]
+  integrantesDesignadosCph    DimOrdenMeritoIntegranteCph[]    @relation("DimIntegranteDesignadoEn")
+  integrantesDesignadosCeetps DimOrdenMeritoIntegranteCeetps[] @relation("DimIntegranteDesignadoEnCeetps")
   @@index([tipo, estado])
   @@index([efector, codigoRegistro])
   @@index([sesionId])
-  @@index([concursoLegacyId])
+  @@index([etapa])
   @@map("dim_concurso")
 }
 
 model DimConcursoCph {
-  id                      String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  concursoId              String      @unique @map("concurso_id") @db.Uuid
-  eeBaja                  String?     @map("ee_baja") @db.VarChar(150)
-  fechaBaja               DateTime?   @map("fecha_baja") @db.Date
-  eeConcurso              String?     @map("ee_concurso") @db.VarChar(150)
-  fechaEeConcurso         DateTime?   @map("fecha_ee_concurso") @db.Date
-  ifAutorizacion          String?     @map("if_autorizacion") @db.VarChar(150)
-  fechaAutorizacion       DateTime?   @map("fecha_autorizacion") @db.Date
-  tipoGestion             String?     @map("tipo_gestion") @db.VarChar(20)
-  subEstado               String?     @map("sub_estado") @db.VarChar(50)
-  subEstado3              String?     @map("sub_estado_3") @db.VarChar(50)
-  /// UUID del registro en `concursos_cph` (legacy). Sin FK formal.
-  concursoCphLegacyId     String?     @map("concurso_cph_legacy_id") @db.Uuid
-  createdAt               DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt               DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  concurso                DimConcurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
-  @@index([concursoCphLegacyId])
+  id                           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId                   String      @unique @map("concurso_id") @db.Uuid
+  // ── Baja / apertura ──────────────────────────────────────────────────────
+  fechaBaja                    DateTime?   @map("fecha_baja") @db.Date
+  ifAutorizacion               String?     @map("if_autorizacion") @db.VarChar(150)
+  fechaAutorizacion            DateTime?   @map("fecha_autorizacion") @db.Date
+  tipoGestion                  String?     @map("tipo_gestion") @db.VarChar(20)
+  subEstado                    String?     @map("sub_estado") @db.VarChar(50)
+  // ── Puesto solicitado ────────────────────────────────────────────────────
+  especialidadSolicitada       String?     @map("especialidad_solicitada") @db.VarChar(200)
+  puestoSolicitado             String?     @map("puesto_solicitado") @db.VarChar(200)
+  puestoCargoSolicitadoId      String?     @map("puesto_cargo_solicitado_id") @db.Uuid
+  listaPuestoId                Int?        @map("lista_puesto_id")
+  siglaSolicitada              String?     @map("sigla_solicitada") @db.VarChar(20)
+  codigoRegistroSolicitadoId   String?     @map("codigo_registro_solicitado_id") @db.Uuid
+  cambioEspecialidad           Boolean     @default(false) @map("cambio_especialidad")
+  motivoCambioEspecialidad     String?     @map("motivo_cambio_especialidad")
+  pendienteAutorizacion        Boolean     @default(false) @map("pendiente_autorizacion")
+  aprobadoDirector             Boolean     @default(false) @map("aprobado_director")
+  // ── Llamado / inscripción ────────────────────────────────────────────────
+  sorteoJurado                 DateTime?   @map("sorteo_jurado") @db.Date
+  disposicion                  String?     @db.VarChar(100)
+  fechaInscDesde               DateTime?   @map("fecha_insc_desde") @db.Date
+  fechaInscHasta               DateTime?   @map("fecha_insc_hasta") @db.Date
+  inscripcionCerrada           Boolean     @default(false) @map("inscripcion_cerrada")
+  fechaCierreInscripcion       DateTime?   @map("fecha_cierre_inscripcion") @db.Date
+  qInscriptos                  Int?        @map("q_inscriptos")
+  presentadosConfirmados       Boolean     @default(false) @map("presentados_confirmados")
+  // ── Examen / orden de mérito ─────────────────────────────────────────────
+  fechaExamen                  DateTime?   @map("fecha_examen") @db.Date
+  fechaOrdenMerito             DateTime?   @map("fecha_orden_merito") @db.Date
+  ordenMeritoConfirmado        Boolean     @default(false) @map("orden_merito_confirmado")
+  // ── IFACS / INSAL ────────────────────────────────────────────────────────
+  fechaIfacs                   DateTime?   @map("fecha_ifacs") @db.Date
+  fechaInsal                   DateTime?   @map("fecha_insal") @db.Date
+  ifacs                        String?     @db.VarChar(200)
+  insal                        String?     @db.VarChar(200)
+  insalAceptado                Boolean?    @map("insal_aceptado")
+  insalRechazados              String[]    @map("insal_rechazados")
+  // ── Designación ──────────────────────────────────────────────────────────
+  eeDesignacion                String?     @map("ee_designacion") @db.VarChar(150)
+  cargaDocumentacion           Boolean?    @map("carga_documentacion")
+  fechaAptoMedico              DateTime?   @map("fecha_apto_medico") @db.Date
+  fechaIte                     DateTime?   @map("fecha_ite") @db.Date
+  proyectoResolucion           Boolean?    @map("proyecto_resolucion")
+  resoALaFirma                 Boolean?    @map("reso_a_la_firma")
+  resolucionDesignacion        String?     @map("resolucion_designacion") @db.VarChar(100)
+  fechaResolucion              DateTime?   @map("fecha_resolucion") @db.Date
+  cargoSial                    String?     @map("cargo_sial") @db.VarChar(50)
+  personaDesignadaId           String?     @map("persona_designada_id") @db.Uuid
+  designadoRefCuil             String?     @map("designado_ref_cuil") @db.VarChar(11)
+  designadoRefNombre           String?     @map("designado_ref_nombre") @db.VarChar(200)
+  designadoRefIdSialRol        String?     @map("designado_ref_id_sial_rol") @db.VarChar(50)
+  // ── Desierto ─────────────────────────────────────────────────────────────
+  dispoDesierta                String?     @map("dispo_desierta") @db.VarChar(50)
+  fechaDispoDesierta           DateTime?   @map("fecha_dispo_desierta") @db.Date
+  // ── Validación / suspensión ──────────────────────────────────────────────
+  suspendido                   Boolean     @default(false)
+  validado                     Boolean     @default(false)
+  validadoAt                   DateTime?   @map("validado_at") @db.Timestamptz(6)
+  validadoIdSialRol            String?     @map("validado_id_sial_rol") @db.VarChar(50)
+  // ── Salto OM ─────────────────────────────────────────────────────────────
+  saltoOmAt                    DateTime?   @map("salto_om_at") @db.Timestamptz(6)
+  saltoOmIntegranteId          String?     @map("salto_om_integrante_id") @db.Uuid
+  // ── Inscripto reservado ──────────────────────────────────────────────────
+  inscriptoReservadoId         String?     @unique @map("inscripto_reservado_id") @db.Uuid
+  // ── Timestamps ───────────────────────────────────────────────────────────
+  createdAt                    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // ── Relaciones ───────────────────────────────────────────────────────────
+  concurso                     DimConcurso              @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  puestoCargoSolicitado        PuestoCargo?             @relation("DimCphPuestoCargo", fields: [puestoCargoSolicitadoId], references: [id])
+  codigoRegistroSolicitado     CodigoRegistro?          @relation("DimCphCodigoRegistro", fields: [codigoRegistroSolicitadoId], references: [id])
+  personaDesignada             Persona?                 @relation("DimCphPersonaDesignada", fields: [personaDesignadaId], references: [id])
+  inscriptoReservado           DimInscriptoCph?         @relation("DimCphInscriptoReservado", fields: [inscriptoReservadoId], references: [id])
+  saltoOmIntegrante            DimOrdenMeritoIntegranteCph? @relation("DimCphSaltoOm", fields: [saltoOmIntegranteId], references: [id])
+  listaPuesto                  DimListaPuestos?         @relation("DimCphListaPuesto", fields: [listaPuestoId], references: [id])
+  // desiertos y sorteos van por dim_concurso (padre), no por este hijo
+  sorteosJurado                DimSorteoJuradoCph[]
+  inscriptos                   DimInscriptoCph[]        @relation("DimInscriptosDeConcurso")
+  ordenesMerito                DimOrdenMeritoCph[]
+
   @@map("dim_concurso_cph")
 }
 
 model DimConcursoCeetps {
   id                        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   concursoId                String      @unique @map("concurso_id") @db.Uuid
+  // ── Baja / apertura ──────────────────────────────────────────────────────
+  fechaBaja                 DateTime?   @map("fecha_baja") @db.Date
   expedienteConcurso        String?     @map("expediente_concurso") @db.VarChar(150)
   fechaCaratulacion         DateTime?   @map("fecha_caratulacion") @db.Date
   ifAutorizacion            String?     @map("if_autorizacion") @db.VarChar(150)
   fechaAutorizacion         DateTime?   @map("fecha_autorizacion") @db.Date
   tipoGestion               String?     @map("tipo_gestion") @db.VarChar(20)
   subEstado                 String?     @map("sub_estado") @db.VarChar(50)
-  /// UUID del registro en `concursos_ceetps` (legacy). Sin FK formal.
-  concursoCeetpsLegacyId    String?     @map("concurso_ceetps_legacy_id") @db.Uuid
+  suspendido                Boolean     @default(false)
+  pendienteAutorizacion     Boolean     @default(false) @map("pendiente_autorizacion")
+  inscripcionCerrada        Boolean     @default(false) @map("inscripcion_cerrada")
+  ordenMeritoConfirmado     Boolean     @default(false) @map("orden_merito_confirmado")
+  fechaInscDesde            DateTime?   @map("fecha_insc_desde") @db.Date
+  fechaInscHasta            DateTime?   @map("fecha_insc_hasta") @db.Date
+  fechaExamen               DateTime?   @map("fecha_examen") @db.Date
+  fechaOrdenMerito          DateTime?   @map("fecha_orden_merito") @db.Date
+  observaciones             String?
+  // ── Puesto solicitado ────────────────────────────────────────────────────
+  puestoSolicitado          String?     @map("puesto_solicitado") @db.VarChar(200)
+  puestoCargoSolicitadoId   String?     @map("puesto_cargo_solicitado_id") @db.Uuid
+  listaPuestoId             Int?        @map("lista_puesto_id")
+  cambioEspecialidad        Boolean     @default(false) @map("cambio_especialidad")
+  docCambioEspecialidad     String?     @map("doc_cambio_especialidad") @db.VarChar(500)
+  tipificadorOrigen         String?     @map("tipificador_origen") @db.VarChar(200)
+  // ── Llamado ──────────────────────────────────────────────────────────────
+  dispoLlamado              String?     @map("dispo_llamado") @db.VarChar(500)
+  cargaHoraria              Int?        @map("carga_horaria") @db.SmallInt
+  apertura2x18              Boolean     @default(false) @map("apertura_2x18")
+  informeApertura           String?     @map("informe_apertura") @db.VarChar(150)
+  expedienteConcurso2       String?     @map("expediente_concurso_2") @db.VarChar(150)
+  cantidadCargos            Int         @default(1) @map("cantidad_cargos")
+  // ── IFACS / INSAL ────────────────────────────────────────────────────────
+  fechaIfacs                DateTime?   @map("fecha_ifacs") @db.Date
+  fechaInsal                DateTime?   @map("fecha_insal") @db.Date
+  // ── Designación ──────────────────────────────────────────────────────────
+  expedienteDesignacion     String?     @map("expediente_designacion") @db.VarChar(150)
+  dispoDesignacion          String?     @map("dispo_designacion") @db.VarChar(500)
+  resolucionDesignacion     String?     @map("resolucion_designacion") @db.VarChar(500)
+  personaDesignadaId        String?     @map("persona_designada_id") @db.Uuid
+  puestoDesignado           String?     @map("puesto_designado") @db.VarChar(150)
+  estadoApto                String?     @map("estado_apto") @db.VarChar(100)
+  numeroAptoMedico          String?     @map("numero_apto_medico") @db.VarChar(100)
+  fechaProyectoDispo        DateTime?   @map("fecha_proyecto_dispo") @db.Date
+  altaSial                  Boolean?    @map("alta_sial")
+  codigoSial                String?     @map("codigo_sial") @db.VarChar(100)
+  // ── Desierto ─────────────────────────────────────────────────────────────
+  dispoDesierta             String?     @map("dispo_desierta") @db.VarChar(50)
+  fechaDispoDesierta        DateTime?   @map("fecha_dispo_desierta") @db.Date
+  // ── Timestamps ───────────────────────────────────────────────────────────
   createdAt                 DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  concurso                  DimConcurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
-  @@index([concursoCeetpsLegacyId])
+  // ── Relaciones ───────────────────────────────────────────────────────────
+  concurso                  DimConcurso  @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  puestoCargoSolicitado     PuestoCargo? @relation("DimCeetpsPuestoCargo", fields: [puestoCargoSolicitadoId], references: [id])
+  personaDesignada          Persona?     @relation("DimCeetpsPersonaDesignada", fields: [personaDesignadaId], references: [id])
+  listaPuesto               DimListaPuestos? @relation("DimCeetpsListaPuesto", fields: [listaPuestoId], references: [id])
+  inscriptos                DimInscriptoCeetps[]
+  miembrosJurado            DimMiembroJuradoCeetps[]
+  ordenesMerito             DimOrdenMeritoCeetps[]
+
   @@map("dim_concurso_ceetps")
+}
+
+// =============================================================================
+// DIM SATÉLITES DE CONCURSO
+// =============================================================================
+
+model DimConcursoDesierto {
+  id                    String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId            String      @map("concurso_id") @db.Uuid
+  nroRonda              Int         @map("nro_ronda")
+  dispoDesierta         String      @map("dispo_desierta") @db.VarChar(50)
+  fechaDispoDesierta    DateTime    @map("fecha_dispo_desierta") @db.Date
+  sorteoJurado          DateTime?   @map("sorteo_jurado") @db.Date
+  disposicion           String?     @db.VarChar(100)
+  fechaInscDesde        DateTime?   @map("fecha_insc_desde") @db.Date
+  fechaInscHasta        DateTime?   @map("fecha_insc_hasta") @db.Date
+  fechaExamen           DateTime?   @map("fecha_examen") @db.Date
+  fechaOrdenMerito      DateTime?   @map("fecha_orden_merito") @db.Date
+  qInscriptos           Int?        @map("q_inscriptos")
+  eeDesignacion         String?     @map("ee_designacion") @db.VarChar(150)
+  cargaDocumentacion    Boolean?    @map("carga_documentacion")
+  fechaAptoMedico       DateTime?   @map("fecha_apto_medico") @db.Date
+  fechaIte              DateTime?   @map("fecha_ite") @db.Date
+  proyectoResolucion    Boolean?    @map("proyecto_resolucion")
+  resoALaFirma          Boolean?    @map("reso_a_la_firma")
+  resolucionDesignacion String?     @map("resolucion_designacion") @db.VarChar(100)
+  fechaResolucion       DateTime?   @map("fecha_resolucion") @db.Date
+  cargoSial             String?     @map("cargo_sial") @db.VarChar(50)
+  observaciones         String?
+  registradoPorId       String?     @map("registrado_por_id") @db.Uuid
+  createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  concurso              DimConcurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  registradoPor         Usuario?    @relation("DimDesiertoRegistradoPor", fields: [registradoPorId], references: [id])
+
+  @@index([concursoId])
+  @@map("dim_concurso_desierto")
+}
+
+model DimSorteoJuradoCph {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId      String                @map("concurso_id") @db.Uuid
+  fechaSorteo     DateTime              @map("fecha_sorteo") @db.Date
+  semilla         String                @db.VarChar(64)
+  criterios       Json
+  ambito          String                @db.VarChar(20)
+  observaciones   String?
+  confirmado      Boolean               @default(false)
+  confirmadoAt    DateTime?             @map("confirmado_at") @db.Timestamptz(6)
+  confirmadoPorId String?               @map("confirmado_por_id") @db.Uuid
+  generadoPorId   String?               @map("generado_por_id") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  concurso        DimConcursoCph        @relation(fields: [concursoId], references: [concursoId])
+  miembros        DimMiembroJuradoCph[]
+  confirmadoPor   Usuario?              @relation("DimSorteoConfirmadoPor", fields: [confirmadoPorId], references: [id])
+  generadoPor     Usuario?              @relation("DimSorteoGeneradoPor", fields: [generadoPorId], references: [id])
+
+  @@index([concursoId])
+  @@map("dim_sorteo_jurado_cph")
+}
+
+model DimMiembroJuradoCph {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sorteoId           String             @map("sorteo_id") @db.Uuid
+  personaId          String?            @map("persona_id") @db.Uuid
+  rol                String             @db.VarChar(10)
+  orden              Int
+  apellidoNombre     String             @map("apellido_nombre") @db.VarChar(200)
+  cuil               String             @db.VarChar(11)
+  hospitalId         String?            @map("hospital_id") @db.Uuid
+  hospitalNombre     String?            @map("hospital_nombre") @db.VarChar(200)
+  puesto             String?            @db.VarChar(200)
+  reparticion        String?            @db.VarChar(200)
+  especialidad       String?            @db.VarChar(200)
+  ambito             String             @db.VarChar(20)
+  reglaAplicada      Int?               @map("regla_aplicada")
+  cumpleEspecialidad Boolean            @default(false) @map("cumple_especialidad")
+  esConduccion       Boolean            @default(false) @map("es_conduccion")
+  antiguedadAnios    Int?               @map("antiguedad_anios")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  sorteo             DimSorteoJuradoCph @relation(fields: [sorteoId], references: [id], onDelete: Cascade)
+  persona            Persona?           @relation(fields: [personaId], references: [id])
+
+  @@index([sorteoId])
+  @@map("dim_miembro_jurado_cph")
+}
+
+model DimMiembroJuradoCeetps {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId     String             @map("concurso_id") @db.Uuid
+  personaId      String?            @map("persona_id") @db.Uuid
+  rol            String             @db.VarChar(10)
+  orden          Int
+  apellidoNombre String             @map("apellido_nombre") @db.VarChar(200)
+  cuil           String             @db.VarChar(11)
+  especialidad   String?            @db.VarChar(200)
+  observaciones  String?
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  concurso       DimConcursoCeetps  @relation(fields: [concursoId], references: [concursoId])
+  persona        Persona?           @relation(fields: [personaId], references: [id])
+
+  @@index([concursoId])
+  @@map("dim_miembro_jurado_ceetps")
+}
+
+model DimInscriptoCph {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId      String          @map("concurso_id") @db.Uuid
+  personaId       String?         @map("persona_id") @db.Uuid
+  apellido        String          @db.VarChar(120)
+  nombre          String          @db.VarChar(120)
+  dni             String?         @db.VarChar(20)
+  cuil            String?         @db.VarChar(20)
+  sexo            String?         @db.VarChar(4)
+  fechaNacimiento DateTime?       @map("fecha_nacimiento") @db.Date
+  nacionalidad    String?         @db.VarChar(80)
+  telefono        String?         @db.VarChar(40)
+  email           String?         @db.VarChar(200)
+  titulo          String?         @db.VarChar(200)
+  matricula       String?         @db.VarChar(80)
+  especialidad    String?         @db.VarChar(200)
+  presentoExamen  Boolean         @default(false) @map("presento_examen")
+  nota            Float?
+  ordenMerito     Int?            @map("orden_merito")
+  observaciones   String?
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  concurso        DimConcursoCph  @relation("DimInscriptosDeConcurso", fields: [concursoId], references: [concursoId], onDelete: Cascade)
+  persona         Persona?        @relation(fields: [personaId], references: [id])
+  reservadoEn     DimConcursoCph? @relation("DimCphInscriptoReservado")
+
+  @@index([concursoId])
+  @@index([cuil])
+  @@index([personaId])
+  @@map("dim_inscripto_cph")
+}
+
+model DimInscriptoCeetps {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId      String             @map("concurso_id") @db.Uuid
+  personaId       String?            @map("persona_id") @db.Uuid
+  apellido        String             @db.VarChar(120)
+  nombre          String             @db.VarChar(120)
+  dni             String?            @db.VarChar(20)
+  cuil            String?            @db.VarChar(20)
+  sexo            String?            @db.VarChar(4)
+  fechaNacimiento DateTime?          @map("fecha_nacimiento") @db.Date
+  nacionalidad    String?            @db.VarChar(80)
+  telefono        String?            @db.VarChar(40)
+  email           String?            @db.VarChar(200)
+  titulo          String?            @db.VarChar(200)
+  matricula       String?            @db.VarChar(80)
+  especialidad    String?            @db.VarChar(200)
+  presentoExamen  Boolean            @default(false) @map("presento_examen")
+  nota            Float?
+  ordenMerito     Int?               @map("orden_merito")
+  observaciones   String?
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  concurso        DimConcursoCeetps  @relation(fields: [concursoId], references: [concursoId], onDelete: Cascade)
+  persona         Persona?           @relation(fields: [personaId], references: [id])
+
+  @@index([concursoId])
+  @@index([cuil])
+  @@index([personaId])
+  @@map("dim_inscripto_ceetps")
+}
+
+model DimOrdenMeritoCph {
+  id               String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId       String                        @map("concurso_id") @db.Uuid
+  especialidad     String                        @db.VarChar(200)
+  puesto           String?                       @db.VarChar(200)
+  expediente       String?                       @db.VarChar(200)
+  fechaPublicacion DateTime                      @map("fecha_publicacion") @db.Date
+  fechaVencimiento DateTime                      @map("fecha_vencimiento") @db.Date
+  fechaProrroga    DateTime?                     @map("fecha_prorroga") @db.Date
+  estado           DimEstadoOrdenMerito          @default(vigente)
+  observaciones    String?
+  createdAt        DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  concurso         DimConcursoCph                @relation(fields: [concursoId], references: [concursoId])
+  integrantes      DimOrdenMeritoIntegranteCph[]
+
+  @@index([concursoId])
+  @@index([especialidad, estado])
+  @@map("dim_orden_merito_cph")
+}
+
+model DimOrdenMeritoIntegranteCph {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ordenMeritoId        String             @map("orden_merito_id") @db.Uuid
+  personaId            String?            @map("persona_id") @db.Uuid
+  cuil                 String             @db.VarChar(11)
+  apellidoNombre       String             @map("apellido_nombre") @db.VarChar(200)
+  especialidad         String?            @db.VarChar(200)
+  posicion             Int
+  designado            Boolean            @default(false)
+  concursoDesignadoId  String?            @map("concurso_designado_id") @db.Uuid
+  anulado              Boolean            @default(false)
+  motivoAnulado        String?            @map("motivo_anulado") @db.VarChar(300)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  ordenMerito          DimOrdenMeritoCph  @relation(fields: [ordenMeritoId], references: [id], onDelete: Cascade)
+  persona              Persona?           @relation(fields: [personaId], references: [id])
+  concursoDesignado    DimConcurso?       @relation("DimIntegranteDesignadoEn", fields: [concursoDesignadoId], references: [id])
+  saltosOm             DimConcursoCph[]   @relation("DimCphSaltoOm")
+
+  @@unique([ordenMeritoId, posicion])
+  @@unique([ordenMeritoId, cuil])
+  @@index([cuil])
+  @@map("dim_orden_merito_integrante_cph")
+}
+
+model DimOrdenMeritoCeetps {
+  id               String                           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId       String                           @map("concurso_id") @db.Uuid
+  especialidad     String                           @db.VarChar(200)
+  puesto           String?                          @db.VarChar(200)
+  expediente       String?                          @db.VarChar(200)
+  fechaPublicacion DateTime                         @map("fecha_publicacion") @db.Date
+  fechaVencimiento DateTime                         @map("fecha_vencimiento") @db.Date
+  fechaProrroga    DateTime?                        @map("fecha_prorroga") @db.Date
+  estado           DimEstadoOrdenMerito             @default(vigente)
+  observaciones    String?
+  createdAt        DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  concurso         DimConcursoCeetps                @relation(fields: [concursoId], references: [concursoId])
+  integrantes      DimOrdenMeritoIntegranteCeetps[]
+
+  @@index([concursoId])
+  @@index([especialidad, estado])
+  @@map("dim_orden_merito_ceetps")
+}
+
+model DimOrdenMeritoIntegranteCeetps {
+  id                   String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ordenMeritoId        String                @map("orden_merito_id") @db.Uuid
+  personaId            String?               @map("persona_id") @db.Uuid
+  cuil                 String                @db.VarChar(11)
+  apellidoNombre       String                @map("apellido_nombre") @db.VarChar(200)
+  especialidad         String?               @db.VarChar(200)
+  posicion             Int
+  designado            Boolean               @default(false)
+  concursoDesignadoId  String?               @map("concurso_designado_id") @db.Uuid
+  anulado              Boolean               @default(false)
+  motivoAnulado        String?               @map("motivo_anulado") @db.VarChar(300)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  ordenMerito          DimOrdenMeritoCeetps  @relation(fields: [ordenMeritoId], references: [id], onDelete: Cascade)
+  persona              Persona?              @relation(fields: [personaId], references: [id])
+  concursoDesignado    DimConcurso?          @relation("DimIntegranteDesignadoEnCeetps", fields: [concursoDesignadoId], references: [id])
+
+  @@unique([ordenMeritoId, posicion])
+  @@unique([ordenMeritoId, cuil])
+  @@index([cuil])
+  @@map("dim_orden_merito_integrante_ceetps")
+}
+
+model DimEtiquetaCargo {
+  etiquetaId   String    @map("etiqueta_id") @db.Uuid
+  codigoCargo  String    @map("codigo_cargo") @db.VarChar(30)
+  etiqueta     Etiqueta  @relation(fields: [etiquetaId], references: [id], onDelete: Cascade)
+  cargo        DimCargos @relation(fields: [codigoCargo], references: [codigoCargo], onDelete: Cascade)
+
+  @@id([etiquetaId, codigoCargo])
+  @@index([codigoCargo])
+  @@map("dim_etiquetas_cargo")
+}
+
+model DimEtiquetaConcurso {
+  etiquetaId  String      @map("etiqueta_id") @db.Uuid
+  concursoId  String      @map("concurso_id") @db.Uuid
+  etiqueta    Etiqueta    @relation(fields: [etiquetaId], references: [id], onDelete: Cascade)
+  concurso    DimConcurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+
+  @@id([etiquetaId, concursoId])
+  @@index([concursoId])
+  @@map("dim_etiquetas_concurso")
 }
 model DimCargaKpisPeriodo {
   id            Int            @id @default(autoincrement())
@@ -1874,6 +2330,24 @@ model PouEspecialidadMapeo {
   @@map("pou_especialidad_mapeo")
 }
 
+
+// Estado del padre dim_concurso — unificado para CPH y CEETPS.
+// CPH:    no_iniciado → activo → finalizado | suspendido
+// CEETPS: no_iniciado → autorizado → en_proceso → finalizado | suspendido
+// 'suspendido' cubre tanto el CPH suspendido/desierto como el CEETPS desierto.
+enum DimEstadoConcurso {
+  no_iniciado
+  autorizado
+  activo
+  finalizado
+  suspendido
+}
+
+enum DimEstadoOrdenMerito {
+  vigente
+  prorrogada
+  vencida
+}
 
 enum EstadoCargo {
   vigente

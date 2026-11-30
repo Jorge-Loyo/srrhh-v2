@@ -1,0 +1,244 @@
+import type { FastifyInstance } from 'fastify'
+import multipart from '@fastify/multipart'
+import { authenticate } from '../../shared/middleware/auth.middleware.js'
+import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
+import { AppError } from '../../shared/errors/AppError.js'
+import {
+  dimConcursosCphQuerySchema,
+  dimPatchConcursoCphSchema,
+  dimSuspenderConcursoCphSchema,
+  dimDeclararDesiertoSchema,
+  dimDesignarCphSchema,
+  dimAsignarDesignadoCphSchema,
+  dimGenerarSorteoJuradoSchema,
+  dimInscriptoSchema,
+  dimInscriptoPatchSchema,
+  dimPublicarInscripcionSchema,
+  dimPublicarExamenSchema,
+} from './dim-concursos-cph.schema.js'
+import {
+  listDimConcursosCphService,
+  getDimConcursoCphByIdService,
+  patchDimConcursoCphService,
+  suspenderDimConcursoCphService,
+  declararDesiertoDimCphService,
+  designarDimConcursoCphService,
+  asignarDesignadoDimCphService,
+} from './dim-concursos-cph.service.js'
+import {
+  listDimInscriptosCphService,
+  createDimInscriptoCphService,
+  updateDimInscriptoCphService,
+  deleteDimInscriptoCphService,
+  cerrarInscripcionDimCphService,
+  reabrirInscripcionDimCphService,
+  publicarExamenDimCphService,
+  confirmarPresentadosDimCphService,
+  revertirPresentadosDimCphService,
+  confirmarOrdenMeritoDimCphService,
+  revertirOrdenMeritoDimCphService,
+} from './dim-inscriptos-cph.service.js'
+import {
+  getDimJuradoVigenteService,
+  generarDimSorteoJuradoService,
+  confirmarDimSorteoService,
+  revertirConfirmacionDimSorteoService,
+  cancelarDimSorteoService,
+} from './dim-sorteoJurado.service.js'
+
+const WRITE = { modulo: 'dim-concursos-cph', accion: 'editar' }
+
+export async function dimConcursosCphRoutes(app: FastifyInstance) {
+  await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024 } })
+  app.addHook('preHandler', authenticate)
+
+  // GET / — listado paginado
+  app.get('/', async (req, reply) => {
+    const query = dimConcursosCphQuerySchema.parse(req.query)
+    return reply.send(await listDimConcursosCphService(query, { soloEtapa1Superada: true }))
+  })
+
+  // GET /:id
+  app.get<{ Params: { id: string } }>('/:id', async (req, reply) => {
+    return reply.send({ data: await getDimConcursoCphByIdService(req.params.id) })
+  })
+
+  // PATCH /:id
+  app.patch<{ Params: { id: string } }>(
+    '/:id',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const usuarioId = (req as any).user?.id as string | undefined
+      if (!usuarioId) throw AppError.unauthorized('Sesion requerida')
+      const body = dimPatchConcursoCphSchema.parse(req.body)
+      return reply.send({ data: await patchDimConcursoCphService(req.params.id, body, usuarioId) })
+    },
+  )
+
+  // POST /:id/suspender
+  app.post<{ Params: { id: string } }>(
+    '/:id/suspender',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimSuspenderConcursoCphSchema.parse(req.body ?? {})
+      return reply.send({ data: await suspenderDimConcursoCphService(req.params.id, body) })
+    },
+  )
+
+  // POST /:id/declarar-desierto
+  app.post<{ Params: { id: string } }>(
+    '/:id/declarar-desierto',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimDeclararDesiertoSchema.parse(req.body)
+      return reply.send({ data: await declararDesiertoDimCphService(req.params.id, body, (req as any).user.id) })
+    },
+  )
+
+  // POST /:id/designar
+  app.post<{ Params: { id: string } }>(
+    '/:id/designar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimDesignarCphSchema.parse(req.body)
+      return reply.send({ data: await designarDimConcursoCphService(req.params.id, body) })
+    },
+  )
+
+  // POST /:id/asignar-designado
+  app.post<{ Params: { id: string } }>(
+    '/:id/asignar-designado',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimAsignarDesignadoCphSchema.parse(req.body)
+      return reply.send({ data: await asignarDesignadoDimCphService(req.params.id, body) })
+    },
+  )
+
+  // ── Jurado ────────────────────────────────────────────────────────────────
+  app.get<{ Params: { id: string } }>('/:id/jurado', async (req, reply) => {
+    return reply.send({ data: await getDimJuradoVigenteService(req.params.id) })
+  })
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/generar-sorteo',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimGenerarSorteoJuradoSchema.parse(req.body)
+      return reply.send({ data: await generarDimSorteoJuradoService(req.params.id, body, (req as any).user?.id ?? null) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/jurado/confirmar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await confirmarDimSorteoService(req.params.id, (req as any).user?.id ?? null) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/jurado/revertir',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await revertirConfirmacionDimSorteoService(req.params.id) })
+    },
+  )
+
+  app.delete<{ Params: { id: string } }>(
+    '/:id/jurado',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await cancelarDimSorteoService(req.params.id) })
+    },
+  )
+
+  // ── Inscriptos ────────────────────────────────────────────────────────────
+  app.get<{ Params: { id: string } }>('/:id/inscriptos', async (req, reply) => {
+    return reply.send({ data: await listDimInscriptosCphService(req.params.id) })
+  })
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/inscriptos',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimInscriptoSchema.parse(req.body)
+      return reply.send({ data: await createDimInscriptoCphService(req.params.id, body) })
+    },
+  )
+
+  app.patch<{ Params: { id: string; inscriptoId: string } }>(
+    '/:id/inscriptos/:inscriptoId',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimInscriptoPatchSchema.parse(req.body)
+      return reply.send({ data: await updateDimInscriptoCphService(req.params.id, req.params.inscriptoId, body) })
+    },
+  )
+
+  app.delete<{ Params: { id: string; inscriptoId: string } }>(
+    '/:id/inscriptos/:inscriptoId',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await deleteDimInscriptoCphService(req.params.id, req.params.inscriptoId) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/inscripciones/cerrar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimPublicarInscripcionSchema.parse(req.body ?? {})
+      return reply.send({ data: await cerrarInscripcionDimCphService(req.params.id, body) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/inscripciones/reabrir',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await reabrirInscripcionDimCphService(req.params.id) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/examen/publicar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimPublicarExamenSchema.parse(req.body ?? {})
+      return reply.send({ data: await publicarExamenDimCphService(req.params.id, body.fechaExamen) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/presentados/confirmar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await confirmarPresentadosDimCphService(req.params.id) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/presentados/revertir',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await revertirPresentadosDimCphService(req.params.id) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/orden-merito/confirmar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await confirmarOrdenMeritoDimCphService(req.params.id) })
+    },
+  )
+
+  app.post<{ Params: { id: string } }>(
+    '/:id/orden-merito/revertir',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await revertirOrdenMeritoDimCphService(req.params.id) })
+    },
+  )
+}
