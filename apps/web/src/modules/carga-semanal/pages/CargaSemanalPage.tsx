@@ -200,7 +200,7 @@ export function CargaSemanalPage() {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="border-b border-gray-200">
-                  {['Tipo','Archivo','Filas','Estado','Usuario','Fecha',''].map((h) => (
+                  {['Tipo','Archivo','Estado','Fecha',''].map((h) => (
                     <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">{h}</th>
                   ))}
                 </tr>
@@ -218,9 +218,6 @@ export function CargaSemanalPage() {
                     <td className="px-3 py-2 font-mono text-xs text-gray-600 max-w-[180px] truncate">
                       {s.archivos[0]?.filename ?? '—'}
                     </td>
-                    <td className="px-3 py-2 text-xs text-right tabular-nums">
-                      {s.archivos[0]?.filas != null ? s.archivos[0].filas.toLocaleString('es-AR') : '—'}
-                    </td>
                     <td className="px-3 py-2 text-xs">
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO[s.estado]}`}>
                         {s.estado === 'procesando'              ? '⏳ procesando'
@@ -234,7 +231,6 @@ export function CargaSemanalPage() {
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-xs text-gray-500">{s.username ?? '—'}</td>
                     <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">
                       {new Date(s.createdAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}
                     </td>
@@ -282,7 +278,7 @@ export function CargaSemanalPage() {
                   </tr>
                   {expandido[s.id] && tieneConciliacion && (
                     <tr key={`${s.id}-conc`} className="bg-gray-50">
-                      <td colSpan={7} className="px-4 pb-3">
+                      <td colSpan={5} className="px-4 pb-3">
                         <CardConciliacion informe={informe} />
                       </td>
                     </tr>
