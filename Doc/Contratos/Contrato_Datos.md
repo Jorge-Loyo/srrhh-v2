@@ -1195,6 +1195,181 @@ Incidencias detectadas automáticamente al confirmar una carga semanal. Origen d
 
 ---
 
+### `dim_concurso` — Padre unificado
+
+Tabla central del mundo dim_*. Contiene los datos transversales a CPH y CEETPS.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `tipo` | ENUM `TipoConcurso` | `cph` \| `ceetps` |
+| `motivo_origen` | VARCHAR(30) | `alta_por_baja` \| `nuevo_cargo` \| etc. |
+| `efector` | VARCHAR(20) | FK → `dim_efectores.sigla` |
+| `codigo_registro` | VARCHAR(10) | Carrera |
+| `literal_puesto` | VARCHAR(200) | |
+| `especialidad` | VARCHAR(200)? | |
+| `codigo_cargo` | VARCHAR(30)? | |
+| `estado` | VARCHAR(20) | `no_iniciado` \| `activo` \| `finalizado` \| `suspendido` |
+| `etapa` | SMALLINT? | 1..5 |
+| `ee_baja` | VARCHAR(150)? | Expediente de baja |
+| `ee_creacion` | VARCHAR(150)? | Expediente de creación |
+| `ee_concurso` | VARCHAR(150)? | Expediente del concurso |
+| `fecha_ee_concurso` | DATE? | |
+| `fecha_inicio` | DATE? | |
+| `observaciones` | TEXT? | |
+| `sesion_id` | UUID? | FK → `dim_carga_sesiones` |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+**Índices:** `(tipo, estado)`, `(efector, codigo_registro)`, `(sesion_id)`, `(etapa)`
+
+---
+
+### `dim_concurso_cph` — Datos específicos CPH
+
+Relación 1:1 con `dim_concurso` (solo existe si `tipo = 'cph'`). Ver `ESTRUCTURA_BD.md` para el detalle completo de campos del wizard.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID UNIQUE | FK → `dim_concurso` CASCADE |
+| `fecha_baja` | DATE? | |
+| `if_autorizacion` | VARCHAR(150)? | |
+| `tipo_gestion` | VARCHAR(20)? | `interno` \| `externo` |
+| `sub_estado` | VARCHAR(50)? | |
+| `disposicion` | VARCHAR(100)? | |
+| `fecha_insc_desde` | DATE? | |
+| `fecha_insc_hasta` | DATE? | |
+| `inscripcion_cerrada` | BOOLEAN | default false |
+| `orden_merito_confirmado` | BOOLEAN | default false |
+| `persona_designada_id` | UUID? | FK → `personas` |
+| `inscripto_reservado_id` | UUID? | FK → `dim_inscripto_cph` |
+| `validado` | BOOLEAN | default false |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_concurso_ceetps` — Datos específicos CEETPS
+
+Relación 1:1 con `dim_concurso` (solo existe si `tipo = 'ceetps'`). Ver `ESTRUCTURA_BD.md` para el detalle completo.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID UNIQUE | FK → `dim_concurso` CASCADE |
+| `fecha_baja` | DATE? | |
+| `tipo_gestion` | VARCHAR(20)? | |
+| `sub_estado` | VARCHAR(50)? | |
+| `persona_designada_id` | UUID? | FK → `personas` |
+| `cantidad_cargos` | INT | default 1 |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_concurso_desierto` — Rondas desiertas (solo CPH)
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` |
+| `nro_ronda` | INT | |
+| `dispo_desierta` | VARCHAR(50) | |
+| `fecha_dispo_desierta` | DATE | |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_sorteo_jurado_cph`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` |
+| `fecha_sorteo` | DATE | |
+| `semilla` | VARCHAR(64) | Permite reproducir/auditar el sorteo |
+| `criterios` | JSONB | |
+| `ambito` | VARCHAR(20) | `hospital` \| `red` |
+| `confirmado` | BOOLEAN | default false |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_miembro_jurado_cph` y `dim_miembro_jurado_ceetps`
+
+Integrantes del jurado. Guardan snapshot del momento del sorteo (nombre, puesto, especialidad) para el acta.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `sorteo_id` / `concurso_id` | UUID | FK al sorteo (CPH) o al concurso (CEETPS) |
+| `persona_id` | UUID? | FK → `personas` |
+| `rol` | VARCHAR(10) | `titular` \| `suplente` |
+| `orden` | INT | |
+| `apellido_nombre` | VARCHAR(200) | Snapshot |
+| `cuil` | VARCHAR(11) | |
+| `especialidad` | VARCHAR(200)? | Snapshot |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_inscripto_cph` y `dim_inscripto_ceetps`
+
+Inscriptos a concurso. FK → `dim_concurso` CASCADE.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` CASCADE |
+| `persona_id` | UUID? | FK → `personas` |
+| `apellido` | VARCHAR(120) | |
+| `nombre` | VARCHAR(120) | |
+| `cuil` | VARCHAR(20)? | |
+| `especialidad` | VARCHAR(200)? | |
+| `presento_examen` | BOOLEAN | default false |
+| `nota` | FLOAT? | |
+| `orden_merito` | INT? | Calculado, no editable |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_orden_merito_cph` y `dim_orden_merito_ceetps`
+
+Órdenes de mérito. Reutilizables entre concursos de la misma especialidad (vigencia 6 meses).
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` |
+| `especialidad` | VARCHAR(200) | |
+| `fecha_publicacion` | DATE | |
+| `fecha_vencimiento` | DATE | `fecha_publicacion` + 6 meses |
+| `fecha_prorroga` | DATE? | +60 días opcional |
+| `estado` | VARCHAR(20) | `vigente` \| `prorrogada` \| `vencida` |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+### `dim_orden_merito_integrante_cph` y `dim_orden_merito_integrante_ceetps`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `orden_merito_id` | UUID | FK → orden de mérito CASCADE |
+| `persona_id` | UUID? | FK → `personas` |
+| `cuil` | VARCHAR(11) | |
+| `apellido_nombre` | VARCHAR(200) | |
+| `posicion` | INT | 1 = primero |
+| `designado` | BOOLEAN | default false |
+| `concurso_designado_id` | UUID? | FK → `dim_concurso` (trazabilidad reutilización) |
+| `anulado` | BOOLEAN | default false |
+| `created_at` | TIMESTAMPTZ | |
+
+> Ver `ESTRUCTURA_BD.md` para el detalle completo de todos los campos de las tablas dim_concurso_*.
+
+---
+
 ## Flujo incidencia → concurso → legacy (Fases 8 y 9)
 
 ### Origen: carga semanal

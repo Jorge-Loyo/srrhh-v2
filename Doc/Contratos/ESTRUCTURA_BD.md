@@ -1,16 +1,26 @@
 # Estructura de BD — Esquema dim_* (target)
 
-Documento de referencia del esquema estrella `dim_*` una vez completada la
-migración. Describe cada tabla, sus campos y las relaciones entre ellas.
-Las tablas legacy (`concursos`, `concursos_cph`, `concursos_ceetps` y
-satélites) no aparecen aquí; este documento describe únicamente el estado
-final.
+Documento de referencia del esquema `dim_*` completo. Describe cada tabla, sus campos y las relaciones entre ellas.
+
+> **Referencia cruzada:** `Contrato_Datos.md` es la fuente de verdad operativa completa (incluye tablas legacy, padrón, personas, cargos, etc.). Este documento se enfoca en el esquema `dim_*` — tanto el mundo de concursos como el de carga semanal.
 
 ---
 
 ## Árbol de relaciones
 
 ```
+── Carga semanal ──────────────────────────────────────────────────────────
+dim_carga_sesiones
+├── dim_carga_archivos        1:N
+├── dim_carga_diffs           1:N
+├── dim_pou_ocupacion         (actualizada al confirmar)
+│   └── dim_pou_ocupacion_puestos  1:N
+├── dim_organigrama           (reemplazada al confirmar)
+├── dim_puestos               (actualizada al confirmar)
+│   └── dim_actividad_hechos   1:N
+└── dim_incidencias           1:N  (generadas al confirmar cargos/bajas)
+
+── Concursos dim_* ────────────────────────────────────────────────────────
 dim_concurso  (padre)
 ├── dim_concurso_cph          1:1  (solo si tipo = 'cph')
 │   └── [campos del wizard CPH completo]
@@ -28,6 +38,10 @@ dim_concurso  (padre)
 │   └── dim_orden_merito_integrante_ceetps  1:N
 ├── dim_etiquetas_concurso    N:M  → etiquetas
 └── dim_incidencia            1:1  (origen de la incidencia que generó el concurso)
+
+── Maestras compartidas ───────────────────────────────────────────────────
+dim_efectores   (efectores — antes hospitales)
+dim_organigrama (estructura jerárquica — antes organigramas)
 
 concursos_asignados  (polimórfica, referenciaTipo = 'dim_concurso')
 ```
@@ -364,6 +378,119 @@ Misma estructura que `dim_orden_merito_cph`. FK → `dim_concurso`.
 
 Misma estructura que `dim_orden_merito_integrante_cph`.
 FK `orden_merito_id` → `dim_orden_merito_ceetps`.
+
+---
+
+## Tablas de carga semanal
+
+### `dim_efectores`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `sigla` | VARCHAR(20) UNIQUE | Código del efector |
+| `nombre` | VARCHAR(200) | |
+| `universo_totalizador` | VARCHAR(100) | `Hospitales` \| `APS` \| `Nivel Central` \| `SAME` \| `Bienestar` |
+| `tipo` | VARCHAR(100)? | Subtipo del efector |
+| `activo` | BOOLEAN | |
+
+---
+
+### `dim_organigrama`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `lvl` | INTEGER | Nivel de profundidad |
+| `tipo` | VARCHAR(50) | Tipo de nodo |
+| `codigo_reparticion` | VARCHAR(20) UNIQUE | Clave de cruce contra cargos |
+| `desc_rep` | VARCHAR(200)? | |
+| `sigla` | VARCHAR(20) | FK lógica → `dim_efectores.sigla` |
+| `padre` | VARCHAR(100)? | Código del nodo padre (`ROOT` si es raíz) |
+| `path` | VARCHAR(600) | |
+| `path_nombres` | VARCHAR(1200) | |
+| `universo_totalizador` | VARCHAR(100)? | |
+| `regimen_empleo` | VARCHAR(200)? | |
+
+---
+
+### `dim_puestos`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `id_sial_rol` | VARCHAR(12) UNIQUE | ID del rol en SIAL |
+| `cuil` | VARCHAR(11)? | |
+| `hospital_sigla` | VARCHAR(20)? | FK → `dim_efectores.sigla` |
+| `literal_puesto` | VARCHAR(200)? | |
+| `especialidad` | VARCHAR(200)? | |
+| `codigo_registro` | VARCHAR(10)? | |
+| `regimen_empleo` | VARCHAR(100)? | |
+| `situacion_revista` | VARCHAR(100)? | |
+| `fecha_desde` | DATE? | |
+| `fecha_hasta` | DATE? | NULL = activo |
+
+---
+
+### `dim_actividad_hechos`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `id_sial_rol` | VARCHAR(12) | FK → `dim_puestos` |
+| `fecha_desde` | DATE | |
+| `fecha_hasta` | DATE? | NULL = activo |
+| `sesion_id` | UUID | FK → `dim_carga_sesiones` |
+
+---
+
+### `dim_pou_ocupacion`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `sigla` | VARCHAR(20) | FK → `dim_efectores.sigla` |
+| `perfil` | VARCHAR(200) | |
+| `especialidad` | VARCHAR(200) | |
+| `dotacion_total` | INTEGER? | |
+| `activos` | INTEGER? | |
+| `vacantes` | INTEGER? | |
+
+**Único:** `(sigla, perfil, especialidad)`
+
+---
+
+### `dim_carga_sesiones`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `estado` | ENUM | `procesando` \| `pendiente_confirmacion` \| `completado` \| `error` |
+| `informe` | JSONB? | Resumen de cambios por tipo |
+| `error_msg` | TEXT? | |
+| `usuario_id` | UUID? | FK → `dim_usuarios` |
+| `created_at` | TIMESTAMPTZ | |
+| `finalizado_at` | TIMESTAMPTZ? | |
+
+---
+
+### `dim_incidencias`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `tipo` | ENUM | `baja_gestionable` \| `puesto_nuevo_gestionable` |
+| `estado` | ENUM | `pendiente` \| `resuelta` \| `descartada` |
+| `sesion_id` | UUID | FK → `dim_carga_sesiones` CASCADE |
+| `id_sial_rol` | VARCHAR(12)? | |
+| `codigo_registro` | VARCHAR(10) | |
+| `efector` | VARCHAR(20) | FK → `dim_efectores.sigla` |
+| `literal_puesto` | VARCHAR(200) | |
+| `especialidad` | VARCHAR(200)? | |
+| `cuil` | VARCHAR(11)? | |
+| `concurso_id` | UUID? UNIQUE | FK → `dim_concurso` |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
 
 ---
 
