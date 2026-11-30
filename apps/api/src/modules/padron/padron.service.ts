@@ -1,4 +1,4 @@
-﻿import { randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { Agent as HttpAgent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
 import FormData from 'form-data'
@@ -43,9 +43,9 @@ import {
 import { derivarRegimenId } from './derivarRegimen.js'
 import { estadoActivoAcumuladoSql } from '../kpis/kpis.service.js'
 import {
-  calcConcursoCph,
-  type ConcursoCphCalcInput,
-} from '../concursos-cph/concursosCph.calc.js'
+  calcDimConcursoCph,
+  type DimConcursoCphCalcInput,
+} from '../dim-concursos-cph/dim-concursosCph.calc.js'
 import type { DiffQuery } from './padron.schema.js'
 import {
   parseFechaDDMMYYYY,
@@ -67,13 +67,13 @@ import {
   evaluarBajaSialRequerida,
 } from './padron.diff.helpers.js'
 
-// Re-exportados para compatibilidad y para que otros módulos usen la única
+// Re-exportados para compatibilidad y para que otros m?dulos usen la ?nica
 // fuente de los helpers del diff.
 export { parseFechaDDMMYYYY, toISO, stripCompletado, categoriaBaja, CENTINELA_ISO }
 
-// Prefijos que se aprueban automáticamente al subir el padrón:
+// Prefijos que se aprueban autom?ticamente al subir el padr?n:
 // Residentes (RES), Docentes (DOC) y Autoridades Superiores (AS-*)
-// no pasan por revisión de este departamento.
+// no pasan por revisi?n de este departamento.
 function esAutoAprobable(datos: Record<string, string>): boolean {
   const prefijo = prefijoDeCargo({
     escalafon: datos.escalafon ?? null,
@@ -82,17 +82,17 @@ function esAutoAprobable(datos: Record<string, string>): boolean {
   return ['RES', 'RB', 'RPB', 'RES-J', 'DOC', 'AS'].includes(prefijo) || prefijo.startsWith('AS-')
 }
 
-// Buffer ya resuelto por el route handler — ver comentario en padron.routes.ts
-// sobre por qué no se recibe el MultipartFile crudo acá (el stream tiene que
-// consumirse mientras el part está activo en el iterador de request.parts()).
+// Buffer ya resuelto por el route handler ? ver comentario en padron.routes.ts
+// sobre por qu? no se recibe el MultipartFile crudo ac? (el stream tiene que
+// consumirse mientras el part est? activo en el iterador de request.parts()).
 interface UploadedFile {
   buffer: Buffer
   filename: string
   mimetype: string
 }
 
-// Formas mínimas de las filas que necesitamos de cada modelo — ver comentario
-// junto a su uso en aprobarSnapshotService() sobre por qué se anotan a mano
+// Formas m?nimas de las filas que necesitamos de cada modelo ? ver comentario
+// junto a su uso en aprobarSnapshotService() sobre por qu? se anotan a mano
 // en vez de importar los tipos generados de @prisma/client.
 interface HospitalRow {
   id: string
@@ -104,20 +104,20 @@ interface EscalafonRow {
   nombre: string
 }
 
-// Busca un Escalafon activo por nombre, insensible a mayúsculas/tildes (regla
-// del proyecto, @srrhh/normalizacion — mismo criterio que ya usa
+// Busca un Escalafon activo por nombre, insensible a may?sculas/tildes (regla
+// del proyecto, @srrhh/normalizacion ? mismo criterio que ya usa
 // resolverPuestoCargo.ts para puesto/especialidad desde S21). Prisma no
-// soporta lower(unaccent()) nativo en el `where`, así que esto reemplaza el
-// `findFirst({ where: { nombre } })` exacto que, al no matchear el padrón
-// trayendo el nombre con otro casing, generaba catálogo duplicado (ver
-// scripts/fix_escalafones_duplicados_casing.sql — bug ya corregido en datos,
+// soporta lower(unaccent()) nativo en el `where`, as? que esto reemplaza el
+// `findFirst({ where: { nombre } })` exacto que, al no matchear el padr?n
+// trayendo el nombre con otro casing, generaba cat?logo duplicado (ver
+// scripts/fix_escalafones_duplicados_casing.sql ? bug ya corregido en datos,
 // esto evita que vuelva a pasar).
 async function buscarEscalafonPorNombre(tx: PrismaTx, nombre: string): Promise<EscalafonRow | null> {
   if (!nombre) return null
-  // Mismo criterio que normalizarTexto (minúscula + sin tilde + espacios
-  // colapsados + trim) pero en SQL, para no traer todo el catálogo acá.
-  // El escalafón CPH tiene dos nombres según el estado de la base (actual "Nueva Carrera Prof. Hosp" /
-  // nueva "Nueva Carrera Profesional Hospitalaria"): el padrón puede traer cualquiera de los dos.
+  // Mismo criterio que normalizarTexto (min?scula + sin tilde + espacios
+  // colapsados + trim) pero en SQL, para no traer todo el cat?logo ac?.
+  // El escalaf?n CPH tiene dos nombres seg?n el estado de la base (actual "Nueva Carrera Prof. Hosp" /
+  // nueva "Nueva Carrera Profesional Hospitalaria"): el padr?n puede traer cualquiera de los dos.
   const claves = nombresEscalafonEquivalentes(nombre).map((n) => normalizarTexto(n))
   const rows = await tx.$queryRaw<EscalafonRow[]>`
     SELECT id, nombre FROM escalafones
@@ -147,10 +147,10 @@ interface OcupacionFinalRow {
     especialidadLegacy: string | null
     hospital: { sigla: string }
     escalafon: { nombre: string }
-    // FASE 2 (histórico denso): el paso 7 incluye el código de registro para
+    // FASE 2 (hist?rico denso): el paso 7 incluye el c?digo de registro para
     // evaluar el filtro gestionable en memoria (esCargoGestionable) sobre la
     // rama del '83'. Opcional porque otro consumidor de OcupacionFinalRow (la
-    // gestión individual de un id_sial, ~L4369) no lo necesita ni lo incluye.
+    // gesti?n individual de un id_sial, ~L4369) no lo necesita ni lo incluye.
     codigoRegistro?: { codigo: string } | null
   }
 }
@@ -160,23 +160,23 @@ type PrismaTx = Omit<
   '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'
 >
 
-// Hallazgo crítico (revisión Sprint 2, 2026-08-24): prisma.$transaction sin
-// { timeout } usa el default de Prisma (5000ms — verificado contra
-// @prisma/client/runtime/library.d.ts de la versión instalada). Tanto
+// Hallazgo cr?tico (revisi?n Sprint 2, 2026-08-24): prisma.$transaction sin
+// { timeout } usa el default de Prisma (5000ms ? verificado contra
+// @prisma/client/runtime/library.d.ts de la versi?n instalada). Tanto
 // runPipeline() como aprobarSnapshotService() pueden tocar decenas de miles
-// de filas en una sola corrida (la primera aprobación contra un Postgres
-// recién migrado, en particular: Cargo empieza vacío, así que calcularDiff()
-// marca TODO el padrón — hasta ~48k filas, ver Sprint 0 — como "nuevo"). Con
-// el default de 5s cualquier transacción así hace rollback total con
+// de filas en una sola corrida (la primera aprobaci?n contra un Postgres
+// reci?n migrado, en particular: Cargo empieza vac?o, as? que calcularDiff()
+// marca TODO el padr?n ? hasta ~48k filas, ver Sprint 0 ? como "nuevo"). Con
+// el default de 5s cualquier transacci?n as? hace rollback total con
 // P2028 antes de terminar. TRANSACTION_TIMEOUT_MS da un margen generoso;
-// el resto del fix (más abajo) es evitar N queries secuenciales por fila para
-// que en la práctica ni haga falta acercarse a ese límite.
+// el resto del fix (m?s abajo) es evitar N queries secuenciales por fila para
+// que en la pr?ctica ni haga falta acercarse a ese l?mite.
 const TRANSACTION_OPTS = { timeout: 10 * 60_000, maxWait: 10_000 }
 
 // createMany / "WHERE x IN (...)" con decenas de miles de valores puede
-// superar el límite de parámetros de Postgres (65535) en una sola sentencia.
-// Prisma no siempre lo trocea por vos de forma transparente, así que se hace
-// a mano acá — barato cuando el array es chico (una sola vuelta), necesario
+// superar el l?mite de par?metros de Postgres (65535) en una sola sentencia.
+// Prisma no siempre lo trocea por vos de forma transparente, as? que se hace
+// a mano ac? ? barato cuando el array es chico (una sola vuelta), necesario
 // cuando es grande.
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = []
@@ -184,22 +184,22 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out
 }
 
-// Repoblado del resumen KPI (kpis_dotacion_snapshot) de un mes dado. Extraído
-// del paso 8 del aprobar (Opción A §5.3) para reusarlo al gestionar un id_sial
+// Repoblado del resumen KPI (kpis_dotacion_snapshot) de un mes dado. Extra?do
+// del paso 8 del aprobar (Opci?n A ?5.3) para reusarlo al gestionar un id_sial
 // nuevo en incidencias: borra TODAS las filas del mes de `fecha` (incluida
 // la fila '(total)') y reinserta desde estadoActivoAcumuladoSql(mes, mes),
 // misma fuente que la consulta individual (kpis.service), de modo que tarjetas,
-// consulta individual y backfill reconcilien por construcción. Recibe el `tx`
-// para correr dentro de la transacción del caller (si el populate falla, hace
-// rollback junto con el resto de la operación). NO cambia el comportamiento del
+// consulta individual y backfill reconcilien por construcci?n. Recibe el `tx`
+// para correr dentro de la transacci?n del caller (si el populate falla, hace
+// rollback junto con el resto de la operaci?n). NO cambia el comportamiento del
 // paso 8: el `tx.padronSnapshot.update({...estado:'aprobado'...})` se queda en
 // el caller (el aprobar), porque estadoActivoAcumuladoSql filtra snapshots
-// aprobado y el snapshot debe marcarse aprobado ANTES de llamar a esta función.
+// aprobado y el snapshot debe marcarse aprobado ANTES de llamar a esta funci?n.
 export async function repopularKpiDotacionMes(tx: PrismaTx, fecha: Date) {
   const mes = fecha.toISOString().slice(0, 7) // YYYY-MM
 
   // Borra TODAS las filas del mes (incluida la fila '(total)') antes de
-  // reinsertar, para que "el último padrón del mes pise al anterior" y la PK
+  // reinsertar, para que "el ?ltimo padr?n del mes pise al anterior" y la PK
   // (fecha, codigo_registro, situacion_revista) no choque.
   await tx.$executeRaw(
     Prisma.sql`
@@ -208,7 +208,7 @@ export async function repopularKpiDotacionMes(tx: PrismaTx, fecha: Date) {
       `,
   )
 
-  // Filas por (codigo, estado) — series NO disjuntas, count(DISTINCT cuil) —
+  // Filas por (codigo, estado) ? series NO disjuntas, count(DISTINCT cuil) ?
   // + la fila reservada '(total)' por carrera (count(DISTINCT cuil) de la
   // carrera en cualquier estado, NO la suma de los estados). El estado sale de
   // estadoActivoAcumuladoSql(mes, mes), misma fuente que la consulta individual.
@@ -245,8 +245,8 @@ const httpAgent = new HttpAgent({ keepAlive: true, maxSockets: 4 })
 const httpsAgent = new HttpsAgent({ keepAlive: true, maxSockets: 4 })
 const python = axios.create({
   baseURL: env.PYTHON_SERVICE_URL,
-  // S22/Opción B: el procesamiento del padrón corre como job async en el
-  // Dotaneitor; cada request API↔Python es corta (arrancar el job y leer el
+  // S22/Opci?n B: el procesamiento del padr?n corre como job async en el
+  // Dotaneitor; cada request API?Python es corta (arrancar el job y leer el
   // estado son operaciones de ms). Timeout default 30 s; la descarga del
   // parquet usa un override por-request de 60 s (DESCARGA_TIMEOUT_MS).
   timeout: 30_000,
@@ -254,14 +254,14 @@ const python = axios.create({
   httpsAgent,
 })
 
-// ── Constantes del flujo async del padrón (Opción B) ──────────────────────────
-const JOB_POLL_INTERVAL_MS = 3_000 // cada cuánto Node pollea GET /job/{id}
+// -- Constantes del flujo async del padr?n (Opci?n B) --------------------------
+const JOB_POLL_INTERVAL_MS = 3_000 // cada cu?nto Node pollea GET /job/{id}
 const JOB_POLL_TIMEOUT_MS = 15 * 60_000 // tope total de espera del polling (15 min)
-const PAGE_DESCARGA = 5_000 // tamaño de página al descargar el parquet (orden de chunk(diffs,2000))
+const PAGE_DESCARGA = 5_000 // tama?o de p?gina al descargar el parquet (orden de chunk(diffs,2000))
 const DESCARGA_TIMEOUT_MS = 60_000 // timeout por-request SOLO para la descarga (mueve datos)
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-// Primera línea legible de un error (sin el traceback que el Dotaneitor adjunta).
+// Primera l?nea legible de un error (sin el traceback que el Dotaneitor adjunta).
 const firstLine = (s: string | null | undefined): string => (s ?? '').split('\n')[0]!.trim()
 
 // Errores de red transitorios del contenedor Python que ameritan reintento.
@@ -269,7 +269,7 @@ const ERRORES_RED_TRANSITORIOS = new Set(['ECONNRESET', 'ECONNABORTED', 'ETIMEDO
 
 // Reintenta una llamada al Dotaneitor ante un corte de socket transitorio
 // (hasta `intentos` veces, con backoff corto). No reintenta errores HTTP con
-// respuesta (4xx/5xx del servicio), solo fallos de conexión.
+// respuesta (4xx/5xx del servicio), solo fallos de conexi?n.
 async function conReintentoRed<T>(fn: () => Promise<T>, intentos = 3): Promise<T> {
   let ultimoError: unknown
   for (let i = 0; i < intentos; i++) {
@@ -288,7 +288,7 @@ async function conReintentoRed<T>(fn: () => Promise<T>, intentos = 3): Promise<T
   throw ultimoError
 }
 
-// ─── helpers ─────────────────────────────────────────────────────────────────
+// --- helpers -----------------------------------------------------------------
 
 async function getSnapshotOrThrow(id: string) {
   const snapshot = await prisma.padronSnapshot.findUnique({ where: { id } })
@@ -296,10 +296,10 @@ async function getSnapshotOrThrow(id: string) {
   return snapshot
 }
 
-// ─── Guarda contra padrón parcial ────────────────────────────────────────────
-// Trae el total del ÚLTIMO snapshot aprobado (el más reciente por fechaAsignada),
+// --- Guarda contra padr?n parcial --------------------------------------------
+// Trae el total del ?LTIMO snapshot aprobado (el m?s reciente por fechaAsignada),
 // excluyendo opcionalmente un snapshot (el propio al re-chequear en aprobar).
-// Devuelve null si no hay aprobado previo (la guarda no aplica — primer padrón).
+// Devuelve null si no hay aprobado previo (la guarda no aplica ? primer padr?n).
 async function totalUltimoSnapshotAprobado(excluirId?: string): Promise<number | null> {
   const ultimo = await prisma.padronSnapshot.findFirst({
     where: { estado: 'aprobado', ...(excluirId ? { id: { not: excluirId } } : {}) },
@@ -309,18 +309,18 @@ async function totalUltimoSnapshotAprobado(excluirId?: string): Promise<number |
   return ultimo?.totalRegistros ?? null
 }
 
-// Arma el texto de advertencia de padrón chico: incluye conteos, porcentaje y la
-// explicación operativa. Fuente única del mensaje (lo usa runPipeline para
+// Arma el texto de advertencia de padr?n chico: incluye conteos, porcentaje y la
+// explicaci?n operativa. Fuente ?nica del mensaje (lo usa runPipeline para
 // persistir la advertencia y aprobarSnapshotService para el error del bloqueo).
 function mensajeAdvertenciaRatio(totalNuevo: number, totalReferencia: number, ratio: number): string {
   const pct = Math.round(ratio * 1000) / 10 // 1 decimal
-  return `Este padrón trae ${totalNuevo} registros vs ${totalReferencia} del último aprobado (${pct}%) — posible exportación parcial del SIAL. Confirmá el override para aprobar igual.`
+  return `Este padr?n trae ${totalNuevo} registros vs ${totalReferencia} del ?ltimo aprobado (${pct}%) ? posible exportaci?n parcial del SIAL. Confirm? el override para aprobar igual.`
 }
 
-// Evalúa el ratio de tamaño del padrón nuevo contra el último aprobado y arma la
+// Eval?a el ratio de tama?o del padr?n nuevo contra el ?ltimo aprobado y arma la
 // advertencia si corresponde. `ratio`/`advertencia` son null cuando la guarda no
 // aplica (sin aprobado previo) o el ratio es normal. `excluirId` se usa al
-// re-chequear en la aprobación para no compararse contra sí mismo.
+// re-chequear en la aprobaci?n para no compararse contra s? mismo.
 async function evaluarRatioContraUltimoAprobado(
   totalNuevo: number,
   excluirId?: string,
@@ -334,10 +334,10 @@ async function evaluarRatioContraUltimoAprobado(
   return { ratio, advertencia, anomalo }
 }
 
-// ─── Guarda contra padrón sin baja SIAL de la semana ─────────────────────────
-// Trae las fecha_archivo de los snapshots de baja SIAL "válidos" = SUBIDOS
-// (estado IN ('pendiente','aprobado') — decisión de negocio: basta que la baja
-// SIAL esté subida, no hace falta que esté aprobada). `estado` es varchar en DB
+// --- Guarda contra padr?n sin baja SIAL de la semana -------------------------
+// Trae las fecha_archivo de los snapshots de baja SIAL "v?lidos" = SUBIDOS
+// (estado IN ('pendiente','aprobado') ? decisi?n de negocio: basta que la baja
+// SIAL est? subida, no hace falta que est? aprobada). `estado` es varchar en DB
 // (no enum), por eso se consulta con $queryRaw, igual que listValidacionService.
 async function fechasBajaSialValidas(): Promise<Date[]> {
   const rows = await prisma.$queryRaw<{ fecha_archivo: Date }[]>`
@@ -347,13 +347,13 @@ async function fechasBajaSialValidas(): Promise<Date[]> {
   return rows.map((r) => r.fecha_archivo)
 }
 
-// ─── S2-19: diff calculado por Node contra Postgres ─────────────────────────
+// --- S2-19: diff calculado por Node contra Postgres -------------------------
 // Columnas del resultado de Dotaneitor que se comparan campo a campo.
 // Clave: nombre en el DataFrame Python (snake_case del COL_MAP). Valor: campo
-// en Cargo u Ocupacion para saber dónde vive ese dato en el modelo relacional.
+// en Cargo u Ocupacion para saber d?nde vive ese dato en el modelo relacional.
 // S22-9: el pipeline v2 ya NO produce agrupador / unificador_de_puestos /
-// estado (se eliminaron). Se sacan de la comparación para no marcar
-// modificaciones falsas (vendrían vacíos y marcarían "se vació" en masa).
+// estado (se eliminaron). Se sacan de la comparaci?n para no marcar
+// modificaciones falsas (vendr?an vac?os y marcar?an "se vaci?" en masa).
 const COLS_WATCH: Record<string, 'cargo' | 'ocupacion'> = {
   literal_puesto: 'cargo',
   especialidad: 'cargo',
@@ -369,26 +369,26 @@ const COLS_WATCH: Record<string, 'cargo' | 'ocupacion'> = {
   cod_situacion: 'ocupacion',
   cargo_desde: 'ocupacion',
   cargo_hasta: 'ocupacion',
-  // Bloqueo del rol (FEAT-001): fecha_bloqueo es la CONDICIÓN de bloqueo del
-  // puesto, no una situación de revista ni un estado. Es un valor que recalcula
+  // Bloqueo del rol (FEAT-001): fecha_bloqueo es la CONDICI?N de bloqueo del
+  // puesto, no una situaci?n de revista ni un estado. Es un valor que recalcula
   // en CADA carga: fecha presente = bloqueado; fecha ausente = desbloqueado. Por
   // eso entra al diff (se compara contra el valor guardado) y debe limpiarse a
-  // NULL cuando el padrón nuevo la trae vacía (desbloqueo). Va por la rama fecha
+  // NULL cuando el padr?n nuevo la trae vac?a (desbloqueo). Va por la rama fecha
   // (esCampoFechaOcupacion). bloq_motivo/bloqueo_comentario quedan FUERA de
-  // COLS_WATCH a propósito (cambio mínimo: solo la fecha gobierna el bloqueo;
+  // COLS_WATCH a prop?sito (cambio m?nimo: solo la fecha gobierna el bloqueo;
   // los comentarios se siguen seteando en altas pero no se diffean).
   fecha_bloqueo: 'ocupacion',
 }
 
 type RegistroPython = Record<string, unknown>
 
-// strVal se importa de padron.diff.helpers.js (única fuente del helper puro).
+// strVal se importa de padron.diff.helpers.js (?nica fuente del helper puro).
 
-// S22-9: comparación normalizada para el diff. El pipeline v2 normaliza todo a
-// minúscula/sin tilde, pero los datos ya cargados en la BD (de padrones viejos)
-// están en MAYÚSCULA/con tilde. Sin esto, el primer padrón tras el cambio marca
+// S22-9: comparaci?n normalizada para el diff. El pipeline v2 normaliza todo a
+// min?scula/sin tilde, pero los datos ya cargados en la BD (de padrones viejos)
+// est?n en MAY?SCULA/con tilde. Sin esto, el primer padr?n tras el cambio marca
 // ~todas las filas como "modificadas" por diferencias que son solo de formato.
-// Se compara minúscula + sin tilde + trim para contar solo cambios reales.
+// Se compara min?scula + sin tilde + trim para contar solo cambios reales.
 function normCmp(v: unknown): string {
   return strVal(v)
     .toLowerCase()
@@ -396,9 +396,9 @@ function normCmp(v: unknown): string {
     .replace(/[\u0300-\u036f]/g, '')
 }
 
-// Única fuente de verdad columna Python -> campo Prisma de Cargo, usada por
+// ?nica fuente de verdad columna Python -> campo Prisma de Cargo, usada por
 // calcularDiff y por el paso 6 de aprobarSnapshotService. codigo_de_registro
-// NO entra acá: se resuelve con una rama dedicada que lee codigoRegistro.codigo.
+// NO entra ac?: se resuelve con una rama dedicada que lee codigoRegistro.codigo.
 const CAMPOS_CARGO: Record<string, string> = {
   literal_puesto: 'literalPuesto',
   especialidad: 'especialidadLegacy',
@@ -406,7 +406,7 @@ const CAMPOS_CARGO: Record<string, string> = {
   descripcion_repa: 'descripcionRepa',
   agrupamiento: 'agrupamiento',
 }
-// Única fuente de verdad columna Python -> campo Prisma de Ocupacion.
+// ?nica fuente de verdad columna Python -> campo Prisma de Ocupacion.
 const CAMPOS_OCUPACION: Record<string, string> = {
   situacion_de_revista: 'situacionRevista',
   // FASE 5: 'estado' ya no mapea (ocupaciones.estado_persona eliminada).
@@ -417,38 +417,38 @@ const CAMPOS_OCUPACION: Record<string, string> = {
   cod_situacion: 'codSituacion',
   cargo_desde: 'cargoDesdeFecha',
   cargo_hasta: 'cargoHastaFecha',
-  fecha_bloqueo: 'fechaBloqueo', // FEAT-001: condición de bloqueo (rama fecha)
+  fecha_bloqueo: 'fechaBloqueo', // FEAT-001: condici?n de bloqueo (rama fecha)
 }
 
 async function calcularDiff(registros: RegistroPython[]) {
-  // Partición del padrón: carreras normales por id_sial (nuevosMap) y carreras
-  // desdobladas 24/07 por id_sial_rol (nuevosDesdobladosMap). Ver §3.1 del
-  // diseño: una fila 24/07 NUNCA entra a nuevosMap (no puede regenerar un
+  // Partici?n del padr?n: carreras normales por id_sial (nuevosMap) y carreras
+  // desdobladas 24/07 por id_sial_rol (nuevosDesdobladosMap). Ver ?3.1 del
+  // dise?o: una fila 24/07 NUNCA entra a nuevosMap (no puede regenerar un
   // cargo compartido por el camino id_sial).
   const { nuevosMap, nuevosDesdobladosMap } = particionarRegistros(registros)
 
-  // Estado actual en Postgres: Cargo + su ocupación más relevante. Se trae la
-  // VIGENTE (hasta IS NULL) si existe; si no, la última CERRADA (hasta más
-  // reciente). Esto permite detectar el caso "cargo presente en el padrón pero
-  // su ocupación quedó cerrada" para reabrirla (ver uso de `ocupCerrada` abajo).
-  // El orderBy pone las vigentes primero (hasta NULL) y, entre cerradas, la más
-  // reciente; take:1 deja exactamente la ocupación relevante.
+  // Estado actual en Postgres: Cargo + su ocupaci?n m?s relevante. Se trae la
+  // VIGENTE (hasta IS NULL) si existe; si no, la ?ltima CERRADA (hasta m?s
+  // reciente). Esto permite detectar el caso "cargo presente en el padr?n pero
+  // su ocupaci?n qued? cerrada" para reabrirla (ver uso de `ocupCerrada` abajo).
+  // El orderBy pone las vigentes primero (hasta NULL) y, entre cerradas, la m?s
+  // reciente; take:1 deja exactamente la ocupaci?n relevante.
   const cargosActuales = await prisma.cargo.findMany({
     // Solo cargos que provienen del SIAL (tienen id_sial). Los cargos de
-    // conducción vacantes derivados del organigrama (S24, origen='organigrama')
-    // NO tienen id_sial: nadie los ocupa, nunca estuvieron en el padrón. Si se
-    // incluyeran acá, el diff los marcaría como "eliminados" con idSialRol null
-    // y el createMany de padron_diff (id_sial_rol NOT NULL) fallaría con
+    // conducci?n vacantes derivados del organigrama (S24, origen='organigrama')
+    // NO tienen id_sial: nadie los ocupa, nunca estuvieron en el padr?n. Si se
+    // incluyeran ac?, el diff los marcar?a como "eliminados" con idSialRol null
+    // y el createMany de padron_diff (id_sial_rol NOT NULL) fallar?a con
     // "Argument `idSialRol` is missing". Se excluyen por id_sial IS NOT NULL.
     where: {
       estado: { in: ['vigente', 'validacion_vacante', 'no_vigente'] },
       idSial: { not: null },
       // Excluir SOLO los cargos 24/07 del circuito por id_sial (se procesan por
-      // id_sial_rol más abajo). Se usa NOT { relación: { in } } en vez de
-      // { relación: { notIn } } a propósito: el filtro positivo sobre una
-      // relación-a-uno OPCIONAL (codigoRegistroId nullable) excluiría las filas
-      // con codigo_registro_id NULL (regresión silenciosa); NOT preserva esos
-      // NULL. Ver §3.4 del diseño (hallazgo 3).
+      // id_sial_rol m?s abajo). Se usa NOT { relaci?n: { in } } en vez de
+      // { relaci?n: { notIn } } a prop?sito: el filtro positivo sobre una
+      // relaci?n-a-uno OPCIONAL (codigoRegistroId nullable) excluir?a las filas
+      // con codigo_registro_id NULL (regresi?n silenciosa); NOT preserva esos
+      // NULL. Ver ?3.4 del dise?o (hallazgo 3).
       NOT: { codigoRegistro: { codigo: { in: ['24', '07'] } } },
     },
     select: {
@@ -473,10 +473,10 @@ async function calcularDiff(registros: RegistroPython[]) {
           comision: true,
           repaComision: true,
           codSituacion: true,
-          cargoDesdeFecha: true, // fix bug fechas: el diff nunca las leía
+          cargoDesdeFecha: true, // fix bug fechas: el diff nunca las le?a
           cargoHastaFecha: true,
           fechaBloqueo: true, // FEAT-001: valor anterior del bloqueo para el diff
-          persona: { select: { activo: true } }, // criterio de baja nueva (DECISIÓN 2)
+          persona: { select: { activo: true } }, // criterio de baja nueva (DECISI?N 2)
         },
         take: 1,
       },
@@ -503,12 +503,12 @@ async function calcularDiff(registros: RegistroPython[]) {
   // Nuevos
   for (const idSial of nuevosIds) {
     if (actualesIds.has(idSial)) continue
-    // (si el id existe en actualesMap ya se saltó arriba; un id ausente de
+    // (si el id existe en actualesMap ya se salt? arriba; un id ausente de
     // actualesMap es un nuevo normal, no hay cargo no-vigente que filtrar)
     const r = nuevosMap.get(idSial)!
     const cuilYRol = strVal(r['CUIL Y ROL'] ?? r['cuil_y_rol'])
     // Para carreras normales (no desdobladas 24/07), el idSialRol del diff
-    // es siempre el idSial — el cuil_y_rol puede venir poblado en el padrón
+    // es siempre el idSial ? el cuil_y_rol puede venir poblado en el padr?n
     // pero ocupaciones.id_sial_rol guarda solo el idSial para estas carreras.
     const idSialRol = idSial
     diffs.push({
@@ -520,22 +520,22 @@ async function calcularDiff(registros: RegistroPython[]) {
         id_sial: idSial,
         cuil_y_rol: cuilYRol,
         ayn: strVal(r['AYN'] ?? r['ayn']),
-        // Reportado (2026-08-25): Documento/Especialidad vacíos en /personas —
-        // numero_doc/tipo_doc nunca se capturaban acá pese a existir en el
+        // Reportado (2026-08-25): Documento/Especialidad vac?os en /personas ?
+        // numero_doc/tipo_doc nunca se capturaban ac? pese a existir en el
         // Dotaneitor real (Dotaneitor.py rename_dict: NUM_DOC -> "NUMERO DOC",
         // TIP_DOC -> "TIPO DOC"). Se agregan para que aprobarSnapshotService
         // pueda escribirlos en Persona al crear.
         numero_doc: strVal(r['NUMERO DOC'] ?? r['numero_doc']),
         tipo_doc: strVal(r['TIPO DOC'] ?? r['tipo_doc']),
         // Mismo hallazgo, ronda 2 (2026-08-25): sexo/fecha de nacimiento/
-        // antigüedad tampoco se capturaban. SEXO no se renombra en
+        // antig?edad tampoco se capturaban. SEXO no se renombra en
         // Dotaneitor.py; FEC_NACIM -> "FECHA NACIMIENTO"; SALUD_1ER_CARGO ->
-        // "ANTIGÜEDAD" (rename_dict). Vienen como "DD/MM/YYYY" (string) del
-        // Excel real — se parsean en aprobarSnapshotService, no acá (acá
+        // "ANTIG?EDAD" (rename_dict). Vienen como "DD/MM/YYYY" (string) del
+        // Excel real ? se parsean en aprobarSnapshotService, no ac? (ac?
         // todo el JSON es string/string, sin tipos).
         sexo: strVal(r['SEXO'] ?? r['sexo']),
         fecha_nacimiento: strVal(r['FECHA NACIMIENTO'] ?? r['fecha_nacimiento']),
-        antiguedad: strVal(r['ANTIGÜEDAD'] ?? r['antiguedad']),
+        antiguedad: strVal(r['ANTIG?EDAD'] ?? r['antiguedad']),
         siglas: strVal(r['SIGLAS'] ?? r['siglas']),
         escalafon: strVal(r['ESCALAFON'] ?? r['escalafon']),
         literal_puesto: strVal(r['LITERAL PUESTO'] ?? r['literal_puesto']),
@@ -554,16 +554,16 @@ async function calcularDiff(registros: RegistroPython[]) {
         agrupamiento: strVal(r['AGRUPAMIENTO'] ?? r['agrupamiento']),
         // Campos de Ocupacion faltantes (2026-08-25)
         codigo_jefaturas: strVal(r['CODIGO JEFATURAS'] ?? r['codigo_jefaturas']),
-        // S22-12 Opción B: FK de jefatura resuelta por el pipeline. Se agrega al
+        // S22-12 Opci?n B: FK de jefatura resuelta por el pipeline. Se agrega al
         // allowlist de valorNuevo para que aprobarSnapshotService/aprobarTodosService/
-        // transferencia puedan leerla vía datos.cargo_jefatura_puesto_id (sin esto
+        // transferencia puedan leerla v?a datos.cargo_jefatura_puesto_id (sin esto
         // la FK nunca llega a la persistencia aunque viaje en rows). El pipeline la
         // emite solo en snake_case, igual que los otros ids resueltos.
         cargo_jefatura_puesto_id: strVal(r['cargo_jefatura_puesto_id']),
         // Bug A: especialidad_puesto_id resuelto por el Dotaneitor (pipeline 9.7c).
         // Se agrega al allowlist para que aprobarSnapshotService/aprobarDiffNuevoService/
-        // transferencia lo consuman vía datos.especialidad_puesto_id en vez de
-        // re-resolver la FK desde texto (doble resolución divergente). El pipeline
+        // transferencia lo consuman v?a datos.especialidad_puesto_id en vez de
+        // re-resolver la FK desde texto (doble resoluci?n divergente). El pipeline
         // lo emite solo en snake_case, igual que cargo_jefatura_puesto_id.
         especialidad_puesto_id: strVal(r['especialidad_puesto_id']),
         jefe_escalafon: strVal(r['JEFE ESCALAFON'] ?? r['jefe_escalafon']),
@@ -598,7 +598,7 @@ async function calcularDiff(registros: RegistroPython[]) {
     const ocup = actual.ocupaciones[0]
     const idSialRol = ocup?.idSialRol ?? idSial
     // Baja NUEVA de la semana (campo=null) vs ya estaba en baja (campo='baja_previa').
-    // Criterio: cargo vigente + ocupación vigente + persona.activo===true (DECISIÓN 2).
+    // Criterio: cargo vigente + ocupaci?n vigente + persona.activo===true (DECISI?N 2).
     const campoBaja = categoriaBaja(actual.estado, ocup)
     diffs.push({
       tipo: 'eliminado',
@@ -618,8 +618,8 @@ async function calcularDiff(registros: RegistroPython[]) {
     })
   }
 
-  // Modificados — usa las constantes de módulo CAMPOS_CARGO/CAMPOS_OCUPACION
-  // (única fuente, compartida con aprobarSnapshotService). codigo_de_registro
+  // Modificados ? usa las constantes de m?dulo CAMPOS_CARGO/CAMPOS_OCUPACION
+  // (?nica fuente, compartida con aprobarSnapshotService). codigo_de_registro
   // no entra a CAMPOS_CARGO: se resuelve con la rama dedicada de abajo.
   for (const idSial of nuevosIds) {
     if (!actualesIds.has(idSial)) continue
@@ -628,19 +628,19 @@ async function calcularDiff(registros: RegistroPython[]) {
     // No comparar/crear cambios sobre cargos ya dados de baja.
     if (actual.estado !== 'vigente') continue
     const ocup = actual.ocupaciones[0]
-    // Solo se comparan campos de ocupación contra una ocupación VIGENTE
-    // (hasta IS NULL). Si la única ocupación está cerrada, el marcador
+    // Solo se comparan campos de ocupaci?n contra una ocupaci?n VIGENTE
+    // (hasta IS NULL). Si la ?nica ocupaci?n est? cerrada, el marcador
     // __reabrir_ocupacion__ cubre la reapertura; comparar sus campos stale
-    // solo genera ruido (Decisión 5).
+    // solo genera ruido (Decisi?n 5).
     const ocupVigente = ocup && ocup.hasta == null ? ocup : null
     const cuilYRol = strVal(r['CUIL Y ROL'] ?? r['cuil_y_rol'])
     const idSialRol = ocup?.idSialRol ?? (cuilYRol ? `${idSial}-${cuilYRol}` : idSial)
 
-    // Reapertura: el cargo está en el padrón nuevo pero su ocupación quedó
+    // Reapertura: el cargo est? en el padr?n nuevo pero su ocupaci?n qued?
     // CERRADA (hasta != null) y no hay vigente. Es el bug que inactivaba
-    // personas cuyo rol seguía apareciendo (ver aprobarSnapshotService). Se
+    // personas cuyo rol segu?a apareciendo (ver aprobarSnapshotService). Se
     // emite un diff 'modificado' con el campo marcador `__reabrir_ocupacion__`
-    // que el aprobar interpreta para reabrir la ocupación y reactivar la
+    // que el aprobar interpreta para reabrir la ocupaci?n y reactivar la
     // persona. Se usa 'modificado' (no un tipo nuevo) para no migrar el enum
     // TipoDiff ni tocar la UI del diff.
     if (ocup && ocup.hasta != null) {
@@ -653,16 +653,16 @@ async function calcularDiff(registros: RegistroPython[]) {
       })
     }
 
-    // Bug A: marca si en esta fila se emitió algún cambio que RE-RESUELVE la FK
+    // Bug A: marca si en esta fila se emiti? alg?n cambio que RE-RESUELVE la FK
     // de especialidad en el aprobar (especialidad / literal_puesto / cod. registro,
     // en cualquiera de sus variantes 'completado:'). Solo entonces se emite el
     // marcador __especialidad_puesto_id__ (para no generar ruido en filas sin
-    // cambios de especialidad). Patrón análogo a __reabrir_ocupacion__.
+    // cambios de especialidad). Patr?n an?logo a __reabrir_ocupacion__.
     let reresuelveFkEspecialidad = false
     const CAMPOS_RERESUELVEN_FK = new Set(['especialidad', 'literal_puesto', 'codigo_de_registro'])
 
     for (const [colPython, tabla] of Object.entries(COLS_WATCH)) {
-      // No comparar campos de ocupación si no hay ocupación vigente.
+      // No comparar campos de ocupaci?n si no hay ocupaci?n vigente.
       if (tabla === 'ocupacion' && !ocupVigente) continue
 
       const colUpper =
@@ -673,7 +673,7 @@ async function calcularDiff(registros: RegistroPython[]) {
 
       const esFecha = esCampoFechaOcupacion(colPython)
       if (esFecha) {
-        // Fechas: comparar en ISO (partes UTC), almacenar strings (DECISIÓN 4).
+        // Fechas: comparar en ISO (partes UTC), almacenar strings (DECISI?N 4).
         const mappedOcup = CAMPOS_OCUPACION[colPython]
         const isoAnterior = toISO(
           ocupVigente ? (ocupVigente as Record<string, unknown>)[mappedOcup] : null,
@@ -692,7 +692,7 @@ async function calcularDiff(registros: RegistroPython[]) {
         continue
       }
 
-      // No-fecha: comparación normalizada (ignora capitalización/tilde).
+      // No-fecha: comparaci?n normalizada (ignora capitalizaci?n/tilde).
       let vAnterior = ''
       if (tabla === 'cargo') {
         if (colPython === 'codigo_de_registro') {
@@ -708,7 +708,7 @@ async function calcularDiff(registros: RegistroPython[]) {
         )
       }
       if (normCmp(vNueStr) !== normCmp(vAnterior)) {
-        // empty → value es un alta de dato (completado), no una modificación.
+        // empty ? value es un alta de dato (completado), no una modificaci?n.
         const esCompletado = strVal(vAnterior) === '' && vNueStr !== ''
         diffs.push({
           tipo: 'modificado',
@@ -717,7 +717,7 @@ async function calcularDiff(registros: RegistroPython[]) {
           valorAnterior: vAnterior || null,
           valorNuevo: vNueStr || null,
         })
-        // Bug A: este cambio dispara re-resolución de la FK en el aprobar.
+        // Bug A: este cambio dispara re-resoluci?n de la FK en el aprobar.
         if (CAMPOS_RERESUELVEN_FK.has(colPython)) reresuelveFkEspecialidad = true
       }
     }
@@ -725,9 +725,9 @@ async function calcularDiff(registros: RegistroPython[]) {
     // Bug A: marcador que transporta el especialidad_puesto_id ya resuelto por
     // el Dotaneitor hasta el paso 6 del aprobar (los diffs 'modificado' son
     // por-campo y no llevan el registro completo). Solo se emite si hubo un
-    // cambio que re-resuelve la FK y el pipeline trajo un id no vacío. El
+    // cambio que re-resuelve la FK y el pipeline trajo un id no vac?o. El
     // aprobar lo lee aparte (no entra a CAMPOS_CARGO/CAMPOS_OCUPACION) y, si no
-    // valida, cae al fallback por texto — comportamiento actual intacto.
+    // valida, cae al fallback por texto ? comportamiento actual intacto.
     const espPuestoIdDota = strVal(r['especialidad_puesto_id'])
     if (reresuelveFkEspecialidad && espPuestoIdDota) {
       diffs.push({
@@ -740,27 +740,27 @@ async function calcularDiff(registros: RegistroPython[]) {
     }
   }
 
-  // ── DESDOBLADO 24/07: matcheo por id_sial_rol (§3.2–§3.4 del diseño) ──────
+  // -- DESDOBLADO 24/07: matcheo por id_sial_rol (?3.2??3.4 del dise?o) ------
   // Toda la rama 24/07 empuja al MISMO array `diffs`. El resto de las carreras
-  // ya se procesó arriba por id_sial.
+  // ya se proces? arriba por id_sial.
   const idSialRolesNuevos24y07 = [...nuevosDesdobladosMap.keys()]
 
-  // Guard de tabla (§6): si llegan filas 24/07, la tabla desdoblado_mapeo_cargos
-  // (fuente de verdad del split) DEBE existir. Si no, el padrón 24/07 no se
-  // puede procesar con el split aplicado — error claro (el pipeline marca el
-  // snapshot en error) en vez de un críptico "relation does not exist".
+  // Guard de tabla (?6): si llegan filas 24/07, la tabla desdoblado_mapeo_cargos
+  // (fuente de verdad del split) DEBE existir. Si no, el padr?n 24/07 no se
+  // puede procesar con el split aplicado ? error claro (el pipeline marca el
+  // snapshot en error) en vez de un cr?ptico "relation does not exist".
   if (idSialRolesNuevos24y07.length > 0) {
     const [{ existe }] = await prisma.$queryRaw<{ existe: boolean }[]>(
       Prisma.sql`SELECT to_regclass('public.desdoblado_mapeo_cargos') IS NOT NULL AS existe`,
     )
     if (!existe)
       throw new Error(
-        'Falta la tabla desdoblado_mapeo_cargos; correr la curación de desdoblado antes de procesar padrones 24/07',
+        'Falta la tabla desdoblado_mapeo_cargos; correr la curaci?n de desdoblado antes de procesar padrones 24/07',
       )
   }
 
-  // Estado actual 24/07 keyed por id_sial_rol — fuente PRIMARIA: la ocupación
-  // (la identidad viva del rol) y su cargo 1:1. La ocupación viva gana sobre el
+  // Estado actual 24/07 keyed por id_sial_rol ? fuente PRIMARIA: la ocupaci?n
+  // (la identidad viva del rol) y su cargo 1:1. La ocupaci?n viva gana sobre el
   // mapeo.
   const ocupacionesDesdobladas = idSialRolesNuevos24y07.length
     ? await prisma.ocupacion.findMany({
@@ -802,10 +802,10 @@ async function calcularDiff(registros: RegistroPython[]) {
     ocupacionesDesdobladas.map((o) => [o.idSialRol, o]),
   )
 
-  // Respaldo: para los id_sial_rol que NO tienen ocupación viva, buscar el
-  // mapeo persistente y traer el cargo 1:1 por su código con la ocupación más
-  // relevante (misma heurística que cargosActuales: vigente primero, luego la
-  // cerrada más reciente).
+  // Respaldo: para los id_sial_rol que NO tienen ocupaci?n viva, buscar el
+  // mapeo persistente y traer el cargo 1:1 por su c?digo con la ocupaci?n m?s
+  // relevante (misma heur?stica que cargosActuales: vigente primero, luego la
+  // cerrada m?s reciente).
   const faltantesDesd = idSialRolesNuevos24y07.filter((r) => !actualesDesdMap.has(r))
   if (faltantesDesd.length > 0) {
     const mapeados = await prisma.$queryRaw<{ id_sial_rol: string; codigo_cargo: string }[]>(
@@ -852,11 +852,11 @@ async function calcularDiff(registros: RegistroPython[]) {
         },
       })
       if (!cargoMapeado) continue
-      // Fix 3 — rechazo defensivo de titular: si el cargo mapeado ya tiene una
-      // ocupación VIVA de OTRO id_sial_rol, es un cargo compartido preexistente
-      // (dato sucio). Entre un dato vacío y uno que no corresponde, el usuario
-      // prefiere vacío: NO se reusa el cargo compartido → el rol se degrada a
-      // alta 1:1 (no se setea actualesDesdMap, así el loop lo trata como alta).
+      // Fix 3 ? rechazo defensivo de titular: si el cargo mapeado ya tiene una
+      // ocupaci?n VIVA de OTRO id_sial_rol, es un cargo compartido preexistente
+      // (dato sucio). Entre un dato vac?o y uno que no corresponde, el usuario
+      // prefiere vac?o: NO se reusa el cargo compartido ? el rol se degrada a
+      // alta 1:1 (no se setea actualesDesdMap, as? el loop lo trata como alta).
       // Usa prisma (no tx), consistente con el resto del respaldo (fase de diff).
       const ocupAjena = await prisma.ocupacion.findFirst({
         where: {
@@ -874,7 +874,7 @@ async function calcularDiff(registros: RegistroPython[]) {
         continue
       }
       const ocup = cargoMapeado.ocupaciones[0]
-      // Adaptar al mismo shape de OcupDesdoblada (ocupación + cargo embebido).
+      // Adaptar al mismo shape de OcupDesdoblada (ocupaci?n + cargo embebido).
       const { ocupaciones: _oc, ...cargoSinOcup } = cargoMapeado
       actualesDesdMap.set(m.id_sial_rol, {
         idSialRol: m.id_sial_rol,
@@ -895,16 +895,16 @@ async function calcularDiff(registros: RegistroPython[]) {
     }
   }
 
-  // Altas / modificados 24/07 (§3.3). Loop sobre nuevosDesdobladosMap (clave
+  // Altas / modificados 24/07 (?3.3). Loop sobre nuevosDesdobladosMap (clave
   // id_sial_rol), paralelo a los de id_sial.
   for (const [idSialRol, r] of nuevosDesdobladosMap) {
     const actual = actualesDesdMap.get(idSialRol)
     if (tipoDiffDesdoblado(actual != null) === 'alta') {
-      // ── ALTA 1:1 (rol 24/07 nunca visto) ──
-      // Marcador __alta_desdoblada__ en `campo` (análogo a __reabrir_ocupacion__);
+      // -- ALTA 1:1 (rol 24/07 nunca visto) --
+      // Marcador __alta_desdoblada__ en `campo` (an?logo a __reabrir_ocupacion__);
       // no migra el enum TipoDiff. La allowlist del valorNuevo es la MISMA del
       // alta normal (incluye id_sial del titular como dato informativo para la
-      // UI; la creación del cargo 1:1 NO lo usa como clave — ver §4.1/§4.5).
+      // UI; la creaci?n del cargo 1:1 NO lo usa como clave ? ver ?4.1/?4.5).
       diffs.push({
         tipo: 'nuevo',
         idSialRol,
@@ -918,7 +918,7 @@ async function calcularDiff(registros: RegistroPython[]) {
           tipo_doc: strVal(r['TIPO DOC'] ?? r['tipo_doc']),
           sexo: strVal(r['SEXO'] ?? r['sexo']),
           fecha_nacimiento: strVal(r['FECHA NACIMIENTO'] ?? r['fecha_nacimiento']),
-          antiguedad: strVal(r['ANTIGÜEDAD'] ?? r['antiguedad']),
+          antiguedad: strVal(r['ANTIG?EDAD'] ?? r['antiguedad']),
           siglas: strVal(r['SIGLAS'] ?? r['siglas']),
           escalafon: strVal(r['ESCALAFON'] ?? r['escalafon']),
           literal_puesto: strVal(r['LITERAL PUESTO'] ?? r['literal_puesto']),
@@ -963,14 +963,14 @@ async function calcularDiff(registros: RegistroPython[]) {
       continue
     }
 
-    // ── MODIFICADO contra el cargo 1:1 correcto (actual.cargo / actual) ──
-    if (!actual) continue // inalcanzable (tipoDiffDesdoblado ya lo cubrió); narrowing TS
-    // Solo se compara contra el cargo VIGENTE con ocupación vigente; una
-    // ocupación cerrada se reabre con __reabrir_ocupacion__ (igual criterio que
-    // el loop por id_sial). Se duplica la lógica mínima de comparación acá
-    // (decisión del implementador, documentada en el commit): reusar el loop de
-    // id_sial habría requerido refactor de alto riesgo sin ganancia clara, dado
-    // que la fuente del "actual" es distinta (cargo embebido en la ocupación).
+    // -- MODIFICADO contra el cargo 1:1 correcto (actual.cargo / actual) --
+    if (!actual) continue // inalcanzable (tipoDiffDesdoblado ya lo cubri?); narrowing TS
+    // Solo se compara contra el cargo VIGENTE con ocupaci?n vigente; una
+    // ocupaci?n cerrada se reabre con __reabrir_ocupacion__ (igual criterio que
+    // el loop por id_sial). Se duplica la l?gica m?nima de comparaci?n ac?
+    // (decisi?n del implementador, documentada en el commit): reusar el loop de
+    // id_sial habr?a requerido refactor de alto riesgo sin ganancia clara, dado
+    // que la fuente del "actual" es distinta (cargo embebido en la ocupaci?n).
     const ocupVigente = actual.hasta == null ? actual : null
     if (actual.hasta != null) {
       diffs.push({
@@ -1037,7 +1037,7 @@ async function calcularDiff(registros: RegistroPython[]) {
     }
   }
 
-  // Bajas 24/07 (§3.4): un rol 24/07 vivo ausente del padrón nuevo es baja. Se
+  // Bajas 24/07 (?3.4): un rol 24/07 vivo ausente del padr?n nuevo es baja. Se
   // detecta por ausencia de su id_sial_rol en nuevosDesdobladosMap, NO por el
   // circuito id_sial (los clones tienen id_sial NULL).
   const vivos24y07 = await prisma.ocupacion.findMany({
@@ -1069,7 +1069,7 @@ async function calcularDiff(registros: RegistroPython[]) {
   })
   const presentesDesd = new Set(nuevosDesdobladosMap.keys())
   for (const o of vivos24y07) {
-    if (presentesDesd.has(o.idSialRol)) continue // sigue viniendo → no es baja
+    if (presentesDesd.has(o.idSialRol)) continue // sigue viniendo ? no es baja
     diffs.push({
       tipo: 'eliminado',
       idSialRol: o.idSialRol,
@@ -1077,7 +1077,7 @@ async function calcularDiff(registros: RegistroPython[]) {
       valorAnterior: JSON.stringify({
         id_sial: o.cargo.idSial, // puede ser NULL (clon desdoblado)
         codigo_cargo: o.cargo.codigo, // el RES-/DOC- del cargo 1:1
-        desdoblado: true, // marca para el listado de eliminados (§3.6)
+        desdoblado: true, // marca para el listado de eliminados (?3.6)
         estado_cargo: o.cargo.estado, // para clasificar sin id_sial
         cuil_y_rol: o.cuil ?? null,
         literal_puesto: o.cargo.literalPuesto,
@@ -1116,7 +1116,7 @@ async function setPaso(snapshotId: string, paso: string) {
   })
 }
 
-// ─── S2-18: cleanup al arrancar — marcar como error snapshots que quedaron procesando ───
+// --- S2-18: cleanup al arrancar ? marcar como error snapshots que quedaron procesando ---
 
 export async function cleanupSnapshotsProcesando() {
   const { count } = await prisma.padronSnapshot.updateMany({
@@ -1131,14 +1131,14 @@ export async function cleanupSnapshotsProcesando() {
     console.warn(`[padron] cleanup: ${count} snapshot(s) marcados como error por reinicio`)
 }
 
-// ─── S2-18: pipeline en background ───────────────────────────────────────────
+// --- S2-18: pipeline en background -------------------------------------------
 
 // S22-9: pipeline lineal. Una sola llamada a POST /procesar-padron (sin
 // /session + /normalizar + /procesar + /cruzar + /preview + polling). El
-// Dotaneitor devuelve el dataset completo ya resuelto contra el catálogo
+// Dotaneitor devuelve el dataset completo ya resuelto contra el cat?logo
 // (escalafon_id/puesto_cargo_id/especialidad_puesto_id, cargo_jefatura, campos
 // partidos). Node arma el diff sobre esas filas. Sigue en background: /upload
-// responde 202 y la experiencia de revisión/aprobación en /padron no cambia.
+// responde 202 y la experiencia de revisi?n/aprobaci?n en /padron no cambia.
 async function runPipeline(
   snapshotId: string,
   fileBuffer: Buffer,
@@ -1152,9 +1152,9 @@ async function runPipeline(
     form.append('snapshot_id', snapshotId)
 
     // Arranque del job: SIN conReintentoRed. El POST lanza un thread en el
-    // Dotaneitor; reintentar ante un corte de socket dispararía un SEGUNDO job
-    // que reprocesaría 48k filas en paralelo contra el catálogo (duplicados /
-    // contención). El arranque es barato (devuelve en segundos).
+    // Dotaneitor; reintentar ante un corte de socket disparar?a un SEGUNDO job
+    // que reprocesar?a 48k filas en paralelo contra el cat?logo (duplicados /
+    // contenci?n). El arranque es barato (devuelve en segundos).
     const {
       data: { job_id },
     } = await python
@@ -1165,7 +1165,7 @@ async function runPipeline(
       })
 
     // Polling corto a /job/{id} hasta done/error o agotar el tope total.
-    // GET idempotente → CON conReintentoRed (reintentar no crea trabajo nuevo).
+    // GET idempotente ? CON conReintentoRed (reintentar no crea trabajo nuevo).
     const result = await (async (): Promise<{ total: number; cols: string[] }> => {
       const deadline = Date.now() + JOB_POLL_TIMEOUT_MS
       while (Date.now() < deadline) {
@@ -1178,24 +1178,24 @@ async function runPipeline(
           ;({ data: job } = await conReintentoRed(() => python.get<typeof job>(`/job/${job_id}`)))
         } catch (e) {
           if (axios.isAxiosError(e) && e.response?.status === 404)
-            throw new Error('El job del Dotaneitor expiró o no existe')
+            throw new Error('El job del Dotaneitor expir? o no existe')
           throw e
         }
         if (job.status === 'done') return job.result!
         if (job.status === 'error') throw new Error('Dotaneitor: ' + firstLine(job.error))
         await sleep(JOB_POLL_INTERVAL_MS)
       }
-      throw new Error('El procesamiento del padrón superó el tiempo máximo de espera (15 min)')
+      throw new Error('El procesamiento del padr?n super? el tiempo m?ximo de espera (15 min)')
     })()
 
-    // Guard de negocio: un job done con total 0 NO es éxito — calcularDiff([])
-    // marcaría todos los cargos actuales como eliminados (bajas masivas).
-    if (!result.total) throw new Error('El padrón procesado no tiene filas')
+    // Guard de negocio: un job done con total 0 NO es ?xito ? calcularDiff([])
+    // marcar?a todos los cargos actuales como eliminados (bajas masivas).
+    if (!result.total) throw new Error('El padr?n procesado no tiene filas')
 
-    // El total real recién se conoce al terminar (el 202 fue con total 0).
-    // Guarda contra padrón parcial: se compara el total nuevo contra el del
-    // ÚLTIMO snapshot aprobado (referencia estable, no el último subido que
-    // podría ser otro parcial en error). Si el ratio cae bajo el umbral, se
+    // El total real reci?n se conoce al terminar (el 202 fue con total 0).
+    // Guarda contra padr?n parcial: se compara el total nuevo contra el del
+    // ?LTIMO snapshot aprobado (referencia estable, no el ?ltimo subido que
+    // podr?a ser otro parcial en error). Si el ratio cae bajo el umbral, se
     // persiste la advertencia en el snapshot para que sea visible ANTES de
     // aprobar; el bloqueo blando real se re-chequea en aprobarSnapshotService.
     const evalRatio = await evaluarRatioContraUltimoAprobado(result.total, snapshotId)
@@ -1213,9 +1213,9 @@ async function runPipeline(
       console.warn(`[padron] guarda ratio snapshotId=${snapshotId}: ${evalRatio.advertencia}`)
     }
 
-    // Descarga paginada del parquet (GET idempotente → CON conReintentoRed).
-    // Timeout por-request de 60 s, no el default de 30 s: cada página de 5.000
-    // filas mueve datos de verdad y necesita más margen.
+    // Descarga paginada del parquet (GET idempotente ? CON conReintentoRed).
+    // Timeout por-request de 60 s, no el default de 30 s: cada p?gina de 5.000
+    // filas mueve datos de verdad y necesita m?s margen.
     const registros: RegistroPython[] = []
     for (let page = 1; (page - 1) * PAGE_DESCARGA < result.total; page++) {
       const { data } = await conReintentoRed(() =>
@@ -1226,7 +1226,7 @@ async function runPipeline(
           )
           .catch((e: unknown) => {
             const m = e instanceof Error ? e.message : String(e)
-            throw new Error('No se pudo recuperar el resultado del padrón: ' + m)
+            throw new Error('No se pudo recuperar el resultado del padr?n: ' + m)
           }),
       )
       registros.push(...(data.rows ?? []))
@@ -1250,22 +1250,22 @@ async function runPipeline(
 
     await setPaso(snapshotId, 'guardando')
     await prisma.$transaction(async (tx: PrismaTx) => {
-      // Troceado (ver comentario de TRANSACTION_OPTS): un padrón nuevo contra
-      // un Postgres recién migrado puede generar hasta ~48k diffs "nuevo" en
-      // una sola corrida — un único createMany con esa cantidad de filas
-      // arriesga pasarse del límite de parámetros de Postgres.
+      // Troceado (ver comentario de TRANSACTION_OPTS): un padr?n nuevo contra
+      // un Postgres reci?n migrado puede generar hasta ~48k diffs "nuevo" en
+      // una sola corrida ? un ?nico createMany con esa cantidad de filas
+      // arriesga pasarse del l?mite de par?metros de Postgres.
       for (const lote of chunk(diffs, 2000)) {
         await tx.padronDiff.createMany({
           data: lote.map((d) => {
             if (d.tipo !== 'nuevo') return { ...d, snapshotId, aprobado: true }
             // Un alta desdoblada (24/07) se auto-aprueba por CARRERA, no por el
-            // texto del escalafón: si el diff llegó a __alta_desdoblada__ es
+            // texto del escalaf?n: si el diff lleg? a __alta_desdoblada__ es
             // porque esDesdoblado(codReg) dio true (Residencias/Docentes, que no
-            // pasan por revisión de este departamento). Así no queda bloqueada
-            // por una inconsistencia entre el escalafón y el cod_registro (§3.3).
+            // pasan por revisi?n de este departamento). As? no queda bloqueada
+            // por una inconsistencia entre el escalaf?n y el cod_registro (?3.3).
             const esDesdobladoDiff = d.campo === '__alta_desdoblada__'
-            // RES / DOC / AS-* se aprueban automáticamente — no requieren
-            // revisión manual de este departamento.
+            // RES / DOC / AS-* se aprueban autom?ticamente ? no requieren
+            // revisi?n manual de este departamento.
             const datos: Record<string, string> = JSON.parse(d.valorNuevo ?? '{}')
             const autoAprobado = esDesdobladoDiff ? true : esAutoAprobable(datos)
             return { ...d, snapshotId, aprobado: autoAprobado ? true : null }
@@ -1295,11 +1295,11 @@ async function runPipeline(
       .catch(() => {})
     console.error(`[padron] pipeline error snapshotId=${snapshotId}:`, msg)
   }
-  // Sin finally de limpieza de sesión: el pipeline lineal no crea sesión Python
+  // Sin finally de limpieza de sesi?n: el pipeline lineal no crea sesi?n Python
   // (el tmp del run lo borra el propio endpoint /procesar-padron al terminar).
 }
 
-// ─── S2-2 + S2-3 + S2-4 + S2-18 + S2-19: upload → dispara pipeline async ────
+// --- S2-2 + S2-3 + S2-4 + S2-18 + S2-19: upload ? dispara pipeline async ----
 
 export async function uploadPadronService(
   file: UploadedFile,
@@ -1314,11 +1314,11 @@ export async function uploadPadronService(
 
   const fileBuffer = file.buffer
 
-  // S22-9 / Opción B: el tramo API↔Python corre como job async en el Dotaneitor
+  // S22-9 / Opci?n B: el tramo API?Python corre como job async en el Dotaneitor
   // (runPipeline arranca el job, pollea /job/{id} y descarga el resultado
   // paginado). Sigue en background: /upload responde 202 y no se puede obtener
-  // totalRegistros antes de responder — arranca en 0 y runPipeline lo actualiza
-  // al terminar. Ya no se crea sesión Python.
+  // totalRegistros antes de responder ? arranca en 0 y runPipeline lo actualiza
+  // al terminar. Ya no se crea sesi?n Python.
   const snapshot = await prisma.padronSnapshot.create({
     data: {
       fechaAsignada: fechaDate,
@@ -1330,13 +1330,13 @@ export async function uploadPadronService(
     },
   })
 
-  // Disparar pipeline en background — no await
+  // Disparar pipeline en background ? no await
   void runPipeline(snapshot.id, fileBuffer, file.filename, file.mimetype)
 
   return { snapshotId: snapshot.id, fechaAsignada, totalRegistros: 0 }
 }
 
-// ─── S2-18: polling de estado ─────────────────────────────────────────────────
+// --- S2-18: polling de estado -------------------------------------------------
 
 export async function getSnapshotEstadoService(id: string) {
   const snapshot = await prisma.padronSnapshot.findUnique({
@@ -1347,7 +1347,7 @@ export async function getSnapshotEstadoService(id: string) {
   return snapshot
 }
 
-// ─── S2-5: listar snapshots + diff paginado ───────────────────────────────────
+// --- S2-5: listar snapshots + diff paginado -----------------------------------
 
 export async function listSnapshotsService() {
   return prisma.padronSnapshot.findMany({
@@ -1373,8 +1373,8 @@ export async function listSnapshotsService() {
 export async function getSnapshotDiffService(id: string, query: DiffQuery) {
   const snapshot = await getSnapshotOrThrow(id)
 
-  // Para "ya estaban en baja" (campo='baja_previa') con sub-pestaña: pre-calcular
-  // los idSialRol de esa clasificación (en_validacion/sin_persona, derivada del
+  // Para "ya estaban en baja" (campo='baja_previa') con sub-pesta?a: pre-calcular
+  // los idSialRol de esa clasificaci?n (en_validacion/sin_persona, derivada del
   // estado del cargo) y usarlos como filtro server-side para paginar/contar bien.
   // "Bajas nuevas" (campo IS NULL) no usa clasificacionEliminado.
   let idSialRolesFiltrados: string[] | null = null
@@ -1419,11 +1419,11 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
       .map((d) => d.idSialRol)
   }
 
-  // Precedencia de filtros por pestaña (ver diseño "Cambios de API"):
-  // - modificado + soloCompletados → campo LIKE 'completado:%'
-  // - modificado (resto) → NOT completado:% AND <> __reabrir_ocupacion__ (+ campo sub-tab)
-  // - eliminado + soloBajasNuevas → campo IS NULL
-  // - eliminado (resto) → campo='baja_previa' (+ clasificacionEliminado)
+  // Precedencia de filtros por pesta?a (ver dise?o "Cambios de API"):
+  // - modificado + soloCompletados ? campo LIKE 'completado:%'
+  // - modificado (resto) ? NOT completado:% AND <> __reabrir_ocupacion__ (+ campo sub-tab)
+  // - eliminado + soloBajasNuevas ? campo IS NULL
+  // - eliminado (resto) ? campo='baja_previa' (+ clasificacionEliminado)
   // Prisma no admite dos claves `campo` en el mismo objeto: se usa AND:[...].
   let campoWhere: Record<string, unknown> = {}
   if (query.tipo === 'modificado') {
@@ -1471,7 +1471,7 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
     }),
   ])
 
-  // Para diffs modificados: enriquecer con apellidoNombre via join ocupaciones→personas
+  // Para diffs modificados: enriquecer con apellidoNombre via join ocupaciones?personas
   let diffsConNombre: ((typeof diffs)[number] & {
     apellidoNombre?: string | null
     clasificacionEliminado?: string | null
@@ -1521,7 +1521,7 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
 
     const cargoEstadoMap = new Map(cargos.map((c) => [c.idSial, c.estado]))
     const cargoCodigoMap = new Map(cargos.map((c) => [c.idSial, c.codigo ?? null]))
-    const cargoSiglaMap = new Map(cargos.map((c) => [c.idSial, c.hospital.sigla ?? null]))
+    const cargoSiglaMap = new Map(cargos.map((c) => [c.idSial, c.concurso?.efector ?? null]))
     const cargoEscalfMap = new Map(cargos.map((c) => [c.idSial, c.escalafon.nombre ?? null]))
     const ocupNombreMap = new Map(ocupaciones.map((o) => [o.idSialRol, o.persona.apellidoNombre]))
 
@@ -1534,9 +1534,9 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
         }
       })()
       const apellidoNombre = ocupNombreMap.get(d.idSialRol) ?? null
-      // Baja de un cargo desdoblado 24/07 (§3.6): id_sial es NULL en los clones,
-      // así que NO se depende del lookup por id_sial. codigo_cargo/siglas/
-      // escalafon vienen en valorAnterior y la clasificación usa estado_cargo.
+      // Baja de un cargo desdoblado 24/07 (?3.6): id_sial es NULL en los clones,
+      // as? que NO se depende del lookup por id_sial. codigo_cargo/siglas/
+      // escalafon vienen en valorAnterior y la clasificaci?n usa estado_cargo.
       if (parsed.desdoblado === true) {
         const clasificacionEliminado =
           d.campo === 'baja_previa' ? clasificacionEliminadoDesdoblado(parsed.estado_cargo) : null
@@ -1552,7 +1552,7 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
       const idSial = parsed.id_sial as string | null
       const estadoCargo = idSial ? cargoEstadoMap.get(idSial) : null
       const codigoCargo = idSial ? (cargoCodigoMap.get(idSial) ?? null) : null
-      // Clasificación solo informativa dentro de "ya estaban en baja"
+      // Clasificaci?n solo informativa dentro de "ya estaban en baja"
       // (campo='baja_previa'). Las bajas nuevas (campo IS NULL) no se clasifican.
       const clasificacionEliminado =
         d.campo === 'baja_previa'
@@ -1602,7 +1602,7 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
   ])
 
   // Sub-leyendas de "ya estaban en baja" (campo='baja_previa'), derivadas del
-  // estado del cargo. Las bajas nuevas (campo IS NULL) no se clasifican acá.
+  // estado del cargo. Las bajas nuevas (campo IS NULL) no se clasifican ac?.
   let eliminadosEnValidacion = 0,
     eliminadosSinPersona = 0
   const todosElim = await prisma.padronDiff.findMany({
@@ -1639,9 +1639,9 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
     }
   }
 
-  // Para diffs nuevos aprobados: enriquecer con el código real del cargo creado.
+  // Para diffs nuevos aprobados: enriquecer con el c?digo real del cargo creado.
   // codigoReutilizado=true solo cuando el cargo proviene de un concurso CPH
-  // (el cargo ya existía con código asignado antes de la aprobación del diff).
+  // (el cargo ya exist?a con c?digo asignado antes de la aprobaci?n del diff).
   const codigoRealMap = new Map<
     string,
     { codigo: string; reutilizado: boolean; concursoCodigo?: string | null }
@@ -1677,7 +1677,7 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
     }
   }
 
-  // Preview de código para diffs nuevos pendientes/rechazados — un MAX por
+  // Preview de c?digo para diffs nuevos pendientes/rechazados ? un MAX por
   // prefijo distinto (~15 prefijos), no uno por diff.
   const codigoPreviewMap = new Map<string, string>()
   if (query.tipo === 'nuevo') {
@@ -1755,22 +1755,22 @@ export async function getSnapshotDiffService(id: string, query: DiffQuery) {
   }
 }
 
-// ─── S2-6 + S2-7: aprobar snapshot ───────────────────────────────────────────
-// Nota: CAMPOS_CARGO / CAMPOS_OCUPACION se definieron a nivel de módulo arriba
-// (junto a toISO/stripCompletado) como única fuente compartida por calcularDiff
+// --- S2-6 + S2-7: aprobar snapshot -------------------------------------------
+// Nota: CAMPOS_CARGO / CAMPOS_OCUPACION se definieron a nivel de m?dulo arriba
+// (junto a toISO/stripCompletado) como ?nica fuente compartida por calcularDiff
 // y el paso 6 de aprobarSnapshotService.
 
-// Bug crítico confirmado corriendo contra datos reales (2026-08-25, sin
-// excepción — falla silenciosa): `calcularDiff()` solo guarda `cuil_y_rol`
-// ("<CUIL 11 dígitos>-<rol>") en el JSON de cada diff "nuevo" — nunca un
-// campo `cuil` suelto. Esta función leía `datos.cuil`, que por lo tanto
+// Bug cr?tico confirmado corriendo contra datos reales (2026-08-25, sin
+// excepci?n ? falla silenciosa): `calcularDiff()` solo guarda `cuil_y_rol`
+// ("<CUIL 11 d?gitos>-<rol>") en el JSON de cada diff "nuevo" ? nunca un
+// campo `cuil` suelto. Esta funci?n le?a `datos.cuil`, que por lo tanto
 // siempre era `undefined`, y el guard `if (datos.cuil && ...)` cortaba en
 // false en cada fila. Resultado: `personasACrear` y `ocupacionesACrear`
-// quedaban siempre vacíos — 0 personas, 0 ocupaciones, 0 histórico creados —
-// mientras que `cargosACrear` (que sí usa `datos.id_sial`, un campo que sí
-// existe) se poblaba bien. La transacción hacía COMMIT igual (200 OK, sin
-// error) porque no hay ningún `throw`: es un bug de datos, no de excepción.
-// `Persona.cuil` es VARCHAR(11) — el CUIL puro, sin el sufijo de rol.
+// quedaban siempre vac?os ? 0 personas, 0 ocupaciones, 0 hist?rico creados ?
+// mientras que `cargosACrear` (que s? usa `datos.id_sial`, un campo que s?
+// existe) se poblaba bien. La transacci?n hac?a COMMIT igual (200 OK, sin
+// error) porque no hay ning?n `throw`: es un bug de datos, no de excepci?n.
+// `Persona.cuil` es VARCHAR(11) ? el CUIL puro, sin el sufijo de rol.
 function cuilDe(datos: Record<string, string>): string | undefined {
   return datos.cuil_y_rol ? datos.cuil_y_rol.split('-')[0] : undefined
 }
@@ -1778,9 +1778,9 @@ function cuilDe(datos: Record<string, string>): string | undefined {
 // Bug A: decide y devuelve el especialidad_puesto_id a asignar. Usa el id ya
 // resuelto por el Dotaneitor cuando viene y valida (existe + cuelga del puesto
 // resuelto por el backend); si no, cae al resolvedor por texto actual
-// (resolverEspecialidadPuestoId), que a su vez aplica "vacío = conservar"
+// (resolverEspecialidadPuestoId), que a su vez aplica "vac?o = conservar"
 // devolviendo null cuando no hay especialidad real. NUNCA lanza; peor caso
-// devuelve null. `idSialLog` es solo para el warn de diagnóstico.
+// devuelve null. `idSialLog` es solo para el warn de diagn?stico.
 async function especialidadPuestoIdFinal(
   tx: Parameters<typeof resolverEspecialidadPuestoId>[0],
   cache: CatalogoPuestosCache,
@@ -1799,13 +1799,13 @@ async function especialidadPuestoIdFinal(
   })
   if (accion === 'usar-id' && idDota) return idDota
   if (idDota && accion !== 'usar-id') {
-    // Vino un id del Dotaneitor pero no se pudo usar — se cae al fallback por
+    // Vino un id del Dotaneitor pero no se pudo usar ? se cae al fallback por
     // texto. Se loguea a nivel warn (mismo estilo que los warn de auto-alta).
     const motivo = cache.especialidadPuestoCargId.has(idDota)
       ? 'cuelga de otro puesto'
-      : 'id inexistente en catálogo'
+      : 'id inexistente en cat?logo'
     console.warn(
-      `[padron] especialidad_puesto_id del Dotaneitor no utilizable (${motivo}) — ` +
+      `[padron] especialidad_puesto_id del Dotaneitor no utilizable (${motivo}) ? ` +
         `id_sial=${idSialLog ?? '?'} id=${idDota} puestoCargo=${puestoCargoId}; fallback por texto`,
     )
   }
@@ -1822,26 +1822,26 @@ export async function aprobarSnapshotService(
 ) {
   const snapshot = await getSnapshotOrThrow(id)
   if (snapshot.estado !== 'pendiente')
-    throw AppError.conflict(`El snapshot ya está ${snapshot.estado}`)
+    throw AppError.conflict(`El snapshot ya est? ${snapshot.estado}`)
 
-  // Guarda contra padrón parcial — BLOQUEO BLANDO. Se re-evalúa el ratio contra
-  // el último aprobado EN ESTE MOMENTO (fuente de verdad al aprobar, no la foto
-  // guardada al procesar, que pudo quedar desactualizada si cambió la
-  // referencia). Si el padrón es anómalo y el operador NO pasó el override
-  // explícito, se bloquea; el override queda auditado vía aprobadoPorId/
-  // aprobadoAt que se escriben más abajo al marcar el snapshot como aprobado.
+  // Guarda contra padr?n parcial ? BLOQUEO BLANDO. Se re-eval?a el ratio contra
+  // el ?ltimo aprobado EN ESTE MOMENTO (fuente de verdad al aprobar, no la foto
+  // guardada al procesar, que pudo quedar desactualizada si cambi? la
+  // referencia). Si el padr?n es an?malo y el operador NO pas? el override
+  // expl?cito, se bloquea; el override queda auditado v?a aprobadoPorId/
+  // aprobadoAt que se escriben m?s abajo al marcar el snapshot como aprobado.
   const evalRatio = await evaluarRatioContraUltimoAprobado(snapshot.totalRegistros, id)
   if (evalRatio.anomalo && evalRatio.advertencia && !overrideRatioTamano) {
     throw AppError.conflict(evalRatio.advertencia)
   }
 
-  // Guarda contra padrón sin la baja SIAL de la semana — BLOQUEO BLANDO. Exige
+  // Guarda contra padr?n sin la baja SIAL de la semana ? BLOQUEO BLANDO. Exige
   // que exista al menos una baja SIAL SUBIDA (estado IN ('pendiente','aprobado')
-  // — basta con que esté subida, no hace falta que esté aprobada) cuya
-  // fecha_archivo caiga dentro de ±PADRON_BAJA_SIAL_VENTANA_DIAS de la fecha del
-  // padrón (snapshot.fechaAsignada). Si falta y el operador NO pasó el override
-  // explícito, se bloquea; el override queda auditado vía aprobadoPorId/
-  // aprobadoAt que se escriben más abajo al marcar el snapshot como aprobado.
+  // ? basta con que est? subida, no hace falta que est? aprobada) cuya
+  // fecha_archivo caiga dentro de ?PADRON_BAJA_SIAL_VENTANA_DIAS de la fecha del
+  // padr?n (snapshot.fechaAsignada). Si falta y el operador NO pas? el override
+  // expl?cito, se bloquea; el override queda auditado v?a aprobadoPorId/
+  // aprobadoAt que se escriben m?s abajo al marcar el snapshot como aprobado.
   const fechasBajaSial = await fechasBajaSialValidas()
   const evalBajaSial = evaluarBajaSialRequerida(
     snapshot.fechaAsignada,
@@ -1855,17 +1855,17 @@ export async function aprobarSnapshotService(
 
   const diffs = await prisma.padronDiff.findMany({ where: { snapshotId: id } })
 
-  // Hallazgo crítico (revisión Sprint 2, 2026-08-24): la versión anterior de
-  // esta función hacía entre 4 y 6 queries secuenciales POR CADA idSialRol
-  // cambiado, todo dentro de un único $transaction — con el default de 5s de
+  // Hallazgo cr?tico (revisi?n Sprint 2, 2026-08-24): la versi?n anterior de
+  // esta funci?n hac?a entre 4 y 6 queries secuenciales POR CADA idSialRol
+  // cambiado, todo dentro de un ?nico $transaction ? con el default de 5s de
   // Prisma eso hace rollback total (P2028) apenas el diff deja de ser
-  // trivial, y la primera aprobación contra un Postgres recién migrado
-  // (Cargo vacío ⇒ calcularDiff() marca TODO el padrón como "nuevo", hasta
+  // trivial, y la primera aprobaci?n contra un Postgres reci?n migrado
+  // (Cargo vac?o ? calcularDiff() marca TODO el padr?n como "nuevo", hasta
   // ~48k filas) lo garantiza siempre. Reescrita para precargar en bloque todo
   // lo que antes se buscaba fila por fila, y escribir en bloque (createMany /
   // updateMany con `in`) en vez de un create/update por fila. "modificado"
   // sigue siendo una query por fila para Cargo/Ocupacion porque cada fila
-  // cambia campos distintos (no se puede expresar como un solo updateMany) —
+  // cambia campos distintos (no se puede expresar como un solo updateMany) ?
   // aceptable porque el caso que escala a decenas de miles de filas es
   // siempre "nuevo" (carga inicial), no "modificado" (cambios semana a
   // semana, volumen mucho menor).
@@ -1879,10 +1879,10 @@ export async function aprobarSnapshotService(
 
     const nuevos: { idSialRol: string; datos: Record<string, string> }[] = []
     const rechazados: { idSialRol: string; datos: Record<string, string> }[] = []
-    // Alta 1:1 desdoblada (24/07): se materializa por el camino dedicado (§4.2),
-    // NO por id_sial. `rechazadosDesdoblados` es defensa en profundidad — un
-    // alta 1:1 rechazada no crea cargo ni ocupación; además es inalcanzable en
-    // operación (auto-aprobación por carrera + guard de endpoints §4.5).
+    // Alta 1:1 desdoblada (24/07): se materializa por el camino dedicado (?4.2),
+    // NO por id_sial. `rechazadosDesdoblados` es defensa en profundidad ? un
+    // alta 1:1 rechazada no crea cargo ni ocupaci?n; adem?s es inalcanzable en
+    // operaci?n (auto-aprobaci?n por carrera + guard de endpoints ?4.5).
     const nuevosDesdoblados: { idSialRol: string; datos: Record<string, string> }[] = []
     const rechazadosDesdoblados: { idSialRol: string; datos: Record<string, string> }[] = []
     const eliminados: string[] = []
@@ -1890,9 +1890,9 @@ export async function aprobarSnapshotService(
     for (const [idSialRol, cambios] of porSialRol) {
       if (cambios.length === 0) continue
       const tipo = cambios[0]!.tipo
-      // La condición "¿es desdoblada?" se evalúa PRIMERO para que un desdoblado
+      // La condici?n "?es desdoblada?" se eval?a PRIMERO para que un desdoblado
       // NUNCA caiga en nuevos/rechazados (los conjuntos que se procesan por
-      // id_sial y recrearían el cargo compartido).
+      // id_sial y recrear?an el cargo compartido).
       const esDesd = cambios[0]!.campo === '__alta_desdoblada__'
       if (tipo === 'nuevo' && esDesd && cambios[0]!.aprobado === true)
         nuevosDesdoblados.push({ idSialRol, datos: JSON.parse(cambios[0]!.valorNuevo ?? '{}') })
@@ -1908,16 +1908,16 @@ export async function aprobarSnapshotService(
 
     const todosLosIdSialRol = [...porSialRol.keys()]
 
-    // ── 1. Precarga en bloque de todo lo que ya existe ──────────────────────
+    // -- 1. Precarga en bloque de todo lo que ya existe ----------------------
     // todosNuevos EXCLUYE nuevosDesdoblados y rechazadosDesdoblados (se procesan
     // por id_sial_rol, no por id_sial). todosConPersona agrega nuevosDesdoblados
-    // SOLO para la precarga/creación de personas/hospitales/escalafones/
+    // SOLO para la precarga/creaci?n de personas/hospitales/escalafones/
     // codigoRegistro (el alta 1:1 necesita esos caches). rechazadosDesdoblados
     // no entra a ninguno (no materializa nada).
     const todosNuevos = [...nuevos, ...rechazados]
     const todosConPersona = [...nuevos, ...rechazados, ...nuevosDesdoblados]
     // Derivadas de todosConPersona (incluye nuevosDesdoblados) para que el alta
-    // 1:1 encuentre hospital/escalafón/codigoRegistro/persona en los caches.
+    // 1:1 encuentre hospital/escalaf?n/codigoRegistro/persona en los caches.
     const siglasNecesarias = [...new Set(todosConPersona.map((n) => n.datos.siglas ?? n.idSialRol))]
     const cuilsNecesarios = [
       ...new Set(
@@ -1949,17 +1949,17 @@ export async function aprobarSnapshotService(
       tx.hospital.findMany({ where: { sigla: { in: siglasNecesarias } } }) as Promise<
         HospitalRow[]
       >,
-      // Lookup canónico: CODIGO DE REGISTRO → escalafón via codigos_registro (fuente de verdad)
+      // Lookup can?nico: CODIGO DE REGISTRO ? escalaf?n via codigos_registro (fuente de verdad)
       tx.codigoRegistro.findMany({
         where: { codigo: { in: codigosRegNecesarios } },
         include: { escalafon: true },
       }) as Promise<{ codigo: string; id: string; escalafonId: string; escalafon: EscalafonRow }[]>,
-      // Fallback: buscar por nombre para códigos no mapeados — trae TODOS los
+      // Fallback: buscar por nombre para c?digos no mapeados ? trae TODOS los
       // activos (cardinalidad chica, ~20 filas) en vez de filtrar por el `IN`
-      // de nombres crudos del padrón: ese filtro es exacto (case/tilde-
-      // sensitive) y si el padrón trae otro casing no matchea nada, aunque la
+      // de nombres crudos del padr?n: ese filtro es exacto (case/tilde-
+      // sensitive) y si el padr?n trae otro casing no matchea nada, aunque la
       // fila ya exista (ver buscarEscalafonPorNombre / escalafonCache abajo,
-      // que sí comparan normalizado).
+      // que s? comparan normalizado).
       tx.escalafon.findMany({ where: { activo: true } }) as Promise<EscalafonRow[]>,
       tx.persona.findMany({ where: { cuil: { in: cuilsNecesarios } } }) as Promise<PersonaRow[]>,
       tx.cargo.findMany({ where: { idSial: { in: idSialsNecesarios } } }) as Promise<CargoRow[]>,
@@ -1970,9 +1970,9 @@ export async function aprobarSnapshotService(
     ])
 
     const hospitalCache = new Map(hospitalesExistentes.map((h) => [h.sigla, h]))
-    // Clave normalizada (minúscula/sin tilde) — el padrón trae el nombre del
-    // escalafón con casing variable entre corridas; comparar normalizado evita
-    // crear un escalafón duplicado cuando el que ya existe difiere solo en eso
+    // Clave normalizada (min?scula/sin tilde) ? el padr?n trae el nombre del
+    // escalaf?n con casing variable entre corridas; comparar normalizado evita
+    // crear un escalaf?n duplicado cuando el que ya existe difiere solo en eso
     // (ver scripts/fix_escalafones_duplicados_casing.sql).
     const escalafonCache = new Map<string, EscalafonRow>(
       escalafonesExistentes.map((e) => [normalizarTexto(e.nombre), e]),
@@ -1987,19 +1987,19 @@ export async function aprobarSnapshotService(
     const personaCache = new Map(personasExistentes.map((p) => [p.cuil, p]))
     const cargoCache = new Map(cargosExistentes.map((c) => [c.idSial, c]))
     const ocupacionExistenteMap = new Map(ocupacionesExistentes.map((o) => [o.idSialRol, o]))
-    // S20-6: catálogo puesto/especialidad — cargado una vez, cardinalidad chica.
+    // S20-6: cat?logo puesto/especialidad ? cargado una vez, cardinalidad chica.
     const catalogoPuestos = await cargarCatalogoPuestos(tx)
 
-    // ── 2. Crear en bloque hospitales / escalafones faltantes (catálogos —
-    //       cardinalidad chica, no escala con la cantidad de filas) ────────
+    // -- 2. Crear en bloque hospitales / escalafones faltantes (cat?logos ?
+    //       cardinalidad chica, no escala con la cantidad de filas) --------
     for (const sigla of siglasNecesarias) {
       if (hospitalCache.has(sigla)) continue
       // Buscar en todosConPersona (incluye desdoblados): una sigla puede venir
       // solo de un alta 1:1 24/07 y no de las altas normales.
       const datos = todosConPersona.find((n) => (n.datos.siglas ?? n.idSialRol) === sigla)!.datos
-      // upsert: si ya existe (cargado por la migración de enriquecimiento) lo
+      // upsert: si ya existe (cargado por la migraci?n de enriquecimiento) lo
       // devuelve sin tocar sus campos descriptivos. Si es genuinamente nuevo
-      // (sigla desconocida) lo crea con los datos disponibles del padrón.
+      // (sigla desconocida) lo crea con los datos disponibles del padr?n.
       const h = await tx.hospital.upsert({
         where: { sigla },
         update: {}, // no sobreescribir nombre/tipo/universo_totalizador/monovalencia ya enriquecidos
@@ -2014,7 +2014,7 @@ export async function aprobarSnapshotService(
     for (const nombre of escalafonesNecesarios) {
       const clave = normalizarTexto(nombre)
       if (escalafonCache.has(clave)) continue
-      // Si ya está mapeado por código de registro no crear uno nuevo
+      // Si ya est? mapeado por c?digo de registro no crear uno nuevo
       const yaMapado = [...escalafonPorCodRegCache.values()].find(
         (e) => normalizarTexto(e.nombre) === clave,
       )
@@ -2028,9 +2028,9 @@ export async function aprobarSnapshotService(
       escalafonCache.set(clave, e)
     }
 
-    // ── 2b. Resolver CodigoRegistro: lookup/create por código numérico ─────
+    // -- 2b. Resolver CodigoRegistro: lookup/create por c?digo num?rico -----
     // Fuente de verdad: codigos_registro (ya cargado en codigosRegistroExistentesLookup).
-    // Si el código no existe (genuinamente nuevo), se crea con el escalafón
+    // Si el c?digo no existe (genuinamente nuevo), se crea con el escalaf?n
     // resuelto por nombre como fallback.
     const codigosRegistroNecesarios = [
       ...new Set(
@@ -2051,7 +2051,7 @@ export async function aprobarSnapshotService(
         escalafonCache.get(normalizarTexto(datosEjemplo.escalafon ?? ''))
       if (!escalafon) {
         console.warn(
-          `[padron] CODIGO DE REGISTRO "${codigo}" sin escalafón resuelto — fila omitida`,
+          `[padron] CODIGO DE REGISTRO "${codigo}" sin escalaf?n resuelto ? fila omitida`,
         )
         continue
       }
@@ -2062,14 +2062,14 @@ export async function aprobarSnapshotService(
       codigoRegistroCache.set(codigo, cr)
       escalafonPorCodRegCache.set(codigo, { id: escalafon.id, nombre: escalafon.nombre })
       console.info(
-        `[padron] Nuevo CODIGO DE REGISTRO "${codigo}" → escalafón "${escalafon.nombre}" creado en codigos_registro`,
+        `[padron] Nuevo CODIGO DE REGISTRO "${codigo}" ? escalaf?n "${escalafon.nombre}" creado en codigos_registro`,
       )
     }
 
-    // ── 2c. Contexto para la derivación automática del código de registro ──
-    // Para decidir "cuántos CRs tiene el escalafón" hace falta el catálogo
+    // -- 2c. Contexto para la derivaci?n autom?tica del c?digo de registro --
+    // Para decidir "cu?ntos CRs tiene el escalaf?n" hace falta el cat?logo
     // COMPLETO de CRs (no el filtrado al batch de codigoRegistroCache). La
-    // cardinalidad es chica (~16 filas), así que se carga una sola vez y se
+    // cardinalidad es chica (~16 filas), as? que se carga una sola vez y se
     // construyen los mapas que consume derivarCodigoRegistroId. Ver
     // derivarCodigoRegistro.ts.
     const crCatalogoCompleto = (await tx.codigoRegistro.findMany({
@@ -2083,8 +2083,8 @@ export async function aprobarSnapshotService(
     const crCtxEscalafonCodigoPorId = new Map<string, string>()
     const crCtxCrsPorEscalafonId = new Map<string, CrCatalogo[]>()
     const crCtxCrPorCodigo = new Map<string, CrCatalogo>()
-    // id de CR -> su código string. Lo necesita la derivación de régimen, que
-    // recibe el id del CR resuelto y debe traducirlo al código (85/83/22/...)
+    // id de CR -> su c?digo string. Lo necesita la derivaci?n de r?gimen, que
+    // recibe el id del CR resuelto y debe traducirlo al c?digo (85/83/22/...)
     // que consume derivarRegimen.
     const crCtxCodigoPorId = new Map<string, string>()
     for (const row of crCatalogoCompleto) {
@@ -2101,14 +2101,14 @@ export async function aprobarSnapshotService(
       crsPorEscalafonId: crCtxCrsPorEscalafonId,
       crPorCodigo: crCtxCrPorCodigo,
     }
-    // Traduce el id del CR resuelto al código string que consume derivarRegimen.
+    // Traduce el id del CR resuelto al c?digo string que consume derivarRegimen.
     const crCodigoDe = (id: string | null): string | null =>
       id ? (crCtxCodigoPorId.get(id) ?? null) : null
 
-    // ── 2d. Contexto para la derivación automática del RÉGIMEN ──
-    // El régimen se deriva SIEMPRE después de resolver el CR. Se carga el
-    // catálogo `regimenes` una sola vez por transacción (cardinalidad chica,
-    // ~12 filas) y se arma el mapa nombre→{ id, nombre } que consume
+    // -- 2d. Contexto para la derivaci?n autom?tica del R?GIMEN --
+    // El r?gimen se deriva SIEMPRE despu?s de resolver el CR. Se carga el
+    // cat?logo `regimenes` una sola vez por transacci?n (cardinalidad chica,
+    // ~12 filas) y se arma el mapa nombre?{ id, nombre } que consume
     // derivarRegimenId. Ver derivarRegimen.ts.
     const regimenesCatalogo = await tx.regimen.findMany({
       select: { id: true, nombre: true },
@@ -2117,7 +2117,7 @@ export async function aprobarSnapshotService(
       regimenPorNombre: new Map(regimenesCatalogo.map((r) => [r.nombre, r])),
     }
 
-    // ── 3. Crear en bloque personas / cargos / ocupaciones faltantes ───────
+    // -- 3. Crear en bloque personas / cargos / ocupaciones faltantes -------
     const personasACrear = new Map<
       string,
       {
@@ -2159,9 +2159,9 @@ export async function aprobarSnapshotService(
         revisionMotivo?: string | null
       }
     >()
-    // Set de idSialRol de altas 1:1 desdobladas: su persona SÍ se precarga/crea
-    // acá (están en todosConPersona), pero su CARGO NO se crea por este camino
-    // (id_sial = titular) — se materializa en el bloque 3c dedicado.
+    // Set de idSialRol de altas 1:1 desdobladas: su persona S? se precarga/crea
+    // ac? (est?n en todosConPersona), pero su CARGO NO se crea por este camino
+    // (id_sial = titular) ? se materializa en el bloque 3c dedicado.
     const idSialRolDesdoblados = new Set(nuevosDesdoblados.map((n) => n.idSialRol))
     for (const { idSialRol, datos } of todosConPersona) {
       const cuil = cuilDe(datos)
@@ -2184,7 +2184,7 @@ export async function aprobarSnapshotService(
         })
       }
       // Un alta 1:1 desdoblada (24/07) NUNCA crea cargo por este camino
-      // (datos.id_sial es el id_sial del TITULAR; reusarlo recrearía el cargo
+      // (datos.id_sial es el id_sial del TITULAR; reusarlo recrear?a el cargo
       // compartido). Su cargo se crea en el bloque 3c con id_sial NULL.
       if (
         !idSialRolDesdoblados.has(idSialRol) &&
@@ -2193,34 +2193,34 @@ export async function aprobarSnapshotService(
         !cargosACrear.has(datos.id_sial)
       ) {
         const hospital = hospitalCache.get(datos.siglas ?? '')!
-        // Resolución canónica: primero por CODIGO DE REGISTRO, luego por nombre.
+        // Resoluci?n can?nica: primero por CODIGO DE REGISTRO, luego por nombre.
         // Bug encontrado en vivo (Sprint 20, 2026-09-29): `datos.codigo_de_registro`
-        // viene de strVal() y es '' (no undefined) cuando la fila no lo trae —
-        // `'' && x` da '' (falsy, no null/undefined), así que `?? fallback` NO
+        // viene de strVal() y es '' (no undefined) cuando la fila no lo trae ?
+        // `'' && x` da '' (falsy, no null/undefined), as? que `?? fallback` NO
         // se disparaba y el fallback por nombre quedaba muerto para cualquier
-        // fila sin CODIGO DE REGISTRO (la mayoría de las filas reales sin ese
-        // dato quedaban sin escalafón resuelto y su Cargo nunca se creaba).
+        // fila sin CODIGO DE REGISTRO (la mayor?a de las filas reales sin ese
+        // dato quedaban sin escalaf?n resuelto y su Cargo nunca se creaba).
         const escalafon =
           (datos.codigo_de_registro
             ? escalafonPorCodRegCache.get(datos.codigo_de_registro)
             : undefined) ?? escalafonCache.get(normalizarTexto(datos.escalafon ?? ''))
         if (!hospital || !escalafon) continue
 
-        // S24-6: reconciliación con los cargos de conducción VACANTES generados
-        // desde el organigrama. Si entra una ocupación de JEFATURA en una
-        // repartición con un cargo origen='organigrama' sin ocupante, se cubre
-        // ese cargo en vez de crear uno nuevo. Helper compartido con los demás
-        // flujos del padrón — ver reconciliarConduccion.ts.
+        // S24-6: reconciliaci?n con los cargos de conducci?n VACANTES generados
+        // desde el organigrama. Si entra una ocupaci?n de JEFATURA en una
+        // repartici?n con un cargo origen='organigrama' sin ocupante, se cubre
+        // ese cargo en vez de crear uno nuevo. Helper compartido con los dem?s
+        // flujos del padr?n ? ver reconciliarConduccion.ts.
         if (datos.id_sial) {
-          // Derivación automática del código de registro (cascada 1→4) para el
-          // cargo de conducción que se cubre. Si no es derivable, se marca para
-          // revisión en vez de dejarlo silenciosamente en NULL.
+          // Derivaci?n autom?tica del c?digo de registro (cascada 1?4) para el
+          // cargo de conducci?n que se cubre. Si no es derivable, se marca para
+          // revisi?n en vez de dejarlo silenciosamente en NULL.
           const decisionCrConduccion = derivarCodigoRegistroId(
             escalafon.id,
             datos.codigo_de_registro ?? null,
             derivarCrCtx,
           )
-          // Régimen derivado SIEMPRE después de resolver el CR.
+          // R?gimen derivado SIEMPRE despu?s de resolver el CR.
           const decisionRegC = derivarRegimenId(
             crCodigoDe(decisionCrConduccion.codigoRegistroId),
             datos.literal_puesto ?? null,
@@ -2250,8 +2250,8 @@ export async function aprobarSnapshotService(
 
         // B-12: antes de crear un cargo nuevo, buscar por clave estructural
         // (hospital, escalafon, codigo_repa, literal_puesto). Si existe, reusar
-        // ese cargo y actualizar su idSial al nuevo — no crear un duplicado.
-        // Ver Contrato_logica-cargo.md §6.
+        // ese cargo y actualizar su idSial al nuevo ? no crear un duplicado.
+        // Ver Contrato_logica-cargo.md ?6.
         const cargoEstructural = await tx.cargo.findFirst({
           where: {
             hospitalId: hospital.id,
@@ -2259,19 +2259,19 @@ export async function aprobarSnapshotService(
             codigoRepa: datos.codigo_repa || null,
             literalPuesto: datos.literal_puesto || null,
             // Fix 3: un cargo desdoblado 24/07 (1:1, id_sial NULL) NUNCA puede
-            // ser recapturado por el reuso estructural de un alta normal —
-            // reconstruiría un cargo compartido. No-op para altas 24/07 (ya
+            // ser recapturado por el reuso estructural de un alta normal ?
+            // reconstruir?a un cargo compartido. No-op para altas 24/07 (ya
             // excluidas aguas arriba por el guard de desdoblados), pero
             // load-bearing para un alta NORMAL cuya clave estructural colisiona
             // con un cargo 24/07 existente: en ese caso se crea intencionalmente
-            // un cargo normal nuevo (NO es regresión). Se usa NOT { relación: in }
+            // un cargo normal nuevo (NO es regresi?n). Se usa NOT { relaci?n: in }
             // para preservar las filas con codigo_registro_id NULL.
             NOT: { codigoRegistro: { codigo: { in: ['24', '07'] } } },
           },
           select: { id: true, idSial: true, estado: true },
         })
         if (cargoEstructural) {
-          // Cargo estructural ya existe — actualizar idSial y reactivar si hace falta
+          // Cargo estructural ya existe ? actualizar idSial y reactivar si hace falta
           await tx.cargo.update({
             where: { id: cargoEstructural.id },
             data: {
@@ -2292,9 +2292,9 @@ export async function aprobarSnapshotService(
           escalafonId: escalafon.id,
           literalPuesto: datos.literal_puesto ?? null,
         })
-        // Bug A: alta — preferir el especialidad_puesto_id del Dotaneitor
+        // Bug A: alta ? preferir el especialidad_puesto_id del Dotaneitor
         // (datos.especialidad_puesto_id del allowlist) si valida; si no, fallback
-        // por texto (resolución actual).
+        // por texto (resoluci?n actual).
         const especialidadResuelta = await especialidadPuestoIdFinal(
           tx,
           catalogoPuestos,
@@ -2310,18 +2310,18 @@ export async function aprobarSnapshotService(
           tieneEspecialidad: Boolean(especialidadResuelta),
           codigoRegistro: datos.codigo_de_registro ?? null,
         })
-        // El código se genera después del createMany (necesita el secuencial
-        // real de la DB) — se marca con null aquí y se actualiza en el paso
-        // de asignación de códigos más abajo.
-        // Derivación automática del código de registro (cascada 1→4). Estas
-        // filas nacen sin revisión previa, así que marcar revisión es aditivo.
+        // El c?digo se genera despu?s del createMany (necesita el secuencial
+        // real de la DB) ? se marca con null aqu? y se actualiza en el paso
+        // de asignaci?n de c?digos m?s abajo.
+        // Derivaci?n autom?tica del c?digo de registro (cascada 1?4). Estas
+        // filas nacen sin revisi?n previa, as? que marcar revisi?n es aditivo.
         const decisionCrA = derivarCodigoRegistroId(
           escalafon.id,
           datos.codigo_de_registro ?? null,
           derivarCrCtx,
         )
-        // Régimen derivado SIEMPRE después de resolver el CR. La marca de
-        // revisión combina las causas de CR y de régimen (aditiva).
+        // R?gimen derivado SIEMPRE despu?s de resolver el CR. La marca de
+        // revisi?n combina las causas de CR y de r?gimen (aditiva).
         const decisionRegA = derivarRegimenId(
           crCodigoDe(decisionCrA.codigoRegistroId),
           datos.literal_puesto ?? null,
@@ -2372,17 +2372,17 @@ export async function aprobarSnapshotService(
     }
     for (const c of cargosACrear.values()) cargoCache.set(c.idSial, c)
 
-    // ── 3b. Asignar código a los cargos recién creados — en bloque ─────────
+    // -- 3b. Asignar c?digo a los cargos reci?n creados ? en bloque ---------
     // Antes: un siguienteCodigoCargo() (SELECT MAX contra toda la tabla
-    // cargos) + un update() POR CADA CARGO. Con un padrón real de decenas de
+    // cargos) + un update() POR CADA CARGO. Con un padr?n real de decenas de
     // miles de cargos nuevos eso son decenas de miles de scans completos de
-    // la tabla, uno por uno — degradaba de los ~35s documentados (Sprint 2,
-    // sección 8) a varios minutos, encontrado verificando Sprint 2 con un
+    // la tabla, uno por uno ? degradaba de los ~35s documentados (Sprint 2,
+    // secci?n 8) a varios minutos, encontrado verificando Sprint 2 con un
     // Excel real de 47k filas (2026-08-28). Ahora: un solo MAX por prefijo
-    // distinto (típicamente ~15, no 47k) vía maxSecuencialCargo(), secuencial
+    // distinto (t?picamente ~15, no 47k) v?a maxSecuencialCargo(), secuencial
     // asignado en memoria, y un UPDATE multi-fila por lote de 2000 en vez de
-    // un update por cargo — mismo patrón de batching que ya usa el resto de
-    // esta función (createMany/updateMany troceados).
+    // un update por cargo ? mismo patr?n de batching que ya usa el resto de
+    // esta funci?n (createMany/updateMany troceados).
     const cargosPorPrefijo = new Map<string, typeof cargosParaInsertar>()
     for (const c of cargosParaInsertar) {
       if (!c._prefijo) continue
@@ -2411,13 +2411,13 @@ export async function aprobarSnapshotService(
       `
     }
 
-    // ── 3c. Altas 1:1 desdobladas (24/07) — §4.2 del diseño. Corre DESPUÉS del
-    //        UPDATE de códigos normales (el MAX por prefijo ya los incluye) y
-    //        dentro de la MISMA transacción. Crea por fila: cargo (id_sial NULL,
-    //        código correlativo RES-/DOC-, especialidad ESTRICTA por rol),
-    //        ocupación y mapeo en desdoblado_mapeo_cargos.
+    // -- 3c. Altas 1:1 desdobladas (24/07) ? ?4.2 del dise?o. Corre DESPU?S del
+    //        UPDATE de c?digos normales (el MAX por prefijo ya los incluye) y
+    //        dentro de la MISMA transacci?n. Crea por fila: cargo (id_sial NULL,
+    //        c?digo correlativo RES-/DOC-, especialidad ESTRICTA por rol),
+    //        ocupaci?n y mapeo en desdoblado_mapeo_cargos.
     if (nuevosDesdoblados.length > 0) {
-      // Índice norm_esp del catálogo: key `${puestoId}:${normEspDesdoblado(nombre)}`
+      // ?ndice norm_esp del cat?logo: key `${puestoId}:${normEspDesdoblado(nombre)}`
       // -> especialidadPuestoId. Se arma una vez a partir del cache (sin query
       // extra), igual que norm_esp del script SQL.
       const catalogoNormEsp = new Map<string, string>()
@@ -2445,7 +2445,7 @@ export async function aprobarSnapshotService(
       }
 
       for (const { idSialRol, datos } of nuevosDesdoblados) {
-        // Si ya existe una ocupación para este rol (no debería en un alta), se
+        // Si ya existe una ocupaci?n para este rol (no deber?a en un alta), se
         // respeta y se saltea (idempotencia defensiva).
         if (ocupacionExistenteMap.has(idSialRol)) continue
 
@@ -2458,12 +2458,12 @@ export async function aprobarSnapshotService(
             : undefined) ?? escalafonCache.get(normalizarTexto(datos.escalafon ?? ''))
         if (!persona || !hospital || !escalafon) {
           console.warn(
-            `[padron][desdoblado] alta 1:1 omitida (id_sial_rol ${idSialRol}): falta ${!persona ? 'persona' : !hospital ? 'hospital' : 'escalafón'}`,
+            `[padron][desdoblado] alta 1:1 omitida (id_sial_rol ${idSialRol}): falta ${!persona ? 'persona' : !hospital ? 'hospital' : 'escalaf?n'}`,
           )
           continue
         }
 
-        // Puesto (igual que el alta normal; nunca null — auto-crea pendienteCurar).
+        // Puesto (igual que el alta normal; nunca null ? auto-crea pendienteCurar).
         const puesto = await resolverPuestoCargoId(tx, catalogoPuestos, {
           escalafonId: escalafon.id,
           literalPuesto: datos.literal_puesto ?? null,
@@ -2485,15 +2485,15 @@ export async function aprobarSnapshotService(
         const prefijo = prefijoDesdobladoForzado(datos.codigo_de_registro, prefijoCalc)
         const codigo = await proximoCodigoDesdoblado(prefijo)
 
-        // Derivación automática del código de registro (cascada 1→4). El cargo
-        // desdoblado nace sin revisión previa: marcar revisión es aditivo.
+        // Derivaci?n autom?tica del c?digo de registro (cascada 1?4). El cargo
+        // desdoblado nace sin revisi?n previa: marcar revisi?n es aditivo.
         const decisionCrDesd = derivarCodigoRegistroId(
           escalafon.id,
           datos.codigo_de_registro ?? null,
           derivarCrCtx,
         )
-        // Régimen derivado SIEMPRE después de resolver el CR. Marca de revisión
-        // aditiva (CR + régimen).
+        // R?gimen derivado SIEMPRE despu?s de resolver el CR. Marca de revisi?n
+        // aditiva (CR + r?gimen).
         const decisionRegDesd = derivarRegimenId(
           crCodigoDe(decisionCrDesd.codigoRegistroId),
           datos.literal_puesto ?? null,
@@ -2627,20 +2627,20 @@ export async function aprobarSnapshotService(
     for (const o of ocupacionesACrear)
       ocupacionExistenteMap.set(o.idSialRol, { idSialRol: o.idSialRol, cargoId: o.cargoId })
 
-    // ── 4. Resolver automáticamente cargos en validacion_vacante:
-    //   - Si el cargo aparece en el nuevo padrón (está en nuevosIds por idSial) → rechazar baja (vuelve a vigente)
-    //   - Si el cargo NO aparece → confirmar baja (pasa a no_vigente)
+    // -- 4. Resolver autom?ticamente cargos en validacion_vacante:
+    //   - Si el cargo aparece en el nuevo padr?n (est? en nuevosIds por idSial) ? rechazar baja (vuelve a vigente)
+    //   - Si el cargo NO aparece ? confirmar baja (pasa a no_vigente)
     const idSialsNuevos = new Set(
       todosNuevos.map((n) => n.datos.id_sial).filter((v): v is string => Boolean(v)),
     )
-    // Fix 2 — Bug B: este paso resuelve por id_sial, así que debe aplicar el
+    // Fix 2 ? Bug B: este paso resuelve por id_sial, as? que debe aplicar el
     // MISMO criterio COMPLETO que cargosActuales en calcularDiff: idSial no-NULL
-    // Y NOT 24/07 (preservando codigo_registro_id NULL con NOT { relación: in }).
+    // Y NOT 24/07 (preservando codigo_registro_id NULL con NOT { relaci?n: in }).
     // Los cargos 24/07 (clones con id_sial NULL y preexistentes con id_sial
-    // no-NULL) se resuelven íntegramente por id_sial_rol: reapertura vía
+    // no-NULL) se resuelven ?ntegramente por id_sial_rol: reapertura v?a
     // modificado + __reabrir_ocupacion__, cierre a validacion_vacante en el
-    // paso 5. Si no se excluyen acá, un cargo 24/07 en validacion_vacante caería
-    // siempre en aConfirmarBaja → no_vigente (el bug que Fix 2 elimina).
+    // paso 5. Si no se excluyen ac?, un cargo 24/07 en validacion_vacante caer?a
+    // siempre en aConfirmarBaja ? no_vigente (el bug que Fix 2 elimina).
     const cargosEnValidacion = (await tx.cargo.findMany({
       where: {
         estado: { in: ['validacion_vacante', 'no_vigente'] },
@@ -2650,7 +2650,7 @@ export async function aprobarSnapshotService(
       select: { id: true, idSial: true, codigoRegistro: { select: { codigo: true } } },
     })) as { id: string; idSial: string | null; codigoRegistro: { codigo: string } | null }[]
 
-    // El where ya excluye los 24/07; es24y07Set queda como guard explícito y
+    // El where ya excluye los 24/07; es24y07Set queda como guard expl?cito y
     // testeable (ver particionarValidacionPorIdSial).
     const es24y07Set = new Set(
       cargosEnValidacion
@@ -2677,8 +2677,8 @@ export async function aprobarSnapshotService(
       await tx.cargo.updateMany({ where: { id: { in: lote } }, data: { estado: 'no_vigente' } })
     }
 
-    // ── 5. Eliminados: cerrar ocupaciones, marcar persona inactiva y cargo validacion_vacante
-    // S8A-2: el padrón NUNCA marca no_vigente directamente — pasa a
+    // -- 5. Eliminados: cerrar ocupaciones, marcar persona inactiva y cargo validacion_vacante
+    // S8A-2: el padr?n NUNCA marca no_vigente directamente ? pasa a
     // validacion_vacante para que el operador confirme o rechace la baja.
     const fechaPadron = snapshot.fechaAsignada
     for (const lote of chunk(eliminados, 2000)) {
@@ -2694,7 +2694,7 @@ export async function aprobarSnapshotService(
         select: { personaId: true, cargoId: true },
       })) as { personaId: string; cargoId: string }[]
 
-      // Personas sin ocupación vigente restante → inactivas
+      // Personas sin ocupaci?n vigente restante ? inactivas
       const personaIdsEliminadas = [...new Set(ocupsEliminadas.map((o) => o.personaId))]
       const conOcupVigente = (await tx.ocupacion.findMany({
         where: { personaId: { in: personaIdsEliminadas }, hasta: null },
@@ -2706,7 +2706,7 @@ export async function aprobarSnapshotService(
         await tx.persona.updateMany({ where: { id: { in: lote } }, data: { activo: false } })
       }
 
-      // Cargos sin ocupación vigente restante → validacion_vacante + estadoDesde
+      // Cargos sin ocupaci?n vigente restante ? validacion_vacante + estadoDesde
       const cargoIdsEliminados = [...new Set(ocupsEliminadas.map((o) => o.cargoId))]
       const cargosConVigente = (await tx.ocupacion.findMany({
         where: { cargoId: { in: cargoIdsEliminados }, hasta: null },
@@ -2714,9 +2714,9 @@ export async function aprobarSnapshotService(
       })) as { cargoId: string }[]
       const cargosConVigenteSet = new Set(cargosConVigente.map((o) => o.cargoId))
       const cargosAValidacion = cargoIdsEliminados.filter((cid) => !cargosConVigenteSet.has(cid))
-      // S17-3: cargos sin ocupación vigente — antes de poner validacion_vacante,
+      // S17-3: cargos sin ocupaci?n vigente ? antes de poner validacion_vacante,
       // buscar bajas confirmadas para esos cargos. Si existe una, vincularla
-      // automáticamente y saltear validacion_vacante (el cargo ya está definido).
+      // autom?ticamente y saltear validacion_vacante (el cargo ya est? definido).
       const bajasConfirmadas = (await tx.baja.findMany({
         where: {
           cargoId: { in: cargosAValidacion },
@@ -2747,15 +2747,15 @@ export async function aprobarSnapshotService(
       }
     }
 
-    // ── 6. Modificados: sigue siendo por fila (cada una cambia campos
-    //       distintos), pero sin el find extra — usa la precarga del paso 1 ─
+    // -- 6. Modificados: sigue siendo por fila (cada una cambia campos
+    //       distintos), pero sin el find extra ? usa la precarga del paso 1 -
     for (const { idSialRol, cambios } of modificados) {
       const updateCargo: Record<string, string | null> = {}
       const updateOcupacion: Record<string, string | Date | null> = {}
       for (const cambio of cambios) {
         if (!cambio.campo) continue
         if (cambio.campo === 'baja_previa') continue // marcador de lectura; no escribe
-        // Un 'completado:<col>' es una escritura real (completa un campo vacío):
+        // Un 'completado:<col>' es una escritura real (completa un campo vac?o):
         // se normaliza al campo real para que fluya igual que un modificado.
         const campoReal = stripCompletado(cambio.campo)
         const mappedCargo = CAMPOS_CARGO[campoReal]
@@ -2777,8 +2777,8 @@ export async function aprobarSnapshotService(
       const idDotaEsp =
         cambios.find((c) => c.campo === '__especialidad_puesto_id__')?.valorNuevo ?? null
       if (ocupExistente && Object.keys(updateCargo).length > 0) {
-        // Si cambió el código de registro, resolver el id de la relación
-        // (normaliza el prefijo 'completado:' igual que el resto, DECISIÓN 1)
+        // Si cambi? el c?digo de registro, resolver el id de la relaci?n
+        // (normaliza el prefijo 'completado:' igual que el resto, DECISI?N 1)
         const crCambio = cambios.find(
           (c) => c.campo && stripCompletado(c.campo) === 'codigo_de_registro',
         )
@@ -2797,10 +2797,10 @@ export async function aprobarSnapshotService(
           if (cr) updateCargo['codigoRegistroId'] = cr.id
           delete updateCargo['codigo_de_registro']
 
-          // Régimen (FEAT-003): al cambiar el CR, el régimen se re-deriva
-          // SIEMPRE. crCambio.valorNuevo es ya el CÓDIGO string del CR nuevo.
+          // R?gimen (FEAT-003): al cambiar el CR, el r?gimen se re-deriva
+          // SIEMPRE. crCambio.valorNuevo es ya el C?DIGO string del CR nuevo.
           // Se lee el literal del cargo de forma INCONDICIONAL (puede hacer
-          // falta aunque no haya reclasificación de carrera), y se prefiere el
+          // falta aunque no haya reclasificaci?n de carrera), y se prefiere el
           // literal entrante del update si vino en este snapshot.
           const crCodigoNuevo = crCambio.valorNuevo
           const cargoLitU = (await tx.cargo.findUnique({
@@ -2812,10 +2812,10 @@ export async function aprobarSnapshotService(
           const decisionRegU = derivarRegimenId(crCodigoNuevo, litEfectivo, regimenCtx)
           updateCargo['regimenId'] = decisionRegU.regimenId
           if (decisionRegU.regimenId === null && decisionRegU.revision) {
-            // Marca de revisión ADITIVA: no pisa un motivo de CR ya seteado ni
-            // limpia una revisión preexistente; concatena con ' | ', truncado.
+            // Marca de revisi?n ADITIVA: no pisa un motivo de CR ya seteado ni
+            // limpia una revisi?n preexistente; concatena con ' | ', truncado.
             // revisionDato es boolean en el modelo; el Record es string|null,
-            // así que se escribe vía cast (Prisma acepta el boolean en runtime).
+            // as? que se escribe v?a cast (Prisma acepta el boolean en runtime).
             ;(updateCargo as Record<string, unknown>)['revisionDato'] = true
             const motivoPrevio = (updateCargo['revisionMotivo'] as string | null) ?? null
             updateCargo['revisionMotivo'] = (
@@ -2825,12 +2825,12 @@ export async function aprobarSnapshotService(
             ).slice(0, 200)
           }
 
-          // RECLASIFICACIÓN DE CARRERA: el código de registro MANDA sobre la
-          // carrera (escalafón). Si el nuevo cod. registro pertenece a un
-          // escalafón distinto del que tiene el cargo, el cargo cambió de
-          // carrera (ej. suplente de guardia que pasa a CPH — caso Giordano,
-          // oct-2026). Hay que re-resolver escalafón + puesto + especialidad en
-          // la carrera nueva y regenerar el código con el prefijo correcto; si
+          // RECLASIFICACI?N DE CARRERA: el c?digo de registro MANDA sobre la
+          // carrera (escalaf?n). Si el nuevo cod. registro pertenece a un
+          // escalaf?n distinto del que tiene el cargo, el cargo cambi? de
+          // carrera (ej. suplente de guardia que pasa a CPH ? caso Giordano,
+          // oct-2026). Hay que re-resolver escalaf?n + puesto + especialidad en
+          // la carrera nueva y regenerar el c?digo con el prefijo correcto; si
           // no, el cargo queda clasificado en la carrera vieja y no aparece en
           // los filtros/listados de su carrera real.
           const escDestino = escalafonPorCodRegCache.get(crCambio.valorNuevo)
@@ -2855,7 +2855,7 @@ export async function aprobarSnapshotService(
                 literalPuesto: litNuevo,
               })
               // Bug A: preferir el id del Dotaneitor si cuelga del puesto DESTINO;
-              // si no valida, cae al fallback por texto (resolución actual).
+              // si no valida, cae al fallback por texto (resoluci?n actual).
               const espId = await especialidadPuestoIdFinal(
                 tx,
                 catalogoPuestos,
@@ -2879,34 +2879,34 @@ export async function aprobarSnapshotService(
             }
           }
         }
-        // Si el padrón cambió la especialidad (especialidad_legacy), re-resolver
-        // también la FK estructurada especialidad_puesto_id contra el catálogo
-        // del puesto. Regla de negocio: la ÚLTIMA especialidad del SIAL manda, y
+        // Si el padr?n cambi? la especialidad (especialidad_legacy), re-resolver
+        // tambi?n la FK estructurada especialidad_puesto_id contra el cat?logo
+        // del puesto. Regla de negocio: la ?LTIMA especialidad del SIAL manda, y
         // la vista/filtros usan la FK, no el texto legacy. Sin esto, el legacy
         // cambiaba pero la FK quedaba congelada en la especialidad vieja (bug
-        // detectado en oct-2026, caso Psicopedagogo/Vilariño). La resolución
-        // aplica las equivalencias de fusión (ver resolverEspecialidadPuestoId),
-        // así no reintroduce variantes ya fusionadas (Pediatria/Psicologia).
-        // Nota: si hubo reclasificación de carrera arriba, ya se resolvió
-        // especialidadPuestoId en la carrera nueva — no re-resolver acá (lo
-        // haría con el puesto viejo). Solo corre cuando NO se reclasificó.
+        // detectado en oct-2026, caso Psicopedagogo/Vilari?o). La resoluci?n
+        // aplica las equivalencias de fusi?n (ver resolverEspecialidadPuestoId),
+        // as? no reintroduce variantes ya fusionadas (Pediatria/Psicologia).
+        // Nota: si hubo reclasificaci?n de carrera arriba, ya se resolvi?
+        // especialidadPuestoId en la carrera nueva ? no re-resolver ac? (lo
+        // har?a con el puesto viejo). Solo corre cuando NO se reclasific?.
         if (
           Object.prototype.hasOwnProperty.call(updateCargo, 'especialidadLegacy') &&
           !Object.prototype.hasOwnProperty.call(updateCargo, 'escalafonId')
         ) {
-          // "vacío = conservar". El placeholder "SIN ESPECIALIDAD" del SIAL se
-          // trata igual que vacío (especialidadSialReal -> null), así no dispara
+          // "vac?o = conservar". El placeholder "SIN ESPECIALIDAD" del SIAL se
+          // trata igual que vac?o (especialidadSialReal -> null), as? no dispara
           // el re-resolve ni pisa la especialidad vigente con basura.
           const espLegacyNueva = especialidadSialReal(
             (updateCargo['especialidadLegacy'] ?? '').trim(),
           )
-          // Regla de negocio (Jorge, oct-2026): "vacío = conservar". Si el
-          // padrón trae la especialidad VACÍA para un cargo que ya tenía una, NO
-          // se re-resuelve (se conserva la anterior). Así CPH no pierde su
-          // especialidad cuando una carga del SIAL viene sin ese dato (típico en
-          // jefaturas y en cargas parciales) — el objetivo es cada vez MENOS
-          // especialidades vacías. Solo se re-resuelve cuando el SIAL trae una
-          // especialidad no vacía (esa manda).
+          // Regla de negocio (Jorge, oct-2026): "vac?o = conservar". Si el
+          // padr?n trae la especialidad VAC?A para un cargo que ya ten?a una, NO
+          // se re-resuelve (se conserva la anterior). As? CPH no pierde su
+          // especialidad cuando una carga del SIAL viene sin ese dato (t?pico en
+          // jefaturas y en cargas parciales) ? el objetivo es cada vez MENOS
+          // especialidades vac?as. Solo se re-resuelve cuando el SIAL trae una
+          // especialidad no vac?a (esa manda).
           if (espLegacyNueva) {
             const cargoActual = (await tx.cargo.findUnique({
               where: { id: ocupExistente.cargoId },
@@ -2916,10 +2916,10 @@ export async function aprobarSnapshotService(
               const puestoInfo = [...catalogoPuestos.puestos.values()].find(
                 (p) => p.id === cargoActual.puestoCargoId,
               )
-              // Bug A: dentro de la guardia `if (espLegacyNueva)` (vacío = conservar
+              // Bug A: dentro de la guardia `if (espLegacyNueva)` (vac?o = conservar
               // intacto), preferir el id del Dotaneitor validado; si no, fallback
-              // por texto. Corrige el caso Sargenti (el id de cirugía plástica se
-              // usa en vez de re-resolver el texto a bioquímica) sin romper Vilariño.
+              // por texto. Corrige el caso Sargenti (el id de cirug?a pl?stica se
+              // usa en vez de re-resolver el texto a bioqu?mica) sin romper Vilari?o.
               const espResuelta = await especialidadPuestoIdFinal(
                 tx,
                 catalogoPuestos,
@@ -2929,26 +2929,26 @@ export async function aprobarSnapshotService(
                 puestoInfo?.nombre ?? null,
                 idSialRol,
               )
-              // Si resolvió a algo, actualizar la FK; si por lo que sea no
-              // resolvió (null), NO pisar la especialidad vigente con null.
+              // Si resolvi? a algo, actualizar la FK; si por lo que sea no
+              // resolvi? (null), NO pisar la especialidad vigente con null.
               if (espResuelta) updateCargo['especialidadPuestoId'] = espResuelta
             }
           }
-          // Nota: aunque especialidad_legacy se actualice a vacío (snapshot del
-          // SIAL tal cual llegó), la FK especialidad_puesto_id NO se toca cuando
-          // viene vacía — se conserva.
+          // Nota: aunque especialidad_legacy se actualice a vac?o (snapshot del
+          // SIAL tal cual lleg?), la FK especialidad_puesto_id NO se toca cuando
+          // viene vac?a ? se conserva.
         }
 
-        // Re-resolver el PUESTO cuando el literal del SIAL cambió DENTRO de la
-        // misma carrera (sin reclasificación de escalafón). Regla de negocio
+        // Re-resolver el PUESTO cuando el literal del SIAL cambi? DENTRO de la
+        // misma carrera (sin reclasificaci?n de escalaf?n). Regla de negocio
         // (Jorge, oct-2026): si el literal_puesto cambia (ej. "Psicologo de
         // Planta" -> "Bioquimico de Planta", caso Lombardo), la FK
         // puesto_cargo_id quedaba congelada en el puesto viejo mientras el texto
-        // sí se actualizaba — los filtros/vista usan la FK, así que el cargo
-        // aparecía en el puesto equivocado. Acá se re-apunta la FK al puesto que
+        // s? se actualizaba ? los filtros/vista usan la FK, as? que el cargo
+        // aparec?a en el puesto equivocado. Ac? se re-apunta la FK al puesto que
         // corresponde al nuevo literal, y se re-resuelve la especialidad bajo
-        // ese puesto. Si hubo reclasificación de carrera arriba, NO corre (ya se
-        // resolvió puestoCargoId con el escalafón destino).
+        // ese puesto. Si hubo reclasificaci?n de carrera arriba, NO corre (ya se
+        // resolvi? puestoCargoId con el escalaf?n destino).
         if (
           Object.prototype.hasOwnProperty.call(updateCargo, 'literalPuesto') &&
           !Object.prototype.hasOwnProperty.call(updateCargo, 'escalafonId') &&
@@ -2969,10 +2969,10 @@ export async function aprobarSnapshotService(
               codigoRegistro: { codigo: string } | null
             } | null
             if (cargoActualP) {
-              // Régimen (FEAT-003): el régimen puede cambiar por el nuevo literal
+              // R?gimen (FEAT-003): el r?gimen puede cambiar por el nuevo literal
               // aunque el CR no cambie (ej. CR 85 que pasa de 'auxiliar de
               // enfermeria' a otro literal). Se re-deriva y se setea FUERA de la
-              // guarda de reasignación de puesto. Marca de revisión aditiva.
+              // guarda de reasignaci?n de puesto. Marca de revisi?n aditiva.
               const decisionRegU = derivarRegimenId(
                 cargoActualP.codigoRegistro?.codigo ?? null,
                 litNuevo,
@@ -2993,8 +2993,8 @@ export async function aprobarSnapshotService(
                 escalafonId: cargoActualP.escalafonId,
                 literalPuesto: litNuevo,
               })
-              // Solo si el puesto REALMENTE cambió (evita reasignar entre
-              // duplicados homónimos y escribir de más).
+              // Solo si el puesto REALMENTE cambi? (evita reasignar entre
+              // duplicados hom?nimos y escribir de m?s).
               if (puestoReResuelto.id !== cargoActualP.puestoCargoId) {
                 updateCargo['puestoCargoId'] = puestoReResuelto.id
                 // Re-resolver la especialidad bajo el nuevo puesto, con la misma
@@ -3003,7 +3003,7 @@ export async function aprobarSnapshotService(
                   (updateCargo['especialidadLegacy'] as string | null) ?? null,
                 )
                 // Bug A: preferir el id del Dotaneitor si cuelga del puesto NUEVO;
-                // si no valida, fallback por texto (resolución actual).
+                // si no valida, fallback por texto (resoluci?n actual).
                 const espReResuelta = await especialidadPuestoIdFinal(
                   tx,
                   catalogoPuestos,
@@ -3013,8 +3013,8 @@ export async function aprobarSnapshotService(
                   puestoReResuelto.nombre,
                   idSialRol,
                 )
-                // Si no resolvió (null), queda sin especialidad en el nuevo
-                // puesto — es correcto (no hay dónde reubicar la anterior).
+                // Si no resolvi? (null), queda sin especialidad en el nuevo
+                // puesto ? es correcto (no hay d?nde reubicar la anterior).
                 updateCargo['especialidadPuestoId'] = espReResuelta
               }
             }
@@ -3027,8 +3027,8 @@ export async function aprobarSnapshotService(
         await tx.ocupacion.updateMany({ where: { idSialRol }, data: updateOcupacion })
       }
 
-      // Reapertura (fix del bug de inactivación errónea): el cargo aparece en el
-      // padrón pero su ocupación estaba cerrada. Se reabre (hasta=NULL), se
+      // Reapertura (fix del bug de inactivaci?n err?nea): el cargo aparece en el
+      // padr?n pero su ocupaci?n estaba cerrada. Se reabre (hasta=NULL), se
       // reactiva a la persona y el cargo vuelve a 'vigente'. Sin esto, un rol
       // que reaparece quedaba cerrado para siempre y su persona inactiva.
       const reabrir = cambios.some((c) => c.campo === '__reabrir_ocupacion__')
@@ -3054,8 +3054,8 @@ export async function aprobarSnapshotService(
       }
     }
 
-    // ── 6b. Actualizar especialidad_cph para personas nuevas y existentes
-    //        que aparecen en este padrón — desde ref_especialidades_cuil ────
+    // -- 6b. Actualizar especialidad_cph para personas nuevas y existentes
+    //        que aparecen en este padr?n ? desde ref_especialidades_cuil ----
     const cuilsEnEstePadron = [
       ...new Set(
         [...nuevos, ...rechazados]
@@ -3086,17 +3086,17 @@ export async function aprobarSnapshotService(
       }
     }
 
-    // ── 6c. A21-18: match diferido CUIL→persona (Orden de Mérito + inscriptos).
+    // -- 6c. A21-18: match diferido CUIL?persona (Orden de M?rito + inscriptos).
     //       Los integrantes de OM e inscriptos a concurso son datos externos que
-    //       pueden cargarse por CUIL antes de que la persona exista en el padrón
-    //       (ver Doc/Referencias/DOTANEITOR_DECISIONES.md §9.12). Cuando ese CUIL
-    //       entra al padrón (aparece acá), se vincula personaId automáticamente.
+    //       pueden cargarse por CUIL antes de que la persona exista en el padr?n
+    //       (ver Doc/Referencias/DOTANEITOR_DECISIONES.md ?9.12). Cuando ese CUIL
+    //       entra al padr?n (aparece ac?), se vincula personaId autom?ticamente.
     //       Idempotente: solo toca filas con persona_id NULL. El CUIL de OM/
-    //       inscripto puede venir con o sin guiones — se normaliza a 11 dígitos
-    //       en el join (regexp_replace) contra personas.cuil (ya son 11 dígitos).
+    //       inscripto puede venir con o sin guiones ? se normaliza a 11 d?gitos
+    //       en el join (regexp_replace) contra personas.cuil (ya son 11 d?gitos).
     if (cuilsEnEstePadron.length > 0) {
       for (const lote of chunk(cuilsEnEstePadron, 1000)) {
-        // Orden de Mérito
+        // Orden de M?rito
         await tx.$executeRaw`
           UPDATE orden_merito_integrantes omi
           SET persona_id = p.id
@@ -3118,19 +3118,19 @@ export async function aprobarSnapshotService(
       }
     }
 
-    // ── 6d. Normalización de cargos FANTASMA de jefatura ───────────────────
+    // -- 6d. Normalizaci?n de cargos FANTASMA de jefatura -------------------
     // El SIAL crea un cargo fantasma de jefatura: mismo ocupante, mismo puesto
-    // de CONDUCCIÓN (literal_puesto), que llega ACTIVO pero SIN código de
-    // jefatura (J Cat vacío), duplicando al cargo REAL (que sí tiene J Cat).
-    // El import normal lo crea/reabre como vigente (no mira J Cat), así que sin
-    // esta pasada el fantasma reaparecería vigente en cada import (caso
+    // de CONDUCCI?N (literal_puesto), que llega ACTIVO pero SIN c?digo de
+    // jefatura (J Cat vac?o), duplicando al cargo REAL (que s? tiene J Cat).
+    // El import normal lo crea/reabre como vigente (no mira J Cat), as? que sin
+    // esta pasada el fantasma reaparecer?a vigente en cada import (caso
     // Charabora/Hernandez/Merino, oct-2026). Se corre AL FINAL del aprobar,
-    // dentro de la misma transacción e idempotente: cualquier cargo de
-    // conducción vigente con J Cat vacío cuyo ocupante tiene un cargo hermano
+    // dentro de la misma transacci?n e idempotente: cualquier cargo de
+    // conducci?n vigente con J Cat vac?o cuyo ocupante tiene un cargo hermano
     // vigente del mismo literal CON J Cat se marca no_vigente y se cierra su
-    // ocupación. Así el histórico (paso 7) y el KPI (paso 8) ya no lo cuentan.
-    // La exclusión en las vistas (dotacion/kpis EXCLUIR_ESPEJO_JEFATURA) es la
-    // segunda línea de defensa; esto limpia el dato en origen.
+    // ocupaci?n. As? el hist?rico (paso 7) y el KPI (paso 8) ya no lo cuentan.
+    // La exclusi?n en las vistas (dotacion/kpis EXCLUIR_ESPEJO_JEFATURA) es la
+    // segunda l?nea de defensa; esto limpia el dato en origen.
     await tx.$executeRaw`
       WITH fantasmas AS (
         SELECT c.id AS cargo_id, o.id AS ocupacion_id
@@ -3166,22 +3166,22 @@ export async function aprobarSnapshotService(
       WHERE c.id = f.cargo_id
     `
 
-    // ── 7. Histórico DENSO del subuniverso gestionable (FASE 2, design §C) ──
-    //       Hoy el histórico de los roles NO gestionables sigue como antes
+    // -- 7. Hist?rico DENSO del subuniverso gestionable (FASE 2, design ?C) --
+    //       Hoy el hist?rico de los roles NO gestionables sigue como antes
     //       (solo los que tuvieron diff esa semana). Para el subuniverso
-    //       GESTIONABLE pasa a ser DENSO: cada aprobación guarda el estado de
-    //       TODA la dotación gestionable viva de esa semana, acumulándose
-    //       semana a semana (cimiento de "cayó del padrón"/"reapareció", §C.2).
+    //       GESTIONABLE pasa a ser DENSO: cada aprobaci?n guarda el estado de
+    //       TODA la dotaci?n gestionable viva de esa semana, acumul?ndose
+    //       semana a semana (cimiento de "cay? del padr?n"/"reapareci?", ?C.2).
     //
-    //       Idempotencia (§C.5): borrar primero las filas de ESTE snapshot para
-    //       que una reaprobación regenere sin duplicar (padron_historico NO
+    //       Idempotencia (?C.5): borrar primero las filas de ESTE snapshot para
+    //       que una reaprobaci?n regenere sin duplicar (padron_historico NO
     //       tiene unique (snapshot_id, id_sial_rol)). Barato: borra solo este
     //       snapshot. Hoy el guard estado!=='pendiente' impide reaprobar, pero
     //       esto desacopla la correctitud de ese guard.
     await tx.$executeRaw`DELETE FROM padron_historico WHERE snapshot_id = ${id}::uuid`
 
     // (a) Roles con diff esta semana (comportamiento previo, intacto). Incluye
-    //     los NO gestionables, que siguen historiándose solo si tuvieron diff.
+    //     los NO gestionables, que siguen histori?ndose solo si tuvieron diff.
     const ocupacionesConDiff = (await tx.ocupacion.findMany({
       where: { idSialRol: { in: todosLosIdSialRol } },
       include: {
@@ -3190,12 +3190,12 @@ export async function aprobarSnapshotService(
       },
     })) as OcupacionFinalRow[]
 
-    // (b) Dotación gestionable VIVA (hasta: null). El `where` acota a los
-    //     códigos plenos + '83' por relación; la rama del '83' (literal ∈
+    // (b) Dotaci?n gestionable VIVA (hasta: null). El `where` acota a los
+    //     c?digos plenos + '83' por relaci?n; la rama del '83' (literal ?
     //     ANEXO_II_83) no se puede expresar en el query builder (requiere
-    //     unaccent/regexp), así que se filtra en memoria con esCargoGestionable
-    //     (helper puro de Fase 1) sobre el resultado — design §C.4, Opción A(ii).
-    //     Misma include que (a) para no perder ningún campo de historicoEntries.
+    //     unaccent/regexp), as? que se filtra en memoria con esCargoGestionable
+    //     (helper puro de Fase 1) sobre el resultado ? design ?C.4, Opci?n A(ii).
+    //     Misma include que (a) para no perder ning?n campo de historicoEntries.
     const ocupacionesGestionablesCrudas = (await tx.ocupacion.findMany({
       where: {
         hasta: null,
@@ -3213,7 +3213,7 @@ export async function aprobarSnapshotService(
     })) as OcupacionFinalRow[]
     const ocupacionesGestionablesVivas = filtrarGestionablesVivas(ocupacionesGestionablesCrudas)
 
-    // (c) (a) ∪ (b) deduplicado por id_sial_rol (un rol gestionable que además
+    // (c) (a) ? (b) deduplicado por id_sial_rol (un rol gestionable que adem?s
     //     tuvo diff aparece en ambos conjuntos). Dedupe OBLIGATORIA en memoria.
     const ocupacionesFinales = deduplicarOcupacionesHistorico(
       ocupacionesConDiff,
@@ -3231,9 +3231,9 @@ export async function aprobarSnapshotService(
       hospitalSigla: ocupacion.cargo.hospital.sigla,
       literalPuesto: ocupacion.cargo.literalPuesto,
       especialidad: ocupacion.cargo.especialidadLegacy ?? null,
-      // FASE 5: ocupaciones.estado_persona se eliminó (columna viva muerta). El
-      // histórico conserva su columna estado_persona como dato inmutable que v2
-      // ya no puebla → se escribe null en cada carga nueva.
+      // FASE 5: ocupaciones.estado_persona se elimin? (columna viva muerta). El
+      // hist?rico conserva su columna estado_persona como dato inmutable que v2
+      // ya no puebla ? se escribe null en cada carga nueva.
       estadoPersona: null,
       situacionRevista: ocupacion.situacionRevista,
     }))
@@ -3241,18 +3241,18 @@ export async function aprobarSnapshotService(
       await tx.padronHistorico.createMany({ data: lote })
     }
 
-    // ── 8. Resumen KPI: motor unificado (por código de registro × situación) ─
+    // -- 8. Resumen KPI: motor unificado (por c?digo de registro ? situaci?n) -
     // Antes esto era un round-trip json_to_recordset sobre ocupaciones vivas
-    // agrupado por escalafón. Ahora es un INSERT ... SELECT puro desde
+    // agrupado por escalaf?n. Ahora es un INSERT ... SELECT puro desde
     // padron_historico al corte de este snapshot, reusando el MISMO generador
     // estadoActivoAcumuladoSql que la consulta individual (kpis.service), para
-    // que tarjetas, consulta individual y backfill reconcilien por construcción.
+    // que tarjetas, consulta individual y backfill reconcilien por construcci?n.
     //
     // Se marca el snapshot como aprobado ANTES del populate: estadoActivoAcumuladoSql
-    // filtra padron_snapshots.estado='aprobado' al calcular el corte del mes, así
+    // filtra padron_snapshots.estado='aprobado' al calcular el corte del mes, as?
     // que este snapshot debe contar como aprobado para que su propia foto entre.
-    // Está dentro del mismo $transaction: si el populate falla, hace rollback de
-    // la aprobación completa.
+    // Est? dentro del mismo $transaction: si el populate falla, hace rollback de
+    // la aprobaci?n completa.
     await tx.padronSnapshot.update({
       where: { id },
       data: { estado: 'aprobado', aprobadoPorId: usuarioId, aprobadoAt: new Date() },
@@ -3260,11 +3260,11 @@ export async function aprobarSnapshotService(
 
     await repopularKpiDotacionMes(tx, snapshot.fechaAsignada)
 
-    // ── 9. Sincronizar universo_totalizador en organigramas desde hospitales ─
-    // Cada aprobación de padrón puede traer hospitales nuevos o actualizados
+    // -- 9. Sincronizar universo_totalizador en organigramas desde hospitales -
+    // Cada aprobaci?n de padr?n puede traer hospitales nuevos o actualizados
     // (tipo/universo). Se actualiza organigramas cruzando por sigla para que
     // el organigrama de Nivel Central / APS / Hospitales siempre refleje la
-    // info vigente sin intervención manual.
+    // info vigente sin intervenci?n manual.
     await tx.$executeRaw`
       UPDATE organigramas o
       SET universo_totalizador = h.universo_totalizador
@@ -3274,15 +3274,15 @@ export async function aprobarSnapshotService(
         AND (o.universo_totalizador IS DISTINCT FROM h.universo_totalizador)
     `
 
-    // ── 10. Reactivar personas con ocupación vigente ───────────────────────
-    // Invariante de negocio: una persona con al menos una ocupación vigente
+    // -- 10. Reactivar personas con ocupaci?n vigente -----------------------
+    // Invariante de negocio: una persona con al menos una ocupaci?n vigente
     // (hasta IS NULL) NO puede estar inactiva. El paso 5 solo inactiva (nunca
     // reactiva) y las altas del paso 3 usan skipDuplicates (no tocan el flag
-    // de una persona ya existente), así que un REINGRESO (persona dada de baja
+    // de una persona ya existente), as? que un REINGRESO (persona dada de baja
     // que vuelve a aparecer con un cargo nuevo) quedaba inactiva con cargo
     // activo. Este paso cierra ese hueco de forma idempotente: al final de cada
-    // aprobación, cualquier persona inactiva que tenga una ocupación vigente
-    // vuelve a activo=true. Corre después de crear altas y de procesar bajas.
+    // aprobaci?n, cualquier persona inactiva que tenga una ocupaci?n vigente
+    // vuelve a activo=true. Corre despu?s de crear altas y de procesar bajas.
     await tx.$executeRaw`
       UPDATE personas p
       SET activo = true
@@ -3293,16 +3293,16 @@ export async function aprobarSnapshotService(
         )
     `
 
-    // ── 11. Recalcular cargos.sub_estado ───────────────────────────────────
-    // La aprobación toca estado y ocupaciones de muchos cargos por lotes
-    // (altas/createMany, reaperturas, aRechazar→vigente, aConfirmar→no_vigente,
-    // eliminados→validacion_vacante, fantasmas de jefatura→no_vigente). En vez
-    // de recalcular fila a fila en cada lote, se hace una única pasada final
-    // idempotente con la MISMA definición que calcularSubEstado (subEstado.ts)
+    // -- 11. Recalcular cargos.sub_estado -----------------------------------
+    // La aprobaci?n toca estado y ocupaciones de muchos cargos por lotes
+    // (altas/createMany, reaperturas, aRechazar?vigente, aConfirmar?no_vigente,
+    // eliminados?validacion_vacante, fantasmas de jefatura?no_vigente). En vez
+    // de recalcular fila a fila en cada lote, se hace una ?nica pasada final
+    // idempotente con la MISMA definici?n que calcularSubEstado (subEstado.ts)
     // y que el script scripts/sql/recalcular-sub-estado-cargos.sql:
     //   no vigente -> NULL; vigente + ocupante vivo -> 'ocupado';
     //   vigente + concurso activo -> 'concurso'; vigente resto -> 'vacante'.
-    // "Concurso activo" = concursoActivo.regla.ts (única fuente: estados por tipo +
+    // "Concurso activo" = concursoActivo.regla.ts (?nica fuente: estados por tipo +
     // un concurso de cargo nuevo cuenta solo si tiene autorizado_at). El SQL se
     // arma con sqlCargoTieneConcursoActivo; ver concursoActivo.regla.test.ts.
     // Solo escribe donde el valor cambia (IS DISTINCT FROM).
@@ -3326,25 +3326,25 @@ export async function aprobarSnapshotService(
         AND c.sub_estado IS DISTINCT FROM calc.esperado
     `
 
-    // Nota: el snapshot se marcó como 'aprobado' en el paso 8 (el populate de
+    // Nota: el snapshot se marc? como 'aprobado' en el paso 8 (el populate de
     // KPIs lo requiere para que su propia foto entre en estadoActivoAcumuladoSql).
 
-    // ── 12. Incidencias del snapshot (FASE 3, design §D/§E) ─────────────────
+    // -- 12. Incidencias del snapshot (FASE 3, design ?D/?E) -----------------
     //       Calcula y PERSISTE las incidencias del ciclo de vida del cargo del
     //       subuniverso gestionable (tipos 3/4/5/6a/6b/6c) comparando el estado
-    //       final (tras paso 11) contra la foto anterior del histórico denso
-    //       (§C.6) y las señales del diff / baja SIAL. Dentro de la MISMA
-    //       transacción (atomicidad: si falla, rollback total de la aprobación).
+    //       final (tras paso 11) contra la foto anterior del hist?rico denso
+    //       (?C.6) y las se?ales del diff / baja SIAL. Dentro de la MISMA
+    //       transacci?n (atomicidad: si falla, rollback total de la aprobaci?n).
     //
-    //       Idempotencia (§D.4): borrar primero las filas de ESTE snapshot para
-    //       que una reaprobación regenere sin duplicar. Combinado con el DELETE
-    //       del paso 7 denso, reaprobar regenera histórico e incidencias.
+    //       Idempotencia (?D.4): borrar primero las filas de ESTE snapshot para
+    //       que una reaprobaci?n regenere sin duplicar. Combinado con el DELETE
+    //       del paso 7 denso, reaprobar regenera hist?rico e incidencias.
     //
-    //       Reaparición (§E.6c): se LEE el conjunto aRechazarBaja del paso 4
-    //       (IDs de cargo validacion_vacante → vigente, ya calculado en este
-    //       mismo callback), NO se reconstruye estado de cargo desde el histórico.
+    //       Reaparici?n (?E.6c): se LEE el conjunto aRechazarBaja del paso 4
+    //       (IDs de cargo validacion_vacante ? vigente, ya calculado en este
+    //       mismo callback), NO se reconstruye estado de cargo desde el hist?rico.
     //
-    //       Todo con `tx` (la transacción), nunca `prisma`.
+    //       Todo con `tx` (la transacci?n), nunca `prisma`.
     await tx.$executeRaw`DELETE FROM padron_incidencias WHERE snapshot_id = ${id}::uuid`
     const idsRechazarBaja = new Set(aRechazarBaja)
     const { hechos, rows } = await leerHechosPaso12(tx, id, snapshot.fechaAsignada, idsRechazarBaja)
@@ -3357,7 +3357,7 @@ export async function aprobarSnapshotService(
   return { ok: true, snapshotId: id }
 }
 
-// ─── Conteos de campos modificados para sub-tabs ────────────────────────────
+// --- Conteos de campos modificados para sub-tabs ----------------------------
 export async function getCamposModificadosService(snapshotId: string) {
   await getSnapshotOrThrow(snapshotId)
   const rows = await prisma.padronDiff.groupBy({
@@ -3381,7 +3381,7 @@ export async function getCamposModificadosService(snapshotId: string) {
   return rows.map((r) => ({ campo: r.campo as string, cantidad: r._count.campo }))
 }
 
-// ─── Diagnóstico: analizar diffs nuevos pendientes vs cargos existentes ─────
+// --- Diagn?stico: analizar diffs nuevos pendientes vs cargos existentes -----
 export async function diagnosticarDiffsNuevosService(snapshotId: string) {
   await getSnapshotOrThrow(snapshotId)
 
@@ -3443,8 +3443,8 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
   const codRegEscMap = new Map(codRegsLookup.map((cr) => [cr.codigo, cr.escalafonId]))
   const escNombreMap = new Map(escalafonesLookup.map((e) => [e.nombre, e.id]))
   completarAliasEscalafonCph(escNombreMap)
-  // S20-9: catálogo puesto/especialidad — usado para resolver puestoCargoId
-  // por escalafón+literal_puesto, solo lectura (diagnóstico, no auto-crea).
+  // S20-9: cat?logo puesto/especialidad ? usado para resolver puestoCargoId
+  // por escalaf?n+literal_puesto, solo lectura (diagn?stico, no auto-crea).
   const catalogoPuestosDiag = await cargarCatalogoPuestos(prisma)
 
   function puestoCargoIdDe(
@@ -3456,17 +3456,17 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
   }
 
   // Buscar concursos CPH abiertos por clave estructural (hospital + escalafon + puesto)
-  // para cada diff nuevo — un query por lote en vez de uno por fila.
+  // para cada diff nuevo ? un query por lote en vez de uno por fila.
   // Clave: hospitalId:escalafonId:puestoCargoId (FK real, S20-9)
-  const clavesConcurso: { hospitalId: string; escalafonId: string; puestoCargoId: string }[] = []
+  const clavesConcurso: { efector: string; escalafonId: string; puestoCargoId: string }[] = []
   for (const p of parsed) {
     const hospitalId = p.siglas ? hospitalMap.get(p.siglas) : undefined
-    // Ver nota de S20-6 sobre el bug '' && x — mismo fix acá.
+    // Ver nota de S20-6 sobre el bug '' && x ? mismo fix ac?.
     const escalafonId =
       (p.codigoDeRegistro ? codRegEscMap.get(p.codigoDeRegistro) : undefined) ??
       (p.escalafon ? escNombreMap.get(p.escalafon) : undefined)
     const puestoCargoId = puestoCargoIdDe(escalafonId, p.literalPuesto)
-    if (hospitalId && escalafonId && puestoCargoId) {
+    if (efector && escalafonId && puestoCargoId) {
       clavesConcurso.push({ hospitalId, escalafonId, puestoCargoId })
     }
   }
@@ -3474,7 +3474,7 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
   // Traer todos los cargos vigentes con concurso abierto que matcheen alguna clave
   const concursosCandidatos =
     clavesConcurso.length > 0
-      ? await prisma.concursoCph.findMany({
+      ? await prisma.dimConcursoCph.findMany({
           where: {
             estado: { not: 'finalizado' },
             suspendido: false,
@@ -3484,24 +3484,11 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
               escalafonId: { in: [...new Set(clavesConcurso.map((c) => c.escalafonId))] },
             },
           },
-          select: {
-            id: true,
-            estado: true,
-            cargo: {
-              select: {
-                id: true,
-                hospitalId: true,
-                escalafonId: true,
-                puestoCargoId: true,
-                codigo: true,
-              },
-            },
-            concurso: { select: { id: true } },
-          },
+          select: { id: true, puestoCargoSolicitadoId: true, codigoRegistroSolicitado: { select: { escalafonId: true } }, concurso: { select: { id: true, estado: true, efector: true, codigoCargo: true } } },
         })
       : []
 
-  // Índice: hospitalId:escalafonId:puestoCargoId → concursoCph
+  // ?ndice: hospitalId:escalafonId:puestoCargoId ? concursoCph
   type ConcursoInfo = {
     concursoCphId: string
     concursoCodigo: string | null
@@ -3509,12 +3496,12 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
   }
   const concursoMap = new Map<string, ConcursoInfo>()
   for (const cc of concursosCandidatos) {
-    const key = `${cc.cargo.hospitalId}:${cc.cargo.escalafonId}:${cc.cargo.puestoCargoId}`
+    const key = `${cc.concurso?.efector}:${cc.codigoRegistroSolicitado?.escalafonId}:${cc.puestoCargoSolicitadoId}`
     if (!concursoMap.has(key)) {
       concursoMap.set(key, {
         concursoCphId: cc.id,
-        concursoCodigo: cc.cargo.codigo,
-        estadoConcurso: cc.estado,
+        concursoCodigo: cc.concurso?.codigoCargo,
+        estadoConcurso: cc.concurso?.estado ?? '',
       })
     }
   }
@@ -3531,7 +3518,7 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
       (p.escalafon ? escNombreMap.get(p.escalafon) : undefined)
     const puestoCargoId = puestoCargoIdDe(escalafonId, p.literalPuesto)
     const concursoKey =
-      hospitalId && escalafonId && puestoCargoId
+      efector && escalafonId && puestoCargoId
         ? `${hospitalId}:${escalafonId}:${puestoCargoId}`
         : null
     const concursoAbierto = concursoKey ? concursoMap.get(concursoKey) : undefined
@@ -3573,11 +3560,11 @@ export async function diagnosticarDiffsNuevosService(snapshotId: string) {
   return { resumen, detalle: resultado }
 }
 
-// ─── Preview de validaciones: qué concursos quedarían validados ─────────────
-// Al subir un padrón, muestra los diffs "nuevo" pendientes cuyo cargo triangula
-// con un concurso CPH que tiene persona del orden de mérito reservada/designada,
-// cruzando CUIL (persona del concurso vs persona del diff), escalafón (carrera)
-// y especialidad. Es la base del flujo semi-automático: el operador ve la
+// --- Preview de validaciones: qu? concursos quedar?an validados -------------
+// Al subir un padr?n, muestra los diffs "nuevo" pendientes cuyo cargo triangula
+// con un concurso CPH que tiene persona del orden de m?rito reservada/designada,
+// cruzando CUIL (persona del concurso vs persona del diff), escalaf?n (carrera)
+// y especialidad. Es la base del flujo semi-autom?tico: el operador ve la
 // sugerencia y valida al aprobar+vincular el diff. No muta nada.
 const normalizarEsp = (s: string | null | undefined): string =>
   (s ?? '')
@@ -3589,7 +3576,7 @@ const normalizarEsp = (s: string | null | undefined): string =>
 
 const soloDigitos = (s: string | null | undefined): string => (s ?? '').replace(/\D/g, '')
 
-// Fila de concurso usada para cruzar contra el padrón por CUIL del designado.
+// Fila de concurso usada para cruzar contra el padr?n por CUIL del designado.
 // Incluye lo necesario para calcular `validable` (carrera + especialidad) y
 // para ocupar/vincular el cargo del concurso.
 const CONCURSO_INDEX_SELECT = {
@@ -3600,36 +3587,31 @@ const CONCURSO_INDEX_SELECT = {
   designadoRefIdSialRol: true,
   concurso: {
     select: {
-      cargo: {
-        select: { id: true, codigo: true, idSial: true, escalafonId: true, hospital: { select: { sigla: true } } },
-      },
+      codigoRegistroSolicitado: { select: { escalafonId: true } },
     },
   },
   personaDesignada: { select: { cuil: true, apellidoNombre: true } },
   inscriptoReservado: { select: { cuil: true, apellido: true, nombre: true } },
-} satisfies Prisma.ConcursoCphSelect
+} satisfies Prisma.DimConcursoCphSelect
 
-export type ConcursoIndexRow = Prisma.ConcursoCphGetPayload<{ select: typeof CONCURSO_INDEX_SELECT }>
+export type ConcursoIndexRow = Prisma.DimConcursoCphGetPayload<{ select: typeof CONCURSO_INDEX_SELECT }>
 
-// Construye el índice de concursos por CUIL (normalizado a dígitos) del
+// Construye el ?ndice de concursos por CUIL (normalizado a d?gitos) del
 // designado. Prioridad al insertar en el Map: persona designada > inscripto
-// reservado > referencia manual (designadoRefCuil) — cada fuente sólo se
+// reservado > referencia manual (designadoRefCuil) ? cada fuente s?lo se
 // escribe si no hay ya una entrada para ese CUIL (la de mayor prioridad gana).
 //
 // `where` lo decide el caller porque difiere entre usos:
-//  - Preview (getValidacionesPreviewService): mantiene su filtro histórico
+//  - Preview (getValidacionesPreviewService): mantiene su filtro hist?rico
 //    (estado != 'finalizado', suspendido=false, con persona del OM).
-//  - Enganche automático del Paso 2 (loop masivo): NO filtra por estado — un
-//    designado queda `finalizado` (regla n-designado ⇒ finalizado), así que
-//    ese filtro excluiría justo a los designados. Filtra validado=false e
+//  - Enganche autom?tico del Paso 2 (loop masivo): NO filtra por estado ? un
+//    designado queda `finalizado` (regla n-designado ? finalizado), as? que
+//    ese filtro excluir?a justo a los designados. Filtra validado=false e
 //    incluye designadoRefCuil en el OR para enganchar cargas manuales.
 async function resolverConcursoDesignadoPorCuil(
-  where: Prisma.ConcursoCphWhereInput,
+  where: Prisma.DimConcursoCphWhereInput,
 ): Promise<Map<string, ConcursoIndexRow>> {
-  const concursos = await prisma.concursoCph.findMany({
-    where,
-    select: CONCURSO_INDEX_SELECT,
-  })
+  const concursos = await prisma.dimConcursoCph.findMany({ where, select: CONCURSO_INDEX_SELECT })
 
   const concursoPorCuil = new Map<string, ConcursoIndexRow>()
   for (const cc of concursos) {
@@ -3647,14 +3629,14 @@ async function resolverConcursoDesignadoPorCuil(
   return concursoPorCuil
 }
 
-// Decide si un diff del padrón es "validable" contra un concurso designado:
-// coincide la carrera (escalafón) Y la especialidad. Pura y testeable — se usa
-// tanto en el preview como en el enganche automático del Paso 2.
+// Decide si un diff del padr?n es "validable" contra un concurso designado:
+// coincide la carrera (escalaf?n) Y la especialidad. Pura y testeable ? se usa
+// tanto en el preview como en el enganche autom?tico del Paso 2.
 //
 // Reglas de especialidad (en orden de prioridad):
 // 1. 'sinespecialidad' en el concurso = wildcard (cualquier especialidad del diff matchea)
 // 2. Match exacto (normalizado sin espacios/tildes)
-// 3. Match parcial: uno contiene al otro (ej. 'pediatria' ⊂ 'pediatria(clinicapediatrica)')
+// 3. Match parcial: uno contiene al otro (ej. 'pediatria' ? 'pediatria(clinicapediatrica)')
 export function esValidableContraConcurso(args: {
   escalafonDiffId: string | null
   especialidadDiff: string | null | undefined
@@ -3672,12 +3654,12 @@ export function esValidableContraConcurso(args: {
   return { carreraCoincide, especialidadCoincide, validable: carreraCoincide && especialidadCoincide }
 }
 
-// Extrae los campos de calcConcursoCph() de una fila completa de ConcursoCph —
-// espejo de toCalcInput() de concursos-cph.service, replicado acá para no
-// acoplar el módulo padrón al service de concursos (el calc en sí es puro).
+// Extrae los campos de calcDimConcursoCph() de una fila completa de ConcursoCph ?
+// espejo de toCalcInput() de concursos-cph.service, replicado ac? para no
+// acoplar el m?dulo padr?n al service de concursos (el calc en s? es puro).
 function toCalcInputPadron(
-  row: Prisma.ConcursoCphGetPayload<Record<string, never>>,
-): ConcursoCphCalcInput {
+  row: Prisma.DimConcursoCphGetPayload<Record<string, never>>,
+): DimConcursoCphCalcInput {
   return {
     suspendido: row.suspendido,
     eeBaja: row.eeBaja,
@@ -3715,8 +3697,8 @@ function toCalcInputPadron(
 export async function getValidacionesPreviewService(snapshotId: string) {
   await getSnapshotOrThrow(snapshotId)
 
-  // Solo diffs nuevos pendientes (aprobado=null) — los ya aprobados/rechazados
-  // no aplican al preview de "lo que pasará al aprobar".
+  // Solo diffs nuevos pendientes (aprobado=null) ? los ya aprobados/rechazados
+  // no aplican al preview de "lo que pasar? al aprobar".
   const diffs = await prisma.padronDiff.findMany({
     where: { snapshotId, tipo: 'nuevo', aprobado: null },
     select: { id: true, idSialRol: true, valorNuevo: true },
@@ -3728,7 +3710,7 @@ export async function getValidacionesPreviewService(snapshotId: string) {
       diffId: d.id,
       idSialRol: d.idSialRol,
       idSial: datos.id_sial as string | undefined,
-      cuil: cuilDe(datos), // 11 dígitos
+      cuil: cuilDe(datos), // 11 d?gitos
       ayn: datos.ayn as string | undefined,
       siglas: datos.siglas as string | undefined,
       escalafon: datos.escalafon as string | undefined,
@@ -3761,9 +3743,9 @@ export async function getValidacionesPreviewService(snapshotId: string) {
   const escNombreMap = new Map(escalafonesLookup.map((e) => [e.nombre, e.id]))
   completarAliasEscalafonCph(escNombreMap)
 
-  // Concursos abiertos con persona del orden de mérito (reservada o designada).
-  // Índice de concursos por CUIL (normalizado a dígitos). WHERE histórico del
-  // preview (distinto del que usa el enganche automático del Paso 2).
+  // Concursos abiertos con persona del orden de m?rito (reservada o designada).
+  // ?ndice de concursos por CUIL (normalizado a d?gitos). WHERE hist?rico del
+  // preview (distinto del que usa el enganche autom?tico del Paso 2).
   const concursoPorCuil = await resolverConcursoDesignadoPorCuil({
     estado: { not: 'finalizado' },
     suspendido: false,
@@ -3787,13 +3769,13 @@ export async function getValidacionesPreviewService(snapshotId: string) {
       const { carreraCoincide, especialidadCoincide } = esValidableContraConcurso({
         escalafonDiffId: escalafonDiff,
         especialidadDiff: p.especialidad,
-        escalafonConcursoId: cc.concurso?.cargo?.escalafonId ?? null,
+        escalafonConcursoId: cc.concurso?.codigoRegistroSolicitado?.escalafonId ?? null,
         especialidadConcurso: cc.especialidadSolicitada,
       })
 
       // Sigla: la sigla del diff debe coincidir con la del hospital del cargo del concurso.
       const siglaCoincide =
-        !!p.siglas && !!cc.concurso?.cargo?.hospital?.sigla &&
+        !!p.siglas && !!cc.concurso?.efector &&
         p.siglas.trim().toUpperCase() === cc.concurso.cargo.hospital.sigla.trim().toUpperCase()
 
       // CUIL vinculado: el CUIL del diff debe ser exactamente el CUIL declarado
@@ -3816,7 +3798,7 @@ export async function getValidacionesPreviewService(snapshotId: string) {
         idSial: p.idSial ?? null,
         cuil: p.cuil,
         concursoCphId: cc.id,
-        concursoCodigo: cc.concurso?.cargo?.codigo ?? null,
+        concursoCodigo: cc.concurso?.codigoCargo ?? null,
         personaNombre: nombre,
         especialidadDiff: p.especialidad ?? null,
         especialidadConcurso: cc.especialidadSolicitada ?? null,
@@ -3824,7 +3806,7 @@ export async function getValidacionesPreviewService(snapshotId: string) {
         especialidadCoincide,
         siglaCoincide,
         cuilVinculado,
-        // Validación automática: los 4 checks deben pasar.
+        // Validaci?n autom?tica: los 4 checks deben pasar.
         validable: carreraCoincide && especialidadCoincide && siglaCoincide && cuilVinculado,
         yaValidado: cc.validado,
       }
@@ -3840,13 +3822,13 @@ export async function getValidacionesPreviewService(snapshotId: string) {
   }
 }
 
-// ─── Aprobar todos los diffs nuevos pendientes en bloque ───────────────────
+// --- Aprobar todos los diffs nuevos pendientes en bloque -------------------
 
 // S21: progreso de "Aprobar todos" en memoria, por snapshot. El loop de
-// aprobación puede tardar minutos (miles de diffs, una transacción por diff),
-// así que corre en BACKGROUND y la UI hace polling de este estado en vez de
-// esperar una request síncrona gigante (que se cortaba por duración). Se pierde
-// si el proceso reinicia — aceptable: lo ya aprobado queda en la BD (cada diff
+// aprobaci?n puede tardar minutos (miles de diffs, una transacci?n por diff),
+// as? que corre en BACKGROUND y la UI hace polling de este estado en vez de
+// esperar una request s?ncrona gigante (que se cortaba por duraci?n). Se pierde
+// si el proceso reinicia ? aceptable: lo ya aprobado queda en la BD (cada diff
 // en su propia tx) y "Aprobar todos" es reejecutable (idempotente sobre los que
 // quedan pendientes).
 export interface AprobacionProgreso {
@@ -3865,14 +3847,14 @@ export function getAprobacionProgreso(snapshotId: string): AprobacionProgreso | 
   return aprobacionEnCurso.get(snapshotId) ?? null
 }
 
-// Lanza la aprobación de todos los diffs "nuevo" pendientes EN BACKGROUND.
+// Lanza la aprobaci?n de todos los diffs "nuevo" pendientes EN BACKGROUND.
 // Devuelve enseguida el total a procesar; el avance se consulta con
 // getAprobacionProgreso (endpoint /aprobacion-progreso). Si ya hay una
-// aprobación en curso para ese snapshot, no arranca otra.
+// aprobaci?n en curso para ese snapshot, no arranca otra.
 export async function aprobarTodosDiffsPendientesService(snapshotId: string, usuarioId: string) {
   const snapshot = await getSnapshotOrThrow(snapshotId)
   if (snapshot.estado !== 'pendiente')
-    throw AppError.conflict(`El snapshot ya está ${snapshot.estado}`)
+    throw AppError.conflict(`El snapshot ya est? ${snapshot.estado}`)
 
   const enCurso = aprobacionEnCurso.get(snapshotId)
   if (enCurso && enCurso.estado === 'procesando') {
@@ -3885,12 +3867,12 @@ export async function aprobarTodosDiffsPendientesService(snapshotId: string, usu
   })
   if (pendientes.length === 0) return { ok: true, total: 0, procesados: 0 }
 
-  // ── Paso 2: enganche automático padrón → concurso designado ───────────────
-  // Antes del loop (una sola vez, no por diff) armamos el índice de concursos
-  // designados por CUIL y los lookups de escalafón para decidir `validable`.
+  // -- Paso 2: enganche autom?tico padr?n ? concurso designado ---------------
+  // Antes del loop (una sola vez, no por diff) armamos el ?ndice de concursos
+  // designados por CUIL y los lookups de escalaf?n para decidir `validable`.
   // Para cada diff se resuelve `vincularConcursoId` SOLO si el match es validable
   // (CUIL + carrera + especialidad). Un match no validable (o sin concurso) deja
-  // `vincularConcursoId` undefined → camino normal (comportamiento actual intacto).
+  // `vincularConcursoId` undefined ? camino normal (comportamiento actual intacto).
   const parsedPendientes = pendientes.map((d) => {
     const datos: Record<string, string> = JSON.parse(d.valorNuevo ?? '{}')
     return {
@@ -3914,7 +3896,7 @@ export async function aprobarTodosDiffsPendientesService(snapshotId: string, usu
     ],
   })
 
-  // Índice por id_sial_rol tipeado manualmente (match directo, prioridad superior).
+  // ?ndice por id_sial_rol tipeado manualmente (match directo, prioridad superior).
   const concursoPorIdSialRol = new Map<string, ConcursoIndexRow>()
   for (const cc of concursoPorCuil.values()) {
     if (cc.designadoRefIdSialRol && !concursoPorIdSialRol.has(cc.designadoRefIdSialRol)) {
@@ -3945,7 +3927,7 @@ export async function aprobarTodosDiffsPendientesService(snapshotId: string, usu
   // Resuelve el concurso a vincular para un diff, o undefined si no engancha.
   const resolverVinculo = (p: (typeof parsedPendientes)[number]): string | undefined => {
     // Los desdoblados 24/07 se materializan por el camino dedicado del snapshot;
-    // no se enganchan acá (aprobarDiffNuevoService los rechaza igual).
+    // no se enganchan ac? (aprobarDiffNuevoService los rechaza igual).
     if (p.campo === '__alta_desdoblada__') return undefined
     // 1) Match directo por id_sial_rol tipeado manualmente (prioridad superior).
     const porId = concursoPorIdSialRol.get(p.idSialRol)
@@ -3960,11 +3942,11 @@ export async function aprobarTodosDiffsPendientesService(snapshotId: string, usu
     const { validable } = esValidableContraConcurso({
       escalafonDiffId,
       especialidadDiff: p.especialidad,
-      escalafonConcursoId: cc.concurso?.cargo?.escalafonId ?? null,
+      escalafonConcursoId: cc.concurso?.codigoRegistroSolicitado?.escalafonId ?? null,
       especialidadConcurso: cc.especialidadSolicitada,
     })
-    // Guarda: sólo enganchar si el match es confiable (CUIL + carrera +
-    // especialidad). Los no-validables quedan para la decisión manual existente.
+    // Guarda: s?lo enganchar si el match es confiable (CUIL + carrera +
+    // especialidad). Los no-validables quedan para la decisi?n manual existente.
     return validable ? cc.id : undefined
   }
   const vinculoPorDiff = new Map<string, string | undefined>()
@@ -3981,8 +3963,8 @@ export async function aprobarTodosDiffsPendientesService(snapshotId: string, usu
   }
   aprobacionEnCurso.set(snapshotId, progreso)
 
-  // Background — no await. Procesa cada diff en su propia transacción
-  // (aprobarDiffNuevoService) de forma INDEPENDIENTE: un cargo problemático se
+  // Background ? no await. Procesa cada diff en su propia transacci?n
+  // (aprobarDiffNuevoService) de forma INDEPENDIENTE: un cargo problem?tico se
   // registra en `fallidos` y el loop sigue con el resto (hallazgo 2026-09-14).
   void (async () => {
     for (const diff of pendientes) {
@@ -4015,7 +3997,7 @@ export async function aprobarTodosDiffsPendientesService(snapshotId: string, usu
   return { ok: true, total: pendientes.length, procesados: 0 }
 }
 
-// ─── Aprobar un diff nuevo individual ───────────────────────────────────────
+// --- Aprobar un diff nuevo individual ---------------------------------------
 
 export async function aprobarDiffNuevoService(
   snapshotId: string,
@@ -4026,12 +4008,12 @@ export async function aprobarDiffNuevoService(
   const diff = await prisma.padronDiff.findUnique({ where: { id: diffId } })
   if (!diff || diff.snapshotId !== snapshotId) throw AppError.notFound('Diff no encontrado')
   if (diff.tipo !== 'nuevo') throw AppError.badRequest('Solo se pueden aprobar diffs de tipo nuevo')
-  // Guard desdoblado (§4.5): un alta 24/07 se auto-aprueba por carrera y se
+  // Guard desdoblado (?4.5): un alta 24/07 se auto-aprueba por carrera y se
   // materializa SOLO al aprobar el snapshot completo (aprobarSnapshotService),
   // que crea el cargo 1:1 (id_sial NULL, correlativo, especialidad estricta).
-  // Resolver este diff de a uno por datos.id_sial (el del titular) recrearía el
+  // Resolver este diff de a uno por datos.id_sial (el del titular) recrear?a el
   // cargo compartido. Por eso se bloquea. marcarTransferenciaService y
-  // aprobar-todos lo heredan al delegar en esta función.
+  // aprobar-todos lo heredan al delegar en esta funci?n.
   if (diff.campo === '__alta_desdoblada__')
     throw AppError.badRequest(
       'Un alta desdoblada (Residencias 24 / Docentes 07) no se aprueba, rechaza ni transfiere individualmente; se materializa al aprobar el snapshot completo',
@@ -4041,7 +4023,7 @@ export async function aprobarDiffNuevoService(
   const datos: Record<string, string> = JSON.parse(diff.valorNuevo ?? '{}')
 
   await prisma.$transaction(async (tx: PrismaTx) => {
-    // Resolver hospital y escalafón
+    // Resolver hospital y escalaf?n
     const sigla = datos.siglas ?? ''
     let hospital = (await tx.hospital.findUnique({ where: { sigla } })) as HospitalRow | null
     if (!hospital) {
@@ -4061,11 +4043,11 @@ export async function aprobarDiffNuevoService(
     if (!escalafon && datos.escalafon) {
       escalafon = await buscarEscalafonPorNombre(tx, datos.escalafon)
     }
-    // Fallback de raíz: el código de registro puede existir como `codigo` de un
-    // ESCALAFÓN aunque falte la fila en `codigos_registro` (ej. '16T' = Plantas
-    // Transitorias Modulo Operativo). El padrón a veces trae el nombre de
-    // escalafón corrupto ('??????????') pero el código sí es válido; usamos el
-    // escalafón que comparte ese código antes de rendirnos.
+    // Fallback de ra?z: el c?digo de registro puede existir como `codigo` de un
+    // ESCALAF?N aunque falte la fila en `codigos_registro` (ej. '16T' = Plantas
+    // Transitorias Modulo Operativo). El padr?n a veces trae el nombre de
+    // escalaf?n corrupto ('??????????') pero el c?digo s? es v?lido; usamos el
+    // escalaf?n que comparte ese c?digo antes de rendirnos.
     if (!escalafon && datos.codigo_de_registro) {
       escalafon = (await tx.escalafon.findFirst({
         where: { codigo: datos.codigo_de_registro.toUpperCase(), activo: true },
@@ -4073,7 +4055,7 @@ export async function aprobarDiffNuevoService(
     }
     if (!escalafon)
       throw AppError.badRequest(
-        `Escalafón no encontrado para este cargo (${datos.escalafon ?? ''})`,
+        `Escalaf?n no encontrado para este cargo (${datos.escalafon ?? ''})`,
       )
 
     // Resolver CodigoRegistro
@@ -4127,19 +4109,19 @@ export async function aprobarDiffNuevoService(
     }
 
     // Si hay concurso a vincular, usar el cargo del concurso directamente
-    // (no crear uno nuevo — el cargo ya existe y tiene código asignado)
+    // (no crear uno nuevo ? el cargo ya existe y tiene c?digo asignado)
     let cargo: CargoRow | null = null
     if (vincularConcursoId) {
-      const concurso = (await tx.concursoCph.findUnique({
+      const concurso = (await tx.dimConcursoCph.findUnique({
         where: { id: vincularConcursoId },
-        select: { cargo: { select: { id: true, idSial: true, estado: true } } },
+        select: { concurso: { select: { codigoCargo: true } } },
       })) as { cargo: CargoRow } | null
       if (concurso?.cargo) {
         cargo = concurso.cargo
-        // Paso 2 — ocupar el cargo del concurso: idSial real del padrón +
+        // Paso 2 ? ocupar el cargo del concurso: idSial real del padr?n +
         // estado vigente + sub_estado 'ocupado' (invariante del backfill:
-        // ocupado = vigente + ocupación viva). Incondicional: el designado que
-        // aparece en el padrón ocupa el cargo aunque ya estuviera vigente.
+        // ocupado = vigente + ocupaci?n viva). Incondicional: el designado que
+        // aparece en el padr?n ocupa el cargo aunque ya estuviera vigente.
         await tx.cargo.update({
           where: { id: cargo.id },
           data: {
@@ -4153,7 +4135,7 @@ export async function aprobarDiffNuevoService(
       }
     }
 
-    // Si no hay concurso, buscar por idSial exacto (fuente de verdad del padrón)
+    // Si no hay concurso, buscar por idSial exacto (fuente de verdad del padr?n)
     if (!cargo) {
       cargo = datos.id_sial
         ? ((await tx.cargo.findUnique({ where: { idSial: datos.id_sial } })) as CargoRow | null)
@@ -4169,8 +4151,8 @@ export async function aprobarDiffNuevoService(
       }
     }
 
-    // S24-6: antes de crear un cargo nuevo, si la ocupación es de jefatura y hay
-    // un cargo de conducción VACANTE del organigrama en ese codigo_repa, cubrirlo
+    // S24-6: antes de crear un cargo nuevo, si la ocupaci?n es de jefatura y hay
+    // un cargo de conducci?n VACANTE del organigrama en ese codigo_repa, cubrirlo
     // en vez de duplicar (mismo helper que aprobarSnapshotService).
     if (!cargo && datos.id_sial) {
       const cargoVinculadoId = await reconciliarCargoConduccionVacante(tx, {
@@ -4193,7 +4175,7 @@ export async function aprobarDiffNuevoService(
         escalafonId: escalafon.id,
         literalPuesto: datos.literal_puesto ?? null,
       })
-      // Bug A: alta — preferir el especialidad_puesto_id del Dotaneitor si valida.
+      // Bug A: alta ? preferir el especialidad_puesto_id del Dotaneitor si valida.
       const especialidadResuelta = await especialidadPuestoIdFinal(
         tx,
         catalogoPuestos,
@@ -4231,13 +4213,13 @@ export async function aprobarDiffNuevoService(
       })) as CargoRow
     }
 
-    // Paso 2 — reconciliación de la ocupación MANUAL. Si el cargo del concurso
-    // ya tiene una ocupación viva sintética (idSialRol LIKE 'MANUAL-{cargo8}-%'),
-    // creada por la designación manual antes de que el padrón trajera a la
-    // persona, se ACTUALIZA su idSialRol al real del padrón en vez de crear otra
-    // (evita violar Ocupacion.idSialRol @unique y duplicar). Sólo en la rama de
-    // vínculo a concurso y sólo si no hay ya una ocupación con el idSialRol real
-    // (idempotencia ante reejecución de "aprobar todos").
+    // Paso 2 ? reconciliaci?n de la ocupaci?n MANUAL. Si el cargo del concurso
+    // ya tiene una ocupaci?n viva sint?tica (idSialRol LIKE 'MANUAL-{cargo8}-%'),
+    // creada por la designaci?n manual antes de que el padr?n trajera a la
+    // persona, se ACTUALIZA su idSialRol al real del padr?n en vez de crear otra
+    // (evita violar Ocupacion.idSialRol @unique y duplicar). S?lo en la rama de
+    // v?nculo a concurso y s?lo si no hay ya una ocupaci?n con el idSialRol real
+    // (idempotencia ante reejecuci?n de "aprobar todos").
     if (vincularConcursoId && persona && cargo) {
       const yaReconciliada = await tx.ocupacion.findUnique({
         where: { idSialRol: diff.idSialRol },
@@ -4265,7 +4247,7 @@ export async function aprobarDiffNuevoService(
       }
     }
 
-    // Crear ocupación si no existe
+    // Crear ocupaci?n si no existe
     if (persona && cargo) {
       const ocupExistente = await tx.ocupacion.findUnique({ where: { idSialRol: diff.idSialRol } })
       if (!ocupExistente) {
@@ -4290,34 +4272,34 @@ export async function aprobarDiffNuevoService(
       }
     }
 
-    // Vincular concurso CPH: si tiene resolucionDesignacion → finalizado;
-    // si no → solo asignar persona designada (queda activo, pendiente de completar)
+    // Vincular concurso CPH: si tiene resolucionDesignacion ? finalizado;
+    // si no ? solo asignar persona designada (queda activo, pendiente de completar)
     if (vincularConcursoId && persona) {
-      const concursoActual = await tx.concursoCph.findUnique({
+      const concursoActual = await tx.dimConcursoCph.findUnique({
         where: { id: vincularConcursoId },
         select: {
           resolucionDesignacion: true,
           especialidadSolicitada: true,
           validado: true,
-          concurso: { select: { cargo: { select: { escalafonId: true, codigo: true } } } },
+          codigoRegistroSolicitado: { select: { escalafonId: true } }, concurso: { select: { codigoCargo: true } },
         },
       })
       const estaCompleto = !!concursoActual?.resolucionDesignacion
 
-      // Validación (flag INDEPENDIENTE del sub-estado): el cargo del padrón
-      // triangula con el concurso si coincide la carrera (escalafón) y la
-      // especialidad. `escalafon` ya está resuelto arriba (del diff).
-      // Misma regla que el preview y el enganche automático (una sola fuente de verdad).
+      // Validaci?n (flag INDEPENDIENTE del sub-estado): el cargo del padr?n
+      // triangula con el concurso si coincide la carrera (escalaf?n) y la
+      // especialidad. `escalafon` ya est? resuelto arriba (del diff).
+      // Misma regla que el preview y el enganche autom?tico (una sola fuente de verdad).
       const { validable } = esValidableContraConcurso({
         escalafonDiffId: escalafon.id,
         especialidadDiff: datos.especialidad,
-        escalafonConcursoId: concursoActual?.concurso?.cargo?.escalafonId,
+        escalafonConcursoId: concursoActual?.codigoRegistroSolicitado?.escalafonId,
         especialidadConcurso: concursoActual?.especialidadSolicitada,
       })
       const debeValidar = validable && !concursoActual?.validado
       const nombrePersona = datos.ayn || 'La persona'
 
-      await tx.concursoCph.update({
+      await tx.dimConcursoCph.update({
         where: { id: vincularConcursoId },
         data: {
           personaDesignadaId: persona.id,
@@ -4330,50 +4312,50 @@ export async function aprobarDiffNuevoService(
       })
 
       if (debeValidar) {
-        // Paso 2 — recalcular el concurso tras encender `validado`. El primer
+        // Paso 2 ? recalcular el concurso tras encender `validado`. El primer
         // update escribe validado pero NO recalcula el sub-estado; con el
         // disparador por `validado` (Parte A), un concurso validado debe quedar
-        // en 'o-alta sial'. Releemos la fila completa y persistimos el recálculo.
-        const rowCompleta = await tx.concursoCph.findUnique({ where: { id: vincularConcursoId } })
+        // en 'o-alta sial'. Releemos la fila completa y persistimos el rec?lculo.
+        const rowCompleta = await tx.dimConcursoCph.findUnique({ where: { id: vincularConcursoId } })
         if (rowCompleta) {
-          const calc = calcConcursoCph(toCalcInputPadron(rowCompleta))
-          await tx.concursoCph.update({
+          const calc = calcDimConcursoCph(toCalcInputPadron(rowCompleta))
+          await tx.dimConcursoCph.update({
             where: { id: vincularConcursoId },
             data: {
-              estado: calc.estado,
+              estado: calc.concurso?.estado ?? null,
               subEstado: calc.subEstado,
               subEstado3: calc.subEstado3,
             },
           })
         } else {
-          // No debería ocurrir dentro de la tx; se deja el concurso validado con
-          // el sub-estado viejo y se registra para diagnóstico (no bloquea el batch).
+          // No deber?a ocurrir dentro de la tx; se deja el concurso validado con
+          // el sub-estado viejo y se registra para diagn?stico (no bloquea el batch).
           console.warn(
-            `[padron] recálculo omitido: concurso ${vincularConcursoId} no encontrado tras validar`,
+            `[padron] rec?lculo omitido: concurso ${vincularConcursoId} no encontrado tras validar`,
           )
         }
 
-        const cargoCodigo = concursoActual?.concurso?.cargo?.codigo ?? nombrePersona
+        const cargoCodigo = concursoActual?.concurso?.codigoCargo ?? nombrePersona
         await crearNotificacion({
           tipo: 'autorizacion_resuelta',
           rolSlug: 'concursales_cph',
-          titulo: `Concurso validado — ${cargoCodigo}`,
-          mensaje: `${nombrePersona} apareció en el padrón con el rol ${diff.idSialRol}, que coincide con la carrera y especialidad del concurso. La asignación quedó validada.`,
-          origenTipo: 'concurso_cph',
+          titulo: `Concurso validado ? ${cargoCodigo}`,
+          mensaje: `${nombrePersona} apareci? en el padr?n con el rol ${diff.idSialRol}, que coincide con la carrera y especialidad del concurso. La asignaci?n qued? validada.`,
+          origenTipo: 'dim_concurso',
           origenId: vincularConcursoId,
           origenKey: `cph_validado:${vincularConcursoId}`,
         })
       }
     }
 
-    // ── Opción A §5.3: al GESTIONAR un id_sial nuevo, el cargo recién creado
-    //    cuenta en el histórico/KPI del MES DE GESTIÓN (now()), NO en la
-    //    fechaAsignada del snapshot del padrón (que puede ser de un mes ya
-    //    cerrado). Se preserva la serie histórica previa intacta (no se tocan
-    //    meses cerrados) y el cargo suma recién en el mes real de gestión.
+    // -- Opci?n A ?5.3: al GESTIONAR un id_sial nuevo, el cargo reci?n creado
+    //    cuenta en el hist?rico/KPI del MES DE GESTI?N (now()), NO en la
+    //    fechaAsignada del snapshot del padr?n (que puede ser de un mes ya
+    //    cerrado). Se preserva la serie hist?rica previa intacta (no se tocan
+    //    meses cerrados) y el cargo suma reci?n en el mes real de gesti?n.
     //
-    // (1) Histórico: una fila padron_historico del id_sial recién creado, armada
-    //     igual que el paso 7 del aprobar (persona/cargo/hospital/escalafón/
+    // (1) Hist?rico: una fila padron_historico del id_sial reci?n creado, armada
+    //     igual que el paso 7 del aprobar (persona/cargo/hospital/escalaf?n/
     //     literalPuesto/especialidad/estadoPersona/situacionRevista), con
     //     fechaAsignada = now().
     if (persona && cargo) {
@@ -4400,14 +4382,14 @@ export async function aprobarDiffNuevoService(
           },
         })
 
-        // (2) Repoblar el resumen KPI del MES DE GESTIÓN (now()).
+        // (2) Repoblar el resumen KPI del MES DE GESTI?N (now()).
         await repopularKpiDotacionMes(tx, fechaGestion)
       }
     }
 
     // Recalcular sub_estado del cargo gestionado: acaba de quedar vigente y
-    // (si hay persona) con ocupación viva -> 'ocupado'; si no, según concurso/
-    // vacante. Misma definición que calcularSubEstado (subEstado.ts).
+    // (si hay persona) con ocupaci?n viva -> 'ocupado'; si no, seg?n concurso/
+    // vacante. Misma definici?n que calcularSubEstado (subEstado.ts).
     if (cargo) {
       const cargoFinal = await tx.cargo.findUnique({
         where: { id: cargo.id },
@@ -4429,8 +4411,8 @@ export async function aprobarDiffNuevoService(
   return { ok: true, diffId }
 }
 
-// ─── Marcar un diff nuevo como transferencia de otro ministerio ─────────────
-// Aprueba el cargo igual que aprobarDiffNuevoService pero además crea una
+// --- Marcar un diff nuevo como transferencia de otro ministerio -------------
+// Aprueba el cargo igual que aprobarDiffNuevoService pero adem?s crea una
 // SolicitudAlta con esTransferencia=true y estado='aprobada' para que quede
 // registrada en Alta de Cargos > Transferencia.
 export async function marcarTransferenciaService(
@@ -4441,12 +4423,12 @@ export async function marcarTransferenciaService(
   // Primero aprobar el diff normalmente (crea Cargo + Persona + Ocupacion)
   await aprobarDiffNuevoService(snapshotId, diffId, usuarioId)
 
-  // Leer el diff para obtener los datos del cargo recién creado
+  // Leer el diff para obtener los datos del cargo reci?n creado
   const diff = await prisma.padronDiff.findUnique({ where: { id: diffId } })
   if (!diff) throw AppError.notFound('Diff no encontrado')
   const datos: Record<string, string> = JSON.parse(diff.valorNuevo ?? '{}')
 
-  // Resolver hospital y escalafón para la SolicitudAlta
+  // Resolver hospital y escalaf?n para la SolicitudAlta
   const sigla = datos.siglas ?? ''
   const hospital = await prisma.hospital.findUnique({ where: { sigla } })
   if (!hospital) throw AppError.notFound('Hospital no encontrado')
@@ -4462,7 +4444,7 @@ export async function marcarTransferenciaService(
   if (!escalafon && datos.escalafon) {
     escalafon = await buscarEscalafonPorNombre(prisma, datos.escalafon)
   }
-  if (!escalafon) throw AppError.badRequest(`Escalafón no encontrado (${datos.escalafon ?? ''})`)
+  if (!escalafon) throw AppError.badRequest(`Escalaf?n no encontrado (${datos.escalafon ?? ''})`)
 
   const catalogoPuestosTransferencia = await cargarCatalogoPuestos(prisma)
   const puestoResueltoTransferencia = await resolverPuestoCargoId(
@@ -4473,7 +4455,7 @@ export async function marcarTransferenciaService(
       literalPuesto: datos.literal_puesto ?? null,
     },
   )
-  // Bug A: transferencia — preferir el especialidad_puesto_id del Dotaneitor si valida.
+  // Bug A: transferencia ? preferir el especialidad_puesto_id del Dotaneitor si valida.
   const especialidadResueltaTransferencia = await especialidadPuestoIdFinal(
     prisma,
     catalogoPuestosTransferencia,
@@ -4485,7 +4467,7 @@ export async function marcarTransferenciaService(
   )
 
   // Crear SolicitudAlta como transferencia aprobada directamente
-  await prisma.solicitudAlta.create({
+  await prisma.dimSolicitudAlta.create({
     data: {
       hospitalId: hospital.id,
       escalafonId: escalafon.id,
@@ -4501,23 +4483,23 @@ export async function marcarTransferenciaService(
     },
   })
 
-  // El histórico + KPI del mes de gestión ya los escribió aprobarDiffNuevoService
-  // (NO duplicar). Acá solo se afina la resolución del diff a 'transferencia'.
+  // El hist?rico + KPI del mes de gesti?n ya los escribi? aprobarDiffNuevoService
+  // (NO duplicar). Ac? solo se afina la resoluci?n del diff a 'transferencia'.
   await prisma.padronDiff.update({ where: { id: diffId }, data: { resolucion: 'transferencia' } })
 
   return { ok: true, diffId }
 }
 
-// ─── Rechazar un diff nuevo individual (crea sin código de cargo) ────────────
+// --- Rechazar un diff nuevo individual (crea sin c?digo de cargo) ------------
 
 export async function rechazarDiffNuevoService(snapshotId: string, diffId: string) {
   const diff = await prisma.padronDiff.findUnique({ where: { id: diffId } })
   if (!diff || diff.snapshotId !== snapshotId) throw AppError.notFound('Diff no encontrado')
   if (diff.tipo !== 'nuevo')
     throw AppError.badRequest('Solo se pueden rechazar diffs de tipo nuevo')
-  // Guard desdoblado (§4.5): ver aprobarDiffNuevoService. Rechazar de a uno un
-  // alta 24/07 resolvería por datos.id_sial (el del titular) y recrearía/
-  // modificaría el cargo compartido. Se bloquea.
+  // Guard desdoblado (?4.5): ver aprobarDiffNuevoService. Rechazar de a uno un
+  // alta 24/07 resolver?a por datos.id_sial (el del titular) y recrear?a/
+  // modificar?a el cargo compartido. Se bloquea.
   if (diff.campo === '__alta_desdoblada__')
     throw AppError.badRequest(
       'Un alta desdoblada (Residencias 24 / Docentes 07) no se aprueba, rechaza ni transfiere individualmente; se materializa al aprobar el snapshot completo',
@@ -4536,7 +4518,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
       })) as HospitalRow
     }
 
-    // Resolver escalafón
+    // Resolver escalaf?n
     let escalafon: EscalafonRow | null = null
     if (datos.codigo_de_registro) {
       const cr = (await tx.codigoRegistro.findUnique({
@@ -4548,11 +4530,11 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
     if (!escalafon && datos.escalafon) {
       escalafon = await buscarEscalafonPorNombre(tx, datos.escalafon)
     }
-    // Fallback de raíz: el código de registro puede existir como `codigo` de un
-    // ESCALAFÓN aunque falte la fila en `codigos_registro` (ej. '16T' = Plantas
-    // Transitorias Modulo Operativo). El padrón a veces trae el nombre de
-    // escalafón corrupto ('??????????') pero el código sí es válido; usamos el
-    // escalafón que comparte ese código antes de rendirnos.
+    // Fallback de ra?z: el c?digo de registro puede existir como `codigo` de un
+    // ESCALAF?N aunque falte la fila en `codigos_registro` (ej. '16T' = Plantas
+    // Transitorias Modulo Operativo). El padr?n a veces trae el nombre de
+    // escalaf?n corrupto ('??????????') pero el c?digo s? es v?lido; usamos el
+    // escalaf?n que comparte ese c?digo antes de rendirnos.
     if (!escalafon && datos.codigo_de_registro) {
       escalafon = (await tx.escalafon.findFirst({
         where: { codigo: datos.codigo_de_registro.toUpperCase(), activo: true },
@@ -4560,7 +4542,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
     }
     if (!escalafon)
       throw AppError.badRequest(
-        `Escalafón no encontrado para este cargo (${datos.escalafon ?? ''})`,
+        `Escalaf?n no encontrado para este cargo (${datos.escalafon ?? ''})`,
       )
 
     let codigoRegistroId: string | null = null
@@ -4595,7 +4577,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
       }
     }
 
-    // Crear cargo SIN código (rechazado = sin asignar)
+    // Crear cargo SIN c?digo (rechazado = sin asignar)
     let cargo: CargoRow | null = datos.id_sial
       ? ((await tx.cargo.findUnique({ where: { idSial: datos.id_sial } })) as CargoRow | null)
       : null
@@ -4606,7 +4588,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
         escalafonId: escalafon.id,
         literalPuesto: datos.literal_puesto ?? null,
       })
-      // Bug A: alta (rechazado sin código) — preferir el id del Dotaneitor si valida.
+      // Bug A: alta (rechazado sin c?digo) ? preferir el id del Dotaneitor si valida.
       const especialidadResuelta = await especialidadPuestoIdFinal(
         tx,
         catalogoPuestos,
@@ -4619,7 +4601,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
       cargo = (await tx.cargo.create({
         data: {
           idSial: datos.id_sial,
-          codigo: null, // sin código — aparece como "Sin asignar" en historial
+          codigo: null, // sin c?digo ? aparece como "Sin asignar" en historial
           hospitalId: hospital.id,
           escalafonId: escalafon.id,
           puestoCargoId: puestoResuelto.id,
@@ -4634,7 +4616,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
       })) as CargoRow
     }
 
-    // Crear ocupación si no existe
+    // Crear ocupaci?n si no existe
     if (persona && cargo) {
       const ocupExistente = await tx.ocupacion.findUnique({ where: { idSialRol: diff.idSialRol } })
       if (!ocupExistente) {
@@ -4659,8 +4641,8 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
       }
     }
 
-    // Recalcular sub_estado del cargo recién creado/ocupado (vigente + ocupación
-    // viva -> 'ocupado'). Misma definición que calcularSubEstado (subEstado.ts).
+    // Recalcular sub_estado del cargo reci?n creado/ocupado (vigente + ocupaci?n
+    // viva -> 'ocupado'). Misma definici?n que calcularSubEstado (subEstado.ts).
     if (cargo) {
       const cargoFinal = await tx.cargo.findUnique({
         where: { id: cargo.id },
@@ -4672,7 +4654,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
       }
     }
 
-    // Sin código: NO escribe padron_historico ni repuebla KPI (consistente con
+    // Sin c?digo: NO escribe padron_historico ni repuebla KPI (consistente con
     // "no cuenta hasta gestionar como cargo real"); solo marca el diff.
     await tx.padronDiff.update({
       where: { id: diffId },
@@ -4683,7 +4665,7 @@ export async function rechazarDiffNuevoService(snapshotId: string, diffId: strin
   return { ok: true, diffId }
 }
 
-// ─── S8A-3: detectar conflictos validacion_vacante antes de aprobar ──────────
+// --- S8A-3: detectar conflictos validacion_vacante antes de aprobar ----------
 export async function getConflictosValidacionService(snapshotId: string) {
   const snapshot = await getSnapshotOrThrow(snapshotId)
   if (snapshot.estado !== 'pendiente') return { conflictos: [] }
@@ -4725,7 +4707,7 @@ export async function getConflictosValidacionService(snapshotId: string) {
       cargoId: c.id,
       codigo: c.codigo,
       literalPuesto: c.literalPuesto,
-      hospital: c.hospital.sigla,
+      hospital: c.concurso?.efector,
       escalafon: c.escalafon.nombre,
       diasEnValidacion: estadoDesde
         ? Math.floor((hoy.getTime() - estadoDesde.getTime()) / 86_400_000)
@@ -4735,12 +4717,12 @@ export async function getConflictosValidacionService(snapshotId: string) {
   }
 }
 
-// ─── exportar Excel del Dotaneitor ──────────────────────────────────────────
+// --- exportar Excel del Dotaneitor ------------------------------------------
 
 export async function exportarSnapshotService(id: string) {
   const snapshot = await getSnapshotOrThrow(id)
   if (!snapshot.archivoResultadoPath) {
-    throw AppError.notFound('El archivo Excel no está disponible para este snapshot')
+    throw AppError.notFound('El archivo Excel no est? disponible para este snapshot')
   }
   try {
     const fileStream = await python.get(`/${snapshot.archivoResultadoPath}`, {
@@ -4748,19 +4730,19 @@ export async function exportarSnapshotService(id: string) {
     })
     return { stream: fileStream.data as NodeJS.ReadableStream, snapshotId: id }
   } catch (err) {
-    // Dotaneitor devuelve 404 si el Excel no llegó a escribirse en disco (ej.
+    // Dotaneitor devuelve 404 si el Excel no lleg? a escribirse en disco (ej.
     // exports/ no persistido entre reinicios del contenedor, o snapshot
-    // aprobado antes de que /cruzar empezara a generar el archivo) — se
+    // aprobado antes de que /cruzar empezara a generar el archivo) ? se
     // traduce a 404 propio en vez de dejar que el AxiosError tumbe la
-    // request con un 500 genérico.
+    // request con un 500 gen?rico.
     if (axios.isAxiosError(err) && err.response?.status === 404) {
-      throw AppError.notFound('El archivo Excel no está disponible para este snapshot')
+      throw AppError.notFound('El archivo Excel no est? disponible para este snapshot')
     }
     throw err
   }
 }
 
-// ─── borrar snapshot (solo error/rechazado) ─────────────────────────────────
+// --- borrar snapshot (solo error/rechazado) ---------------------------------
 
 export async function deleteSnapshotService(id: string) {
   const snapshot = await getSnapshotOrThrow(id)
@@ -4778,8 +4760,8 @@ export async function deleteSnapshotService(id: string) {
   return { ok: true, snapshotId: id }
 }
 
-// ─── Buscar concursos CPH para vincular a un diff nuevo ────────────────────
-// Pre-filtra por hospital + escalafón del diff. Acepta búsqueda libre (q)
+// --- Buscar concursos CPH para vincular a un diff nuevo --------------------
+// Pre-filtra por hospital + escalaf?n del diff. Acepta b?squeda libre (q)
 // para afinar. Solo devuelve concursos no finalizados y no suspendidos.
 export async function buscarConcursosParaDiffService(
   snapshotId: string,
@@ -4814,25 +4796,12 @@ export async function buscarConcursosParaDiffService(
     const like = `%${q}%`
     const rows = await prisma.$queryRaw<{ id: string }[]>`
       SELECT DISTINCT cc.id
-      FROM concursos_cph cc
-      JOIN cargos ca ON ca.id = cc.cargo_id
-      JOIN hospitales h ON h.id = cc.hospital_id
-      WHERE unaccent(coalesce(ca.literal_puesto,'')) ILIKE unaccent(${like})
-         OR unaccent(coalesce(h.sigla,''))           ILIKE unaccent(${like})
-         OR unaccent(coalesce(h.nombre,''))          ILIKE unaccent(${like})
-         OR unaccent(coalesce(ca.codigo,''))         ILIKE unaccent(${like})
-         OR unaccent(coalesce(cc.ee_concurso,''))    ILIKE unaccent(${like})
+      FROM dim_concurso_cph dc JOIN dim_concurso c ON c.id = dc.concurso_id WHERE unaccent(coalesce(c.literal_puesto,'')) ILIKE unaccent(${like}) OR unaccent(coalesce(c.efector,'')) ILIKE unaccent(${like}) OR unaccent(coalesce(c.codigo_cargo,'')) ILIKE unaccent(${like}) OR unaccent(coalesce(dc.ee_concurso,'')) ILIKE unaccent(${like})
     `
     searchIds = rows.map((r) => r.id)
   }
 
-  const concursos = await prisma.concursoCph.findMany({
-    where: {
-      estado: { notIn: ['finalizado', 'suspendido'] },
-      suspendido: false,
-      ...(hospital && { hospitalId: hospital.id }),
-      ...(searchIds !== undefined && { id: { in: searchIds } }),
-    },
+  const concursos = await prisma.dimConcursoCph.findMany({ where: { suspendido: false, concurso: { estado: { notIn: ['finalizado', 'suspendido'] }, ...(hospital && { efector: datos.siglas }) }, ...(searchIds !== undefined && { id: { in: searchIds } }) },
     select: {
       id: true,
       estado: true,
@@ -4877,13 +4846,13 @@ export async function buscarConcursosParaDiffService(
       null
     const cuilCoincide = !!(cuilDiff && cuilDesignado && cuilDiff === cuilDesignado)
 
-    const puestoConcurso = normStr(c.cargo.literalPuesto)
+    const puestoConcurso = normStr(c.concurso?.literalPuesto)
     const matchPuesto =
       !!puestoDiff &&
       !!puestoConcurso &&
       (puestoConcurso.includes(puestoDiff) || puestoDiff.includes(puestoConcurso))
 
-    const espConcurso = normStr(c.especialidadSolicitada ?? c.cargo.especialidadLegacy)
+    const espConcurso = normStr(c.especialidadSolicitada ?? c.concurso?.especialidad)
     const matchEspecialidad =
       !espConcurso ||
       espConcurso === 'sinespecialidad' ||
@@ -4893,15 +4862,15 @@ export async function buscarConcursosParaDiffService(
 
     return {
       id: c.id,
-      estado: c.estado,
+      estado: c.concurso?.estado ?? null,
       estaCompleto: !!c.resolucionDesignacion,
       yaDesignado: !!c.personaDesignadaId,
       eeConcurso: c.eeConcurso,
-      expediente: c.concurso.expediente,
-      codigoCargo: c.cargo.codigo,
-      literalPuesto: c.cargo.literalPuesto,
-      especialidad: c.especialidadSolicitada ?? c.cargo.especialidadLegacy,
-      hospital: c.hospital.sigla,
+      expediente: null,
+      codigoCargo: c.concurso?.codigoCargo,
+      literalPuesto: c.concurso?.literalPuesto,
+      especialidad: c.especialidadSolicitada ?? c.concurso?.especialidad,
+      hospital: c.concurso?.efector,
       cuilCoincide,
       matchPuesto,
       esSugerido,
@@ -4911,7 +4880,7 @@ export async function buscarConcursosParaDiffService(
 export async function rechazarSnapshotService(id: string) {
   const snapshot = await getSnapshotOrThrow(id)
   if (snapshot.estado !== 'pendiente')
-    throw AppError.conflict(`El snapshot ya está ${snapshot.estado}`)
+    throw AppError.conflict(`El snapshot ya est? ${snapshot.estado}`)
 
   await prisma.padronSnapshot.update({
     where: { id },

@@ -134,12 +134,12 @@ export async function getConcursoCeetpsByIdService(id: string) {
     }
   }
   const [autorizacionPendiente, rechazada] = await Promise.all([
-    prisma.autorizacion.findFirst({
+    prisma.dimAutorizacion.findFirst({
       where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'pendiente' },
       orderBy: { createdAt: 'desc' },
       select: { id: true, resolverPorRolSlug: true, createdAt: true },
     }),
-    prisma.autorizacion.findFirst({
+    prisma.dimAutorizacion.findFirst({
       where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'rechazada' },
       orderBy: { updatedAt: 'desc' },
       select: {
@@ -184,7 +184,7 @@ export async function patchConcursoCeetpsService(id: string, body: PatchConcurso
   validarBloqueoEtapa2Ceetps(concursoBase, body, existing)
   const nuevoSinAutorizar = esNuevoCargoSinAutorizar(concursoBase)
   const hayPendiente = nuevoSinAutorizar
-    ? !!(await prisma.autorizacion.findFirst({
+    ? !!(await prisma.dimAutorizacion.findFirst({
         where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'pendiente' },
         select: { id: true },
       }))
@@ -259,13 +259,13 @@ export async function patchConcursoCeetpsService(id: string, body: PatchConcurso
       // Paso 3 (2b-c): se relee dentro de la transacción si ya hay una pendiente
       // (el hayPendiente de afuera puede haber quedado viejo por una carrera) y
       // no se crea una segunda autorización ni se duplica el aviso.
-      const yaPendiente = await tx.autorizacion.findFirst({
+      const yaPendiente = await tx.dimAutorizacion.findFirst({
         where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'pendiente' },
         select: { id: true },
       })
       if (yaPendiente) return tx.concursoCeetps.findUniqueOrThrow({ where: { id }, include })
       const slugSgrasv = await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
-      const aut = await tx.autorizacion.create({
+      const aut = await tx.dimAutorizacion.create({
         data: {
           tipo: 'concurso_ceetps',
           referenciaId: id,

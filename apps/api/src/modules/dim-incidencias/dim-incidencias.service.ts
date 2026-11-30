@@ -1,4 +1,4 @@
-import { TipoConcurso } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import type { DimIncidenciasQuery, DimConcursosQuery } from './dim-incidencias.schema.js'
@@ -33,6 +33,7 @@ export async function listDimIncidenciasService(q: DimIncidenciasQuery) {
 
 export async function iniciarConcursoService(
   incidenciaId: string,
+  usuarioId?: string,
   observaciones?: string,
 ) {
   const inc = await prisma.dimIncidencia.findUnique({ where: { id: incidenciaId } })
@@ -51,13 +52,15 @@ export async function iniciarConcursoService(
   const tipo = gestionable.tipoConcurso.toLowerCase() as TipoConcurso
 
   const concurso = await prisma.$transaction(async (tx) => {
+    // ── Crear DimConcurso + hijo dim_* ──────────────────────────────────────
     const c = await tx.dimConcurso.create({
       data: {
         tipo,
         motivoOrigen: inc.tipo,
-        efector:       inc.efector,
+        efector:        inc.efector,
         codigoRegistro: inc.codigoRegistro,
         literalPuesto:  inc.literalPuesto,
+        puesto:         inc.puesto ?? null,
         especialidad:   inc.especialidad,
         codigoCargo:    inc.codigoCargo,
         observaciones,
@@ -65,14 +68,13 @@ export async function iniciarConcursoService(
       },
     })
 
-    // Crear hijo según tipo
     if (tipo === 'cph') {
       await tx.dimConcursoCph.create({ data: { concursoId: c.id } })
     } else {
       await tx.dimConcursoCeetps.create({ data: { concursoId: c.id } })
     }
 
-    // Vincular incidencia → concurso y marcar resuelta
+    // ── Vincular incidencia → concurso y marcar resuelta ────────────────────
     await tx.dimIncidencia.update({
       where: { id: incidenciaId },
       data:  { estado: 'resuelta', concursoId: c.id },
@@ -229,11 +231,48 @@ export async function getAnalisisCargaService(sesionId?: string) {
 // ─── Concursos ───────────────────────────────────────────────────────────────
 
 export async function listDimConcursosService(q: DimConcursosQuery) {
-  const where = {
+  // efectorIds: lista separada por comas de siglas (OR), tiene prioridad sobre efector
+  const efectores = q.efectorIds ? q.efectorIds.split(',').map((s) => s.trim()).filter(Boolean) : null
+
+  // Rangos de fecha: baja (en dim_concurso_cph.fecha_baja) y concurso (createdAt)
+  const fechaBajaDesde  = q.fechaBajaDesde  ? new Date(q.fechaBajaDesde)  : null
+  const fechaBajaHasta  = q.fechaBajaHasta  ? new Date(q.fechaBajaHasta)  : null
+  const fechaConcursoDesde = q.fechaConcursoDesde ? new Date(q.fechaConcursoDesde) : null
+  const fechaConcursoHasta = q.fechaConcursoHasta ? new Date(q.fechaConcursoHasta) : null
+
+  const where: Prisma.DimConcursoWhereInput = {
     ...(q.tipo           && { tipo:           q.tipo }),
     ...(q.estado         && { estado:         q.estado }),
-    ...(q.efector        && { efector:        q.efector }),
+    ...(efectores        ? { efector: { in: efectores } } : q.efector ? { efector: q.efector } : {}),
     ...(q.codigoRegistro && { codigoRegistro: q.codigoRegistro }),
+    ...(q.motivoOrigen   && { motivoOrigen:   q.motivoOrigen }),
+    // search: busca en efector, codigoCargo, especialidad, literalPuesto, observaciones
+    ...(q.search && {
+      OR: [
+        { efector:        { contains: q.search, mode: 'insensitive' as const } },
+        { codigoCargo:    { contains: q.search, mode: 'insensitive' as const } },
+        { especialidad:   { contains: q.search, mode: 'insensitive' as const } },
+        { literalPuesto:  { contains: q.search, mode: 'insensitive' as const } },
+        { observaciones:  { contains: q.search, mode: 'insensitive' as const } },
+      ],
+    }),
+    ...(q.especialidad && { especialidad: { contains: q.especialidad, mode: 'insensitive' as const } }),
+    ...(q.puesto       && { literalPuesto: { contains: q.puesto,      mode: 'insensitive' as const } }),
+    // fecha de concurso (createdAt)
+    ...((fechaConcursoDesde || fechaConcursoHasta) && {
+      createdAt: {
+        ...(fechaConcursoDesde && { gte: fechaConcursoDesde }),
+        ...(fechaConcursoHasta && { lte: fechaConcursoHasta }),
+      },
+    }),
+    // fecha de baja: ahora vive en dim_concurso_cph y dim_concurso_ceetps (hijo)
+    // pero ee_baja ya está en el padre; el filtro de fecha sigue en el hijo
+    ...((fechaBajaDesde || fechaBajaHasta) && {
+      OR: [
+        { cph:    { fechaBaja: { ...(fechaBajaDesde && { gte: fechaBajaDesde }), ...(fechaBajaHasta && { lte: fechaBajaHasta }) } } },
+        { ceetps: { fechaBaja: { ...(fechaBajaDesde && { gte: fechaBajaDesde }), ...(fechaBajaHasta && { lte: fechaBajaHasta }) } } },
+      ],
+    }),
   }
 
   const [rows, total] = await Promise.all([
@@ -247,12 +286,28 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
         cph:        true,
         ceetps:     true,
         incidencia: { select: { id: true, tipo: true } },
+        etiquetas:  { include: { etiqueta: true } },
       },
     }),
     prisma.dimConcurso.count({ where }),
   ])
 
-  return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+  // Enriquecer con litCodReg de dim_carreras (no hay FK en Prisma)
+  const crs = [...new Set(rows.map((r) => r.codigoRegistro))]
+  const carreras = crs.length
+    ? await prisma.dimCarreras.findMany({
+        where:  { codigoRegistro: { in: crs } },
+        select: { codigoRegistro: true, litCodReg: true },
+      })
+    : []
+  const carreraMap = new Map(carreras.map((c) => [c.codigoRegistro, c.litCodReg]))
+
+  const enriched = rows.map((r) => ({
+    ...r,
+    carreraRel: { litCodReg: carreraMap.get(r.codigoRegistro) ?? null },
+  }))
+
+  return { rows: enriched, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }
 
 export async function getDimConcursoService(id: string) {
@@ -264,6 +319,7 @@ export async function getDimConcursoService(id: string) {
       ceetps:     true,
       incidencia: { select: { id: true, tipo: true, idSialRol: true, cuil: true } },
       sesion:     { select: { fechaArchivo: true } },
+      etiquetas:  { include: { etiqueta: true } },
     },
   })
   if (!c) throw AppError.notFound('Concurso no encontrado')

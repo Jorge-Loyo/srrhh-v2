@@ -104,6 +104,7 @@ export function AppShell() {
   const verConcursosCeetps = can(user, 'concursos-ceetps', 'ver')
   const verIncidencias      = can(user, 'incidencias', 'ver')
   const verDimIncidencias    = can(user, 'dim_incidencias', 'ver')
+  const verKanbanDim         = can(user, 'dim_kanban', 'ver')
   const verKanbanSgrasv      = can(user, 'tareas', 'ver_kanban_sgrasv')
   const verKanbanSupervisor  = can(user, 'tareas', 'ver_kanban_supervisor')
 
@@ -112,7 +113,7 @@ export function AppShell() {
 
   // Un grupo es visible si al menos uno de sus ítems lo es.
   const grupoVisualizacion = verInicio || verReportes || verKpis || verDotacion || verOrganigrama || verPou || verPersonas || verBajas || verRetenciones || verCargos
-  const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verIncidencias || verDimIncidencias || verKanbanSgrasv || verKanbanSupervisor
+  const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verIncidencias || verDimIncidencias || verKanbanDim || verKanbanSgrasv || verKanbanSupervisor
   const grupoVistaAdmin    = verImportacion || verConfiguracion
 
   const gestionActivo = itemGestionActivo(location.pathname)
@@ -311,6 +312,14 @@ export function AppShell() {
             <NavLink to="/dim-incidencias/concursos" className={itemClass} title={collapsed ? 'Concursos MSGC' : undefined}>
               <span className="text-base shrink-0">📂</span>
               {!collapsed && <span className="truncate">Concursos MSGC</span>}
+            </NavLink>
+          )}
+
+          {/* Kanban dim — gestión de concursos dim estilo Trello */}
+          {verKanbanDim && (
+            <NavLink to="/dim-incidencias/kanban" className={itemClass} title={collapsed ? 'Kanban MSGC' : undefined}>
+              <span className="text-base shrink-0">🗂️</span>
+              {!collapsed && <span className="truncate">Kanban MSGC</span>}
             </NavLink>
           )}
 

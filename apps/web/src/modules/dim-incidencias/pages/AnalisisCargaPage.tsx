@@ -111,6 +111,36 @@ function KpiCard({ label, value, color }: { label: string; value: number; color:
   )
 }
 
+function CardConciliacion({ informe }: { informe: Record<string, unknown> | null }) {
+  const c = (informe?.conciliacion as any) ?? null
+  if (!c) return null
+  const ok = c.concilia === true
+  const na = c.totalAnterior === null
+  return (
+    <div className={`rounded p-3 text-xs space-y-1 ${
+      na ? 'bg-gray-50 border border-gray-200 text-gray-500'
+      : ok ? 'bg-green-50 border border-green-200 text-green-800'
+      : 'bg-yellow-50 border border-yellow-200 text-yellow-800'
+    }`}>
+      <p className="font-semibold">
+        {na ? '📊 Conciliación (primer corte)' : ok ? '✅ Conciliación OK' : '⚠️ Conciliación con diferencia'}
+      </p>
+      <div className="grid grid-cols-6 gap-x-4 gap-y-0.5">
+        <span>Corte anterior:</span><span className="font-mono">{c.totalAnterior?.toLocaleString('es-AR') ?? '—'}</span>
+        <span>Altas:</span>         <span className="font-mono text-green-700">+{c.altas?.toLocaleString('es-AR') ?? 0}</span>
+        <span>Bajas:</span>         <span className="font-mono text-red-700">−{c.bajas?.toLocaleString('es-AR') ?? 0}</span>
+        <span>Corte nuevo:</span>   <span className="font-mono font-semibold">{c.totalNuevo?.toLocaleString('es-AR') ?? '—'}</span>
+        {!na && (
+          <>
+            <span>Delta real:</span>    <span className="font-mono">{c.delta >= 0 ? '+' : ''}{c.delta?.toLocaleString('es-AR')}</span>
+            <span>Delta esperado:</span><span className="font-mono">{((c.altas ?? 0) - (c.bajas ?? 0)) >= 0 ? '+' : ''}{((c.altas ?? 0) - (c.bajas ?? 0)).toLocaleString('es-AR')}</span>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ─── Modales ──────────────────────────────────────────────────────────────────
 
 function ModalConfirmar({ inc, onConfirm, onCancel, isPending }: { inc: DimIncidencia; onConfirm: (obs: string) => void; onCancel: () => void; isPending: boolean }) {
@@ -463,12 +493,15 @@ export function AnalisisCargaPage() {
 
         {/* KPIs */}
         {data && (
-          <div className="grid grid-cols-5 gap-3 mb-4">
-            <KpiCard label="Incidencias pendientes" value={data.incidencias.length}       color="bg-yellow-50 border-yellow-200" />
-            <KpiCard label="Puestos modificados"    value={Object.keys(data.puestos.modificados.reduce<Record<string,boolean>>((a,d)=>{a[d.clave]=true;return a},{})).length} color="bg-blue-50 border-blue-200" />
-            <KpiCard label="Puestos eliminados"     value={data.puestos.eliminados.length} color="bg-red-50 border-red-200" />
-            <KpiCard label="Personas nuevas"        value={data.personas.nuevas.length}    color="bg-green-50 border-green-200" />
-            <KpiCard label="Cargos vacantes"        value={data.cargosVV.length}           color="bg-amber-50 border-amber-200" />
+          <div className="space-y-3 mb-4">
+            <div className="grid grid-cols-5 gap-3">
+              <KpiCard label="Incidencias pendientes" value={data.incidencias.length}       color="bg-yellow-50 border-yellow-200" />
+              <KpiCard label="Puestos modificados"    value={Object.keys(data.puestos.modificados.reduce<Record<string,boolean>>((a,d)=>{a[d.clave]=true;return a},{})).length} color="bg-blue-50 border-blue-200" />
+              <KpiCard label="Puestos eliminados"     value={data.puestos.eliminados.length} color="bg-red-50 border-red-200" />
+              <KpiCard label="Personas nuevas"        value={data.personas.nuevas.length}    color="bg-green-50 border-green-200" />
+              <KpiCard label="Cargos vacantes"        value={data.cargosVV.length}           color="bg-amber-50 border-amber-200" />
+            </div>
+            <CardConciliacion informe={data.sesionActual.informe as Record<string, unknown>} />
           </div>
         )}
 

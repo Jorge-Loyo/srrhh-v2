@@ -106,7 +106,7 @@ export async function crearAutorizacion(
     resolverPorRolSlug: string
   },
 ) {
-  const autorizacion = await tx.autorizacion.create({
+  const autorizacion = await tx.dimAutorizacion.create({
     data: {
       tipo:               data.tipo,
       referenciaId:       data.referenciaId,
@@ -143,8 +143,8 @@ export async function listAutorizacionesService(rolSlug: string, query: Autoriza
   }
 
   const [total, data] = await Promise.all([
-    prisma.autorizacion.count({ where }),
-    prisma.autorizacion.findMany({
+    prisma.dimAutorizacion.count({ where }),
+    prisma.dimAutorizacion.findMany({
       where,
       orderBy: { createdAt: 'asc' },
       skip:    offset,
@@ -160,7 +160,7 @@ export async function listAutorizacionesService(rolSlug: string, query: Autoriza
 
 // ─── GET /mis-pendientes — count para badge ──────────────────────────────────
 export async function countPendientesService(rolSlug: string) {
-  return prisma.autorizacion.count({
+  return prisma.dimAutorizacion.count({
     where: { ...(!esAdmin(rolSlug) && { resolverPorRolSlug: rolSlug }), estado: 'pendiente' },
   })
 }
@@ -168,7 +168,7 @@ export async function countPendientesService(rolSlug: string) {
 // ─── GET /conteo-por-tipo — badges de pestañas en AutorizacionesPage ─────────
 export async function conteoPorTipoService(rolSlug: string) {
   const where = { ...(!esAdmin(rolSlug) && { resolverPorRolSlug: rolSlug }), estado: 'pendiente' as const }
-  const filas = await prisma.autorizacion.groupBy({
+  const filas = await prisma.dimAutorizacion.groupBy({
     by: ['tipo'],
     where,
     _count: { tipo: true },
@@ -183,7 +183,7 @@ export async function aprobarAutorizacionService(
   rolSlug: string,
   observaciones?: string,
 ) {
-  const aut = await prisma.autorizacion.findUnique({ where: { id } })
+  const aut = await prisma.dimAutorizacion.findUnique({ where: { id } })
   if (!aut) throw AppError.notFound('Autorización no encontrada')
   // Admin: gobernanza total, puede resolver cualquier paso dirigido a otro rol.
   if (!esAdmin(rolSlug) && aut.resolverPorRolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta autorización')
@@ -212,7 +212,7 @@ export async function rechazarAutorizacionService(
   rolSlug: string,
   observaciones?: string,
 ) {
-  const aut = await prisma.autorizacion.findUnique({ where: { id } })
+  const aut = await prisma.dimAutorizacion.findUnique({ where: { id } })
   if (!aut) throw AppError.notFound('Autorización no encontrada')
   // Admin: gobernanza total, puede rechazar cualquier paso dirigido a otro rol.
   if (!esAdmin(rolSlug) && aut.resolverPorRolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta autorización')
@@ -225,7 +225,7 @@ export async function rechazarAutorizacionService(
   }
 
   return prisma.$transaction(async (tx) => {
-    const autActualizada = await tx.autorizacion.update({
+    const autActualizada = await tx.dimAutorizacion.update({
       where: { id },
       data:  { estado: 'rechazada', resueltoPorId, observaciones: observaciones ?? null },
     })
@@ -290,7 +290,7 @@ export async function rechazarAutorizacionService(
     }
 
     if (aut.tipo === 'alta_cargo') {
-      await tx.solicitudAlta.update({
+      await tx.dimSolicitudAlta.update({
         where: { id: aut.referenciaId },
         data:  { estado: 'rechazada', observaciones: observaciones ?? null },
       })
@@ -402,7 +402,7 @@ export async function autoAprobarConcurso(
     where:  { id: data.usuarioId },
     select: { role: { select: { slug: true } } },
   })
-  const autorizacion = await tx.autorizacion.create({
+  const autorizacion = await tx.dimAutorizacion.create({
     data: {
       tipo:               data.tipo,
       referenciaId:       data.referenciaId,
@@ -433,7 +433,7 @@ async function _aprobarCph(
   observaciones?: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    await tx.autorizacion.update({
+    await tx.dimAutorizacion.update({
       where: { id: aut.id },
       data:  { estado: 'aprobada', resueltoPorId, observaciones: observaciones ?? null },
     })
@@ -463,7 +463,7 @@ async function _aprobarCph(
       const slugSgrasv = await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
 
       // Segunda autorización en cadena para sgrasv
-      const autSgrasv = await tx.autorizacion.create({
+      const autSgrasv = await tx.dimAutorizacion.create({
         data: {
           tipo:               'concurso_cph',
           referenciaId:       aut.referenciaId,
@@ -536,7 +536,7 @@ async function _aprobarCph(
       }
     }
 
-    return tx.autorizacion.findUnique({ where: { id: aut.id } })
+    return tx.dimAutorizacion.findUnique({ where: { id: aut.id } })
   }, TX_OPTS_LARGA)
 }
 
@@ -550,7 +550,7 @@ async function _aprobarCeetps(
   observaciones?: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    await tx.autorizacion.update({
+    await tx.dimAutorizacion.update({
       where: { id: aut.id },
       data:  { estado: 'aprobada', resueltoPorId, observaciones: observaciones ?? null },
     })
@@ -581,7 +581,7 @@ async function _aprobarCeetps(
       }
     }
 
-    return tx.autorizacion.findUnique({ where: { id: aut.id } })
+    return tx.dimAutorizacion.findUnique({ where: { id: aut.id } })
   }, TX_OPTS_LARGA)
 }
 
@@ -592,12 +592,12 @@ async function _aprobarAltaCargo(
   observaciones?: string,
 ) {
   const resultado = await prisma.$transaction(async (tx) => {
-    await tx.autorizacion.update({
+    await tx.dimAutorizacion.update({
       where: { id: aut.id },
       data:  { estado: 'aprobada', resueltoPorId, observaciones: observaciones ?? null },
     })
 
-    const solicitud = await tx.solicitudAlta.findUnique({
+    const solicitud = await tx.dimSolicitudAlta.findUnique({
       where:   { id: aut.referenciaId },
       include: { hospital: true, escalafon: true, codigoRegistro: true, puestoCargo: true },
     })
@@ -651,7 +651,7 @@ async function _aprobarAltaCargo(
       })),
     })
     // Propagar etiquetas de la solicitud a cada cargo creado.
-    const solicitudConEtiquetas = await tx.solicitudAlta.findUnique({
+    const solicitudConEtiquetas = await tx.dimSolicitudAlta.findUnique({
       where:  { id: aut.referenciaId },
       select: { etiquetas: { select: { etiquetaId: true } } },
     })
@@ -665,7 +665,7 @@ async function _aprobarAltaCargo(
       })
     }
 
-    await tx.solicitudAlta.update({
+    await tx.dimSolicitudAlta.update({
       where: { id: aut.referenciaId },
       data:  { estado: 'aprobada', cargosCreadosIds, ...(crDerivado ? { codigoRegistroId: crDerivado.id } : {}) },
     })
@@ -698,7 +698,7 @@ async function _aprobarAltaCargo(
       )
     }
     return {
-      autorizacion: await tx.autorizacion.findUnique({ where: { id: aut.id } }),
+      autorizacion: await tx.dimAutorizacion.findUnique({ where: { id: aut.id } }),
       concursosCreados: auto.creados.length,
       concursosYaExistentes: auto.yaExistentes,
       concursosSinTipo: auto.sinTipo,
@@ -750,7 +750,7 @@ async function _aprobarBajaCargo(
   observaciones?: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    await tx.autorizacion.update({
+    await tx.dimAutorizacion.update({
       where: { id: aut.id },
       data:  { estado: 'aprobada', resueltoPorId, observaciones: observaciones ?? null },
     })
@@ -779,6 +779,6 @@ async function _aprobarBajaCargo(
       }
     }
 
-    return tx.autorizacion.findUnique({ where: { id: aut.id } })
+    return tx.dimAutorizacion.findUnique({ where: { id: aut.id } })
   }, TX_OPTS_LARGA)
 }

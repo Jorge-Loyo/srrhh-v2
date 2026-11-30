@@ -9,7 +9,7 @@ import { apiClient } from '@/shared/lib/api-client'
 
 // Entidades a las que se pueden asignar etiquetas (espeja el enum del backend
 // en etiquetas.schema.ts).
-export type EntidadEtiqueta = 'cargo' | 'concurso_cph' | 'concurso_ceetps' | 'baja' | 'solicitud_alta'
+export type EntidadEtiqueta = 'cargo' | 'concurso_cph' | 'concurso_ceetps' | 'baja' | 'solicitud_alta' | 'dim_cargo' | 'dim_concurso'
 
 // GET /api/v1/etiquetas — solo las activas por defecto.
 export function useEtiquetas() {
@@ -59,6 +59,14 @@ function invalidarPorEntidad(
       break
     case 'solicitud_alta':
       queryClient.invalidateQueries({ queryKey: ['solicitudes-alta'], exact: false })
+      break
+    case 'dim_cargo':
+      queryClient.invalidateQueries({ queryKey: ['dim-concursos'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['dim-concurso-detalle'], exact: false })
+      break
+    case 'dim_concurso':
+      queryClient.invalidateQueries({ queryKey: ['dim-concursos'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['dim-concurso-detalle'], exact: false })
       break
   }
 }

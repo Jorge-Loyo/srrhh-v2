@@ -23,7 +23,7 @@ function fmtFecha(d: Date | null): string {
 }
 
 export async function getGrupoSolicitudesAltaService(expediente: string) {
-  const solicitudes = await prisma.solicitudAlta.findMany({
+  const solicitudes = await prisma.dimSolicitudAlta.findMany({
     where:   { expediente },
     include,
     orderBy: { createdAt: 'asc' },

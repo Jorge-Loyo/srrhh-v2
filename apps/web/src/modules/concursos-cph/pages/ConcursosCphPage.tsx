@@ -3,6 +3,7 @@ import { JuradosTab } from '../components/JuradosTab'
 import { OrdenesMeritoTab } from '../components/OrdenesMeritoTab'
 import { JornadasSorteoTab } from '../components/JornadasSorteoTab'
 import { ConcursosListaTab } from '../components/ConcursosListaTab'
+import { DimConcursosCphTab } from '../components/DimConcursosCphTab'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 import { useQuery } from '@tanstack/react-query'
@@ -25,7 +26,7 @@ function useConcursosCphEtapa2(filters: ConcursoCphFilters) {
   })
 }
 
-type TabId = 'concursos' | 'jurados' | 'ordenes' | 'jornadas'
+type TabId = 'concursos' | 'jurados' | 'ordenes' | 'jornadas' | 'dim'
 
 export function ConcursosCphPage() {
   const { user } = useAuth()
@@ -35,14 +36,19 @@ export function ConcursosCphPage() {
     jurados: 'jurados',
     ordenes: 'ordenes-merito',
     jornadas: 'jornadas-sorteo',
+    dim: 'concursos',
   }
   const todasLasTabs: { id: TabId; label: string }[] = [
     { id: 'concursos', label: 'Concursos' },
     { id: 'jurados', label: 'Jurados' },
     { id: 'ordenes', label: 'Órdenes de mérito' },
     { id: 'jornadas', label: 'Jornada de sorteos' },
+    { id: 'dim', label: 'Concursos dim' },
   ]
-  const tabs = todasLasTabs.filter((t) => can(user, 'concursos-cph', `tab:${TAB_SLUG[t.id]}`))
+  const tabsPermitidas = todasLasTabs.filter((t) =>
+    t.id === 'dim' || can(user, 'concursos-cph', `tab:${TAB_SLUG[t.id]}`)
+  )
+  const tabs = tabsPermitidas
   const tab = tabs.some((t) => t.id === tabRaw) ? tabRaw : tabs[0]?.id
   if (!user) return <div className="p-8 text-sm text-gray-400">Cargando...</div>
   if (tabs.length === 0) {
@@ -78,6 +84,7 @@ export function ConcursosCphPage() {
       {tab === 'jurados' && <JuradosTab />}
       {tab === 'ordenes' && <OrdenesMeritoTab />}
       {tab === 'jornadas' && <JornadasSorteoTab />}
+      {tab === 'dim' && <DimConcursosCphTab />}
     </div>
   )
 }

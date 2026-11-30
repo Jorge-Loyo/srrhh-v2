@@ -58,7 +58,7 @@ type Tx = Omit<
 export async function createConcursoTx(
   tx: Tx,
   body: CreateConcursoBody,
-  usuarioId: string,
+  usuarioId: string | null,
   bajaId?: string,
   // `notificar:false` evita el aviso individual a SGRASV por concurso (la creación
   // automática del alta manda un único resumen por solicitud).
@@ -248,7 +248,7 @@ export interface AltaAutomaticaResultado {
 export async function crearConcursosAltaAutomaticaTx(
   tx: Tx,
   params: AltaAutomaticaParams,
-  usuarioId: string,
+  usuarioId: string | null,
 ): Promise<AltaAutomaticaResultado> {
   const resultado: AltaAutomaticaResultado = { creados: [], yaExistentes: 0, sinTipo: 0 }
   const { tipoConcurso } = params

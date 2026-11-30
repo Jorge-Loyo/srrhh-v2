@@ -83,6 +83,7 @@ const PresentacionPage = lazy(() => import('../modules/presentacion/pages/Presen
 const DimIncidenciasPage = lazy(() => import('../modules/dim-incidencias/pages/DimIncidenciasPage').then((m) => ({ default: m.DimIncidenciasPage })))
 const DimConcursosPage = lazy(() => import('../modules/dim-incidencias/pages/DimConcursosPage').then((m) => ({ default: m.DimConcursosPage })))
 const AnalisisCargaPage = lazy(() => import('../modules/dim-incidencias/pages/AnalisisCargaPage').then((m) => ({ default: m.AnalisisCargaPage })))
+const KanbanDimSgrasvPage = lazy(() => import('../modules/dim-kanban/pages/KanbanDimSgrasvPage').then((m) => ({ default: m.KanbanDimSgrasvPage })))
 const PerfilPage = lazy(() => import('../modules/perfil/pages/PerfilPage').then((m) => ({ default: m.PerfilPage })))
 
 // Redirige a /kpis si el usuario no tiene permiso para ver el inicio
@@ -148,6 +149,7 @@ export const router = createBrowserRouter([
               { path: 'dim-incidencias', element: <DimIncidenciasPage /> },
               { path: 'dim-incidencias/concursos', element: <DimConcursosPage /> },
               { path: 'dim-incidencias/analisis', element: <AnalisisCargaPage /> },
+              { path: 'dim-incidencias/kanban', element: <KanbanDimSgrasvPage /> },
             ],
           },
           { path: 'personas/:id', element: <PersonaDetailPanel /> },

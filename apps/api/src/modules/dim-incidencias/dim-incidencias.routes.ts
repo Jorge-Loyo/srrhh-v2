@@ -58,7 +58,8 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
       const { id } = request.params as { id: string }
       if (!id?.trim()) throw AppError.badRequest('id requerido')
       const body = iniciarConcursoBodySchema.parse(request.body)
-      const concurso = await iniciarConcursoService(id, body.observaciones)
+      const usuarioId = (request.user as any)?.id as string | undefined
+      const concurso = await iniciarConcursoService(id, usuarioId, body.observaciones)
       return reply.code(201).send({ data: concurso })
     },
   )

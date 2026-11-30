@@ -12,7 +12,6 @@ import {
 } from './carga-semanal.schema.js'
 import {
   calcularSha256,
-  verificarDuplicado,
   crearSesionMultiService,
   marcarSesionError,
   descartarSesionService,
@@ -81,9 +80,6 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
           'El nombre debe contener: Cargos_salud, Bajas_salud, Arbol_Salud, Ocupacion_POU o POU_Decreto.',
         )
       }
-
-      // Verificar duplicados
-      await Promise.all(archivosConTipo.map((a) => verificarDuplicado(a.sha256)))
 
       const usuarioId = (request as any).user?.id as string | undefined
       const tiposEnSesion = archivosConTipo.map((a) => a.tipo)

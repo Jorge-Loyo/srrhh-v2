@@ -18,6 +18,9 @@ function enlaceOrigen(tarea: TareaPendiente): string | null {
   if (tarea.tipo === 'rechazo_autorizacion_concurso') {
     return `/concursos/cph/${tarea.referenciaId}/wizard`
   }
+  if (tarea.tipo === 'notificacion_dim_concurso') {
+    return `/dim-incidencias/kanban`
+  }
   return null
 }
 
