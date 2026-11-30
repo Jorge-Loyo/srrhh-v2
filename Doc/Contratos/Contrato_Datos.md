@@ -2,8 +2,7 @@
 
 > Fuente de verdad del modelo de datos. Ninguna tabla se crea sin estar definida aquí primero.
 > Última actualización: 2026-10 — Cerrada la reescritura puesto/especialidad (Sprints 20/21/22 ✅). S21-5 eliminó la columna `personas.especialidad_principal` (ahora derivada en runtime). Base previa (2026-09-22): sincronizado contra `prisma/schema.prisma` — tablas de Árbol/Organigrama (`organigramas`, `organigrama_uploads`), POU (`pou`), KPI de dotación (`kpis_dotacion_snapshot`), Autorizaciones (`autorizaciones`), Solicitudes de alta (`solicitudes_alta`), Jerarquía de roles (`role_jerarquias`), Notificaciones (`notificaciones`), Jornadas de sorteo (`jornadas_sorteo`), Inscriptos a concurso (`inscriptos_concurso`), Postulantes (`postulantes`, `postulantes_concurso`) y campos faltantes de `cargos` (retención/cadena), `personas` (`especialidad_cph`), `concursos_cph` (validación padrón + INSAL), `bajas` (vínculo padrón) y `audit_logs` (método/ruta). Corregidos 2 desfases: `cantidad_cargos` no existe en `concursos_cph`/`concursos_ceetps` y `desierto` no pertenece al enum de estado de CPH.
-> Estado: VIGENTE
-> Última actualización: 2027-01 — Fases 8 y 9 completadas. Flujo incidencia → concurso → legacy documentado. Tablas `dim_incidencias`, `dim_concurso`, `dim_concurso_cph`, `dim_concurso_ceetps` agregadas.
+> Última actualización: 2026-11 — Tablas `dim_*` de carga semanal documentadas: `dim_organigrama`, `dim_efectores`, `dim_puestos`, `dim_actividad_hechos`, `dim_pou_ocupacion`, `dim_carga_sesiones`, `dim_incidencias`. Tabla `organigramas` y `pou` marcadas como reemplazadas.
 >
 > ✅ **Reescritura puesto/especialidad cerrada (Sprints 20/21/22):** el catálogo `puestos_cargo`/`especialidades_puesto` y la resolución contra catálogo del Dotaneitor v2 ya están implementados y mergeados. La **normalización a minúscula/sin tilde** quedó resuelta vía búsqueda `spanish_unaccent` (sin reescribir los datos crudos). Las especialidades se resuelven con el patrón `especialidadSolicitada ?? especialidadPuesto.nombre ?? especialidad_legacy`. Ver `Doc/Referencias/DOTANEITOR_DECISIONES.md`, `Doc/Referencias/AUDITORIA_ESPECIALIDAD.md` y `Doc/Planificacion/Sprints/SPRINT_22_dotaneitor_catalogo.md`.
 
@@ -1060,6 +1059,314 @@ Todas con PK compuesta `(etiqueta_id, <entidad>_id)` y `ON DELETE CASCADE` en am
 | `etiquetas_concurso_cph`   | `concursos_cph`     |
 | `etiquetas_baja`           | `bajas`             |
 | `etiquetas_solicitud_alta` | `solicitudes_alta`  |
+
+---
+
+## Tablas dim_* de carga semanal
+
+Estas tablas reemplazan las tablas legacy de organigrama y POU, y agregan el flujo de carga semanal de cargos/bajas con trazabilidad completa.
+
+### `dim_organigrama` (antes `organigramas`)
+
+Estructura jerárquica de unidades organizativas. Se actualiza semanalmente desde el Excel `Arbol_Salud_*.xlsx`.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `lvl` | INTEGER | Nivel de profundidad |
+| `tipo` | VARCHAR(50) | Tipo de nodo (DEPT, DIV, SERV, etc.) |
+| `codigo_reparticion` | VARCHAR(20) UNIQUE | Clave de cruce contra cargos |
+| `desc_rep` | VARCHAR(200)? | Descripción de la repartición |
+| `sigla` | VARCHAR(20) | Sigla del efector |
+| `padre` | VARCHAR(100)? | Código del nodo padre (`ROOT` si es raíz) |
+| `path` | VARCHAR(600) | Ruta de códigos hasta la raíz |
+| `path_nombres` | VARCHAR(1200) | Ruta de nombres hasta la raíz |
+| `universo_totalizador` | VARCHAR(100)? | Agrupador de universo |
+| `regimen_empleo` | VARCHAR(200)? | Régimen de empleo inferido |
+
+---
+
+### `dim_efectores` (antes `hospitales`)
+
+Efectores del sistema de salud. Fuente de verdad para siglas.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `sigla` | VARCHAR(20) UNIQUE | Código del efector (ej: HGAIP) |
+| `nombre` | VARCHAR(200) | Nombre del efector |
+| `universo_totalizador` | VARCHAR(100) | `Hospitales` \| `APS` \| `Nivel Central` \| `SAME` \| `Bienestar` |
+| `tipo` | VARCHAR(100)? | Subtipo del efector |
+| `activo` | BOOLEAN | |
+
+---
+
+### `dim_puestos`
+
+Puestos de trabajo activos. Se actualiza semanalmente desde el Excel `Cargos_salud_*.xlsx`.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `id_sial_rol` | VARCHAR(12) UNIQUE | ID del rol en SIAL (ej: `001786484-1`) |
+| `cuil` | VARCHAR(11)? | CUIL del ocupante |
+| `hospital_sigla` | VARCHAR(20)? | FK → `dim_efectores.sigla` |
+| `literal_puesto` | VARCHAR(200)? | Descripción del puesto |
+| `especialidad` | VARCHAR(200)? | Especialidad |
+| `codigo_registro` | VARCHAR(10)? | Código de registro SIAL |
+| `regimen_empleo` | VARCHAR(100)? | Régimen de empleo |
+| `situacion_revista` | VARCHAR(100)? | Situación de revista |
+| `fecha_desde` | DATE? | Inicio de la actividad |
+| `fecha_hasta` | DATE? | Fin de la actividad (NULL = activo) |
+
+---
+
+### `dim_actividad_hechos`
+
+Historial de actividad de cada puesto. Registro inmutable de aperturas y cierres.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `id_sial_rol` | VARCHAR(12) | FK → `dim_puestos` |
+| `fecha_desde` | DATE | Inicio del período |
+| `fecha_hasta` | DATE? | Fin del período (NULL = activo) |
+| `sesion_id` | UUID | FK → `dim_carga_sesiones` |
+
+---
+
+### `dim_pou_ocupacion` (antes `pou`)
+
+Resumen de dotación por efector, perfil y especialidad. Se actualiza desde el Excel `Ocupacion_POU_*.xlsx`.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `sigla` | VARCHAR(20) | FK → `dim_efectores.sigla` |
+| `descripcion_sigla` | VARCHAR(100)? | |
+| `perfil` | VARCHAR(200) | Perfil del puesto |
+| `especialidad` | VARCHAR(200) | Especialidad |
+| `dotacion_diaria` | INTEGER? | |
+| `dotacion_sem` | INTEGER? | |
+| `dotacion_total` | INTEGER? | Total de cargos en la dotación |
+| `activos` | INTEGER? | Cargos ocupados |
+| `tecnicos` | INTEGER? | |
+| `vacantes` | INTEGER? | Cargos vacantes |
+
+**Único:** `(sigla, perfil, especialidad)`
+
+---
+
+### `dim_carga_sesiones`
+
+Cada carga semanal de archivos. Trazabilidad completa del proceso.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `estado` | ENUM | `procesando` \| `pendiente_confirmacion` \| `completado` \| `error` |
+| `informe` | JSONB? | Resumen de cambios detectados por tipo |
+| `error_msg` | TEXT? | Mensaje de error si `estado = error` |
+| `usuario_id` | UUID? | FK → `dim_usuarios` |
+| `created_at` | TIMESTAMPTZ | |
+| `finalizado_at` | TIMESTAMPTZ? | |
+
+---
+
+### `dim_incidencias`
+
+Incidencias detectadas automáticamente al confirmar una carga semanal. Origen de los concursos en el flujo dim_*.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `tipo` | ENUM `DimTipoIncidencia` | `baja_gestionable` \| `puesto_nuevo_gestionable` |
+| `estado` | ENUM `DimEstadoIncidencia` | `pendiente` \| `resuelta` \| `descartada` |
+| `sesion_id` | UUID | FK → `dim_carga_sesiones` CASCADE |
+| `id_sial_rol` | VARCHAR(12)? | Puesto afectado |
+| `codigo_registro` | VARCHAR(10) | Carrera del puesto |
+| `efector` | VARCHAR(20) | FK → `dim_efectores.sigla` |
+| `literal_puesto` | VARCHAR(200) | |
+| `especialidad` | VARCHAR(200)? | |
+| `cuil` | VARCHAR(11)? | CUIL del ocupante (si aplica) |
+| `concurso_id` | UUID? UNIQUE | FK → `dim_concurso` (si se inició concurso) |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_concurso` — Padre unificado
+
+Tabla central del mundo dim_*. Contiene los datos transversales a CPH y CEETPS.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `tipo` | ENUM `TipoConcurso` | `cph` \| `ceetps` |
+| `motivo_origen` | VARCHAR(30) | `alta_por_baja` \| `nuevo_cargo` \| etc. |
+| `efector` | VARCHAR(20) | FK → `dim_efectores.sigla` |
+| `codigo_registro` | VARCHAR(10) | Carrera |
+| `literal_puesto` | VARCHAR(200) | |
+| `especialidad` | VARCHAR(200)? | |
+| `codigo_cargo` | VARCHAR(30)? | |
+| `estado` | VARCHAR(20) | `no_iniciado` \| `activo` \| `finalizado` \| `suspendido` |
+| `etapa` | SMALLINT? | 1..5 |
+| `ee_baja` | VARCHAR(150)? | Expediente de baja |
+| `ee_creacion` | VARCHAR(150)? | Expediente de creación |
+| `ee_concurso` | VARCHAR(150)? | Expediente del concurso |
+| `fecha_ee_concurso` | DATE? | |
+| `fecha_inicio` | DATE? | |
+| `observaciones` | TEXT? | |
+| `sesion_id` | UUID? | FK → `dim_carga_sesiones` |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+**Índices:** `(tipo, estado)`, `(efector, codigo_registro)`, `(sesion_id)`, `(etapa)`
+
+---
+
+### `dim_concurso_cph` — Datos específicos CPH
+
+Relación 1:1 con `dim_concurso` (solo existe si `tipo = 'cph'`). Ver `ESTRUCTURA_BD.md` para el detalle completo de campos del wizard.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID UNIQUE | FK → `dim_concurso` CASCADE |
+| `fecha_baja` | DATE? | |
+| `if_autorizacion` | VARCHAR(150)? | |
+| `tipo_gestion` | VARCHAR(20)? | `interno` \| `externo` |
+| `sub_estado` | VARCHAR(50)? | |
+| `disposicion` | VARCHAR(100)? | |
+| `fecha_insc_desde` | DATE? | |
+| `fecha_insc_hasta` | DATE? | |
+| `inscripcion_cerrada` | BOOLEAN | default false |
+| `orden_merito_confirmado` | BOOLEAN | default false |
+| `persona_designada_id` | UUID? | FK → `personas` |
+| `inscripto_reservado_id` | UUID? | FK → `dim_inscripto_cph` |
+| `validado` | BOOLEAN | default false |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_concurso_ceetps` — Datos específicos CEETPS
+
+Relación 1:1 con `dim_concurso` (solo existe si `tipo = 'ceetps'`). Ver `ESTRUCTURA_BD.md` para el detalle completo.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID UNIQUE | FK → `dim_concurso` CASCADE |
+| `fecha_baja` | DATE? | |
+| `tipo_gestion` | VARCHAR(20)? | |
+| `sub_estado` | VARCHAR(50)? | |
+| `persona_designada_id` | UUID? | FK → `personas` |
+| `cantidad_cargos` | INT | default 1 |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_concurso_desierto` — Rondas desiertas (solo CPH)
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` |
+| `nro_ronda` | INT | |
+| `dispo_desierta` | VARCHAR(50) | |
+| `fecha_dispo_desierta` | DATE | |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_sorteo_jurado_cph`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` |
+| `fecha_sorteo` | DATE | |
+| `semilla` | VARCHAR(64) | Permite reproducir/auditar el sorteo |
+| `criterios` | JSONB | |
+| `ambito` | VARCHAR(20) | `hospital` \| `red` |
+| `confirmado` | BOOLEAN | default false |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_miembro_jurado_cph` y `dim_miembro_jurado_ceetps`
+
+Integrantes del jurado. Guardan snapshot del momento del sorteo (nombre, puesto, especialidad) para el acta.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `sorteo_id` / `concurso_id` | UUID | FK al sorteo (CPH) o al concurso (CEETPS) |
+| `persona_id` | UUID? | FK → `personas` |
+| `rol` | VARCHAR(10) | `titular` \| `suplente` |
+| `orden` | INT | |
+| `apellido_nombre` | VARCHAR(200) | Snapshot |
+| `cuil` | VARCHAR(11) | |
+| `especialidad` | VARCHAR(200)? | Snapshot |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_inscripto_cph` y `dim_inscripto_ceetps`
+
+Inscriptos a concurso. FK → `dim_concurso` CASCADE.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` CASCADE |
+| `persona_id` | UUID? | FK → `personas` |
+| `apellido` | VARCHAR(120) | |
+| `nombre` | VARCHAR(120) | |
+| `cuil` | VARCHAR(20)? | |
+| `especialidad` | VARCHAR(200)? | |
+| `presento_examen` | BOOLEAN | default false |
+| `nota` | FLOAT? | |
+| `orden_merito` | INT? | Calculado, no editable |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `dim_orden_merito_cph` y `dim_orden_merito_ceetps`
+
+Órdenes de mérito. Reutilizables entre concursos de la misma especialidad (vigencia 6 meses).
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `concurso_id` | UUID | FK → `dim_concurso` |
+| `especialidad` | VARCHAR(200) | |
+| `fecha_publicacion` | DATE | |
+| `fecha_vencimiento` | DATE | `fecha_publicacion` + 6 meses |
+| `fecha_prorroga` | DATE? | +60 días opcional |
+| `estado` | VARCHAR(20) | `vigente` \| `prorrogada` \| `vencida` |
+| `created_at` | TIMESTAMPTZ | |
+| `updated_at` | TIMESTAMPTZ | |
+
+### `dim_orden_merito_integrante_cph` y `dim_orden_merito_integrante_ceetps`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `orden_merito_id` | UUID | FK → orden de mérito CASCADE |
+| `persona_id` | UUID? | FK → `personas` |
+| `cuil` | VARCHAR(11) | |
+| `apellido_nombre` | VARCHAR(200) | |
+| `posicion` | INT | 1 = primero |
+| `designado` | BOOLEAN | default false |
+| `concurso_designado_id` | UUID? | FK → `dim_concurso` (trazabilidad reutilización) |
+| `anulado` | BOOLEAN | default false |
+| `created_at` | TIMESTAMPTZ | |
+
+> Ver `ESTRUCTURA_BD.md` para el detalle completo de todos los campos de las tablas dim_concurso_*.
 
 ---
 

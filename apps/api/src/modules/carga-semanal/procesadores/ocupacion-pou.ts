@@ -73,6 +73,7 @@ function parsearFilaBase(row: Record<string, unknown>): FilaPouBase | null {
 export interface ResumenOcupacionPou {
   totalFilas: number
   pou: { nuevos: number; modificados: number; eliminados: number }
+  totales: { dotacion: number; activos: number; vacantes: number }
 }
 
 // ─── Helpers compartidos ──────────────────────────────────────────────────────
@@ -145,6 +146,10 @@ export async function parsearYDiffearOcupacionPou(
   }
   await prisma.dimCargaArchivo.updateMany({ where: { sesionId }, data: { filas: filas.length } })
 
+  const dotacion = filas.reduce((s, f) => s + (f.dotacionTotal ?? 0), 0)
+  const activos   = filas.reduce((s, f) => s + (f.activos      ?? 0), 0)
+  const vacantes  = filas.reduce((s, f) => s + (f.vacantes     ?? 0), 0)
+
   const resumen: ResumenOcupacionPou = {
     totalFilas: filas.length,
     pou: {
@@ -152,6 +157,7 @@ export async function parsearYDiffearOcupacionPou(
       modificados: diffs.filter((d) => d.tipoDiff === 'modificado').length,
       eliminados:  diffs.filter((d) => d.tipoDiff === 'eliminado').length,
     },
+    totales: { dotacion, activos, vacantes },
   }
 
   return resumen

@@ -97,6 +97,12 @@ function normalizarCuil(v: unknown): string {
   return String(v ?? '').replace(/-/g, '').trim()
 }
 
+function normalizarEmail(v: unknown): string | null {
+  if (v === null || v === undefined) return null
+  const s = String(v).trim().toLowerCase().replace(/\s+/g, '')
+  return s === '' ? null : s
+}
+
 function parsearFila(row: Record<string, unknown>): FilaCargo {
   return {
     idSialRol:        String(row['CARGO'] ?? '').trim(),
@@ -129,8 +135,8 @@ function parsearFila(row: Record<string, unknown>): FilaCargo {
     dia:              str(row['DIA']),
     docResp:          str(row['DOC_RESP']),
     telefono:         str(row['TELEFONO']),
-    mailPersonal:     str(row['MAIL_PERSONAL']),
-    mailLaboral:      str(row['MAIL_LABORAL']),
+    mailPersonal:     normalizarEmail(row['MAIL_PERSONAL']),
+    mailLaboral:      normalizarEmail(row['MAIL_LABORAL']),
     domicilio:        str(row['DOMICILIO']),
     localidad:        str(row['LOCALIDAD']),
     provincia:        str(row['PROVINCIA']),
@@ -140,8 +146,6 @@ function parsearFila(row: Record<string, unknown>): FilaCargo {
 }
 
 // ─── Validaciones y advertencias ──────────────────────────────────────────────
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function advertenciasFila(f: FilaCargo): string[] {
   const motivos: string[] = []
@@ -159,14 +163,6 @@ function advertenciasFila(f: FilaCargo): string[] {
         motivos.push(`DNI (${f.numDoc}) no coincide con CUIL (${f.cuil})`)
       }
     }
-  }
-
-  // Emails con formato dudoso
-  if (f.mailPersonal && !EMAIL_RE.test(f.mailPersonal)) {
-    motivos.push(`Email personal con formato dudoso: "${f.mailPersonal}"`)
-  }
-  if (f.mailLaboral && !EMAIL_RE.test(f.mailLaboral)) {
-    motivos.push(`Email laboral con formato dudoso: "${f.mailLaboral}"`)
   }
 
   // Fechas invertidas cargo_desde > cargo_hasta

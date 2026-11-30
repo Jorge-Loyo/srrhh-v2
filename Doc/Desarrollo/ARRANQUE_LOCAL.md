@@ -18,7 +18,7 @@ docker compose up -d
 
 # Con --build SOLO si cambiaron dependencias (package.json / pnpm-lock.yaml)
 # o prisma/schema.prisma (el cliente Prisma se genera al construir la imagen):
-docker compose up -d --build
+docker compose build --no-cache && docker compose up -d
 ```
 
 Verificar que quedó sano:
@@ -54,8 +54,8 @@ docker logs -f srrhh_api            # logs de la API en tiempo real
 docker logs -f srrhh_dotaneitor     # logs del servicio Python
 
 # Parar todo:
-docker compose -f docker-compose.yml -f docker-compose.localdb.yml -f docker-compose.override.yml down
-# ⚠️ NO usar `down -v`: borra el volumen postgres18_sync_data con todos los datos.
+docker compose down
+# ⚠️ NO usar `down -v`: borra el volumen postgres_data.
 ```
 
 ---
@@ -183,6 +183,8 @@ docker exec srrhh_api printenv | grep DATABASE
 | Síntoma | Causa | Solución |
 | ------- | ----- | -------- |
 | `docker: command not found` | Estás en Git Bash/PowerShell, no en WSL | Escribí `wsl` primero |
+| `--no-cache` flag desconocido en `docker compose up` | La versión de compose no soporta ese flag en `up` | Usar `docker compose build --no-cache && docker compose up -d` |
+| `docker-compose.neonbd.yml` da error "no image nor build context" | Ese archivo es un override parcial, no un compose completo | Usar `docker compose up -d` (el override.yml se aplica automáticamente) |
 | Login: "Usuario o contraseña incorrectos" + log `table 'public.usuarios' does not exist` | BD vacía, faltan migraciones | Correr migraciones y seed (ver sección anterior) |
 | Login: 500 Internal Server Error | `docker-compose.override.yml` tiene URL de Neon vieja | Verificar que `DATABASE_URL` en el override apunta a `ep-little-river-aexgqwxz` |
 | La API usa `postgres:5432/srrhh_db` en vez de Neon | `docker-compose.override.yml` no se aplicó | `docker exec srrhh_api printenv \| grep DATABASE` para confirmar; `docker compose up -d` desde la raíz del repo |
