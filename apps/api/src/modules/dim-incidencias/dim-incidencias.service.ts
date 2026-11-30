@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import type { DimIncidenciasQuery, DimConcursosQuery } from './dim-incidencias.schema.js'
+import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery } from './dim-incidencias.schema.js'
 
 // ─── Incidencias ─────────────────────────────────────────────────────────────
 
@@ -324,4 +324,197 @@ export async function getDimConcursoService(id: string) {
   })
   if (!c) throw AppError.notFound('Concurso no encontrado')
   return c
+}
+
+// ─── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────
+// Puestos que estaban en el snapshot anterior y no aparecen en el actual,
+// pero tampoco tienen puestoHasta registrado en dim_puestos (no hay baja formal).
+
+export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
+  // Últimas dos sesiones completadas con snapshot
+  const ultimasSesiones = await prisma.dimCargaSesion.findMany({
+    where:   { estado: 'completado' },
+    orderBy: { finalizadoAt: 'desc' },
+    take:    2,
+    select:  { id: true, fechaArchivo: true, finalizadoAt: true },
+  })
+  if (ultimasSesiones.length < 2) {
+    return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: ultimasSesiones }
+  }
+
+  const [sesionActual, sesionAnterior] = ultimasSesiones as [typeof ultimasSesiones[0], typeof ultimasSesiones[0]]
+
+  // IDs presentes en el snapshot actual
+  const snapshotActual = await prisma.dimCargaPadronSnapshot.findMany({
+    where:  { sesionId: sesionActual.id },
+    select: { idSialRol: true },
+  })
+  const idsActuales = new Set(snapshotActual.map((s) => s.idSialRol))
+
+  // IDs del snapshot anterior que desaparecieron
+  const snapshotAnterior = await prisma.dimCargaPadronSnapshot.findMany({
+    where:  { sesionId: sesionAnterior.id },
+    select: { idSialRol: true, cuil: true, apellidoNombre: true, codigoRegistro: true, litCodReg: true, codigoRegistro: true },
+  })
+  const desaparecidos = snapshotAnterior.filter((s) => !idsActuales.has(s.idSialRol))
+  const idsDesaparecidos = desaparecidos.map((s) => s.idSialRol)
+
+  if (!idsDesaparecidos.length) {
+    return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: { actual: sesionActual, anterior: sesionAnterior } }
+  }
+
+  // Filtrar los que SÍ tienen baja registrada (puestoHasta != null) — esos no son incidencia
+  const conBaja = await prisma.dimPuestos.findMany({
+    where:  { idSialRol: { in: idsDesaparecidos }, puestoHasta: { not: null } },
+    select: { idSialRol: true },
+  })
+  const idsConBaja = new Set(conBaja.map((p) => p.idSialRol))
+
+  let sinBaja = desaparecidos.filter((s) => !idsConBaja.has(s.idSialRol))
+
+  // Filtros opcionales
+  if (q.efector) {
+    const puestosEfector = await prisma.dimPuestos.findMany({
+      where:  { idSialRol: { in: sinBaja.map((s) => s.idSialRol) }, hospitalSigla: q.efector },
+      select: { idSialRol: true },
+    })
+    const ids = new Set(puestosEfector.map((p) => p.idSialRol))
+    sinBaja = sinBaja.filter((s) => ids.has(s.idSialRol))
+  }
+  if (q.codigoRegistro) {
+    sinBaja = sinBaja.filter((s) => s.codigoRegistro === q.codigoRegistro)
+  }
+
+  const total = sinBaja.length
+  const paginados = sinBaja.slice((q.page - 1) * q.limit, q.page * q.limit)
+
+  // Enriquecer con datos de dim_puestos
+  const idsPaginados = paginados.map((s) => s.idSialRol)
+  const puestosDetalle = idsPaginados.length
+    ? await prisma.dimPuestos.findMany({ where: { idSialRol: { in: idsPaginados } } })
+    : []
+  const puestoMap = new Map(puestosDetalle.map((p) => [p.idSialRol, p]))
+
+  const rows = paginados.map((s) => ({ ...s, puesto: puestoMap.get(s.idSialRol) ?? null }))
+
+  return {
+    rows,
+    total,
+    page:    q.page,
+    limit:   q.limit,
+    pages:   Math.ceil(total / q.limit),
+    sesiones: { actual: sesionActual, anterior: sesionAnterior },
+  }
+}
+
+// ─── I-J4: Cambios en campos del padrón ──────────────────────────────────────
+// Puestos presentes en ambos snapshots donde cambiaron campos clave.
+
+const CAMPOS_DIFF = ['situacionRevista', 'codigoRegistro', 'litCodReg', 'codRep'] as const
+type CampoDiff = typeof CAMPOS_DIFF[number]
+
+export async function getCamposCambiadosService(q: PaginadoQuery) {
+  const ultimasSesiones = await prisma.dimCargaSesion.findMany({
+    where:   { estado: 'completado' },
+    orderBy: { finalizadoAt: 'desc' },
+    take:    2,
+    select:  { id: true, fechaArchivo: true, finalizadoAt: true },
+  })
+  if (ultimasSesiones.length < 2) {
+    return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: ultimasSesiones }
+  }
+
+  const [sesionActual, sesionAnterior] = ultimasSesiones as [typeof ultimasSesiones[0], typeof ultimasSesiones[0]]
+
+  const [snapActual, snapAnterior] = await Promise.all([
+    prisma.dimCargaPadronSnapshot.findMany({
+      where:  { sesionId: sesionActual.id },
+      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true },
+    }),
+    prisma.dimCargaPadronSnapshot.findMany({
+      where:  { sesionId: sesionAnterior.id },
+      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true },
+    }),
+  ])
+
+  const mapaAnterior = new Map(snapAnterior.map((s) => [s.idSialRol, s]))
+
+  type FilaCambio = {
+    idSialRol: string
+    cambios: { campo: CampoDiff; anterior: string | null; nuevo: string | null }[]
+  }
+
+  let cambios: FilaCambio[] = []
+  for (const actual of snapActual) {
+    const anterior = mapaAnterior.get(actual.idSialRol)
+    if (!anterior) continue
+    const diffs = CAMPOS_DIFF
+      .filter((c) => (actual[c] ?? null) !== (anterior[c] ?? null))
+      .map((c) => ({ campo: c, anterior: anterior[c] ?? null, nuevo: actual[c] ?? null }))
+    if (diffs.length) cambios.push({ idSialRol: actual.idSialRol, cambios: diffs })
+  }
+
+  // Filtros opcionales
+  if (q.codigoRegistro) {
+    const ids = new Set(
+      snapActual
+        .filter((s) => s.codigoRegistro === q.codigoRegistro)
+        .map((s) => s.idSialRol)
+    )
+    cambios = cambios.filter((c) => ids.has(c.idSialRol))
+  }
+  if (q.efector) {
+    const puestosEfector = await prisma.dimPuestos.findMany({
+      where:  { idSialRol: { in: cambios.map((c) => c.idSialRol) }, hospitalSigla: q.efector },
+      select: { idSialRol: true },
+    })
+    const ids = new Set(puestosEfector.map((p) => p.idSialRol))
+    cambios = cambios.filter((c) => ids.has(c.idSialRol))
+  }
+
+  const total = cambios.length
+  const paginados = cambios.slice((q.page - 1) * q.limit, q.page * q.limit)
+
+  // Enriquecer con datos de dim_puestos
+  const idsPaginados = paginados.map((c) => c.idSialRol)
+  const puestosDetalle = idsPaginados.length
+    ? await prisma.dimPuestos.findMany({ where: { idSialRol: { in: idsPaginados } } })
+    : []
+  const puestoMap = new Map(puestosDetalle.map((p) => [p.idSialRol, p]))
+
+  const rows = paginados.map((c) => ({ ...c, puesto: puestoMap.get(c.idSialRol) ?? null }))
+
+  return {
+    rows,
+    total,
+    page:    q.page,
+    limit:   q.limit,
+    pages:   Math.ceil(total / q.limit),
+    sesiones: { actual: sesionActual, anterior: sesionAnterior },
+  }
+}
+
+// ─── I-J5: Bloqueados ────────────────────────────────────────────────────────
+// Puestos con bloqDesde != null y puestoHasta = null (activos pero bloqueados).
+
+export async function getBloqueadosService(q: PaginadoQuery) {
+  const where = {
+    bloqDesde:   { not: null as null },
+    puestoHasta: null,
+    ...(q.efector        && { hospitalSigla:    q.efector }),
+    ...(q.codigoRegistro && { codigoRegistro: q.codigoRegistro }),
+  }
+
+  const [rows, total] = await Promise.all([
+    prisma.dimPuestos.findMany({
+      where,
+      orderBy: { bloqDesde: 'desc' },
+      skip:    (q.page - 1) * q.limit,
+      take:    q.limit,
+      include: { efector: { select: { nombre: true } }, carrera: { select: { litCodReg: true } } },
+    }),
+    prisma.dimPuestos.count({ where }),
+  ])
+
+  return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }
