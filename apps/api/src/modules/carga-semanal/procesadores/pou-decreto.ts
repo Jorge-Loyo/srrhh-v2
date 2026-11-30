@@ -182,9 +182,10 @@ export async function procesarPouDecreto(sesionId: string, buffer: Buffer, marca
   const clavesEnArchivo = new Set<string>()
 
   for (const f of filasResueltas) {
-    const clave = `${f.sigla}|${f.perfil}|${f.especialidad}`
-    clavesEnArchivo.add(clave)
-    const actual = mapaActual.get(clave)
+    const claveCompleta = `${f.sigla}|${f.perfil}|${f.especialidad}`
+    const clave = claveCompleta.slice(0, 50)
+    clavesEnArchivo.add(claveCompleta)
+    const actual = mapaActual.get(claveCompleta)
 
     if (!actual) {
       diffs.push({ sesionId, tablaAfectada: 'pou_decreto', tipoDiff: 'nuevo', clave })
@@ -206,9 +207,9 @@ export async function procesarPouDecreto(sesionId: string, buffer: Buffer, marca
     }
   }
 
-  for (const clave of mapaActual.keys()) {
-    if (!clavesEnArchivo.has(clave))
-      diffs.push({ sesionId, tablaAfectada: 'pou_decreto', tipoDiff: 'eliminado', clave })
+  for (const claveCompleta of mapaActual.keys()) {
+    if (!clavesEnArchivo.has(claveCompleta))
+      diffs.push({ sesionId, tablaAfectada: 'pou_decreto', tipoDiff: 'eliminado', clave: claveCompleta.slice(0, 50) })
   }
 
   // 4. Upsert pou_decreto + registrar carga en transacción

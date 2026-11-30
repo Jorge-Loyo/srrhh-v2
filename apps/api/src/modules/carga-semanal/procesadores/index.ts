@@ -131,8 +131,13 @@ export async function despacharConfirmar(
     // Conciliación: total anterior + movimientos = total nuevo
     const conciliacion = await calcularConciliacion(sesionId)
 
-    // Marcar completado con informe consolidado
-    await marcarSesionCompletada(sesionId, { confirmado: true, tipos: tiposEnSesion, conciliacion })
+    // Preservar el informe del preview y agregar los datos de confirmación
+    const sesionActualInforme = await prisma.dimCargaSesion.findUnique({
+      where: { id: sesionId },
+      select: { informe: true },
+    })
+    const informePreview = (sesionActualInforme?.informe as Record<string, unknown>) ?? {}
+    await marcarSesionCompletada(sesionId, { ...informePreview, confirmado: true, tipos: tiposEnSesion, conciliacion })
     console.log(`[carga-semanal] sesión ${sesionId} completada`)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)

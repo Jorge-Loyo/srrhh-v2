@@ -25,7 +25,7 @@
 
 | Módulo | Backend | Frontend | Gap principal |
 |---|---|---|---|
-| Carga semanal (5 procesadores) | ✅ existe | ⚠️ incompleto | UX revisión/aprobación por tipo, feedback errores |
+| Carga semanal (5 procesadores) | ✅ completo | ⚠️ incompleto | UX revisión/aprobación por tipo, feedback errores |
 | Incidencias dim | ⚠️ parcial | ⚠️ páginas existen | Desaparición sin baja SIAL, bloqueados, diff campos |
 | Creación cargos | ⚠️ parcial | ⚠️ parcial | Transferencias no existe, validaciones POU/estructura |
 | Alta por Baja | ✅ existe | ⚠️ correcciones | Verificación flujo completo |
@@ -65,12 +65,12 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| P-J1 | Auditar y corregir `cargos-salud.ts` — validaciones, errores, edge cases | 1 | 📋 |
-| P-J2 | Auditar y corregir `bajas-salud.ts` | 0.5 | 📋 |
-| P-J3 | Auditar y corregir `ocupacion-pou.ts` | 0.5 | 📋 |
-| P-J4 | Auditar y corregir `pou-decreto.ts` | 0.5 | 📋 |
-| P-J5 | Auditar y corregir `arbol.ts` | 0.5 | 📋 |
-| P-J6 | Verificación end-to-end con archivos reales de los 5 tipos | 1 | 📋 |
+| P-J1 | Auditar y corregir `cargos-salud.ts` — validaciones, errores, edge cases | 1 | ✅ |
+| P-J2 | Auditar y corregir `bajas-salud.ts` | 0.5 | ✅ |
+| P-J3 | Auditar y corregir `ocupacion-pou.ts` | 0.5 | ✅ |
+| P-J4 | Auditar y corregir `pou-decreto.ts` | 0.5 | ✅ |
+| P-J5 | Auditar y corregir `arbol.ts` | 0.5 | ✅ |
+| P-J6 | Verificación end-to-end con archivos reales de los 5 tipos | 1 | ✅ |
 
 **Archivos:** `apps/api/src/modules/carga-semanal/procesadores/` (todos) · `carga-semanal.service.ts` · `carga-semanal.routes.ts`
 
@@ -84,8 +84,19 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 **Archivos:** `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `CargaSesionRevisionPage.tsx` · `hooks/useCargaSemanal.ts`
 
+### Bugs encontrados y corregidos en Semana 1
+
+| Commit | Archivo | Bug | Fix |
+|---|---|---|---|
+| `a5907b7` | `CargaSesionRevisionPage.tsx` | `extraerResumen` leía `informe.nuevos` en lugar de `informe.organigramas.nuevos` / `informe.pou.nuevos` | Corregidas las rutas de lectura del informe |
+| `efd09b4` | `ocupacion-pou.ts` | No calculaba totales de dotación/activos/vacantes | Agregado `totales` al resumen sumando todas las filas |
+| `d73b74d` | `CargaSemanalPage.tsx` | Columnas `Filas` y `Usuario` sobraban en historial | Eliminadas |
+| `d9f225e` | `bajas-salud.ts` | `dim_personas.activo = false` en bulk sin verificar otros puestos activos | Cruzar contra `dim_actividad_hechos.fechaHasta = null` excluyendo puestos del archivo actual |
+| `51a459d` | `pou-decreto.ts` | Clave compuesta `sigla\|perfil\|especialidad` superaba `VarChar(50)` de `dim_carga_diffs` | `.slice(0, 50)` al construir la clave del diff |
+| `bfea144` | `procesadores/index.ts` | Al confirmar, `marcarSesionCompletada` sobreescribía el informe del preview perdiendo el resumen por tipo | Merge del informe previo antes de marcar completado |
+
 ### Criterio de éxito semana 1
-- [ ] Los 5 tipos de archivo se procesan sin errores con datos reales
+- [x] Los 5 tipos de archivo se procesan sin errores con datos reales
 - [ ] La UI muestra diferencias y permite aprobar/rechazar por sesión
 - [ ] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
 
