@@ -108,15 +108,22 @@ function TabResumen({
   let cards: { label: string; valor: number; color: string }[] = []
   if ((tipo === 'cargos_salud' || tipo === 'bajas_salud') && res) {
     const r = res as any
-    cards = [
-      { label: 'Puestos nuevos',                valor: r.puestosNuevos,         color: 'text-green-700 bg-green-50' },
-      { label: 'Puestos modificados',           valor: r.puestosModificados,     color: 'text-yellow-700 bg-yellow-50' },
-      { label: 'Puestos bajados del padrón',    valor: r.puestosEliminados,      color: 'text-red-700 bg-red-50' },
-      { label: 'Personas nuevas',               valor: r.personasNuevas,         color: 'text-blue-700 bg-blue-50' },
-      { label: 'Nuevos registros en Hechos',    valor: r.actividadesAbrir,       color: 'text-emerald-700 bg-emerald-50' },
-      { label: 'Cierre de puestos',             valor: r.actividadesCerrar,      color: 'text-orange-700 bg-orange-50' },
-      ...(r.sinActividadPrevia > 0 ? [{ label: 'Sin actividad previa', valor: r.sinActividadPrevia, color: 'text-gray-700 bg-gray-100' }] : []),
-    ]
+    if (tipo === 'bajas_salud') {
+      cards = [
+        { label: 'Puestos modificados', valor: r.puestosModificados, color: 'text-yellow-700 bg-yellow-50' },
+        { label: 'Cierre de puestos',   valor: r.actividadesCerrar,  color: 'text-orange-700 bg-orange-50' },
+      ]
+    } else {
+      cards = [
+        { label: 'Puestos nuevos',                valor: r.puestosNuevos,         color: 'text-green-700 bg-green-50' },
+        { label: 'Puestos modificados',           valor: r.puestosModificados,     color: 'text-yellow-700 bg-yellow-50' },
+        { label: 'Puestos bajados del padrón',    valor: r.puestosEliminados,      color: 'text-red-700 bg-red-50' },
+        { label: 'Personas nuevas',               valor: r.personasNuevas,         color: 'text-blue-700 bg-blue-50' },
+        { label: 'Nuevos registros en Hechos',    valor: r.actividadesAbrir,       color: 'text-emerald-700 bg-emerald-50' },
+        { label: 'Cierre de puestos',             valor: r.actividadesCerrar,      color: 'text-orange-700 bg-orange-50' },
+        ...(r.sinActividadPrevia > 0 ? [{ label: 'Sin actividad previa', valor: r.sinActividadPrevia, color: 'text-gray-700 bg-gray-100' }] : []),
+      ]
+    }
   } else if ((tipo === 'arbol' || tipo === 'ocupacion_pou') && res) {
     const r = res as any
     cards = [
