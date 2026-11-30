@@ -127,9 +127,77 @@ Cada entidad incluye los **identificadores de referencia** que permiten cruzar d
 
 ---
 
-## 5. Identificadores de cruce entre sistemas
+## 5. Catálogo de puestos y especialidades (lógica de cargo)
 
-Para que el portal de inscripciones pueda vincular un llamado publicado con el proceso en SRRHH:
+El sistema tiene dos niveles para describir un cargo:
+
+```
+puestos_cargo  (catálogo — qué puestos PUEDEN existir por escalafón)
+    └── especialidades_puesto  (qué especialidades son válidas para ese puesto)
+            ↓
+        cargos  (instancia real — un cargo específico en un efector)
+            └── dim_puestos  (foto semanal del padrón SIAL)
+```
+
+### `puestos_cargo`
+
+Catálogo normalizado de puestos por escalafón. Define los puestos válidos para cada carrera. Alimenta los selectores de formularios (bajas, altas, wizard de concursos).
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | UUID | Identificador interno |
+| `escalafon_id` | UUID | FK → `escalafones.id` — carrera a la que pertenece el puesto |
+| `nombre` | VARCHAR(200) | **Nombre canónico del puesto** (ej: `Médico de Planta`, `Jefe de Servicio`) |
+| `modalidad` | ENUM | `pof` = Planta de Organización Funcional \| `pou` = Planta de Organización Unitaria \| `ambos` |
+| `tipo_puesto` | ENUM | `ejecucion` \| `conduccion` (Directores, Jefes) |
+| `activo` | BOOLEAN | Solo `true` = visible en selectores |
+
+**Único:** `(escalafon_id, modalidad, nombre)`
+
+### `especialidades_puesto`
+
+Especialidades válidas para cada puesto del catálogo. 295 registros. Alimenta el selector de especialidad en cascada (primero se elige el puesto, luego la especialidad).
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | UUID | Identificador interno |
+| `puesto_cargo_id` | UUID | FK → `puestos_cargo.id` CASCADE |
+| `nombre` | VARCHAR(200) | **Nombre de la especialidad** (ej: `Cardiología`) |
+| `grupo` | VARCHAR(120)? | Agrupador opcional (ej: `Quirúrgicas`, `Clínicas`) |
+| `activo` | BOOLEAN | |
+
+**Único:** `(puesto_cargo_id, nombre)`
+
+### Relación con `cargos` (instancia real)
+
+Un `cargo` es una posición estructural concreta en un efector. Referencia al catálogo así:
+
+| Campo en `cargos` | Apunta a | Descripción |
+|---|---|---|
+| `literal_puesto` | texto libre | Nombre del puesto tal como viene del padrón SIAL |
+| `especialidad_legacy` | texto libre | Especialidad tal como viene del padrón SIAL |
+| `especialidad_id` | `especialidades_puesto.id` | FK al catálogo normalizado (16.853 cargos con FK activa) |
+
+**Patrón de resolución de especialidad** (de más confiable a menos):
+```
+especialidadSolicitada      ← lo que el operador eligió en el wizard del concurso
+  ?? especialidadPuesto.nombre  ← catálogo normalizado
+  ?? especialidad_legacy        ← texto crudo del padrón SIAL
+```
+
+### Ejemplo completo de un cargo concursable
+
+```
+Escalafón:    Nueva Carrera Profesional Hospitalaria  (código SIAL: 22)
+Puesto:       Médico de Planta  (modalidad: pof, tipo: ejecucion)
+Especialidad: Cardiología  (del catálogo especialidades_puesto)
+Efector:      HGAIP  →  Hospital General de Agudos Ignacio Pirovano
+id_sial_rol:  001786484-1  (identificador en el padrón SIAL)
+```
+
+---
+
+## 6. Identificadores de cruce entre sistemas
 
 | Dato | Identificador en SRRHH | Identificador en SIAL |
 |---|---|---|
@@ -143,7 +211,7 @@ Para que el portal de inscripciones pueda vincular un llamado publicado con el p
 
 ---
 
-## 6. Ejemplo de un llamado a concurso
+## 7. Ejemplo de un llamado a concurso
 
 Un llamado CPH típico tiene estos datos en SRRHH:
 
@@ -160,7 +228,7 @@ El portal necesita recibir al menos `id_sial_rol` + `sigla` para poder vincular 
 
 ---
 
-## 7. Preguntas abiertas (de las minutas 19/11 y 26/11)
+## 8. Preguntas abiertas (de las minutas 19/11 y 26/11)
 
 1. **Código Master File:** ¿qué campo del portal va a guardar el código de Master File del efector? SRRHH puede proveer la tabla de equivalencias `sigla ↔ código Master File`.
 2. **Importación de concursos:** ¿el portal va a recibir los llamados por API desde SRRHH, o SRRHH va a consumir una API del portal? La minuta menciona que una importación periódica por JSON no sería práctica dado que los llamados se publican en cualquier momento.
