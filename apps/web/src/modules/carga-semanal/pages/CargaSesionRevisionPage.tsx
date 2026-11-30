@@ -63,11 +63,17 @@ function extraerResumen(informe: Record<string, unknown> | null, tipo: TipoCarga
   }
   if (tipo === 'ocupacion_pou') {
     const pou = (informe.pou as any) ?? informe
+    const tot = (informe.totales as any) ?? {}
+    const pct = tot.dotacion > 0 ? Math.round((tot.activos / tot.dotacion) * 100) : null
     return {
       nuevos:        Number(pou.nuevos        ?? 0),
       modificados:   Number(pou.modificados   ?? 0),
       eliminados:    Number(pou.eliminados    ?? 0),
       vinculaciones: Number((informe.vinculaciones as any) ?? 0),
+      dotacion:      Number(tot.dotacion ?? 0),
+      activos:       Number(tot.activos  ?? 0),
+      vacantes:      Number(tot.vacantes ?? 0),
+      pctOcupacion:  pct,
     }
   }
   return null
@@ -107,7 +113,7 @@ function TabResumen({
       modPorClave.get(d.clave)!.push(d)
     })
 
-  let cards: { label: string; valor: number; color: string }[] = []
+  let cards: { label: string; valor: number; color: string; sufijo?: string }[] = []
   if ((tipo === 'cargos_salud' || tipo === 'bajas_salud') && res) {
     const r = res as any
     if (tipo === 'bajas_salud') {
@@ -133,8 +139,13 @@ function TabResumen({
       { label: 'Modificados', valor: r.modificados, color: 'text-yellow-700 bg-yellow-50' },
       { label: 'Eliminados',  valor: r.eliminados,  color: 'text-red-700 bg-red-50' },
     ]
-    if (tipo === 'ocupacion_pou' && (res as any).vinculaciones != null) {
-      cards.push({ label: 'Vinculaciones POU', valor: (res as any).vinculaciones, color: 'text-purple-700 bg-purple-50' })
+    if (tipo === 'ocupacion_pou') {
+      if (r.pctOcupacion != null)
+        cards.push({ label: '% Ocupación', valor: r.pctOcupacion, color: 'text-blue-700 bg-blue-50', sufijo: '%' })
+      if (r.vacantes > 0)
+        cards.push({ label: 'Vacantes', valor: r.vacantes, color: 'text-purple-700 bg-purple-50' })
+      if (r.vinculaciones != null && r.vinculaciones > 0)
+        cards.push({ label: 'Vinculaciones POU', valor: r.vinculaciones, color: 'text-indigo-700 bg-indigo-50' })
     }
   }
 
@@ -147,7 +158,7 @@ function TabResumen({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {cards.map((c) => (
             <div key={c.label} className={`rounded-lg p-3 ${c.color}`}>
-              <p className="text-2xl font-bold tabular-nums">{c.valor.toLocaleString('es-AR')}</p>
+              <p className="text-2xl font-bold tabular-nums">{c.valor.toLocaleString('es-AR')}{c.sufijo ?? ''}</p>
               <p className="text-xs mt-0.5">{c.label}</p>
             </div>
           ))}
