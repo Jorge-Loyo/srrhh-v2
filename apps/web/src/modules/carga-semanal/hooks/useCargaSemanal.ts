@@ -101,16 +101,30 @@ export function useCargaSesiones(params?: { tipo?: TipoCarga; estado?: EstadoCar
   })
 }
 
+const DIFFS_POR_PAGINA = 500
+
 export function useCargaDiffs(sesionId: string | null) {
   return useQuery({
     queryKey: ['carga-semanal', 'diffs', sesionId],
     enabled: !!sesionId,
     queryFn: async () => {
-      const res = await apiClient.get<{ data: CargaDiff[]; total: number }>(
-        `/api/v1/carga-semanal/sesiones/${sesionId}/diffs`,
-        { params: { limit: 2000 } },
-      )
-      return res.data
+      // El backend limita `limit` a 500 (más da 400): se pagina y se juntan todas las páginas.
+      const url = `/api/v1/carga-semanal/sesiones/${sesionId}/diffs`
+      const pedir = (offset: number) =>
+        apiClient
+          .get<{ data: CargaDiff[]; total: number }>(url, { params: { limit: DIFFS_POR_PAGINA, offset } })
+          .then((r) => r.data)
+
+      const primera = await pedir(0)
+      const offsets: number[] = []
+      for (let o = DIFFS_POR_PAGINA; o < primera.total; o += DIFFS_POR_PAGINA) offsets.push(o)
+      const resto = await Promise.all(offsets.map(pedir))
+
+      // El orden del backend no es único (varias filas por clave): se descartan repetidos entre páginas.
+      const porId = new Map<string, CargaDiff>()
+      for (const d of [primera, ...resto].flatMap((p) => p.data)) porId.set(d.id, d)
+
+      return { data: [...porId.values()], total: primera.total }
     },
   })
 }
