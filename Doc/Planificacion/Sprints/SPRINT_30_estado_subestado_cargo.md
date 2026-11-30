@@ -184,3 +184,36 @@ Transiciones automáticas por hooks:
 - concurso desierto → vuelve a `validacion_vacante`.
 - designado aparece en padrón semanal → `vigente` ocupado (limpiar `subEstado`).
 - alta por baja con "¿genera concurso?" → no_vigente / vigente vacante.
+
+---
+
+## 7. Cierre del sprint
+
+**Estado:** Cerrado. ✅
+
+### Entregables verificados
+
+| Entregable | Archivo / evidencia | Estado |
+|---|---|---|
+| Migración Prisma `sub_estado` | `prisma/migrations/20261029000000_cargo_sub_estado/` | ✅ |
+| Enum `SubEstadoCargo` en schema | `prisma/schema.prisma` línea 2247 | ✅ |
+| Columna `cargos.subEstado SubEstadoCargo?` | `prisma/schema.prisma` línea 281 | ✅ |
+| Lógica pura de cálculo | `apps/api/src/modules/cargos/subEstado.ts` | ✅ |
+| Queries de hechos + helpers de persistencia | `apps/api/src/modules/cargos/subEstado.repo.ts` | ✅ |
+| Tests unitarios (6 casos) | `apps/api/src/modules/cargos/subEstado.test.ts` | ✅ |
+| `cargos.service.ts` lee `subEstado` persistido | líneas 80, 286, 318, 449–450, 663 | ✅ |
+| `CargosPage.tsx` muestra sub-estado con labels | `SUB_ESTADO_LABEL`, filtro `subEstado=concurso` | ✅ |
+| `CargoDetailPanel.tsx` muestra badge de sub-estado | badge con color por valor | ✅ |
+| Script SQL de recálculo masivo (backfill + corrección futura) | `scripts/sql/recalcular-sub-estado-cargos.sql` | ✅ |
+
+### Notas de implementación (diferencias respecto al plan)
+
+- La lógica de "concurso activo" se centralizó en `concursoActivo.regla.ts` (fuente única de verdad), consumida tanto por `subEstado.repo.ts` como por el script SQL y las cascadas de incidencias/KPIs.
+- Se agregó `recalcularSubEstadoCargos` (versión por lote) en `subEstado.repo.ts` para el procesador de carga semanal, que recalcula N cargos con un número fijo de queries.
+- El script SQL `recalcular-sub-estado-cargos.sql` corre en DRY-RUN por defecto (termina en `ROLLBACK`); para aplicar hay que comentar `ROLLBACK` y descomentar `COMMIT`.
+
+### Paso 2 (transiciones automáticas)
+
+Queda pendiente para Sprint 37 (`SPRINT_37_paso2_designacion_padron.md`):
+- cierre automático por padrón (`o-alta sial` → `subEstado='ocupado'`)
+- modal 3 vías de designación (Agustín)

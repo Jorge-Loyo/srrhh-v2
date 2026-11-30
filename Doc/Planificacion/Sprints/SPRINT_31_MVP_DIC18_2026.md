@@ -1,0 +1,195 @@
+# Sprint 31 — MVP Entrega 18 de Diciembre 2026
+
+> **Deadline:** 18 de diciembre de 2026
+> **Equipo:** Jorge (Backend) + Agustín (Frontend)
+> **Capacidad:** ~6h/día por dev = 12h/día equipo
+> **Días disponibles:** 19 días hábiles (1 dic → 18 dic)
+> **Rama:** `jorge` → merge a `main` al cerrar cada semana
+
+---
+
+## Alcance
+
+| Módulo | Funcionalidades |
+|---|---|
+| Procesamiento | Carga cargos semanales · bajas semanales · POU ocupación · norma POU · árbol salud |
+| Incidencias | Nuevos puestos sin cargo · nuevas bajas sin concurso · desaparición sin baja SIAL · cambios de campos · bloqueados |
+| Creación/Modificación de Cargo | Ejecución POF/POU · POU · estructura · transferencias |
+| Gestión de Cargos | Alta por Baja · Retención de Cargo · Cobertura de Dotación |
+
+**Post-MVP (no entra):** flujo concursos CPH/CEETPS · designación SIAL · KPIs informativos
+
+---
+
+## Estado actual
+
+| Módulo | Backend | Frontend | Gap principal |
+|---|---|---|---|
+| Carga semanal (5 procesadores) | ✅ existe | ⚠️ incompleto | UX revisión/aprobación por tipo, feedback errores |
+| Incidencias dim | ⚠️ parcial | ⚠️ páginas existen | Desaparición sin baja SIAL, bloqueados, diff campos |
+| Creación cargos | ⚠️ parcial | ⚠️ parcial | Transferencias no existe, validaciones POU/estructura |
+| Alta por Baja | ✅ existe | ⚠️ correcciones | Verificación flujo completo |
+| Retención de Cargo | ✅ existe | ⚠️ correcciones | Cadena, vencimientos, renovación |
+| Cobertura de Dotación | ✅ existe | ⚠️ correcciones | Carreras 37/23, filtros |
+
+---
+
+## Calendario
+
+```
+         LUN        MAR        MIÉ        JUE        VIE
+────────────────────────────────────────────────────────────
+Sem 1    1 dic      2 dic      3 dic      4 dic      5 dic
+         [──────── SEMANA 1: PROCESAMIENTO Y CARGA SEMANAL ────────]
+         Jorge: procesadores          Agustín: UI carga semanal
+                                                    REVIEW ✓ 30min
+
+Sem 2    8 dic      9 dic      10 dic     11 dic     12 dic
+         [──────────── SEMANA 2: MÓDULO DE INCIDENCIAS ────────────]
+         Jorge: endpoints incidencias  Agustín: páginas incidencias
+                                                    REVIEW ✓ 30min
+
+Sem 3    15 dic     16 dic     17 dic     18 dic
+         [────── SEMANA 3: GESTIÓN DE CARGOS ──────]  CIERRE
+         Jorge: backend cargos         Agustín: frontend cargos
+                                       REVIEW ✓ 30min  DEPLOY+DEMO
+```
+
+---
+
+## Semana 1 — Procesamiento y Carga Semanal (1–5 dic)
+
+**Objetivo:** Los 5 procesadores funcionan con archivos reales. La UI permite revisar y aprobar por sesión.
+
+### Jorge — Backend
+
+| # | Tarea | Días | Estado |
+|---|---|---|---|
+| P-J1 | Auditar y corregir `cargos-salud.ts` — validaciones, errores, edge cases | 1 | 📋 |
+| P-J2 | Auditar y corregir `bajas-salud.ts` | 0.5 | 📋 |
+| P-J3 | Auditar y corregir `ocupacion-pou.ts` | 0.5 | 📋 |
+| P-J4 | Auditar y corregir `pou-decreto.ts` | 0.5 | 📋 |
+| P-J5 | Auditar y corregir `arbol.ts` | 0.5 | 📋 |
+| P-J6 | Verificación end-to-end con archivos reales de los 5 tipos | 1 | 📋 |
+
+**Archivos:** `apps/api/src/modules/carga-semanal/procesadores/` (todos) · `carga-semanal.service.ts` · `carga-semanal.routes.ts`
+
+### Agustín — Frontend
+
+| # | Tarea | Días | Estado |
+|---|---|---|---|
+| P-A1 | `CargaSemanalPage` — estados de error por tipo, loading, feedback claro al usuario | 1 | 📋 |
+| P-A2 | `CargaSesionRevisionPage` — tabla de diferencias por procesador, acciones aprobar/rechazar | 2 | 📋 |
+| P-A3 | Smoke test visual con sesión real (subir archivo → ver diff → aprobar) | 1 | 📋 |
+
+**Archivos:** `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `CargaSesionRevisionPage.tsx` · `hooks/useCargaSemanal.ts`
+
+### Criterio de éxito semana 1
+- [ ] Los 5 tipos de archivo se procesan sin errores con datos reales
+- [ ] La UI muestra diferencias y permite aprobar/rechazar por sesión
+- [ ] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
+
+---
+
+## Semana 2 — Módulo de Incidencias (8–12 dic)
+
+**Objetivo:** Las 5 vistas de incidencias muestran datos reales y son accionables.
+
+> **Nota:** Las incidencias 1 y 2 (SIAL sin cargo, baja sin concurso) ya tienen lógica parcial en `dim-incidencias.service.ts`. Jorge las completa/corrige; las 3 nuevas (3, 4, 5) las construye desde cero.
+
+### Jorge — Backend
+
+| # | Tarea | Días | Estado |
+|---|---|---|---|
+| I-J1 | Completar/corregir endpoint "nuevos puestos sin cargo" (idsialrol sin match en dim_cargos) | 0.5 | 📋 |
+| I-J2 | Completar/corregir endpoint "nuevas bajas sin concurso" | 0.5 | 📋 |
+| I-J3 | Nuevo endpoint "desaparición del padrón sin baja SIAL" — cruce padrón anterior vs actual usando `padron_historico` denso | 1 | 📋 |
+| I-J4 | Nuevo endpoint "cambios en campos del padrón" — diff de situación de revista, hospital, puesto entre snapshots | 1 | 📋 |
+| I-J5 | Nuevo endpoint "listado de bloqueados" — `estado_persona = 'Bloqueado'` con motivo | 0.5 | 📋 |
+| I-J6 | Verificación con padrón real — confirmar que los cruces son correctos | 0.5 | 📋 |
+
+**Archivos:** `apps/api/src/modules/dim-incidencias/dim-incidencias.service.ts` · `dim-incidencias.routes.ts` · `dim-incidencias.schema.ts`
+
+### Agustín — Frontend
+
+| # | Tarea | Días | Estado |
+|---|---|---|---|
+| I-A1 | `DimIncidenciasPage` — 5 pestañas (una por tipo), filtros por hospital/carrera, tabla con acciones | 2 | 📋 |
+| I-A2 | `AnalisisCargaPage` — diff visual de campos (columna anterior / columna nueva, resaltado de cambios) | 1 | 📋 |
+| I-A3 | Pestaña bloqueados — tabla con motivo, acción de gestión | 0.5 | 📋 |
+| I-A4 | Smoke test visual con datos reales | 0.5 | 📋 |
+
+**Archivos:** `apps/web/src/modules/dim-incidencias/pages/DimIncidenciasPage.tsx` · `AnalisisCargaPage.tsx` · `hooks/useDimIncidencias.ts`
+
+### Criterio de éxito semana 2
+- [ ] Las 5 incidencias muestran datos reales del último padrón procesado
+- [ ] El diff de campos es legible (campo, valor anterior, valor nuevo)
+- [ ] Los bloqueados tienen acciones disponibles
+- [ ] Los cruces padrón anterior vs actual son correctos
+
+---
+
+## Semana 3 — Gestión de Cargos (15–17 dic)
+
+**Objetivo:** Creación/modificación de cargos y los 3 flujos de gestión funcionan sin bugs.
+
+> Sprints 3 y 4 fusionados — son paralelos y el volumen de cada uno no justifica semanas separadas. Jorge hace backend de ambos bloques simultáneamente; Agustín divide el frontend.
+
+### Jorge — Backend
+
+| # | Tarea | Días | Estado |
+|---|---|---|---|
+| G-J1 | Endpoint transferencia de cargo — cambio de efector/hospital con acto administrativo | 1 | 📋 |
+| G-J2 | Validaciones POU — verificar que cargo existe en POU vigente antes de alta | 0.5 | 📋 |
+| G-J3 | Endpoint creación/modificación de estructura | 0.5 | 📋 |
+| G-J4 | Auditar flujo Alta por Baja — estados consistentes, cargo vinculado correctamente | 0.5 | 📋 |
+| G-J5 | Auditar flujo Retención de Cargo — cadena, vencimientos | 0.5 | 📋 |
+| G-J6 | Auditar flujo Cobertura de Dotación — carreras 37/23, validaciones | 0.5 | 📋 |
+
+**Archivos:** `apps/api/src/modules/cargos/cargos.service.ts` · `cargos.routes.ts` · `retenciones/retenciones.service.ts` · `pou/pou.service.ts`
+
+### Agustín — Frontend
+
+| # | Tarea | Días | Estado |
+|---|---|---|---|
+| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | 📋 |
+| G-A2 | Formulario de transferencia de cargo | 0.5 | 📋 |
+| G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | 📋 |
+| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 📋 |
+| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 📋 |
+
+**Archivos:** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` · `AltaPorBajaPage.tsx` · `retenciones/pages/RetencionesPage.tsx`
+
+### Criterio de éxito semana 3
+- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD
+- [ ] Transferencia de cargo cambia efector y queda registrada
+- [ ] Alta por Baja vincula el cargo correctamente
+- [ ] Retención de Cargo crea la cadena y registra vencimientos
+- [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores
+
+---
+
+## Día de cierre — 18 dic
+
+| # | Tarea | Dev | Tiempo |
+|---|---|---|---|
+| C1 | Fix de bugs críticos encontrados en verificación final | Jorge + Agustín | 3h |
+| C2 | Deploy a producción / Neon laboratorio | Jorge | 1h |
+| C3 | Demo interna | Ambos | 1h |
+
+---
+
+## Reglas de coordinación
+
+| Semana | Jorge NO toca | Agustín NO toca |
+|---|---|---|
+| Semana 1 | `CargaSemanalPage`, `CargaSesionRevisionPage` | `carga-semanal.service.ts`, procesadores |
+| Semana 2 | `DimIncidenciasPage`, `AnalisisCargaPage` | `dim-incidencias.service.ts`, `dim-incidencias.routes.ts` |
+| Semana 3 | `AltaCargosPage`, `RetencionesPage`, `AltaPorBajaPage` | `cargos.service.ts`, `retenciones.service.ts` |
+
+**Archivos compartidos que requieren aviso previo:** `padron.service.ts` · `app.ts` · `router.tsx` · `prisma/schema.prisma`
+
+---
+
+## Leyenda
+- 📋 Planificado · 🔄 En progreso · ✅ Completado · ⚠️ Bloqueado
