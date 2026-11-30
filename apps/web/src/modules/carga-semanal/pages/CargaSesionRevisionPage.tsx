@@ -54,17 +54,19 @@ function extraerResumen(informe: Record<string, unknown> | null, tipo: TipoCarga
     }
   }
   if (tipo === 'arbol') {
+    const org = (informe.organigramas as any) ?? informe
     return {
-      nuevos:      Number((informe.nuevos      as any) ?? 0),
-      modificados: Number((informe.modificados as any) ?? 0),
-      eliminados:  Number((informe.eliminados  as any) ?? 0),
+      nuevos:      Number(org.nuevos      ?? 0),
+      modificados: Number(org.modificados ?? 0),
+      eliminados:  Number(org.eliminados  ?? 0),
     }
   }
   if (tipo === 'ocupacion_pou') {
+    const pou = (informe.pou as any) ?? informe
     return {
-      nuevos:        Number((informe.nuevos        as any) ?? 0),
-      modificados:   Number((informe.modificados   as any) ?? 0),
-      eliminados:    Number((informe.eliminados    as any) ?? 0),
+      nuevos:        Number(pou.nuevos        ?? 0),
+      modificados:   Number(pou.modificados   ?? 0),
+      eliminados:    Number(pou.eliminados    ?? 0),
       vinculaciones: Number((informe.vinculaciones as any) ?? 0),
     }
   }
