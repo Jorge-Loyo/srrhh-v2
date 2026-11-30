@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DocumentArrowUpIcon } from '@heroicons/react/24/outline'
 import { getApiErrorMessage } from '@/shared/lib/utils'
@@ -13,7 +13,6 @@ import {
   detectarTipoPorFilename,
   type TipoCarga,
 } from '../hooks/useCargaSemanal'
-import { useQueryClient } from '@tanstack/react-query'
 
 function CardConciliacion({ informe }: { informe: Record<string, unknown> | null }) {
   const c = (informe?.conciliacion as any) ?? null
@@ -51,32 +50,55 @@ export function CargaSemanalPage() {
   const [expandido, setExpandido] = useState<Record<string, boolean>>({})
   const [archivosSeleccionados, setArchivosSeleccionados] = useState<File[]>([])
   const [error, setError] = useState('')
+  const [aviso, setAviso] = useState('')
 
   const subir    = useSubirCargaSemanal()
   const descartar = useDescartarCarga()
   const confirmar = useConfirmarCarga()
-  const queryClient = useQueryClient()
-  const { data, isLoading, refetch } = useCargaSesiones({ limit: 20 } as never)
+  const { data, isLoading, isError, refetch } = useCargaSesiones({ limit: 20 } as never)
   const sesiones = data?.data ?? []
 
+  // Problemas que el backend rechazaría igual: los mostramos antes de subir.
+  const problemasSeleccion = useMemo(() => {
+    const sinTipo = archivosSeleccionados.filter((f) => !detectarTipoPorFilename(f.name))
+    const porTipo = new Map<TipoCarga, string[]>()
+    for (const f of archivosSeleccionados) {
+      const t = detectarTipoPorFilename(f.name)
+      if (t) porTipo.set(t, [...(porTipo.get(t) ?? []), f.name])
+    }
+    const repetidos = [...porTipo.entries()].filter(([, nombres]) => nombres.length > 1)
+    return { sinTipo, repetidos }
+  }, [archivosSeleccionados])
+  const hayProblemas = problemasSeleccion.sinTipo.length > 0 || problemasSeleccion.repetidos.length > 0
+
+  // El backend pasa la sesión a "procesando" antes de responder, así que el
+  // refetchInterval de useCargaSesiones se encarga de seguir el avance.
   async function handleConfirmar(sesionId: string) {
+    const ok = window.confirm(
+      'Vas a confirmar sin revisar las diferencias: los registros modificados y eliminados se resuelven con los valores por defecto.\n\n¿Querés continuar? Para elegir caso por caso, usá "Revisar".',
+    )
+    if (!ok) return
     setError('')
     try {
       await confirmar.mutateAsync({ sesionId, resoluciones: {} })
-      // Polling hasta que el estado cambie de pendiente_confirmacion
-      const poll = setInterval(async () => {
-        const result = await refetch()
-        const sesion = result.data?.data.find((s) => s.id === sesionId)
-        if (!sesion || sesion.estado !== 'pendiente_confirmacion') clearInterval(poll)
-      }, 2000)
-      setTimeout(() => clearInterval(poll), 120_000)
     } catch (err) {
       setError(getApiErrorMessage(err))
     }
   }
 
+  function handleDescartar(sesionId: string) {
+    setError('')
+    descartar.mutate(sesionId, { onError: (err) => setError(getApiErrorMessage(err)) })
+  }
+
   function handleSeleccion(files: File[]) {
     const xlsx = files.filter((f) => /\.xlsx?$/i.test(f.name))
+    const ignorados = files.filter((f) => !/\.xlsx?$/i.test(f.name))
+    setAviso(
+      ignorados.length
+        ? `Se ignoraron ${ignorados.length} archivo(s) que no son Excel: ${ignorados.map((f) => f.name).join(', ')}`
+        : '',
+    )
     if (!xlsx.length) return
     setArchivosSeleccionados((prev) => {
       const nombres = new Set(prev.map((f) => f.name))
@@ -86,7 +108,7 @@ export function CargaSemanalPage() {
   }
 
   async function handleProcesar() {
-    if (!archivosSeleccionados.length) return
+    if (!archivosSeleccionados.length || hayProblemas) return
     setError('')
     try {
       const res = await subir.mutateAsync(archivosSeleccionados)
@@ -157,10 +179,28 @@ export function CargaSemanalPage() {
           </div>
         )}
 
+        {aviso && (
+          <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm px-3 py-2 rounded">{aviso}</div>
+        )}
+
+        {problemasSeleccion.sinTipo.length > 0 && (
+          <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded">
+            No se reconoce el tipo de: <strong>{problemasSeleccion.sinTipo.map((f) => f.name).join(', ')}</strong>.
+            El nombre debe contener Cargos_salud, Bajas_salud, Arbol_Salud, Ocupacion_POU o POU_Decreto.
+            Quitalos o renombralos para poder procesar.
+          </div>
+        )}
+        {problemasSeleccion.repetidos.map(([tipo, nombres]) => (
+          <div key={tipo} className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded">
+            Hay {nombres.length} archivos de tipo <strong>{LABEL_TIPO[tipo]}</strong> ({nombres.join(', ')}).
+            Una carga admite un solo archivo por tipo: dejá el que corresponda.
+          </div>
+        ))}
+
         <div className="flex items-center gap-3">
           <button
             type="button"
-            disabled={!archivosSeleccionados.length || subir.isPending}
+            disabled={!archivosSeleccionados.length || hayProblemas || subir.isPending}
             onClick={handleProcesar}
             className="btn-primary flex items-center gap-2 disabled:opacity-40"
           >
@@ -193,6 +233,11 @@ export function CargaSemanalPage() {
 
         {isLoading ? (
           <p className="text-sm text-gray-400">Cargando...</p>
+        ) : isError ? (
+          <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded flex items-center justify-between gap-3">
+            <span>No se pudo cargar el historial de cargas.</span>
+            <button type="button" onClick={() => refetch()} className="underline font-medium shrink-0">Reintentar</button>
+          </div>
         ) : sesiones.length === 0 ? (
           <p className="text-sm text-gray-400">Todavía no hay cargas registradas.</p>
         ) : (
@@ -210,8 +255,8 @@ export function CargaSemanalPage() {
                   const informe = s.informe as Record<string, unknown> | null
                   const tieneConciliacion = !!(informe?.conciliacion)
                   return (
-                  <>
-                  <tr key={s.id} className="border-b border-gray-100 hover:bg-gray-50">
+                  <Fragment key={s.id}>
+                  <tr className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="px-3 py-2 text-xs whitespace-nowrap">
                       <span className="mr-1">{ICONO_TIPO[s.tipo]}</span>{LABEL_TIPO[s.tipo]}
                     </td>
@@ -226,7 +271,7 @@ export function CargaSemanalPage() {
                         :                                         '❌ error'}
                       </span>
                       {s.estado === 'error' && s.errorMsg && (
-                        <p className="text-red-600 text-xs mt-0.5 max-w-[200px] truncate" title={s.errorMsg}>
+                        <p className="text-red-600 text-xs mt-0.5 max-w-[320px] whitespace-normal break-words" title={s.errorMsg}>
                           {s.errorMsg}
                         </p>
                       )}
@@ -258,7 +303,8 @@ export function CargaSemanalPage() {
                           <button
                             type="button"
                             className="px-2 py-1 rounded bg-red-400 text-white text-xs font-medium hover:bg-red-500"
-                            onClick={() => descartar.mutate(s.id)}
+                            disabled={descartar.isPending}
+                            onClick={() => handleDescartar(s.id)}
                           >
                             Descartar
                           </button>
@@ -283,7 +329,7 @@ export function CargaSemanalPage() {
                       </td>
                     </tr>
                   )}
-                  </>
+                  </Fragment>
                   )
                 })}
               </tbody>
