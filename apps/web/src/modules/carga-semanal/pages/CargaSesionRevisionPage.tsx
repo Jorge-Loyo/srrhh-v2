@@ -87,6 +87,8 @@ function TabResumen({
   delResol,
   onModResol,
   onDelResol,
+  onModResolMany,
+  onDelResolMany,
 }: {
   tipo: TipoCarga
   informe: Record<string, unknown> | null
@@ -95,8 +97,12 @@ function TabResumen({
   delResol: Record<string, 'eliminar' | 'mantener'>
   onModResol: (k: string, v: 'nuevo' | 'actual') => void
   onDelResol: (k: string, v: 'eliminar' | 'mantener') => void
+  onModResolMany: (claves: string[], v: 'nuevo' | 'actual') => void
+  onDelResolMany: (claves: string[], v: 'eliminar' | 'mantener') => void
 }) {
   const res = extraerResumen(informe, tipo)
+  // Solo el procesador de Cargos lee las resoluciones; en el resto la lista es informativa.
+  const editable = tipo === 'cargos_salud'
   const tablasDelTipo = TABLAS_POR_TIPO[tipo] ?? []
   const diffsDelTipo  = diffs.filter((d) => tablasDelTipo.includes(d.tablaAfectada))
 
@@ -209,12 +215,18 @@ function TabResumen({
 
       {modPorClave.size > 0 && (
         <section className="space-y-1">
-          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🟡 Puestos modificados — {modPorClave.size}</h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🟡 Puestos modificados — {modPorClave.size}</h3>
+            {editable && <div className="flex gap-3 text-xs">
+              <button type="button" className="text-blue-600 hover:underline" onClick={() => onModResolMany([...modPorClave.keys()], 'nuevo')}>Aplicar todos</button>
+              <button type="button" className="text-blue-600 hover:underline" onClick={() => onModResolMany([...modPorClave.keys()], 'actual')}>Mantener todos</button>
+            </div>}
+          </div>
           <div className="overflow-x-auto max-h-64 overflow-y-auto border rounded text-xs">
             <table className="w-full border-collapse">
               <thead className="bg-gray-50 sticky top-0">
                 <tr>
-                  {['id_sial_rol','Campo','Anterior','Nuevo','Aplicar'].map((h) => (
+                  {['id_sial_rol','Campo','Anterior','Nuevo', ...(editable ? ['Aplicar'] : [])].map((h) => (
                     <th key={h} className="px-3 py-1.5 text-left font-medium text-gray-600">{h}</th>
                   ))}
                 </tr>
@@ -229,7 +241,7 @@ function TabResumen({
                       <td className="px-3 py-1.5 text-gray-500">{d.campo}</td>
                       <td className="px-3 py-1.5 text-gray-400 line-through">{d.valorAnterior ?? '—'}</td>
                       <td className="px-3 py-1.5 text-gray-800">{d.valorNuevo ?? '—'}</td>
-                      {i === 0 && (
+                      {i === 0 && editable && (
                         <td className="px-3 py-1.5 align-top" rowSpan={campos.length}>
                           <select
                             className="text-xs border border-gray-200 rounded px-1 py-0.5"
@@ -252,12 +264,18 @@ function TabResumen({
 
       {puestosEliminados.length > 0 && (
         <section className="space-y-1">
-          <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🔴 Puestos bajados del padrón — {puestosEliminados.length}</h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">🔴 Puestos bajados del padrón — {puestosEliminados.length}</h3>
+            {editable && <div className="flex gap-3 text-xs">
+              <button type="button" className="text-blue-600 hover:underline" onClick={() => onDelResolMany(puestosEliminados.map((d) => d.clave), 'eliminar')}>Cerrar todos</button>
+              <button type="button" className="text-blue-600 hover:underline" onClick={() => onDelResolMany(puestosEliminados.map((d) => d.clave), 'mantener')}>Mantener todos</button>
+            </div>}
+          </div>
           <div className="overflow-x-auto max-h-48 overflow-y-auto border rounded text-xs">
             <table className="w-full border-collapse">
               <thead className="bg-gray-50 sticky top-0">
                 <tr>
-                  {['id_sial_rol','Acción'].map((h) => (
+                  {['id_sial_rol', ...(editable ? ['Acción'] : [])].map((h) => (
                     <th key={h} className="px-3 py-1.5 text-left font-medium text-gray-600">{h}</th>
                   ))}
                 </tr>
@@ -266,7 +284,7 @@ function TabResumen({
                 {puestosEliminados.map((d) => (
                   <tr key={d.id} className="border-t border-gray-100">
                     <td className="px-3 py-1.5 font-mono text-gray-700">{d.clave}</td>
-                    <td className="px-3 py-1.5">
+                    {editable && <td className="px-3 py-1.5">
                       <select
                         className="text-xs border border-gray-200 rounded px-1 py-0.5"
                         value={delResol[d.clave] ?? 'eliminar'}
@@ -275,7 +293,7 @@ function TabResumen({
                         <option value="eliminar">Cerrar actividad</option>
                         <option value="mantener">Mantener</option>
                       </select>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -435,7 +453,7 @@ export function CargaSesionRevisionPage() {
   const { sesionId } = useParams<{ sesionId: string }>()
   const navigate = useNavigate()
 
-  const { data: sesionData } = useCargaSesion(sesionId!)
+  const { data: sesionData, isError: sesionError } = useCargaSesion(sesionId!)
   const { data: diffsData }  = useCargaDiffs(sesionId!)
   const confirmar = useConfirmarCarga()
   const descartar = useDescartarCarga()
@@ -458,15 +476,49 @@ export function CargaSesionRevisionPage() {
   const informeCompleto = sesion?.informe as Record<string, unknown> | null
   const informeTipo = tipoVisible ? resolverInformeTipo(informeCompleto, tipoVisible) : null
 
+  const [errorAccion, setErrorAccion] = useState('')
+  const ocupado = confirmar.isPending || descartar.isPending
+
+  // Decisiones del usuario que se apartan del valor por defecto (aplicar nuevo / cerrar actividad)
+  const hayCargos = tiposEnSesion.includes('cargos_salud')
+  const clavesModificadas  = new Set(!hayCargos ? [] : diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'modificado').map((d) => d.clave))
+  const clavesEliminadas   = new Set(!hayCargos ? [] : diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'eliminado').map((d) => d.clave))
+  const modMantener = [...clavesModificadas].filter((k) => modResol[k] === 'actual').length
+  const delMantener = [...clavesEliminadas].filter((k) => delResol[k] === 'mantener').length
+  const diffsTotal  = diffsData?.total ?? diffs.length
+  const diffsTruncados = diffsTotal > diffs.length
+
+  function resolverMuchos<V>(setter: React.Dispatch<React.SetStateAction<Record<string, V>>>, claves: string[], v: V) {
+    setter((p) => ({ ...p, ...Object.fromEntries(claves.map((k) => [k, v])) }))
+  }
+
   async function handleConfirmar() {
-    await confirmar.mutateAsync({ sesionId: sesionId!, resoluciones: { modificados: modResol, eliminados: delResol } })
-    navigate('/carga-semanal')
+    const resumen =
+      `Vas a aplicar la carga al padrón.\n\n` +
+      `• Puestos modificados: ${clavesModificadas.size - modMantener} se aplican, ${modMantener} se mantienen como están.\n` +
+      `• Puestos bajados del padrón: ${clavesEliminadas.size - delMantener} se cierran, ${delMantener} se mantienen.\n\n` +
+      `Esta acción no se puede deshacer. ¿Confirmás?`
+    if (!window.confirm(resumen)) return
+    setErrorAccion('')
+    try {
+      await confirmar.mutateAsync({ sesionId: sesionId!, resoluciones: { modificados: modResol, eliminados: delResol } })
+      navigate('/carga-semanal')
+    } catch (err) {
+      setErrorAccion(getApiErrorMessage(err))
+    }
   }
 
   async function handleDescartar() {
-    await descartar.mutateAsync(sesionId!)
-    navigate('/carga-semanal')
+    if (!window.confirm('¿Descartar esta carga? Se pierde el análisis y habrá que volver a subir los archivos.')) return
+    setErrorAccion('')
+    try {
+      await descartar.mutateAsync(sesionId!)
+      navigate('/carga-semanal')
+    } catch (err) {
+      setErrorAccion(getApiErrorMessage(err))
+    }
   }
+
 
   return (
     <div className="space-y-6">
@@ -489,13 +541,42 @@ export function CargaSesionRevisionPage() {
         </div>
         {sesion && (
           <span className={`ml-auto px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO[sesion.estado]}`}>
-            {sesion.estado === 'procesando' ? '⏳ analizando...' : '🔵 pendiente confirmación'}
+            {sesion.estado === 'procesando'              ? '⏳ analizando...'
+            : sesion.estado === 'pendiente_confirmacion' ? '🔵 pendiente confirmación'
+            : sesion.estado === 'completado'             ? '✅ completado'
+            :                                              '❌ error'}
           </span>
         )}
       </div>
 
       {!sesion && (
-        <p className="text-sm text-gray-400">Cargando...</p>
+        <p className="text-sm text-gray-400">{sesionError ? '' : 'Cargando...'}</p>
+      )}
+
+      {sesionError && !sesion && (
+        <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded">
+          No se pudo cargar la sesión (puede haber sido descartada).{' '}
+          <button type="button" className="underline font-medium" onClick={() => navigate('/carga-semanal')}>Volver al historial</button>
+        </div>
+      )}
+
+      {sesion?.estado === 'error' && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-5 space-y-3">
+          <p className="text-sm font-semibold text-red-800">❌ La carga terminó con error</p>
+          <p className="text-sm text-red-700 whitespace-pre-wrap break-words">{sesion.errorMsg ?? 'Sin detalle del error.'}</p>
+          <div className="flex gap-3">
+            <button type="button" className="btn-primary" onClick={() => navigate('/carga-semanal')}>Volver y subir de nuevo</button>
+            <button type="button" disabled={ocupado} className="text-sm text-red-600 hover:underline disabled:opacity-40" onClick={handleDescartar}>Descartar esta carga</button>
+          </div>
+          {errorAccion && <p className="text-xs text-red-600">{errorAccion}</p>}
+        </div>
+      )}
+
+      {sesion?.estado === 'completado' && (
+        <div className="bg-green-50 border border-green-200 rounded-lg p-5 space-y-3">
+          <p className="text-sm font-semibold text-green-800">✅ Esta carga ya fue aplicada</p>
+          <button type="button" className="btn-primary" onClick={() => navigate('/carga-semanal')}>Volver al historial</button>
+        </div>
       )}
 
       {sesion?.estado === 'procesando' && (
@@ -533,14 +614,50 @@ export function CargaSesionRevisionPage() {
               delResol={delResol}
               onModResol={(k, v) => setModResol((p) => ({ ...p, [k]: v }))}
               onDelResol={(k, v) => setDelResol((p) => ({ ...p, [k]: v }))}
+              onModResolMany={(ks, v) => resolverMuchos(setModResol, ks, v)}
+              onDelResolMany={(ks, v) => resolverMuchos(setDelResol, ks, v)}
             />
           )}
 
-          {(confirmar.isError || descartar.isError) && (
-            <p className="text-xs text-red-600 pt-2 border-t border-gray-100">
-              {getApiErrorMessage(confirmar.error ?? descartar.error)}
-            </p>
+          {diffsTruncados && (
+            <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs px-3 py-2 rounded">
+              ⚠️ Se muestran {diffs.length.toLocaleString('es-AR')} de {diffsTotal.toLocaleString('es-AR')} diferencias.
+              Las no mostradas se aplican con el valor por defecto (aplicar nuevo / cerrar actividad) al confirmar.
+            </div>
           )}
+
+          {errorAccion && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded">{errorAccion}</div>
+          )}
+
+          {/* Acciones */}
+          <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-gray-100">
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={handleConfirmar}
+              className="btn-primary flex items-center gap-2 disabled:opacity-40"
+            >
+              <CheckCircleIcon className="w-4 h-4" />
+              {confirmar.isPending ? 'Aplicando...' : 'Aprobar y aplicar'}
+            </button>
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={handleDescartar}
+              className="flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 disabled:opacity-40"
+            >
+              <XCircleIcon className="w-4 h-4" />
+              {descartar.isPending ? 'Descartando...' : 'Rechazar carga'}
+            </button>
+            {(modMantener > 0 || delMantener > 0) && (
+              <span className="text-xs text-gray-500">
+                {modMantener > 0 && `${modMantener} modificación(es) se mantienen como están`}
+                {modMantener > 0 && delMantener > 0 && ' · '}
+                {delMantener > 0 && `${delMantener} baja(s) se mantienen`}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>
