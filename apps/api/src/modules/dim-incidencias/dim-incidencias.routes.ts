@@ -7,6 +7,7 @@ import {
   iniciarConcursoBodySchema,
   descartarBodySchema,
   dimConcursosQuerySchema,
+  paginadoQuerySchema,
 } from './dim-incidencias.schema.js'
 import {
   listDimIncidenciasService,
@@ -16,6 +17,9 @@ import {
   getAnalisisCargaService,
   listDimConcursosService,
   getDimConcursoService,
+  getDesaparicionSinBajaService,
+  getCamposCambiadosService,
+  getBloqueadosService,
 } from './dim-incidencias.service.js'
 
 export async function dimIncidenciasRoutes(app: FastifyInstance) {
@@ -94,6 +98,39 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
       const { id } = request.params as { id: string }
       if (!id?.trim()) throw AppError.badRequest('id requerido')
       return reply.send({ data: await getDimConcursoService(id) })
+    },
+  )
+
+  // ── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────
+
+  app.get(
+    '/analisis/desaparicion-sin-baja',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = paginadoQuerySchema.parse(request.query)
+      return reply.send({ data: await getDesaparicionSinBajaService(query) })
+    },
+  )
+
+  // ── I-J4: Cambios en campos del padrón ───────────────────────────────────
+
+  app.get(
+    '/analisis/campos-cambiados',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = paginadoQuerySchema.parse(request.query)
+      return reply.send({ data: await getCamposCambiadosService(query) })
+    },
+  )
+
+  // ── I-J5: Bloqueados ─────────────────────────────────────────────────────
+
+  app.get(
+    '/analisis/bloqueados',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = paginadoQuerySchema.parse(request.query)
+      return reply.send({ data: await getBloqueadosService(query) })
     },
   )
 }
