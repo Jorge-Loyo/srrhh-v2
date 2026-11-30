@@ -140,6 +140,14 @@ async function completarUniversoYRegimen(filas: FilaArbol[]): Promise<void> {
   const regimenPorSU  = new Map([...regimenSetPorSU.entries()].filter(([, s]) => s.size === 1).map(([k, s]) => [k, [...s][0]!]))
   const regimenPorSUT = new Map([...regimenSetPorSUT.entries()].filter(([, s]) => s.size === 1).map(([k, s]) => [k, [...s][0]!]))
 
+  // Mapa de régimen resuelto por codRep (se va llenando en la pasada, permite
+  // que hijos hereden de padres nuevos resueltos en la misma carga).
+  const regimenResuelto = new Map<string, string>()
+  // Precarga con historial existente en BD
+  for (const [cod, h] of historial) {
+    if (h.regimenEmpleo) regimenResuelto.set(cod, h.regimenEmpleo)
+  }
+
   const pendientes: string[] = []
   for (const f of filas) {
     const hist = historial.get(f.codRep)
@@ -148,16 +156,23 @@ async function completarUniversoYRegimen(filas: FilaArbol[]): Promise<void> {
     }
     const univ = (f as any).universoTotalizador as string
     if (!(f as any).regimenEmpleo) {
+      // Estrategias 1-4: igual que antes
+      // Estrategia 5 (nueva): heredar del padre si ya fue resuelto
+      const regimenPadre = f.padre && f.padre !== 'ROOT' ? regimenResuelto.get(f.padre) ?? null : null
       const inferido =
         regimenPorSUT.get(`${f.sigla}|${canonUniverso(univ)}|${f.tipo.trim().toLowerCase()}`) ??
         regimenPorSU.get(`${f.sigla}|${canonUniverso(univ)}`) ??
         inferirRegimenEmpleoPorTipo(f.tipo) ??
-        hist?.regimenEmpleo ?? null
+        hist?.regimenEmpleo ??
+        regimenPadre
       if (inferido) {
-        (f as any).regimenEmpleo = inferido
+        ;(f as any).regimenEmpleo = inferido
+        regimenResuelto.set(f.codRep, inferido)
       } else {
         pendientes.push(f.codRep)
       }
+    } else {
+      regimenResuelto.set(f.codRep, (f as any).regimenEmpleo)
     }
   }
 
