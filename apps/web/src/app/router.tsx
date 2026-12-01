@@ -28,6 +28,8 @@ const OrganigramaHomePage = lazy(() => import('../modules/organigrama/pages/Orga
 const OrganigramaDetallePage = lazy(() => import('../modules/organigrama/pages/OrganigramaDetallePage').then((m) => ({ default: m.OrganigramaDetallePage })))
 const OrganigramaLayout = lazy(() => import('../modules/organigrama/components/OrganigramaLayout').then((m) => ({ default: m.OrganigramaLayout })))
 const CargaSemanalPage = lazy(() => import('../modules/carga-semanal/pages/CargaSemanalPage').then((m) => ({ default: m.CargaSemanalPage })))
+const ActualizadoresPage = lazy(() => import('../modules/actualizadores/pages/ActualizadoresPage').then((m) => ({ default: m.ActualizadoresPage })))
+const ActualizadorSesionPage = lazy(() => import('../modules/actualizadores/pages/ActualizadorSesionPage').then((m) => ({ default: m.ActualizadorSesionPage })))
 const CargaSesionRevisionPage = lazy(() => import('../modules/carga-semanal/pages/CargaSesionRevisionPage').then((m) => ({ default: m.CargaSesionRevisionPage })))
 const PouHomePage = lazy(() => import('../modules/pou/pages/PouHomePage').then((m) => ({ default: m.PouHomePage })))
 const PouDetallePage = lazy(() => import('../modules/pou/pages/PouDetallePage').then((m) => ({ default: m.PouDetallePage })))
@@ -118,6 +120,13 @@ export const router = createBrowserRouter([
                 { path: 'carga-semanal', element: <CargaSemanalPage /> },
                 { path: 'carga-semanal/:sesionId', element: <CargaSesionRevisionPage /> },
               ],
+              },
+              {
+                element: <RequirePermiso permiso={{ modulo: 'actualizadores', accion: 'ver' }} />,
+                children: [
+                  { path: 'actualizadores', element: <ActualizadoresPage /> },
+                  { path: 'actualizadores/concursos/:sesionId', element: <ActualizadorSesionPage /> },
+                ],
               },
             ],
           },

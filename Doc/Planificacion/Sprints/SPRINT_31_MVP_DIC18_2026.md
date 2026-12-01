@@ -461,6 +461,10 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 - **G-A1, G-A3, G-A4, G-A5:** sin cambios de contrato por parte del backend. Los fixes de G-J4/G-J5/G-J6 cambian mensajes de error y validaciones (Alta por Baja valida hospital, concurso duplicado y baja anulada; Cobertura solo 37/23 y 22 tolerado).
 - **Bugs que reportaste (B-12 a B-18):** siguen abiertos del lado de Jorge; se ven después del merge.
 - Si un usuario no admin necesita Carga Semanal, hay que darle `carga_semanal:ver` (hoy solo admin, por decisión).
+- **Actualizadores (CONCURSOS):** pestaña nueva `/actualizadores` en Importación, visible con `actualizadores:ver` (admin pasa siempre). Se suben el Excel CPH y el CEETPS, se revisan las diferencias (nuevos, modificados, sin cambios, ambiguos, no actualizados, solo en sistema) y al confirmar se cargan altas y modificaciones, una transacción por archivo. Solo `dim_*`. **Cargos** queda deshabilitado ("próximamente").
+- **Migraciones pendientes de aplicar, en orden:** `20261217000000_actualizadores_concursos` y `20261217000100_permisos_actualizadores`. Todavía no se aplicaron en ninguna base.
+- **Archivos compartidos tocados por Actualizadores:** `apps/api/src/app.ts` (registro `/api/v1/actualizadores`), `apps/web/src/app/router.tsx`, `prisma/schema.prisma`, `ImportacionLayout.tsx` y `AppShell.tsx` (pestaña, submenú y resaltado de Importación).
+- **Endpoints nuevos** (`/api/v1/actualizadores`): `POST /concursos/upload`, `GET /sesiones`, `GET /sesiones/:id`, `GET /sesiones/:id/items`, `POST /sesiones/:id/confirmar`, `DELETE /sesiones/:id`, `POST /mapeo-cargo`, `GET /mapeo-cargo/discrepancias`.
 
 ---
 
