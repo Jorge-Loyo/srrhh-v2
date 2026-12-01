@@ -16,6 +16,9 @@ const createConcursoTx = vi.fn()
 const recalcularSubEstadoCargo = vi.fn()
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/concursos/concursos.service.js', () => ({ createConcursoTx }))
+// B-17/B-24 (main): la baja con concurso también crea el dim_concurso; acá solo se verifica que se invoque.
+const crearDimConcursoDesdeBaja = vi.fn()
+vi.mock('../modules/dim-incidencias/dim-incidencias.service.js', () => ({ crearDimConcursoDesdeBaja }))
 vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn(), recalcularSubEstadoCargo }))
 
 const { validarBajaContraCargo, createBajaService, updateBajaService } = await import('../modules/bajas/bajas.service.js')
@@ -30,7 +33,7 @@ const bodyBase = { cargoId: 'c1', hospitalId: 'h1', generaConcurso: true, motivo
 // tx mínimo: create/update/findUnique de baja y update de cargo.
 const tx = {
   baja: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
-  cargo: { update: vi.fn() },
+  cargo: { update: vi.fn(), findUnique: vi.fn() },
 }
 
 beforeEach(() => {
@@ -91,6 +94,7 @@ describe('createBajaService', () => {
     expect(createConcursoTx.mock.calls[0]![1].motivoConcurso).toBe('cobertura_dotacion')
     expect(recalcularSubEstadoCargo).toHaveBeenCalledWith(tx, 'c1')
     expect(tx.baja.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { estado: 'confirmada' } })
+    expect(crearDimConcursoDesdeBaja).toHaveBeenCalledTimes(1)
   })
   it('borrador no valida concurso ni toca el cargo', async () => {
     prismaMock.concursoCph.findFirst.mockResolvedValue({ id: 'x' })
