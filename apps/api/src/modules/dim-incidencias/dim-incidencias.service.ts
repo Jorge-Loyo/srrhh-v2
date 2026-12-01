@@ -1,8 +1,102 @@
-import { Prisma } from '@prisma/client'
+import { Prisma, type TipoConcurso } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery } from './dim-incidencias.schema.js'
+
+// ─── Puente baja → concurso dim_* ────────────────────────────────────────────
+// `dim_concurso` guarda el puesto y la especialidad por id (tipoCargoid / especialidadId),
+// no como texto. Se resuelven por nombre dentro de la carrera.
+type Db = Prisma.TransactionClient | typeof prisma
+
+export async function resolverTipoCargoEspecialidad(
+  db: Db,
+  codigoRegistro: string,
+  literalPuesto?: string | null,
+  especialidad?: string | null,
+): Promise<{ tipoCargoid: number | null; especialidadId: number | null }> {
+  const nombre = literalPuesto?.trim()
+  if (!nombre) return { tipoCargoid: null, especialidadId: null }
+  const tipo = await db.dimTiposCargos.findFirst({
+    where:  { codigoRegistro, nombre: { equals: nombre, mode: 'insensitive' } },
+    select: { id: true },
+  })
+  if (!tipo) return { tipoCargoid: null, especialidadId: null }
+  const esp = especialidad?.trim()
+    ? await db.dimEspecialidades.findFirst({
+        where:  { tipoCargoid: tipo.id, nombre: { equals: especialidad.trim(), mode: 'insensitive' } },
+        select: { id: true },
+      })
+    : null
+  return { tipoCargoid: tipo.id, especialidadId: esp?.id ?? null }
+}
+
+/**
+ * B-17: al registrar una baja que genera concurso, el flujo legacy crea `concursos` pero nada
+ * en `dim_concurso`, así que el concurso no aparecía en la pestaña Concurso (modelo dim_*).
+ * Crea el DimConcurso (+ hijo CPH/CEETPS según `dim_gestionables`) en la misma transacción.
+ * Devuelve null si la carrera no es gestionable o si ya hay un concurso abierto del cargo.
+ */
+export async function crearDimConcursoDesdeBaja(
+  tx: Prisma.TransactionClient,
+  datos: {
+    cargoId: string
+    cargoCodigo: string | null
+    codigoRegistroId: string | null
+    hospitalSigla: string
+    eeBaja?: string | null
+    fechaBaja?: Date | null
+    especialidad?: string | null
+    literalPuesto?: string | null
+    observaciones?: string | null
+  },
+) {
+  if (!datos.codigoRegistroId) return null
+  const cr = await tx.codigoRegistro.findUnique({ where: { id: datos.codigoRegistroId }, select: { codigo: true } })
+  if (!cr) return null
+  const codigoRegistro = cr.codigo === '22' ? '37' : cr.codigo // CR 22 es duplicado del 37
+
+  const gestionable = await tx.dimGestionables.findUnique({ where: { codigoRegistro } })
+  if (!gestionable?.tipoConcurso) return null
+  const tipo = gestionable.tipoConcurso.toLowerCase() as TipoConcurso
+
+  // Cargo gemelo en dim_cargos (puente por cargo_id_sistema o por código)
+  const gemelo = await tx.dimCargos.findFirst({
+    where: { OR: [{ cargoIdSistema: datos.cargoId }, ...(datos.cargoCodigo ? [{ codigoCargo: datos.cargoCodigo }] : [])] },
+    select: { codigoCargo: true, tipoCargoid: true, especialidadId: true },
+  })
+  const codigoCargo = gemelo?.codigoCargo ?? datos.cargoCodigo ?? null
+
+  if (codigoCargo) {
+    const abierto = await tx.dimConcurso.findFirst({
+      where: { codigoCargo, estado: { in: ['no_iniciado', 'activo', 'suspendido'] } },
+      select: { id: true },
+    })
+    if (abierto) return null
+  }
+
+  const ids = gemelo?.tipoCargoid
+    ? { tipoCargoid: gemelo.tipoCargoid, especialidadId: gemelo.especialidadId }
+    : await resolverTipoCargoEspecialidad(tx, codigoRegistro, datos.literalPuesto, datos.especialidad)
+
+  const concurso = await tx.dimConcurso.create({
+    data: {
+      tipo,
+      motivoOrigen:   'baja',
+      efector:        datos.hospitalSigla,
+      codigoRegistro,
+      tipoCargoid:    ids.tipoCargoid,
+      especialidadId: ids.especialidadId,
+      codigoCargo,
+      eeBaja:         datos.eeBaja ?? null,
+      observaciones:  datos.observaciones ?? null,
+      estado:         'no_iniciado',
+    },
+  })
+  if (tipo === 'cph') await tx.dimConcursoCph.create({ data: { concursoId: concurso.id, fechaBaja: datos.fechaBaja ?? null } })
+  else await tx.dimConcursoCeetps.create({ data: { concursoId: concurso.id, fechaBaja: datos.fechaBaja ?? null } })
+  return concurso
+}
 
 // ─── Incidencias ─────────────────────────────────────────────────────────────
 
@@ -54,15 +148,16 @@ export async function iniciarConcursoService(
 
   const concurso = await prisma.$transaction(async (tx) => {
     // ── Crear DimConcurso + hijo dim_* ──────────────────────────────────────
+    // dim_concurso guarda puesto y especialidad por id (el esquema ya no tiene los textos)
+    const ids = await resolverTipoCargoEspecialidad(tx, inc.codigoRegistro, inc.literalPuesto, inc.especialidad)
     const c = await tx.dimConcurso.create({
       data: {
         tipo,
         motivoOrigen: inc.tipo,
         efector:        inc.efector,
         codigoRegistro: inc.codigoRegistro,
-        literalPuesto:  inc.literalPuesto,
-        puesto:         inc.puesto ?? null,
-        especialidad:   inc.especialidad,
+        tipoCargoid:    ids.tipoCargoid,
+        especialidadId: ids.especialidadId,
         codigoCargo:    inc.codigoCargo,
         observaciones,
         estado: 'no_iniciado',
