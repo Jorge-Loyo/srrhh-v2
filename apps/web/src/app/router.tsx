@@ -279,6 +279,7 @@ export const router = createBrowserRouter([
           // huérfano en la BD (sin UI); no se borra (F6 no lleva migración).
           { path: 'bajas/validacion', element: <Navigate to="/bajas" replace /> },
           { path: 'retenciones/validacion', element: <RetencionesPage /> },
+          { path: 'retenciones/retenidos', element: <RetencionesPage /> },
           { path: 'retenciones/vencimientos', element: <RetencionesPage /> },
           { path: 'notificaciones', element: <NotificacionesPage /> },
           {
