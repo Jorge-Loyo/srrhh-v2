@@ -48,3 +48,40 @@ export const dimConcursosQuerySchema = z.object({
 })
 
 export type DimConcursosQuery = z.infer<typeof dimConcursosQuerySchema>
+
+const fechaIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD requerido')
+
+// B-17: buscador de cargos de dim_cargos para el wizard Alta por Baja
+export const dimCargosQuerySchema = z.object({
+  page:             z.coerce.number().int().min(1).default(1),
+  limit:            z.coerce.number().int().min(1).max(100).default(40),
+  efector:          z.string().trim().min(1).optional(),
+  codigoRegistro:   z.string().trim().min(1).optional(),
+  estado:           z.string().trim().min(1).optional(),
+  search:           z.string().trim().min(2).optional(),
+  situacionRevista: z.string().trim().min(1).optional(),
+  soloVacantes:     z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+})
+export type DimCargosQuery = z.infer<typeof dimCargosQuerySchema>
+
+// B-17: Alta por Baja con concurso. `retencion_de_cargo` se agrega con B-16 (necesita el remplazante).
+export const altaPorBajaBodySchema = z.object({
+  codigoCargo:       z.string().trim().min(1).max(30),
+  motivoConcurso:    z.enum(['alta_por_baja', 'cobertura_dotacion', 'nuevo_cargo']).default('alta_por_baja'),
+  fechaBaja:         fechaIso,
+  eeBaja:            z.string().trim().max(150).optional(),
+  docRespaldatoria:  z.string().trim().max(500).optional(),
+  fechaPaseParalelo: fechaIso.optional().or(z.literal('')),
+  partida:           z.string().trim().max(100).optional(),
+  cargaHoraria:      z.coerce.number().int().min(1).max(99).optional(),
+  tipoBaja:          z.string().trim().max(100).optional(),
+  motivo:            z.string().trim().max(500).optional(),
+  observaciones:     z.string().trim().max(2000).optional(),
+})
+export type AltaPorBajaBody = z.infer<typeof altaPorBajaBodySchema>
+
+export const camposBajaBodySchema = z.object({
+  docRespaldatoria:  z.string().trim().max(500).optional(),
+  fechaPaseParalelo: fechaIso.optional().or(z.literal('')),
+})
+export type CamposBajaBody = z.infer<typeof camposBajaBodySchema>

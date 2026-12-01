@@ -8,6 +8,9 @@ import {
   descartarBodySchema,
   dimConcursosQuerySchema,
   paginadoQuerySchema,
+  dimCargosQuerySchema,
+  altaPorBajaBodySchema,
+  camposBajaBodySchema,
 } from './dim-incidencias.schema.js'
 import {
   listDimIncidenciasService,
@@ -20,6 +23,9 @@ import {
   getDesaparicionSinBajaService,
   getCamposCambiadosService,
   getBloqueadosService,
+  altaPorBajaService,
+  actualizarCamposBajaConcursoService,
+  listDimCargosService,
 } from './dim-incidencias.service.js'
 
 export async function dimIncidenciasRoutes(app: FastifyInstance) {
@@ -101,6 +107,33 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     },
   )
 
+  // ── B-17: Alta por Baja con concurso (dim_cargos / dim_concurso) ────────────
+  app.get(
+    '/cargos',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = dimCargosQuerySchema.parse(request.query)
+      return reply.send(await listDimCargosService(query))
+    },
+  )
+  app.post(
+    '/alta-por-baja',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const body = altaPorBajaBodySchema.parse(request.body)
+      return reply.code(201).send({ data: await altaPorBajaService(body) })
+    },
+  )
+  app.patch(
+    '/concursos/:id/campos-baja',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      if (!id?.trim()) throw AppError.badRequest('id requerido')
+      const body = camposBajaBodySchema.parse(request.body)
+      return reply.send({ data: await actualizarCamposBajaConcursoService(id, body) })
+    },
+  )
   // ── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────
 
   app.get(

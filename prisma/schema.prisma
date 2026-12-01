@@ -1848,6 +1848,12 @@ model DimConcurso {
   codigoCargoMapeo    String?            @map("codigo_cargo_mapeo") @db.VarChar(30)
   fechaInicio         DateTime?          @map("fecha_inicio") @db.Date
   observaciones       String?
+  // Datos de la baja cargados por el wizard Alta por Baja (B-17)
+  docRespaldatoria    String?            @map("doc_respaldatoria") @db.VarChar(500)
+  fechaPaseParalelo   DateTime?          @map("fecha_pase_paralelo") @db.Date
+  partidaPresupuestaria String?          @map("partida_presupuestaria") @db.VarChar(100)
+  cargaHoraria        Int?               @map("carga_horaria") @db.SmallInt
+  tipoBaja            String?            @map("tipo_baja") @db.VarChar(100)
   sesionId            String?            @map("sesion_id") @db.Uuid
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
