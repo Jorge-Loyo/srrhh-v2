@@ -347,6 +347,8 @@ Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar qu
 
 **Para Jorge:** el helper `normalizarSituacionRevista` debería convertir `_` en espacio; mientras Retenciones lea legacy, ese bug sigue ahí. Los datos de `dim_*` ya traen el formato con espacios.
 
+**Verificado con una acción real (2026-12-01):** "Confirmar retención" sobre la jefatura `ENF-J-000164` de BARRIENTOS, OSCAR creó el remplazante `ENF-J-R-000001`. Como la acción escribe en legacy y la lista lee el padrón, **al principio la persona seguía en Validación**; se corrigió tratando como retenido a todo cargo que ya tiene un remplazante vigente en el sistema. Resultado: Validación 71 → 70 y Retenidos 1.756 → 1.757 al instante. Revertido. Otro intento (AGUIRRE, LAURA) dio **409** por la regla R-01 ("no puede retener ejecución con ejecución, corresponde una baja"): la regla ya existía, la pantalla muestra el mensaje y no escribió nada. La lista de Validación puede ofrecer pares que R-01 rechaza.
+
 **Limitaciones:** (1) 8 % de los cargos de Validación y 3 % de los de Retenidos no existen en `cargos` (puestos nuevos desde el 19/11) y no se pueden accionar; (2) "Confirmar retención" sobre un cargo cuya ocupación legacy esté desactualizada puede responder 409 ("no tiene una ocupación activa"); (3) hay que revisar las cifras con quien opera Retenciones, porque el cambio es grande (de 1.490 a 71 en Validación).
 
 ### Dato para decidir B-16 (Retenciones sobre tablas legacy), medido 2026-12-01

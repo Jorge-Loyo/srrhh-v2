@@ -529,14 +529,29 @@ async function cargarActivasDim(cuils: string[]): Promise<{ filas: FilaActivaDim
       nombres.set(p.cuil, p.apellidoNombre)
     }
   }
+  // Retenciones confirmadas desde el sistema DESPUÉS de la última carga: el padrón (dim_*) todavía
+  // dice "activo", pero en legacy el cargo ya tiene un remplazante vigente. Se toma como retenido
+  // para que Validación/Retenidos reflejen la acción al instante.
+  const yaRetenidosLegacy = new Set<string>()
+  const idsLegacy = [...legacyPorId.values()].filter((v): v is NonNullable<typeof v> => !!v).map((v) => v.id)
+  for (const lote of enLotesDim(idsLegacy)) {
+    const remps = await prisma.cargo.findMany({
+      where: { cargoRetenidoId: { in: lote }, estado: 'vigente' },
+      select: { cargoRetenidoId: true },
+    })
+    for (const r of remps) if (r.cargoRetenidoId) yaRetenidosLegacy.add(r.cargoRetenidoId)
+  }
+
   const filas: FilaActivaDim[] = []
   for (const a of actividades) {
     const pu = puestoPorId.get(a.idSialRol)
     if (!pu) continue
+    const legacyDeFila = legacyPorId.get(a.idSialRol) ?? null
+    const retenidoEnSistema = !!legacyDeFila && yaRetenidosLegacy.has(legacyDeFila.id)
     filas.push({
       cuil: a.cuil,
       idSialRol: a.idSialRol,
-      situacionRevista: a.situacionRevista,
+      situacionRevista: retenidoEnSistema ? 'retencion de cargo' : a.situacionRevista,
       desde: a.fechaDesde,
       literalPuesto: pu.literalPuesto,
       codRep: pu.codRep,
@@ -603,10 +618,17 @@ export async function listValidacionRetencionesDimService() {
 }
 
 export async function listRetenidosDimService() {
+  // Personas en retención según el padrón (dim_*) + las que ya tienen un remplazante vigente
+  // confirmado en el sistema aunque el padrón todavía no lo refleje.
   const rows = await prisma.$queryRaw<{ cuil: string }[]>`
-    SELECT DISTINCT cuil FROM dim_actividad_hechos
+    SELECT cuil FROM dim_actividad_hechos
     WHERE fecha_hasta IS NULL AND cuil IS NOT NULL
       AND lower(unaccent(replace(situacion_revista, '_', ' '))) = 'retencion de cargo'
+    UNION
+    SELECT a.cuil FROM cargos r
+    JOIN cargos c ON c.id = r.cargo_retenido_id
+    JOIN dim_actividad_hechos a ON a.id_sial_rol = c.id_sial AND a.fecha_hasta IS NULL AND a.cuil IS NOT NULL
+    WHERE r.estado = 'vigente'
   `
   const cuils = rows.map((r) => r.cuil)
   if (cuils.length === 0) return []
