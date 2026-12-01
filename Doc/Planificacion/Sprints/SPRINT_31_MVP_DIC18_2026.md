@@ -286,6 +286,22 @@ Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `
 
 **Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261215 en Neon producción · confirmar rotación de la clave de Neon (B-14).
 
+### Resolución de bugs B-12 a B-18 (2026-12-01, Agustín — acordado con Jorge)
+
+Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Contrato_Padron.md` y `Contrato_Logica_Cargo.md`:
+
+| Bug | Estado | Qué se hizo / qué falta |
+|---|---|---|
+| B-12 | ✅ corregido y probado | `bajas-salud.ts` saltea los puestos que ya tienen incidencia `baja_gestionable`. Prueba en laboratorio (borrando 50 incidencias y aprobando `Bajas Salud.xlsx`): total 2.049 → 2.102 (50 recreadas + 3 nuevas), antes duplicaba todo. Revertido, detector `[]`. |
+| B-13 | ✅ corregido en código; ruta pesada sin probar | Desaparición y Cambios de campos comparan solo cargas con un Cargos_salud (también cuando la sesión tiene varios archivos) y consultan por lotes de 10.000 (límite P2029). En laboratorio hay una sola carga con Cargos_salud, así que responde vacío y 200. Falta probarlo con dos padrones completos. |
+| B-15 | 🔄 parcial | Especialidad se completa desde `dim_puestos`. `codigo_cargo` solo se copia si existe en `dim_cargos`. **Ver B-19**: el puente no existe en los datos. El vocabulario de estado **no es un bug del código**: el contrato documenta `validacion_vacante`; lo que está mal son los datos (ver B-19). |
+| B-16 | ⏸ por diseño | `Contrato_Retenciones` y `Contrato_Logica_Cargo` definen Retenciones sobre `cargos`/`ocupaciones` legacy; `dim_*` no tiene modelo de retenciones. Migrarlo es una tarea de diseño, no un arreglo. **Riesgo:** Jorge dejó la Carga Semanal como única vía de carga y esa carga no alimenta las tablas legacy, que quedarían sin actualizar. |
+| B-17 | ⏳ pendiente | El contrato documenta el puente `concursoLegacyId`/`concursoCphLegacyId`; `createBajaService` crea el lado legacy pero no el `DimConcurso`. Plan: crear también el `DimConcurso` + hijo con el puente (vía `dim_cargos.cargo_id_sistema`). |
+| B-18 | ✅ corregido | El listado y el detalle de concursos dim resuelven `tipoCargo` y `especialidad`. Además se corrigieron los filtros `search`, `especialidad` y `puesto`, que usaban campos que ya no existen en `DimConcurso`. |
+| B-14 | ⏸ no es código | Hay que rotar la clave en la consola de Neon. |
+
+**B-19 (nuevo, datos):** en laboratorio `dim_actividad_hechos.codigo_cargo` contiene el código de **carrera** ("24", "37", "23"…) en 65.252 de 65.253 filas, no un código de cargo. El puente `id_sial_rol → codigo_cargo` que usa Bajas Salud para marcar `dim_cargos` como `validacion_vacante` nunca encuentra nada. Además `dim_cargos.estado`/`sub_estado` tiene etiquetas ("Vigente", "En validación", "Ocupado", "Vacante") y el código escribe `vigente`/`validacion_vacante`/`ocupado`/`vacante`. Hace falta una corrección de datos, y antes hay que **ver qué hay en producción**.
+
 ### Temas para hablar con Jorge (con contexto de cada caso)
 
 **Decisión de fondo (B-16 y B-17): ¿qué modelo manda para Baja, Concurso y Retenciones: el legacy o `dim_*`?** Hoy conviven los dos y no se hablan. La carga semanal, las incidencias y la pestaña Concurso usan `dim_*`; la baja del asistente (`NuevaBajaPage` → `POST /bajas`) y todo el servicio de Retenciones usan las tablas viejas `bajas`, `concursos` y `cargos` (61.675 filas, ninguna de origen "R"). Consecuencia comprobada en laboratorio: la baja "Alta por Baja" con concurso se registra bien, pero el concurso **no aparece** en la pestaña Concurso (lee `dim_concurso`). Para el MVP hay que elegir: migrar esos flujos a `dim_*` o mantener el legacy y que la pestaña Concurso lea de ambos.
