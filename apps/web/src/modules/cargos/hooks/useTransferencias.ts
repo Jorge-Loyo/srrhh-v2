@@ -18,6 +18,8 @@ export interface TransferenciaDeclarada {
   aparecioEnPadronAt: string | null
   aparecioSesionId: string | null
   idSialRolPadron: string | null
+  /** carrera declarada (dim_carreras.codigo_registro); define el formato del código de cargo */
+  codigoRegistro: string | null
   codigoCargo: string | null
   confirmadaAt: string | null
 }
@@ -28,6 +30,7 @@ export interface DeclararTransferenciaRequest {
   cuil: string
   siglaOrigen: string
   siglaDestino: string
+  codigoRegistro: string
 }
 
 const KEY = ['transferencias']

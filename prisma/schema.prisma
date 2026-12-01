@@ -1669,6 +1669,7 @@ model DimTransferenciaDeclarada {
   aparecioEnPadronAt DateTime? @map("aparecio_en_padron_at") @db.Timestamptz(6)
   aparecioSesionId   String?   @map("aparecio_sesion_id") @db.Uuid
   idSialRolPadron    String?   @map("id_sial_rol_padron") @db.VarChar(12)
+  codigoRegistro     String?   @map("codigo_registro") @db.VarChar(10)
   codigoCargo        String?   @map("codigo_cargo") @db.VarChar(30)
   confirmadaPorId    String?   @map("confirmada_por_id") @db.Uuid
   confirmadaAt       DateTime? @map("confirmada_at") @db.Timestamptz(6)

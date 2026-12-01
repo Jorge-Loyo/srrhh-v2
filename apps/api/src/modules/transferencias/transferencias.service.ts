@@ -1,8 +1,11 @@
 import { normalizarTexto } from '@srrhh/utils'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { asegurarCargoEnPou } from '../pou/pou.service.js'
 import type { DeclararTransferenciaBody, TransferenciasQuery } from './transferencias.schema.js'
+import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
+import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 
 // G-J1 — transferencias declaradas (dim_transferencias_declaradas).
@@ -25,6 +28,7 @@ function aDto(t: Fila) {
     aparecioEnPadronAt: t.aparecioEnPadronAt,
     aparecioSesionId: t.aparecioSesionId,
     idSialRolPadron: t.idSialRolPadron,
+    codigoRegistro: t.codigoRegistro,
     codigoCargo: t.codigoCargo,
     confirmadaAt: t.confirmadaAt,
   }
@@ -41,6 +45,10 @@ export async function declararTransferenciaService(body: DeclararTransferenciaBo
     if (!conocidas.has(s)) throw AppError.badRequest(`La sigla ${s} no existe en el catálogo de efectores`)
   }
 
+  if (body.codigoRegistro) {
+    const carrera = await prisma.dimCarreras.findUnique({ where: { codigoRegistro: body.codigoRegistro }, select: { codigoRegistro: true } })
+    if (!carrera) throw AppError.badRequest(`La carrera ${body.codigoRegistro} no existe en el catálogo de carreras`)
+  }
   const duplicada = await prisma.dimTransferenciaDeclarada.findFirst({
     where: { cuil: body.cuil, siglaDestino: body.siglaDestino, estado: { in: ['declarada', 'en_padron'] } },
     select: { id: true },
@@ -54,6 +62,7 @@ export async function declararTransferenciaService(body: DeclararTransferenciaBo
       cuil: body.cuil,
       siglaOrigen: body.siglaOrigen,
       siglaDestino: body.siglaDestino,
+      codigoRegistro: body.codigoRegistro ?? null,
       declaradaPorId: usuarioId ?? null,
     },
   })
@@ -139,8 +148,10 @@ export async function detectarTransferenciasEnPadron(sesionId: string): Promise<
 }
 
 // --- POST /:id/confirmar --- crear/vincular el cargo en dim_cargos -----------
-// El código de cargo en dim_cargos es el id_sial_rol del puesto (misma
-// convención que cargos-salud al crear dim_cargos desde puestos nuevos).
+// X-5: la carrera declarada (o la del puesto si no se declaró) define el formato
+// del código en dim_cargos: PREFIX-NNNNN con el acrónimo MSGC (acronimoMsgc.ts) y
+// el siguiente número libre. Si no hay regla de acrónimo para esa carrera/literal,
+// el código sigue siendo el id_sial_rol del puesto (convención de cargos-salud).
 export async function confirmarTransferenciaService(id: string, usuarioId?: string) {
   const t = await prisma.dimTransferenciaDeclarada.findUnique({ where: { id } })
   if (!t) throw AppError.notFound('Transferencia no encontrada')
@@ -161,20 +172,24 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
   // G-J2: el cargo debe existir en el POU vigente antes del alta.
   await asegurarCargoEnPou({ sigla: t.siglaDestino, literalPuesto: puesto.literalPuesto, especialidad: puesto.especialidad })
 
-  const codigoCargo = puesto.idSialRol
+  const cr = t.codigoRegistro ?? puesto.codigoRegistro
+  const prefijo = cr ? prefijoCodigoMsgc({ cr, literalPuesto: puesto.literalPuesto ?? '', tieneLineaArbol: false }) : null
   const ahora = new Date()
   return prisma.$transaction(async (tx) => {
-    const existente = await tx.dimCargos.findUnique({ where: { codigoCargo }, select: { efector: true } })
+    let codigoCargo = puesto.idSialRol
+    let existente: { efector: string | null } | null = null
+    if (prefijo) codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
+    else existente = await tx.dimCargos.findUnique({ where: { codigoCargo }, select: { efector: true } })
     if (!existente) {
       await tx.dimCargos.create({
         data: {
           codigoCargo,
-          codigoRegistro: puesto.codigoRegistro,
+          codigoRegistro: cr,
           efector: t.siglaDestino,
           literalPuestoLegacy: puesto.literalPuesto,
           especialidadLegacy: puesto.especialidad,
-          estado: 'vigente',
-          subEstado: 'ocupado',
+          estado: DIM_CARGO_ESTADO.VIGENTE,
+          subEstado: DIM_CARGO_SUB_ESTADO.OCUPADO,
         },
       })
     } else if ((existente.efector ?? '').toUpperCase() !== t.siglaDestino.toUpperCase()) {

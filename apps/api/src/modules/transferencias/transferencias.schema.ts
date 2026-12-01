@@ -19,6 +19,8 @@ export const declararTransferenciaSchema = z
     cuil,
     siglaOrigen: sigla,
     siglaDestino: sigla,
+    // Carrera (dim_carreras.codigo_registro): define el formato del código de cargo (X-5).
+    codigoRegistro: z.string().trim().min(1).max(10).transform((s) => s.toUpperCase()).optional(),
   })
   .refine((v) => v.siglaOrigen !== v.siglaDestino, {
     message: 'La sigla de origen y la de destino deben ser distintas',

@@ -13,6 +13,7 @@ import { resolverSeleccionAlta } from '../lib/altaSelector'
 import { especialidadesPermitidasAlta } from '../lib/especialidadesAlta'
 import { useEtiquetas } from '@/shared/hooks/useEtiquetas'
 import { useSolicitudesAlta, useCreateSolicitudesAltaBatch, descargarPdfGrupo, useValidarSolicitudAlta } from '../hooks/useSolicitudesAlta'
+import { useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { useTransferencias, useDeclararTransferencia, useConfirmarTransferencia, useEliminarTransferencia, type TransferenciaDeclarada } from '../hooks/useTransferencias'
 import { EtiquetasChips } from '@/shared/components/EtiquetaChip'
 import { filasPorCargo, solicitudMatcheaEtiqueta, etiquetasDeSolicitudes } from '../lib/historicoCargos'
@@ -2070,6 +2071,7 @@ function FilaTransferencia({ t }: { t: TransferenciaDeclarada }) {
         <p className="font-medium text-gray-800 text-sm">{t.apellido}, {t.nombre}</p>
         <p className="font-mono text-xs text-gray-500">{t.cuil}</p>
       </td>
+      <td className="px-4 py-3 text-sm font-mono text-gray-600">{t.codigoRegistro ?? '—'}</td>
       <td className="px-4 py-3 text-sm text-gray-600">{t.siglaOrigen}</td>
       <td className="px-4 py-3 text-sm text-gray-600">{t.siglaDestino}</td>
       <td className="px-4 py-3 text-xs text-gray-400">{t.declaradaAt.slice(0, 10)}</td>
@@ -2122,9 +2124,11 @@ function FormTransferencia({ onCreada, onCancelar }: {
   const [cuil, setCuil] = useState('')
   const [siglaOrigen, setSiglaOrigen] = useState('')
   const [siglaDestino, setSiglaDestino] = useState('')
+  const [codigoRegistro, setCodigoRegistro] = useState('')
   const [error, setError] = useState<string | null>(null)
   const declarar = useDeclararTransferencia()
-  const valido = apellido.trim() && nombre.trim() && cuil.replace(/[^0-9]/g, '').length === 11 && siglaOrigen.trim() && siglaDestino.trim()
+  const { data: carreras = [] } = useDimCarreras()
+  const valido = apellido.trim() && nombre.trim() && cuil.replace(/[^0-9]/g, '').length === 11 && siglaOrigen.trim() && siglaDestino.trim() && codigoRegistro
   async function handleAgregar() {
     if (!valido) return
     setError(null)
@@ -2135,6 +2139,7 @@ function FormTransferencia({ onCreada, onCancelar }: {
         cuil:         cuil.trim(),
         siglaOrigen:  siglaOrigen.trim().toUpperCase(),
         siglaDestino: siglaDestino.trim().toUpperCase(),
+        codigoRegistro,
       })
       onCreada()
     } catch (err) {
@@ -2186,6 +2191,16 @@ function FormTransferencia({ onCreada, onCancelar }: {
         </div>
       </div>
 
+      {/* Carrera: define el formato del código de cargo */}
+      <div>
+        <label className="block text-xs font-semibold text-gray-600 mb-1">Carrera (código de registro) <span className="text-danger">*</span></label>
+        <select value={codigoRegistro} onChange={(e) => setCodigoRegistro(e.target.value)} className="h-9 input w-full text-sm">
+          <option value="">Seleccionar carrera…</option>
+          {carreras.map((c) => (
+            <option key={c.codigoRegistro} value={c.codigoRegistro}>{c.codigoRegistro} - {c.litCodReg}</option>
+          ))}
+        </select>
+      </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancelar} className="btn-outline">Cancelar</button>
@@ -2234,6 +2249,7 @@ function TabTransferencias() {
             <thead className="bg-navy text-white text-left">
               <tr>
                 <th className="px-4 py-3 font-semibold rounded-tl-xl">Persona</th>
+                <th className="px-4 py-3 font-semibold">Carrera</th>
                 <th className="px-4 py-3 font-semibold">Origen</th>
                 <th className="px-4 py-3 font-semibold">Destino</th>
                 <th className="px-4 py-3 font-semibold">Declarada</th>
