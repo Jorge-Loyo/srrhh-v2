@@ -264,6 +264,32 @@ Bugs nuevos para Jorge:
 | B-17 | `bajas.service.ts` + `NuevaBajaPage` | La baja "Alta por Baja" (con concurso) escribe en las tablas **legacy** `bajas`, `concursos` y `cargos` (`estado_desde`), no en `dim_*`. El concurso creado **no aparece** en la pestaña Concurso, que lee `dim_concurso` por `/dim-incidencias/concursos`. Hay dos modelos de concurso en paralelo. |
 | B-18 | `dim-incidencias.service.ts` (`listDimConcursosService`) | El listado de concursos dim no trae el nombre del puesto ni la especialidad (guarda `tipo_cargo_id`/`especialidad_id`, pero el `include` no los resuelve): la columna "Puesto" de la bandeja sale en "—". |
 
+### Pendiente de cierre de semana 3 (2026-12-01)
+
+Estado: a la espera de que Jorge confirme el merge. `origin/jorge` no tiene novedades desde `e171861`; `origin/main`/`origin/agustin` (`974ca20`) tienen todo el trabajo de Agustín. Producción (`jorge-loyo/main`) sigue sin tocarse.
+
+**De Agustín, sin depender de Jorge** (cada uno escribe datos en laboratorio: se hacen con OK previo, foto de tablas y reversión):
+- G-A1: probar el envío de *Modificación de la POU*, *Estructura* y *Editar Estructura* (solo se probó *Ejecución POF*).
+- G-A5: recorrer los orígenes *Cobertura Dotación* y *Retención de Cargo* del asistente de baja, y el alta con carrera 23 (solo se probó la 37).
+- G-A4: probar *Confirmar retención* y la renovación de período (depende de B-16).
+
+**Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261215 en Neon producción · confirmar rotación de la clave de Neon (B-14).
+
+### Temas para hablar con Jorge (con contexto de cada caso)
+
+**Decisión de fondo (B-16 y B-17): ¿qué modelo manda para Baja, Concurso y Retenciones: el legacy o `dim_*`?** Hoy conviven los dos y no se hablan. La carga semanal, las incidencias y la pestaña Concurso usan `dim_*`; la baja del asistente (`NuevaBajaPage` → `POST /bajas`) y todo el servicio de Retenciones usan las tablas viejas `bajas`, `concursos` y `cargos` (61.675 filas, ninguna de origen "R"). Consecuencia comprobada en laboratorio: la baja "Alta por Baja" con concurso se registra bien, pero el concurso **no aparece** en la pestaña Concurso (lee `dim_concurso`). Para el MVP hay que elegir: migrar esos flujos a `dim_*` o mantener el legacy y que la pestaña Concurso lea de ambos.
+
+| # | Qué pasa | Cómo se reproduce | Dónde mirar | Pregunta / propuesta |
+|---|---|---|---|---|
+| B-12 | Aprobar una carga de Bajas **duplica** las incidencias `baja_gestionable`. | Aprobar `Bajas Salud.xlsx` dos veces: laboratorio pasó de 2.099 a 4.062. `skipDuplicates` no actúa porque no hay restricción única por puesto. | `procesadores/bajas-salud.ts` (`createMany` de incidencias), `schema.prisma` `DimIncidencia` | Índice único parcial `(tipo, id_sial_rol)` donde `estado = 'pendiente'`, o filtrar contra las existentes antes de insertar. **Es el más importante:** en producción se duplicaría cada semana. |
+| B-13 | Desaparición sin baja SIAL da 500 y compara sesiones de distinto tipo. | Con una segunda carga solo de Bajas (15 mil filas) contra el padrón (65 mil): ~50 mil "desaparecidos" y Prisma `P2029` (límite de parámetros). | `dim-incidencias.service.ts` `getDesaparicionSinBajaService` | Comparar solo sesiones que incluyan Cargos y partir las consultas en lotes. |
+| B-14 | La clave de Neon vieja seguía funcionando aunque P-J10 figura ✅. | Se levantó la API con el `docker-compose.laboratorio.yml` anterior al commit de P-J10 y conectó. | Neon console | Confirmar que se rotó y que producción ya usa la nueva. |
+| B-15 | Las incidencias de baja se crean sin `codigo_cargo` ni `especialidad`; además `dim_cargos.estado` se escribe como `validacion_vacante`. | Cobertura de vacantes muestra "—" en esas dos columnas en las 2.099 filas. `dim_cargos` usa "Vigente" / "En validación". | `bajas-salud.ts` (`incidenciasNuevas` y `dimCargos.updateMany`) | Pasar `codigoCargo` (ya se resuelve por actividad) y unificar el vocabulario de `estado`. |
+| B-17 | La baja escribe en tablas legacy y su concurso no se ve en la pestaña Concurso. | Registrar una baja "Alta por Baja" con concurso: tocó `bajas`, `concursos` y `cargos.estado_desde`. | `bajas.service.ts` `createBajaService` | Ver la decisión de fondo de arriba. |
+| B-18 | El listado de concursos dim no trae el nombre del puesto. | La columna "Puesto" de la bandeja de Concurso sale en "—" (2.046 concursos). | `listDimConcursosService` (el `include` no resuelve `tipoCargo`/`especialidad`) | Incluir ambas relaciones en el `include`. |
+
+**Para avisar (archivos compartidos):** se agregó la ruta `retenciones/retenidos` en `router.tsx`; la migración `20261215000000_dim_incidencias_puesto` (columna que el modelo declaraba y la tabla no tenía: sin ella `GET /dim-incidencias` da 500) ya está aplicada en laboratorio y **falta en producción**.
+
 ### Criterio de éxito semana 3
 - [ ] Alta de cargo POF/POU genera código correcto y persiste en BD _(la solicitud persiste y queda pendiente de autorización; el código se genera al aprobar, **no verificado**)_
 - [ ] Transferencia de cargo cambia efector y queda registrada _(bloqueado por G-J1: hoy se guarda solo en el navegador)_
