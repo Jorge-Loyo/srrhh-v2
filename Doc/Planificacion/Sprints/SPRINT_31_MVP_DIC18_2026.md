@@ -326,6 +326,24 @@ WHERE n.tipo = 'baja_gestionable' AND n.sesion_id = '5f9c811a-5841-45b6-ae19-bc3
 ```
 Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar que ninguna tenga `concurso_id` ni estado distinto de `pendiente`.
 
+### Dato para decidir B-16 (Retenciones sobre tablas legacy), medido 2026-12-01
+
+Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan**: la Carga Semanal es la única vía de carga y solo escribe en `dim_*`.
+
+| Medición (Neon laboratorio) | Legacy | `dim_*` |
+|---|---|---|
+| Última actualización de ocupaciones / actividad | 19/11/2026 | 01/12/2026 (última carga) |
+| Retenidos vigentes | 1.647 | 1.770 (**+123**) |
+| Ocupaciones abiertas | 49.357 | ~48.600 |
+| Casing de `situacion_revista` | mezcla: `activo`, `Activo`, `retencion_de_cargo`, `Retencion de Cargo`, `Comisión` | mezcla parecida: `activo`, `Activo`, `retencion de cargo`, `comision`, `Comisión` |
+
+**Consecuencia:** hoy la pantalla Retenciones (Validación, Retenidos y Vencimientos) muestra una foto del 19/11 y cada semana se aleja más del padrón real. Los listados de solo lectura se podrían servir desde `dim_actividad_hechos` + `dim_puestos` sin tocar el modelo; las acciones que escriben (confirmar retención, renovar período) necesitan una tabla propia en `dim_*` que hoy no existe.
+
+**Opciones:**
+1. **Migrar solo los listados a `dim_*`** y dejar las acciones de escritura sobre legacy hasta diseñar el modelo. Menor esfuerzo; las acciones operarían sobre datos viejos.
+2. **Sincronizar legacy desde la Carga Semanal** (un paso que actualice `ocupaciones`/`cargos`). Mantiene Retenciones como está, duplica lógica y contradice el contrato (la carga dim "no modifica cargos, ocupaciones ni personas").
+3. **Diseñar el modelo de retenciones en `dim_*`** (tabla de retenciones con titular, reemplazante, período y vencimiento) y migrar todo. Es lo correcto a mediano plazo y lo más grande.
+
 ### Temas para hablar con Jorge (con contexto de cada caso)
 
 **Decisión de fondo (B-16 y B-17): ¿qué modelo manda para Baja, Concurso y Retenciones: el legacy o `dim_*`?** Hoy conviven los dos y no se hablan. La carga semanal, las incidencias y la pestaña Concurso usan `dim_*`; la baja del asistente (`NuevaBajaPage` → `POST /bajas`) y todo el servicio de Retenciones usan las tablas viejas `bajas`, `concursos` y `cargos` (61.675 filas, ninguna de origen "R"). Consecuencia comprobada en laboratorio: la baja "Alta por Baja" con concurso se registra bien, pero el concurso **no aparece** en la pestaña Concurso (lee `dim_concurso`). Para el MVP hay que elegir: migrar esos flujos a `dim_*` o mantener el legacy y que la pestaña Concurso lea de ambos.
