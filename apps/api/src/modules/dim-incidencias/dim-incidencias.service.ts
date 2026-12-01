@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery } from './dim-incidencias.schema.js'
 
 // ─── Incidencias ─────────────────────────────────────────────────────────────
@@ -251,13 +252,13 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
       OR: [
         { efector:        { contains: q.search, mode: 'insensitive' as const } },
         { codigoCargo:    { contains: q.search, mode: 'insensitive' as const } },
-        { especialidad:   { contains: q.search, mode: 'insensitive' as const } },
-        { literalPuesto:  { contains: q.search, mode: 'insensitive' as const } },
+        { especialidad:   { is: { nombre: { contains: q.search, mode: 'insensitive' as const } } } },
+        { tipoCargo:      { is: { nombre: { contains: q.search, mode: 'insensitive' as const } } } },
         { observaciones:  { contains: q.search, mode: 'insensitive' as const } },
       ],
     }),
-    ...(q.especialidad && { especialidad: { contains: q.especialidad, mode: 'insensitive' as const } }),
-    ...(q.puesto       && { literalPuesto: { contains: q.puesto,      mode: 'insensitive' as const } }),
+    ...(q.especialidad && { especialidad: { is: { nombre: { contains: q.especialidad, mode: 'insensitive' as const } } } }),
+    ...(q.puesto       && { tipoCargo:    { is: { nombre: { contains: q.puesto,       mode: 'insensitive' as const } } } }),
     // fecha de concurso (createdAt)
     ...((fechaConcursoDesde || fechaConcursoHasta) && {
       createdAt: {
@@ -283,6 +284,9 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
       take:  q.limit,
       include: {
         efectorRel: { select: { nombre: true } },
+        // B-18: el puesto y la especialidad se guardan por id; se resuelven acá
+        tipoCargo:    { select: { nombre: true } },
+        especialidad: { select: { nombre: true } },
         cph:        true,
         ceetps:     true,
         incidencia: { select: { id: true, tipo: true } },
@@ -302,8 +306,12 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
     : []
   const carreraMap = new Map(carreras.map((c) => [c.codigoRegistro, c.litCodReg]))
 
-  const enriched = rows.map((r) => ({
+  // Se aplanan `tipoCargo`/`especialidad` a strings (literalPuesto/especialidad) para
+  // mantener el contrato que consume el frontend.
+  const enriched = rows.map(({ tipoCargo, especialidad, ...r }) => ({
     ...r,
+    literalPuesto: tipoCargo?.nombre ?? null,
+    especialidad:  especialidad?.nombre ?? null,
     carreraRel: { litCodReg: carreraMap.get(r.codigoRegistro) ?? null },
   }))
 
@@ -315,6 +323,8 @@ export async function getDimConcursoService(id: string) {
     where: { id },
     include: {
       efectorRel: { select: { nombre: true } },
+      tipoCargo:    { select: { nombre: true } },
+      especialidad: { select: { nombre: true } },
       cph:        true,
       ceetps:     true,
       incidencia: { select: { id: true, tipo: true, idSialRol: true, cuil: true } },
@@ -323,7 +333,33 @@ export async function getDimConcursoService(id: string) {
     },
   })
   if (!c) throw AppError.notFound('Concurso no encontrado')
-  return c
+  const { tipoCargo, especialidad, ...resto } = c
+  return { ...resto, literalPuesto: tipoCargo?.nombre ?? null, especialidad: especialidad?.nombre ?? null }
+}
+
+// B-13: Desaparición y Cambios de campos comparan dos padrones completos. Una carga solo
+// de Bajas (15 mil filas) contra el padrón (65 mil) hacía aparecer ~50 mil "desaparecidos".
+// Se comparan únicamente cargas que incluyen un Cargos_salud (una sesión con varios
+// archivos guarda en `tipo` solo el primero, por eso también se mira el nombre del archivo).
+async function ultimasSesionesPadronCompleto() {
+  const candidatas = await prisma.dimCargaSesion.findMany({
+    where:   { estado: 'completado' },
+    orderBy: { finalizadoAt: 'desc' },
+    take:    30,
+    select:  { id: true, tipo: true, fechaArchivo: true, finalizadoAt: true, archivos: { select: { filename: true } } },
+  })
+  return candidatas
+    .filter((s) => s.tipo === 'cargos_salud' || s.archivos.some((a) => detectarTipo(a.filename) === 'cargos_salud'))
+    .slice(0, 2)
+    .map(({ id, fechaArchivo, finalizadoAt }) => ({ id, fechaArchivo, finalizadoAt }))
+}
+
+// Prisma falla con P2029 si un `in` supera ~32.000 parámetros: se consulta por lotes.
+const LOTE_IN = 10_000
+function enLotes<T>(arr: T[]): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < arr.length; i += LOTE_IN) out.push(arr.slice(i, i + LOTE_IN))
+  return out
 }
 
 // ─── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────
@@ -332,12 +368,7 @@ export async function getDimConcursoService(id: string) {
 
 export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
   // Últimas dos sesiones completadas con snapshot
-  const ultimasSesiones = await prisma.dimCargaSesion.findMany({
-    where:   { estado: 'completado' },
-    orderBy: { finalizadoAt: 'desc' },
-    take:    2,
-    select:  { id: true, fechaArchivo: true, finalizadoAt: true },
-  })
+  const ultimasSesiones = await ultimasSesionesPadronCompleto()
   if (ultimasSesiones.length < 2) {
     return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: ultimasSesiones }
   }
@@ -364,21 +395,27 @@ export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
   }
 
   // Filtrar los que SÍ tienen baja registrada (puestoHasta != null) — esos no son incidencia
-  const conBaja = await prisma.dimPuestos.findMany({
-    where:  { idSialRol: { in: idsDesaparecidos }, puestoHasta: { not: null } },
-    select: { idSialRol: true },
-  })
-  const idsConBaja = new Set(conBaja.map((p) => p.idSialRol))
+  const idsConBaja = new Set<string>()
+  for (const lote of enLotes(idsDesaparecidos)) {
+    const conBaja = await prisma.dimPuestos.findMany({
+      where:  { idSialRol: { in: lote }, puestoHasta: { not: null } },
+      select: { idSialRol: true },
+    })
+    for (const p of conBaja) idsConBaja.add(p.idSialRol)
+  }
 
   let sinBaja = desaparecidos.filter((s) => !idsConBaja.has(s.idSialRol))
 
   // Filtros opcionales
   if (q.efector) {
-    const puestosEfector = await prisma.dimPuestos.findMany({
-      where:  { idSialRol: { in: sinBaja.map((s) => s.idSialRol) }, hospitalSigla: q.efector },
-      select: { idSialRol: true },
-    })
-    const ids = new Set(puestosEfector.map((p) => p.idSialRol))
+    const ids = new Set<string>()
+    for (const lote of enLotes(sinBaja.map((s) => s.idSialRol))) {
+      const puestosEfector = await prisma.dimPuestos.findMany({
+        where:  { idSialRol: { in: lote }, hospitalSigla: q.efector },
+        select: { idSialRol: true },
+      })
+      for (const p of puestosEfector) ids.add(p.idSialRol)
+    }
     sinBaja = sinBaja.filter((s) => ids.has(s.idSialRol))
   }
   if (q.codigoRegistro) {
@@ -414,12 +451,7 @@ const CAMPOS_DIFF = ['situacionRevista', 'codigoRegistro', 'litCodReg', 'codRep'
 type CampoDiff = typeof CAMPOS_DIFF[number]
 
 export async function getCamposCambiadosService(q: PaginadoQuery) {
-  const ultimasSesiones = await prisma.dimCargaSesion.findMany({
-    where:   { estado: 'completado' },
-    orderBy: { finalizadoAt: 'desc' },
-    take:    2,
-    select:  { id: true, fechaArchivo: true, finalizadoAt: true },
-  })
+  const ultimasSesiones = await ultimasSesionesPadronCompleto()
   if (ultimasSesiones.length < 2) {
     return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: ultimasSesiones }
   }
@@ -464,11 +496,14 @@ export async function getCamposCambiadosService(q: PaginadoQuery) {
     cambios = cambios.filter((c) => ids.has(c.idSialRol))
   }
   if (q.efector) {
-    const puestosEfector = await prisma.dimPuestos.findMany({
-      where:  { idSialRol: { in: cambios.map((c) => c.idSialRol) }, hospitalSigla: q.efector },
-      select: { idSialRol: true },
-    })
-    const ids = new Set(puestosEfector.map((p) => p.idSialRol))
+    const ids = new Set<string>()
+    for (const lote of enLotes(cambios.map((c) => c.idSialRol))) {
+      const puestosEfector = await prisma.dimPuestos.findMany({
+        where:  { idSialRol: { in: lote }, hospitalSigla: q.efector },
+        select: { idSialRol: true },
+      })
+      for (const p of puestosEfector) ids.add(p.idSialRol)
+    }
     cambios = cambios.filter((c) => ids.has(c.idSialRol))
   }
 

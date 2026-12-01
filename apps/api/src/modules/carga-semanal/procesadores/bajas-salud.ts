@@ -297,9 +297,48 @@ export async function aplicarCambiosBajasSalud(
       filasConBaja.map((f) => ({ id: f.idSialRol, codigoRegistro: f.codReg, literalPuesto: f.litPuesto }))
     )
 
-    const incidenciasNuevas: { tipo: 'baja_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: null; cuil: string | null }[] = []
+    // B-12: dim_incidencias no tiene restricción única por puesto/tipo, así que
+    // `skipDuplicates` no evita nada. Se saltean a mano los puestos que ya tienen una
+    // incidencia de baja (en cualquier estado) para que re-aprobar el mismo archivo
+    // no las duplique.
+    const gestionablesIds = filasConBaja.filter((f) => f.sigla && clasificacion.get(f.idSialRol) != null).map((f) => f.idSialRol)
+    const yaConIncidencia = new Set<string>()
+    for (let i = 0; i < gestionablesIds.length; i += LOTE) {
+      const existentes = await prisma.dimIncidencia.findMany({
+        where: { tipo: 'baja_gestionable', idSialRol: { in: gestionablesIds.slice(i, i + LOTE) } },
+        select: { idSialRol: true },
+      })
+      for (const e of existentes) if (e.idSialRol) yaConIncidencia.add(e.idSialRol)
+    }
+
+    // B-15: completar código de cargo (vía dim_actividad_hechos) y especialidad
+    // (el archivo de bajas no la trae; vive en dim_puestos).
+    // OJO: en los datos actuales dim_actividad_hechos.codigo_cargo puede traer el código de
+    // CARRERA ("37", "23"…) en vez de un código de cargo; solo se usa si existe en dim_cargos.
+    const codigosValidos = new Set<string>()
+    for (let i = 0; i < codigosCargo.length; i += LOTE) {
+      const encontrados = await prisma.dimCargos.findMany({
+        where: { codigoCargo: { in: codigosCargo.slice(i, i + LOTE) } },
+        select: { codigoCargo: true },
+      })
+      for (const c of encontrados) codigosValidos.add(c.codigoCargo)
+    }
+    const codigoCargoPorRol = new Map(
+      actividades.filter((a) => codigosValidos.has(a.codigoCargo!)).map((a) => [a.idSialRol, a.codigoCargo!]),
+    )
+    const especialidadPorRol = new Map<string, string | null>()
+    for (let i = 0; i < gestionablesIds.length; i += LOTE) {
+      const ps = await prisma.dimPuestos.findMany({
+        where: { idSialRol: { in: gestionablesIds.slice(i, i + LOTE) } },
+        select: { idSialRol: true, especialidad: true },
+      })
+      for (const p of ps) especialidadPorRol.set(p.idSialRol, p.especialidad)
+    }
+
+    const incidenciasNuevas: { tipo: 'baja_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; codigoCargo: string | null; cuil: string | null }[] = []
     for (const f of filasConBaja) {
       if (!f.sigla) continue
+      if (yaConIncidencia.has(f.idSialRol)) continue
       if (clasificacion.get(f.idSialRol) != null) {
         incidenciasNuevas.push({
           tipo:           'baja_gestionable',
@@ -308,7 +347,8 @@ export async function aplicarCambiosBajasSalud(
           codigoRegistro: f.codReg ?? '',
           efector:        f.sigla,
           literalPuesto:  f.litPuesto ?? '',
-          especialidad:   null,
+          especialidad:   especialidadPorRol.get(f.idSialRol) ?? null,
+          codigoCargo:    codigoCargoPorRol.get(f.idSialRol) ?? null,
           cuil:           f.cuil || null,
         })
       }
