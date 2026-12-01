@@ -119,9 +119,21 @@ function TabResumen({
       modPorClave.get(d.clave)!.push(d)
     })
 
+  // Datos de contacto (dim_personas): se actualizan en silencio, no se revisan fila por fila.
+  const personasMod = diffsDelTipo.filter((d) => d.tablaAfectada === 'dim_personas' && d.tipoDiff === 'modificado')
+  const personasModClaves = new Set(personasMod.map((d) => d.clave))
+  const personasPorCampo = new Map<string, Set<string>>()
+  personasMod.forEach((d) => {
+    const campo = d.campo ?? '(sin campo)'
+    if (!personasPorCampo.has(campo)) personasPorCampo.set(campo, new Set())
+    personasPorCampo.get(campo)!.add(d.clave)
+  })
+
   let cards: { label: string; valor: number; color: string; sufijo?: string }[] = []
   if ((tipo === 'cargos_salud' || tipo === 'bajas_salud') && res) {
     const r = res as any
+    // El informe cuenta filas por campo; la tarjeta cuenta puestos únicos, igual que la tabla de abajo.
+    if (modPorClave.size > 0) r.puestosModificados = modPorClave.size
     if (tipo === 'bajas_salud') {
       cards = [
         { label: 'Puestos modificados', valor: r.puestosModificados, color: 'text-yellow-700 bg-yellow-50' },
@@ -191,6 +203,20 @@ function TabResumen({
             )}
           </ul>
         </div>
+      )}
+
+      {personasModClaves.size > 0 && (
+        <details className="bg-gray-50 border border-gray-200 rounded p-3 text-xs text-gray-600">
+          <summary className="cursor-pointer font-medium text-gray-700">
+            👤 Datos de contacto actualizados: {personasModClaves.size.toLocaleString('es-AR')} personas
+            <span className="font-normal text-gray-500"> — se aplican sin revisión</span>
+          </summary>
+          <ul className="mt-2 space-y-0.5">
+            {[...personasPorCampo.entries()].map(([campo, claves]) => (
+              <li key={campo}>{campo}: <strong>{claves.size.toLocaleString('es-AR')}</strong></li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {puestosNuevos.length > 0 && (

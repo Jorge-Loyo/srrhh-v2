@@ -12,7 +12,18 @@ import {
   COLOR_ESTADO,
   detectarTipoPorFilename,
   type TipoCarga,
+  type CargaSesion,
 } from '../hooks/useCargaSemanal'
+
+// Una sesión puede traer varios archivos de distinto tipo: se muestran todos, no solo el de `s.tipo`.
+function tiposDe(s: CargaSesion): TipoCarga[] {
+  const tipos = new Set<TipoCarga>()
+  for (const a of s.archivos) {
+    const t = detectarTipoPorFilename(a.filename)
+    if (t) tipos.add(t)
+  }
+  return tipos.size > 0 ? [...tipos] : [s.tipo]
+}
 
 function CardConciliacion({ informe }: { informe: Record<string, unknown> | null }) {
   const c = (informe?.conciliacion as any) ?? null
@@ -258,10 +269,14 @@ export function CargaSemanalPage() {
                   <Fragment key={s.id}>
                   <tr className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="px-3 py-2 text-xs whitespace-nowrap">
-                      <span className="mr-1">{ICONO_TIPO[s.tipo]}</span>{LABEL_TIPO[s.tipo]}
+                      {tiposDe(s).map((t) => (
+                        <div key={t}><span className="mr-1">{ICONO_TIPO[t]}</span>{LABEL_TIPO[t]}</div>
+                      ))}
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs text-gray-600 max-w-[180px] truncate">
-                      {s.archivos[0]?.filename ?? '—'}
+                    <td className="px-3 py-2 font-mono text-xs text-gray-600 max-w-[220px]">
+                      {s.archivos.length === 0 ? '—' : s.archivos.map((a) => (
+                        <div key={a.id} className="truncate" title={a.filename}>{a.filename}</div>
+                      ))}
                     </td>
                     <td className="px-3 py-2 text-xs">
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO[s.estado]}`}>
