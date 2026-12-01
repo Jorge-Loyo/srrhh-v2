@@ -118,7 +118,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | P-J7 | Agregar `archivo_carga_id` a `dim_carga_diffs` — migración + schema + pasar id en procesadores | `schema.prisma` + procesadores | 1 | ✅ |
 | P-J8 | Fix `aCerrar` en `bajas-salud.ts` — usar `idsConActividadAbierta.size` | `bajas-salud.ts` | 0.25 | ✅ |
 | P-J9 | Fix orden paginación diffs — agregar `{ id: 'asc' }` | `carga-semanal.service.ts` | 0.1 | ✅ |
-| P-J10 | Rotar clave Neon + sacar `docker-compose.laboratorio.yml` de git | `.gitignore` + Neon console | 0.25 | 📋 |
+| P-J10 | Rotar clave Neon + sacar `docker-compose.laboratorio.yml` de git | `.gitignore` + Neon console | 0.25 | ✅ |
 
 ### Criterio de éxito semana 1
 - [x] Los 5 tipos de archivo se procesan sin errores con datos reales
