@@ -354,7 +354,7 @@ export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
   // IDs del snapshot anterior que desaparecieron
   const snapshotAnterior = await prisma.dimCargaPadronSnapshot.findMany({
     where:  { sesionId: sesionAnterior.id },
-    select: { idSialRol: true, cuil: true, apellidoNombre: true, codigoRegistro: true, litCodReg: true, codigoRegistro: true },
+    select: { idSialRol: true, cuil: true, apellidoNombre: true, codigoRegistro: true, litCodReg: true },
   })
   const desaparecidos = snapshotAnterior.filter((s) => !idsActuales.has(s.idSialRol))
   const idsDesaparecidos = desaparecidos.map((s) => s.idSialRol)

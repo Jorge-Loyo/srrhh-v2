@@ -152,7 +152,6 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | I-J4 | Nuevo endpoint "cambios en campos del padrón" — diff de situación de revista, hospital, puesto entre snapshots | 1 | ✅ |
 | I-J5 | Nuevo endpoint "listado de bloqueados" — `estado_persona = 'Bloqueado'` con motivo | 0.5 | ✅ |
 | I-J6 | Verificación con padrón real — confirmar que los cruces son correctos | 0.5 | ✅ |
-
 **Archivos:** `apps/api/src/modules/dim-incidencias/dim-incidencias.service.ts` · `dim-incidencias.routes.ts` · `dim-incidencias.schema.ts`
 
 ### Agustín — Frontend
@@ -196,6 +195,13 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 - [x] El diff de campos es legible (campo, valor anterior, valor nuevo)
 - [x] Los bloqueados tienen acciones disponibles (detalle del puesto y copiar id)
 - [x] Los cruces padrón anterior vs actual son correctos
+
+### Notas backend semana 2
+- Todos los endpoints I-J1 a I-J5 ya estaban implementados antes del inicio formal de semana 2.
+- `GET /analisis/desaparicion-sin-baja`: cruza snapshots de las últimas 2 sesiones completadas, filtra los que tienen `puestoHasta != null` (baja formal registrada).
+- `GET /analisis/campos-cambiados`: compara `situacionRevista`, `codigoRegistro`, `litCodReg`, `codRep` entre snapshots consecutivos.
+- `GET /analisis/bloqueados`: `bloqDesde != null AND puestoHasta = null` en `dim_puestos`, paginado con filtros `efector`/`codigoRegistro`.
+- Bug menor en `getDesaparicionSinBajaService`: `codigoRegistro` duplicado en el `select` del snapshot anterior — inofensivo (Prisma deduplica), pero se puede limpiar.
 
 ---
 
