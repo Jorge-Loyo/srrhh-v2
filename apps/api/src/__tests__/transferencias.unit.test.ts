@@ -167,7 +167,7 @@ describe('confirmarTransferenciaService', () => {
     const r = await svc.confirmarTransferenciaService('t1', 'u1')
     expect(asegurarCargoEnPou).toHaveBeenCalledWith(expect.objectContaining({ sigla: 'HGATA' }))
     expect(tx.dimCargos.create.mock.calls[0]![0].data)
-      .toMatchObject({ codigoCargo: 'R1', efector: 'HGATA', codigoRegistro: '24', estado: 'Vigente', subEstado: 'Ocupado' })
+      .toMatchObject({ codigoCargo: 'R1', efector: 'HGATA', codigoRegistro: '24', estado: 'vigente', subEstado: 'ocupado' })
     expect(tx.dimTransferenciaDeclarada.updateMany.mock.calls[0]![0].data)
       .toMatchObject({ estado: 'confirmada', codigoCargo: 'R1', confirmadaPorId: 'u1' })
     expect(r.codigoCargo).toBe('R1')

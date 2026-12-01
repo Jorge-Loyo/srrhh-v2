@@ -1,7 +1,6 @@
 import { normalizarTexto } from '@srrhh/utils'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { asegurarCargoEnPou } from '../pou/pou.service.js'
 import type { DeclararTransferenciaBody, TransferenciasQuery } from './transferencias.schema.js'
 import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
@@ -188,8 +187,8 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
           efector: t.siglaDestino,
           literalPuestoLegacy: puesto.literalPuesto,
           especialidadLegacy: puesto.especialidad,
-          estado: DIM_CARGO_ESTADO.VIGENTE,
-          subEstado: DIM_CARGO_SUB_ESTADO.OCUPADO,
+          estado: 'vigente',
+          subEstado: 'ocupado',
         },
       })
     } else if ((existente.efector ?? '').toUpperCase() !== t.siglaDestino.toUpperCase()) {
