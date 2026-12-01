@@ -70,8 +70,8 @@ export function DimConcursosCphTab() {
                   <td className="px-3 py-2 whitespace-nowrap font-mono text-xs">{c.codigoRegistro}</td>
                   <td className="px-3 py-2 text-xs text-gray-500">{c.carreraRel?.litCodReg ?? '—'}</td>
                   <td className="px-3 py-2 max-w-xs truncate text-xs" title={c.literalPuesto}>{c.literalPuesto}</td>
-                  <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{c.cph?.eeBaja ?? '—'}</td>
-                  <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{c.cph?.eeConcurso ?? '—'}</td>
+                  <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{c.eeBaja ?? '—'}</td>
+                  <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{c.eeConcurso ?? '—'}</td>
                   <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{c.cph?.subEstado ?? '—'}</td>
                   <td className="px-3 py-2 text-xs text-gray-400 whitespace-nowrap">
                     {new Date(c.createdAt).toLocaleDateString('es-AR')}

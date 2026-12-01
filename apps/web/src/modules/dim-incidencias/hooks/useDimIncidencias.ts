@@ -53,6 +53,9 @@ export interface DimConcursoCph {
   fechaAutorizacion: string | null
   tipoGestion: string | null
   subEstado: string | null
+  /** El backend todavía no los envía: se leen solo si llegan (link al wizard legacy). */
+  subEstado3?: string | null
+  concursoCphLegacyId?: string | null
 }
 
 export interface DimConcursoCeetps {
@@ -65,6 +68,7 @@ export interface DimConcursoCeetps {
   fechaAutorizacion: string | null
   tipoGestion: string | null
   subEstado: string | null
+  concursoCeetpsLegacyId?: string | null
 }
 
 export interface DimConcurso {

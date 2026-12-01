@@ -35,7 +35,7 @@ function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
     puestoSolicitado:              puesto,
     puestoCargoSolicitadoId:       null,
     especialidadPuestoSolicitadaId: null,
-    eeBaja:                        c.cph?.eeBaja ?? c.ceetps?.eeBaja ?? null,
+    eeBaja:                        c.eeBaja ?? null,
     fechaBaja:                     c.cph?.fechaBaja ?? c.ceetps?.fechaBaja ?? null,
     eeConcurso:                    c.eeConcurso ?? null,
     fechaEeConcurso:               c.fechaEeConcurso ?? null,
