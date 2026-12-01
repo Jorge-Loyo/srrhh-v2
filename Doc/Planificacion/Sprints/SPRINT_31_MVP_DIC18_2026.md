@@ -95,10 +95,37 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | `51a459d` | `pou-decreto.ts` | Clave compuesta `sigla\|perfil\|especialidad` superaba `VarChar(50)` de `dim_carga_diffs` | `.slice(0, 50)` al construir la clave del diff |
 | `bfea144` | `procesadores/index.ts` | Al confirmar, `marcarSesionCompletada` sobreescribía el informe del preview perdiendo el resumen por tipo | Merge del informe previo antes de marcar completado |
 
+### Bugs encontrados por Agustín (smoke test semana 1) — pendientes backend
+
+| # | Caso | Archivo | Descripción | Decisión |
+|---|---|---|---|---|
+| B-1 | Diffs sin origen | `schema.prisma` + procesadores | `dim_carga_diffs` no tiene columna de origen → pestaña Bajas y Cargos muestran los mismos contadores | Agregar `archivo_carga_id` (FK a `dim_carga_archivos`, nullable) en `dim_carga_diffs`. Migración + pasar `archivoId` al crear diffs en cada procesador. Agustín filtra por esa FK. |
+| B-2 | Tarjeta aCerrar inflada | `bajas-salud.ts` | `aCerrar` cuenta todas las filas con `cargoHasta`, no solo las que tienen actividad abierta → 2.598 vs 1.387 real | Cambiar a `aCerrar = idsConActividadAbierta.size` en el resumen |
+| B-2b | Tarjeta modificados inflada | `cargos-salud.ts` | El informe cuenta filas de diff (N por campo), el front cuenta claves únicas → 688 vs 626 | El informe ya usa `.length` sobre diffs individuales; Agustín debe contar claves únicas en el front |
+| B-3 | 3.380 diffs dim_personas | `cargos-salud.ts` | Son ruido (teléfono/mail/nombre con formato variable). No deben mostrarse en revisión | No mostrar `dim_personas` en el panel de revisión. Agustín los oculta o colapsa como "datos de contacto: N actualizados" |
+| B-4 | Orden paginación no único | `carga-semanal.service.ts` | `orderBy` sin `id` como último criterio → filas pueden saltearse en bordes de página | Agregar `{ id: 'asc' }` al `orderBy` de `listDiffsService` |
+| B-5 | Historial tipo/archivo no coinciden | `carga-semanal.service.ts` | `sesion.tipo` = primer tipo con preview; `archivos[0]` puede ser otro archivo | Documentado. Agustín muestra todos los archivos de la sesión, no solo `archivos[0]` |
+| B-6 | bajas ignora resoluciones | `bajas-salud.ts` | Intencional: bajas solo escriben `puesto_hasta`/`motivo_baja`, no hay conflicto nuevo/actual | Confirmar a Agustín: dejar selectores desactivados en pestaña Bajas |
+| B-7 | Preview falla → sesión procesando | `procesadores/index.ts` | `despacharPreview` ya llama `marcarSesionError` antes de relanzar → **no es bug real** | Sin acción |
+| B-8 | Buffer solo en memoria | `carga-semanal.routes.ts` | Ya resuelto: persiste en `tmpdir()`. 410 con mensaje claro si no está | Sin acción |
+| B-9 | Endpoints rotos | `autorizaciones`, `auth` | `/mis-pendientes` 500 · `/refresh` 404 | Deuda técnica, fuera del sprint |
+| B-10 | Clave Neon en git | `docker-compose.laboratorio.yml` | La clave de Neon está commiteada | Rotar clave Neon + agregar archivo a `.gitignore` |
+
+### Tareas backend pendientes de semana 1 (surgidas del smoke test)
+
+| # | Tarea | Archivo | Días | Estado |
+|---|---|---|---|---|
+| P-J7 | Agregar `archivo_carga_id` a `dim_carga_diffs` — migración + schema + pasar id en procesadores | `schema.prisma` + procesadores | 1 | ✅ |
+| P-J8 | Fix `aCerrar` en `bajas-salud.ts` — usar `idsConActividadAbierta.size` | `bajas-salud.ts` | 0.25 | ✅ |
+| P-J9 | Fix orden paginación diffs — agregar `{ id: 'asc' }` | `carga-semanal.service.ts` | 0.1 | ✅ |
+| P-J10 | Rotar clave Neon + sacar `docker-compose.laboratorio.yml` de git | `.gitignore` + Neon console | 0.25 | ✅ |
+
 ### Criterio de éxito semana 1
 - [x] Los 5 tipos de archivo se procesan sin errores con datos reales
 - [ ] La UI muestra diferencias y permite aprobar/rechazar por sesión
 - [ ] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
+- [x] Diffs tienen origen de procesador (P-J7)
+- [x] Tarjetas del informe coinciden con diffs reales (P-J8)
 
 ---
 

@@ -46,18 +46,19 @@ export async function despacharPreview(
   tipo: TipoCarga,
   buffer: Buffer,
   tiposEnSesion: TipoCarga[] = [tipo],
+  archivoId?: string,
 ): Promise<void> {
   try {
     switch (tipo) {
       case 'cargos_salud': {
         const { parsearYDiffearCargosSalud } = await import('./cargos-salud.js')
-        const resumen = await parsearYDiffearCargosSalud(sesionId, buffer)
+        const resumen = await parsearYDiffearCargosSalud(sesionId, buffer, archivoId)
         await registrarResumenParcial(sesionId, tipo, resumen as any, tiposEnSesion)
         break
       }
       case 'bajas_salud': {
         const { parsearYDiffearBajasSalud } = await import('./bajas-salud.js')
-        const resumen = await parsearYDiffearBajasSalud(sesionId, buffer)
+        const resumen = await parsearYDiffearBajasSalud(sesionId, buffer, archivoId)
         await registrarResumenParcial(sesionId, tipo, resumen as any, tiposEnSesion)
         break
       }
@@ -100,6 +101,8 @@ export async function despacharConfirmar(
 ): Promise<void> {
   try {
     // Aplicar en serie (Neon no tolera conexiones paralelas)
+    console.log(`[confirmar] tiposEnSesion: ${tiposEnSesion.join(', ')}`)
+    console.log(`[confirmar] buffers disponibles: ${[...buffers.keys()].join(', ')}`)
     for (const tipo of tiposEnSesion.filter((t) => TIPOS_CON_PREVIEW.has(t) && buffers.has(t))) {
       const buffer = buffers.get(tipo)!
       console.log(`[carga-semanal] iniciando confirmar ${tipo} para sesión ${sesionId}`)

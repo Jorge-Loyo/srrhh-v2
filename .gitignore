@@ -51,6 +51,9 @@ services/dotaneitor/exports/
 
 # Docker Compose override local (conflicto de puerto con Postgres nativo)
 docker-compose.override.yml
+
+# Docker Compose con credenciales de Neon — NUNCA versionar
+docker-compose.laboratorio.yml
 fix_plan.py
 
 # Scripts temporales de análisis

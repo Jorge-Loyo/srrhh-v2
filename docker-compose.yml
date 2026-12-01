@@ -39,6 +39,8 @@ services:
       LOG_LEVEL: info
     ports:
       - '3000:3000'
+    volumes:
+      - carga_buffers:/tmp/srrhh-carga-buffers
 
   dotaneitor:
     build:
@@ -60,3 +62,4 @@ services:
 volumes:
   postgres_data:
   dotaneitor_exports:
+  carga_buffers:

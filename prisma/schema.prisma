@@ -1702,27 +1702,32 @@ model DimCargaArchivo {
   sha256    String?        @db.VarChar(64)
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   sesion    DimCargaSesion @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  diffs     DimCargaDiff[]
 
   @@index([sesionId])
   @@map("dim_carga_archivos")
 }
 
 model DimCargaDiff {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sesionId      String         @map("sesion_id") @db.Uuid
-  tablaAfectada String         @map("tabla_afectada") @db.VarChar(50)
-  tipoDiff      TipoDiff       @map("tipo_diff")
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sesionId        String           @map("sesion_id") @db.Uuid
+  /// FK al archivo que originó este diff (nullable: filas previas a esta migración quedan NULL)
+  archivoCargaId  String?          @map("archivo_carga_id") @db.Uuid
+  tablaAfectada   String           @map("tabla_afectada") @db.VarChar(50)
+  tipoDiff        TipoDiff         @map("tipo_diff")
   /// clave primaria de la fila afectada (id_sial_rol, cuil, cod_rep, etc.)
-  clave         String         @db.VarChar(50)
-  campo         String?        @db.VarChar(100)
-  valorAnterior String?        @map("valor_anterior")
-  valorNuevo    String?        @map("valor_nuevo")
-  sesion        DimCargaSesion @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  clave           String           @db.VarChar(200)
+  campo           String?          @db.VarChar(100)
+  valorAnterior   String?          @map("valor_anterior")
+  valorNuevo      String?          @map("valor_nuevo")
+  sesion          DimCargaSesion   @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  archivoCarga    DimCargaArchivo? @relation(fields: [archivoCargaId], references: [id], onDelete: SetNull)
 
   @@index([sesionId])
   @@index([sesionId, tablaAfectada])
   @@index([sesionId, tipoDiff])
   @@index([clave])
+  @@index([archivoCargaId])
   @@map("dim_carga_diffs")
 }
 

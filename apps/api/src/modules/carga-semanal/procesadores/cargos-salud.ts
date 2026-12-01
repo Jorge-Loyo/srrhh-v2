@@ -180,6 +180,7 @@ function advertenciasFila(f: FilaCargo): string[] {
 
 type DiffInput = {
   sesionId: string
+  archivoCargaId?: string
   tablaAfectada: string
   tipoDiff: 'nuevo' | 'modificado' | 'eliminado'
   clave: string
@@ -196,11 +197,12 @@ function diffCampo(
   campo: string,
   anterior: string | null | undefined,
   nuevo: string | null | undefined,
+  archivoCargaId?: string,
 ) {
   const a = anterior ?? null
   const n = nuevo ?? null
   if (a !== n) {
-    acum.push({ sesionId, tablaAfectada: tabla, tipoDiff: 'modificado', clave, campo, valorAnterior: a, valorNuevo: n })
+    acum.push({ sesionId, archivoCargaId, tablaAfectada: tabla, tipoDiff: 'modificado', clave, campo, valorAnterior: a, valorNuevo: n })
   }
 }
 
@@ -211,6 +213,7 @@ const LOTE = 500
 export async function parsearYDiffearCargosSalud(
   sesionId: string,
   buffer: Buffer,
+  archivoId?: string,
 ): Promise<ResumenCargosSalud> {
   // 1. Parsear Excel
   const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true })
@@ -245,6 +248,7 @@ export async function parsearYDiffearCargosSalud(
   const idsEnArchivo = new Set<string>()
   const cuilsVistos = new Set<string>()
   const advertencias: AdvertenciaFila[] = []
+  const archivoCargaId = archivoId
 
   for (const f of filas) {
     idsEnArchivo.add(f.idSialRol)
@@ -256,15 +260,15 @@ export async function parsearYDiffearCargosSalud(
     // dim_puestos
     const actual = mapaActualPuestos.get(f.idSialRol)
     if (!actual) {
-      diffs.push({ sesionId, tablaAfectada: 'dim_puestos', tipoDiff: 'nuevo', clave: f.idSialRol })
+      diffs.push({ sesionId, archivoCargaId, tablaAfectada: 'dim_puestos', tipoDiff: 'nuevo', clave: f.idSialRol })
     } else {
-      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'literal_puesto',    norm(actual.literalPuesto),    f.litPuesto)
+      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'literal_puesto',    norm(actual.literalPuesto),    f.litPuesto, archivoCargaId)
       if (f.especialidad !== null)
-        diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'especialidad',    norm(actual.especialidad),     f.especialidad)
-      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'codigo_registro',   actual.codigoRegistro,         f.codReg)
-      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'cod_rep',           actual.codRep,                 f.codRep)
-      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'situacion_revista', norm(actual.situacionRevista), f.sitRev)
-      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'efector',           actual.hospitalSigla,          f.sigla)
+        diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'especialidad',    norm(actual.especialidad),     f.especialidad, archivoCargaId)
+      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'codigo_registro',   str(actual.codigoRegistro),    f.codReg, archivoCargaId)
+      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'cod_rep',           str(actual.codRep),            f.codRep, archivoCargaId)
+      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'situacion_revista', norm(actual.situacionRevista), f.sitRev, archivoCargaId)
+      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'efector',           str(actual.hospitalSigla),     f.sigla, archivoCargaId)
     }
 
     // dim_personas (primera aparición por CUIL)
@@ -272,11 +276,11 @@ export async function parsearYDiffearCargosSalud(
       cuilsVistos.add(f.cuil)
       const actualP = mapaActualPersonas.get(f.cuil)
       if (!actualP) {
-        diffs.push({ sesionId, tablaAfectada: 'dim_personas', tipoDiff: 'nuevo', clave: f.cuil })
+        diffs.push({ sesionId, archivoCargaId, tablaAfectada: 'dim_personas', tipoDiff: 'nuevo', clave: f.cuil })
       } else {
-        diffCampo(diffs, sesionId, 'dim_personas', f.cuil, 'apellido_nombre', actualP.apellidoNombre, f.apellidoNombre)
-        diffCampo(diffs, sesionId, 'dim_personas', f.cuil, 'mail_laboral',    actualP.mailLaboral,    f.mailLaboral)
-        diffCampo(diffs, sesionId, 'dim_personas', f.cuil, 'telefono',        actualP.telefono,       f.telefono)
+        diffCampo(diffs, sesionId, 'dim_personas', f.cuil, 'apellido_nombre', actualP.apellidoNombre, f.apellidoNombre, archivoCargaId)
+        diffCampo(diffs, sesionId, 'dim_personas', f.cuil, 'mail_laboral',    actualP.mailLaboral,    f.mailLaboral, archivoCargaId)
+        diffCampo(diffs, sesionId, 'dim_personas', f.cuil, 'telefono',        actualP.telefono,       f.telefono, archivoCargaId)
       }
     }
   }
@@ -284,7 +288,7 @@ export async function parsearYDiffearCargosSalud(
   // Puestos eliminados (estaban en BD, ya no están en el archivo)
   for (const id of mapaActualPuestos.keys()) {
     if (!idsEnArchivo.has(id)) {
-      diffs.push({ sesionId, tablaAfectada: 'dim_puestos', tipoDiff: 'eliminado', clave: id })
+      diffs.push({ sesionId, archivoCargaId, tablaAfectada: 'dim_puestos', tipoDiff: 'eliminado', clave: id })
     }
   }
 
@@ -318,14 +322,14 @@ export async function parsearYDiffearCargosSalud(
 
   for (const id of idsNuevosPuestos) {
     diffs.push({
-      sesionId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'nuevo', clave: id,
+      sesionId, archivoCargaId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'nuevo', clave: id,
       campo: 'fecha_desde', valorAnterior: null, valorNuevo: new Date().toISOString().slice(0, 10),
     })
   }
   for (const id of idsEliminadosPuestos) {
     if (mapaActividadesAbiertas.has(id)) {
       diffs.push({
-        sesionId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'eliminado', clave: id,
+        sesionId, archivoCargaId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'eliminado', clave: id,
         campo: 'fecha_hasta', valorAnterior: null, valorNuevo: new Date().toISOString().slice(0, 10),
       })
     }
@@ -382,7 +386,7 @@ async function bulkUpsertPuestos(filas: FilaCargo[], fechaCorte: Date): Promise<
       ${f.escritorio}, ${f.pouDesde}, ${f.dia}, ${f.docResp}, ${fechaCorte},
       (SELECT sigla FROM dim_efectores WHERE sigla = ${f.sigla} LIMIT 1)
     )`)
-    await prisma.$executeRaw`
+    const q = Prisma.sql`
       INSERT INTO dim_puestos
         (id_sial_rol, literal_puesto, especialidad, codigo_registro, cod_rep,
          desc_rep, jcat, situacion_revista, puesto_desde, puesto_hasta,
@@ -411,6 +415,8 @@ async function bulkUpsertPuestos(filas: FilaCargo[], fechaCorte: Date): Promise<
         doc_resp           = EXCLUDED.doc_resp,
         padron_exist       = EXCLUDED.padron_exist
     `
+    const affected = await prisma.$executeRaw(q)
+    if (i === 0) console.log(`[bulkUpsertPuestos] lote 0: ${lote.length} filas enviadas, ${affected} affected`)
   }
 }
 
@@ -428,7 +434,7 @@ async function bulkUpsertPersonas(filas: FilaCargo[], fechaCorte: Date): Promise
       ${f.telefono}, ${f.mailPersonal}, ${f.mailLaboral},
       ${f.domicilio}, ${f.localidad}, ${f.provincia}, ${f.saludPrimerCargo}, ${true}
     )`)
-    await prisma.$executeRaw`
+    await prisma.$executeRaw(Prisma.sql`
       INSERT INTO dim_personas
         (cuil, apellido_nombre, fecha_nacimiento, sexo,
          telefono, mail_personal, mail_laboral,
@@ -446,7 +452,7 @@ async function bulkUpsertPersonas(filas: FilaCargo[], fechaCorte: Date): Promise
         provincia          = EXCLUDED.provincia,
         salud_1er_cargo    = EXCLUDED.salud_1er_cargo,
         activo             = true
-    `
+    `)
   }
 }
 

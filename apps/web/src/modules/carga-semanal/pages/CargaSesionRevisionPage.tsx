@@ -136,18 +136,18 @@ function TabResumen({
     if (modPorClave.size > 0) r.puestosModificados = modPorClave.size
     if (tipo === 'bajas_salud') {
       cards = [
-        { label: 'Puestos modificados', valor: r.puestosModificados, color: 'text-yellow-700 bg-yellow-50' },
-        { label: 'Cierre de puestos',   valor: r.actividadesCerrar,  color: 'text-orange-700 bg-orange-50' },
+        { label: 'Puestos modificados',                       valor: r.puestosModificados, color: 'text-yellow-700 bg-yellow-50', desc: 'Puestos con cambios respecto a la carga anterior' },
+        { label: 'Puestos con baja activa (cierre en Hechos)', valor: r.actividadesCerrar,  color: 'text-orange-700 bg-orange-50', desc: 'Puestos que figuran como baja en el archivo y tenían actividad abierta en dim_actividad_hechos' },
       ]
     } else {
       cards = [
-        { label: 'Puestos nuevos',                valor: r.puestosNuevos,         color: 'text-green-700 bg-green-50' },
-        { label: 'Puestos modificados',           valor: r.puestosModificados,     color: 'text-yellow-700 bg-yellow-50' },
-        { label: 'Puestos bajados del padrón',    valor: r.puestosEliminados,      color: 'text-red-700 bg-red-50' },
-        { label: 'Personas nuevas',               valor: r.personasNuevas,         color: 'text-blue-700 bg-blue-50' },
-        { label: 'Nuevos registros en Hechos',    valor: r.actividadesAbrir,       color: 'text-emerald-700 bg-emerald-50' },
-        { label: 'Cierre de puestos',             valor: r.actividadesCerrar,      color: 'text-orange-700 bg-orange-50' },
-        ...(r.sinActividadPrevia > 0 ? [{ label: 'Sin actividad previa', valor: r.sinActividadPrevia, color: 'text-gray-700 bg-gray-100' }] : []),
+        { label: 'Puestos nuevos',                                    valor: r.puestosNuevos,     color: 'text-green-700 bg-green-50',   desc: 'Puestos que aparecen por primera vez en el padrón' },
+        { label: 'Puestos modificados',                               valor: r.puestosModificados, color: 'text-yellow-700 bg-yellow-50', desc: 'Puestos con cambios en algún campo respecto a la carga anterior' },
+        { label: 'Puestos bajados del padrón',                        valor: r.puestosEliminados,  color: 'text-red-700 bg-red-50',       desc: 'Puestos que estaban en la carga anterior y ya no aparecen en este archivo' },
+        { label: 'Personas nuevas',                                   valor: r.personasNuevas,     color: 'text-blue-700 bg-blue-50',     desc: 'CUILs que no existían en dim_personas' },
+        { label: 'Nuevos registros en Hechos',                        valor: r.actividadesAbrir,   color: 'text-emerald-700 bg-emerald-50', desc: 'Puestos nuevos que abrirán una actividad en dim_actividad_hechos' },
+        { label: 'Puestos bajados con actividad abierta (a cerrar)',  valor: r.actividadesCerrar,  color: 'text-orange-700 bg-orange-50', desc: 'Puestos eliminados del padrón que tenían actividad abierta — se cerrará su fecha_hasta' },
+        ...(r.sinActividadPrevia > 0 ? [{ label: 'Bajados sin actividad previa', valor: r.sinActividadPrevia, color: 'text-gray-700 bg-gray-100', desc: 'Puestos eliminados que nunca tuvieron actividad registrada en Hechos' }] : []),
       ]
     }
   } else if ((tipo === 'arbol' || tipo === 'ocupacion_pou') && res) {
@@ -175,7 +175,7 @@ function TabResumen({
       {cards.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {cards.map((c) => (
-            <div key={c.label} className={`rounded-lg p-3 ${c.color}`}>
+            <div key={c.label} className={`rounded-lg p-3 ${c.color}`} title={(c as any).desc}>
               <p className="text-2xl font-bold tabular-nums">{c.valor.toLocaleString('es-AR')}{c.sufijo ?? ''}</p>
               <p className="text-xs mt-0.5">{c.label}</p>
             </div>
