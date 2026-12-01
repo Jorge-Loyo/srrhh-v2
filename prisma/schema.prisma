@@ -1799,6 +1799,9 @@ model DimCargaPadronSnapshot {
 // DIM INCIDENCIAS Y CONCURSOS
 // =============================================================================
 
+// Índice único parcial solo en SQL (Prisma no puede expresarlo):
+// dim_incidencias_tipo_rol_pendiente_key ON (tipo, id_sial_rol) WHERE estado = 'pendiente' AND id_sial_rol IS NOT NULL
+// Ver prisma/migrations/20261217000000_dim_incidencias_unico_pendiente.
 model DimIncidencia {
   id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tipo           DimTipoIncidencia
