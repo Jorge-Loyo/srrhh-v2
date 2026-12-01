@@ -1,7 +1,7 @@
-import { Fragment, useState, useEffect } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import type { SolicitudAlta, SolicitudAltaEstado, PuestoCatalogoEspecialidad, Etiqueta, PersonaListItem } from '@srrhh/types'
+import type { SolicitudAlta, SolicitudAltaEstado, PuestoCatalogoEspecialidad, Etiqueta } from '@srrhh/types'
 import { apiClient } from '@/shared/lib/api-client'
 import { useHospitales, useEscalafonesPorTipoAlta, usePuestosCargoNormalizados, useEspecialidadesDePuestoId } from '@/shared/hooks/useCatalogos'
 import { hospitalLabel } from '@/shared/lib/hospitalLabel'
@@ -13,6 +13,7 @@ import { resolverSeleccionAlta } from '../lib/altaSelector'
 import { especialidadesPermitidasAlta } from '../lib/especialidadesAlta'
 import { useEtiquetas } from '@/shared/hooks/useEtiquetas'
 import { useSolicitudesAlta, useCreateSolicitudesAltaBatch, descargarPdfGrupo, useValidarSolicitudAlta } from '../hooks/useSolicitudesAlta'
+import { useTransferencias, useDeclararTransferencia, useConfirmarTransferencia, useEliminarTransferencia, type TransferenciaDeclarada } from '../hooks/useTransferencias'
 import { EtiquetasChips } from '@/shared/components/EtiquetaChip'
 import { filasPorCargo, solicitudMatcheaEtiqueta, etiquetasDeSolicitudes } from '../lib/historicoCargos'
 import { agruparPorExpediente, type EstadoGrupo, type GrupoExpediente } from '../lib/agruparPorExpediente'
@@ -2046,80 +2047,23 @@ interface ResumenEnvio {
 }
 
 // ── Transferencias ──────────────────────────────────────────────────────────
-// El usuario declara transferencias (nombre, apellido, sigla origen, sigla
-// destino, CUIL). Se guardan en localStorage. La tabla consulta el padrón por
-// CUIL; cuando aparece → notificación + botón Confirmar que crea la SolicitudAlta
-// con esTransferencia:true (se aprueba directamente sin pasar por el director).
-
-interface TransferenciaDeclarada {
-  id: string
-  apellido: string
-  nombre: string
-  cuil: string
-  siglaOrigen: string
-  siglaDestino: string
-  declaradaAt: string
-  // Datos del cargo destino (para la solicitud)
-  hospitalId?: string
-  escalafonId?: string
-  puestoCargoId?: string
-}
-
-function normalizarCuil(cuil: string): string {
-  return cuil.replace(/[^0-9]/g, '')
-}
-
-// Fila de la tabla: consulta el padrón por CUIL y muestra el estado
-function FilaTransferencia({
-  t,
-  onEliminar,
-  onConfirmada,
-}: {
-  t: TransferenciaDeclarada
-  onEliminar: () => void
-  onConfirmada: () => void
-}) {
-  const cuil = normalizarCuil(t.cuil)
-  const [confirmando, setConfirmando] = useState(false)
-  const [errorConf, setErrorConf] = useState<string | null>(null)
-  const crearLote = useCreateSolicitudesAltaBatch()
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['persona-padron-cuil', cuil],
-    queryFn: async () => {
-      const res = await apiClient.get<{ data: PersonaListItem[] }>('/api/v1/personas', {
-        params: { search: cuil, limit: 5 },
-      })
-      return res.data.data
-    },
-    enabled: cuil.length >= 10,
-    refetchInterval: 60_000, // re-consulta cada minuto
-  })
-
-  const persona = data?.find((p) => normalizarCuil(p.cuil) === cuil) ?? null
-  const enPadron = !!persona
-
-  async function confirmar() {
-    if (!persona || !t.hospitalId || !t.escalafonId || !t.puestoCargoId) return
-    setConfirmando(true); setErrorConf(null)
-    try {
-      await crearLote.mutateAsync({
-        items: [{
-          hospitalId:      t.hospitalId,
-          escalafonId:     t.escalafonId,
-          puestoCargoId:   t.puestoCargoId,
-          esTransferencia: true,
-          expediente:      `Transferencia ${t.siglaOrigen} → ${t.siglaDestino}`,
-        }],
-      })
-      onConfirmada()
-    } catch (err) {
-      setErrorConf(getApiErrorMessage(err))
-    } finally {
-      setConfirmando(false)
-    }
+// El usuario declara transferencias (apellido, nombre, CUIL, sigla origen y
+// destino). Se guardan en el backend (dim_transferencias_declaradas). Cuando una
+// carga semanal trae ese CUIL en la sigla destino, el backend la marca "apareció
+// en padrón" y el botón "Crear cargo" lo crea en dim_cargos con su código.
+// Fila de la tabla: muestra el estado devuelto por el backend
+function FilaTransferencia({ t }: { t: TransferenciaDeclarada }) {
+  const confirmar = useConfirmarTransferencia()
+  const eliminar  = useEliminarTransferencia()
+  const [errorAccion, setErrorAccion] = useState<string | null>(null)
+  async function onConfirmar() {
+    setErrorAccion(null)
+    try { await confirmar.mutateAsync(t.id) } catch (err) { setErrorAccion(getApiErrorMessage(err)) }
   }
-
+  async function onEliminar() {
+    setErrorAccion(null)
+    try { await eliminar.mutateAsync(t.id) } catch (err) { setErrorAccion(getApiErrorMessage(err)) }
+  }
   return (
     <tr className="hover:bg-gray-50">
       <td className="px-4 py-3">
@@ -2130,14 +2074,19 @@ function FilaTransferencia({
       <td className="px-4 py-3 text-sm text-gray-600">{t.siglaDestino}</td>
       <td className="px-4 py-3 text-xs text-gray-400">{t.declaradaAt.slice(0, 10)}</td>
       <td className="px-4 py-3">
-        {isLoading ? (
-          <span className="text-xs text-gray-400">Consultando padrón...</span>
-        ) : enPadron ? (
+        {t.estado === 'confirmada' ? (
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+              <span>✔</span> Cargo creado
+            </span>
+            <span className="font-mono text-xs text-gray-600">{t.codigoCargo}</span>
+          </div>
+        ) : t.enPadron ? (
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">
-              <span>●</span> En padrón
+              <span>●</span> Apareció en padrón
             </span>
-            <span className="text-xs text-gray-500 truncate max-w-[160px]">{persona.apellidoNombre}</span>
+            {t.aparecioEnPadronAt && <span className="text-xs text-gray-500">{t.aparecioEnPadronAt.slice(0, 10)}</span>}
           </div>
         ) : (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-500">
@@ -2147,28 +2096,25 @@ function FilaTransferencia({
       </td>
       <td className="px-4 py-3">
         <div className="flex items-center justify-end gap-2">
-          {enPadron && t.hospitalId && t.escalafonId && t.puestoCargoId && (
-            <button
-              type="button"
-              onClick={confirmar}
-              disabled={confirmando}
-              className="btn-primary text-xs px-3 py-1 disabled:opacity-40"
-            >
-              {confirmando ? 'Confirmando...' : 'Confirmar transferencia'}
+          {t.estado === 'en_padron' && (
+            <button type="button" onClick={onConfirmar} disabled={confirmar.isPending}
+              className="btn-primary text-xs px-3 py-1 disabled:opacity-40">
+              {confirmar.isPending ? 'Creando...' : 'Crear cargo'}
             </button>
           )}
-          {errorConf && <span className="text-xs text-red-500">{errorConf}</span>}
-          <button type="button" onClick={onEliminar}
-            className="text-gray-300 hover:text-red-400 text-lg leading-none transition-colors">×</button>
+          {errorAccion && <span className="text-xs text-red-500">{errorAccion}</span>}
+          {t.estado !== 'confirmada' && (
+            <button type="button" onClick={onEliminar} disabled={eliminar.isPending}
+              className="text-gray-300 hover:text-red-400 text-lg leading-none transition-colors">×</button>
+          )}
         </div>
       </td>
     </tr>
   )
 }
-
 // Formulario para declarar una nueva transferencia
-function FormTransferencia({ onAgregar, onCancelar }: {
-  onAgregar: (t: TransferenciaDeclarada) => void
+function FormTransferencia({ onCreada, onCancelar }: {
+  onCreada: () => void
   onCancelar: () => void
 }) {
   const [apellido, setApellido] = useState('')
@@ -2176,37 +2122,25 @@ function FormTransferencia({ onAgregar, onCancelar }: {
   const [cuil, setCuil] = useState('')
   const [siglaOrigen, setSiglaOrigen] = useState('')
   const [siglaDestino, setSiglaDestino] = useState('')
-  // Cargo destino (opcional — si no se completa, el botón Confirmar no aparece)
-  const [hospitalId, setHospitalId] = useState('')
-  const [escalafonId, setEscalafonId] = useState('')
-  const [puestoCargoId, setPuestoCargoId] = useState('')
-  const { data: hospitales = [] } = useHospitales()
-  const { data: escalafones = [] } = useEscalafonesPorTipoAlta('pof')
-  const { data: puestosCatalogo = [] } = usePuestosCargoNormalizados(
-    escalafonId || undefined, 'ambos',
-  )
-
-  const valido = apellido.trim() && nombre.trim() && normalizarCuil(cuil).length >= 10 && siglaOrigen.trim() && siglaDestino.trim()
-
-  function handleAgregar() {
+  const [error, setError] = useState<string | null>(null)
+  const declarar = useDeclararTransferencia()
+  const valido = apellido.trim() && nombre.trim() && cuil.replace(/[^0-9]/g, '').length === 11 && siglaOrigen.trim() && siglaDestino.trim()
+  async function handleAgregar() {
     if (!valido) return
-    onAgregar({
-      id:           crypto.randomUUID(),
-      apellido:     apellido.trim(),
-      nombre:       nombre.trim(),
-      cuil:         cuil.trim(),
-      siglaOrigen:  siglaOrigen.trim().toUpperCase(),
-      siglaDestino: siglaDestino.trim().toUpperCase(),
-      declaradaAt:  new Date().toISOString(),
-      hospitalId:   hospitalId || undefined,
-      escalafonId:  escalafonId || undefined,
-      puestoCargoId: puestoCargoId || undefined,
-    })
-    setApellido(''); setNombre(''); setCuil('')
-    setSiglaOrigen(''); setSiglaDestino('')
-    setHospitalId(''); setEscalafonId(''); setPuestoCargoId('')
+    setError(null)
+    try {
+      await declarar.mutateAsync({
+        apellido:     apellido.trim(),
+        nombre:       nombre.trim(),
+        cuil:         cuil.trim(),
+        siglaOrigen:  siglaOrigen.trim().toUpperCase(),
+        siglaDestino: siglaDestino.trim().toUpperCase(),
+      })
+      onCreada()
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    }
   }
-
   return (
     <div className="border border-gray-200 rounded-lg bg-gray-50 p-5 space-y-4">
       <div className="flex items-start gap-3">
@@ -2252,62 +2186,19 @@ function FormTransferencia({ onAgregar, onCancelar }: {
         </div>
       </div>
 
-      {/* Cargo destino (opcional — necesario para confirmar) */}
-      <details className="group">
-        <summary className="cursor-pointer text-xs font-semibold text-secondary hover:text-secondary-dark select-none">
-          ▶ Cargo destino (necesario para confirmar la transferencia)
-        </summary>
-        <div className="mt-3 grid grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Repartición destino</label>
-            <select value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setEscalafonId(''); setPuestoCargoId('') }}
-              className="h-9 input w-full text-sm">
-              <option value="">Seleccionar...</option>
-              {hospitales.map((h) => <option key={h.id} value={h.id}>{hospitalLabel(h)}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Carrera</label>
-            <select value={escalafonId} onChange={(e) => { setEscalafonId(e.target.value); setPuestoCargoId('') }}
-              className="h-9 input w-full text-sm" disabled={!hospitalId}>
-              <option value="">Seleccionar...</option>
-              {escalafones.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Puesto</label>
-            <select value={puestoCargoId} onChange={(e) => setPuestoCargoId(e.target.value)}
-              className="h-9 input w-full text-sm" disabled={!escalafonId}>
-              <option value="">Seleccionar...</option>
-              {puestosCatalogo.map((p) => <option key={p.id} value={p.id}>{capitalizar(p.nombre)}</option>)}
-            </select>
-          </div>
-        </div>
-      </details>
-
+      {error && <p className="text-xs text-red-500">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancelar} className="btn-outline">Cancelar</button>
-        <button type="button" onClick={handleAgregar} disabled={!valido}
-          className="btn-primary disabled:opacity-40">Agregar transferencia</button>
+        <button type="button" onClick={handleAgregar} disabled={!valido || declarar.isPending}
+          className="btn-primary disabled:opacity-40">{declarar.isPending ? 'Guardando...' : 'Agregar transferencia'}</button>
       </div>
     </div>
   )
 }
-
 // Pestaña completa de transferencias
-function TabTransferencias({
-  transferencias,
-  onAgregar,
-  onEliminar,
-  onConfirmada,
-}: {
-  transferencias: TransferenciaDeclarada[]
-  onAgregar: (t: TransferenciaDeclarada) => void
-  onEliminar: (id: string) => void
-  onConfirmada: (id: string) => void
-}) {
+function TabTransferencias() {
+  const { data: transferencias = [], isLoading } = useTransferencias()
   const [formAbierto, setFormAbierto] = useState(false)
-
   return (
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between">
@@ -2325,12 +2216,14 @@ function TabTransferencias({
 
       {formAbierto && (
         <FormTransferencia
-          onAgregar={(t) => { onAgregar(t); setFormAbierto(false) }}
+          onCreada={() => setFormAbierto(false)}
           onCancelar={() => setFormAbierto(false)}
         />
       )}
 
-      {transferencias.length === 0 ? (
+      {isLoading ? (
+        <p className="text-sm text-gray-400">Cargando transferencias...</p>
+      ) : transferencias.length === 0 ? (
         <div className="rounded-xl border-2 border-dashed border-gray-200 p-10 text-center">
           <p className="text-sm text-gray-400">No hay transferencias declaradas.</p>
           <p className="text-xs text-gray-300 mt-1">Usá el botón "+ Nueva transferencia" para agregar.</p>
@@ -2353,8 +2246,6 @@ function TabTransferencias({
                 <FilaTransferencia
                   key={t.id}
                   t={t}
-                  onEliminar={() => onEliminar(t.id)}
-                  onConfirmada={() => onConfirmada(t.id)}
                 />
               ))}
             </tbody>
@@ -2363,10 +2254,10 @@ function TabTransferencias({
       )}
 
       <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800">
-        <strong>¿Cómo funciona?</strong> Las transferencias declaradas se guardan localmente.
-        Cada minuto se consulta el padrón por CUIL. Cuando la persona aparece, el estado cambia a
-        <span className="mx-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold">● En padrón</span>
-        y podés confirmar la transferencia para asignarle un código de cargo.
+        <strong>¿Cómo funciona?</strong> Las transferencias declaradas se guardan en el servidor.
+        Al confirmar la carga semanal del padrón, se busca el CUIL en la sigla destino. Cuando aparece, el estado cambia a
+        <span className="mx-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold">● Apareció en padrón</span>
+        y podés crear su cargo, que recibe su código de cargo.
       </div>
     </div>
   )
@@ -2384,13 +2275,6 @@ export function AltaCargosPage() {
   const [filtroEstado, setFiltroEstado] = useState<SolicitudAltaEstado | ''>('')
   const [confirmacion, setConfirmacion] = useState<ResumenEnvio | null>(null)
   const [nodoOrg, setNodoOrg] = useState<{ sigla: string; nodoId: string; nodoPath: string } | null>(null)
-  const [transferencias, setTransferencias] = useState<TransferenciaDeclarada[]>(() => {
-    try { return JSON.parse(localStorage.getItem('srrhh_transferencias') ?? '[]') } catch { return [] }
-  })
-
-  useEffect(() => {
-    localStorage.setItem('srrhh_transferencias', JSON.stringify(transferencias))
-  }, [transferencias])
 
   // S13-D: historial ahora lista SolicitudAlta (con estado pendiente/aprobada/
   // rechazada) — el Cargo real recién existe cuando el director aprueba.
@@ -2618,12 +2502,7 @@ export function AltaCargosPage() {
 
         {/* Contenido pestaña Transferencia */}
         {tab === 'transferencia' && (
-          <TabTransferencias
-            transferencias={transferencias}
-            onAgregar={(t) => setTransferencias((prev) => [...prev, t])}
-            onEliminar={(id) => setTransferencias((prev) => prev.filter((t) => t.id !== id))}
-            onConfirmada={(id) => setTransferencias((prev) => prev.filter((t) => t.id !== id))}
-          />
+          <TabTransferencias />
         )}
       </div>
 
