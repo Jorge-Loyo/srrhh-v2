@@ -377,6 +377,11 @@ export interface FilaCamposCambiados {
 }
 
 export interface FilaBloqueado extends PuestoResumen {
+  codRep: string | null
+  descRep: string | null
+  jcat: string | null
+  docRespaldAlta: string | null
+  motivoBaja: string | null
   efector: { nombre: string | null } | null
   carrera: { litCodReg: string | null } | null
 }

@@ -8,6 +8,7 @@ import {
   type PaginaAnalisis,
   type SesionesComparadas,
   type CambioCampo,
+  type FilaBloqueado,
 } from '../hooks/useDimIncidencias'
 
 function fecha(d: string | null | undefined) {
@@ -167,28 +168,75 @@ function BotonCopiar({ texto }: { texto: string }) {
   )
 }
 
+function CampoDetalle({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{label}</p>
+      <p className="text-sm text-gray-800 mt-0.5 break-words">{value || <span className="text-gray-300">—</span>}</p>
+    </div>
+  )
+}
+
+function PanelBloqueado({ puesto, onClose }: { puesto: FilaBloqueado; onClose: () => void }) {
+  return (
+    <aside className="w-96 shrink-0 border-l bg-white overflow-y-auto">
+      <div className="flex items-start justify-between gap-2 p-4 border-b">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-red-600 uppercase tracking-wide">Puesto bloqueado</p>
+          <p className="text-sm font-semibold text-gray-900 truncate">{puesto.literalPuesto ?? puesto.idSialRol}</p>
+          <p className="font-mono text-xs text-gray-500">{puesto.idSialRol}</p>
+        </div>
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none" aria-label="Cerrar">×</button>
+      </div>
+      <div className="p-4 space-y-4">
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-2">
+          <CampoDetalle label="Bloqueado desde" value={fecha(puesto.bloqDesde)} />
+          <CampoDetalle label="Motivo del bloqueo" value={puesto.blMotivo ?? 'Sin motivo registrado'} />
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <CampoDetalle label="Efector" value={<>{puesto.hospitalSigla}{puesto.efector?.nombre && <span className="text-gray-400"> · {puesto.efector.nombre}</span>}</>} />
+          <CampoDetalle label="Carrera" value={puesto.codigoRegistro ? `CR ${puesto.codigoRegistro}${puesto.carrera?.litCodReg ? ` · ${puesto.carrera.litCodReg}` : ''}` : null} />
+          <CampoDetalle label="Especialidad" value={puesto.especialidad} />
+          <CampoDetalle label="JCAT" value={puesto.jcat} />
+          <CampoDetalle label="Situación de revista" value={puesto.situacionRevista} />
+          <CampoDetalle label="Puesto desde" value={fecha(puesto.puestoDesde)} />
+          <CampoDetalle label="Cod. repartición" value={puesto.codRep} />
+          <CampoDetalle label="Repartición" value={puesto.descRep} />
+          <CampoDetalle label="Doc. de alta" value={puesto.docRespaldAlta} />
+        </div>
+        <BotonCopiar texto={puesto.idSialRol} />
+      </div>
+    </aside>
+  )
+}
+
 export function TabBloqueados({ filtros, onPage }: PropsTab) {
   const q = useBloqueados(filtros)
+  const [seleccionado, setSeleccionado] = useState<FilaBloqueado | null>(null)
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
-      <p className="px-4 py-2 text-xs text-gray-500 border-b">Puestos activos con bloqueo vigente.</p>
+      <p className="px-4 py-2 text-xs text-gray-500 border-b">Puestos activos con bloqueo vigente. Tocá una fila para ver el detalle del puesto.</p>
+      <div className="flex flex-1 overflow-hidden">
       <div className="flex-1 overflow-auto">
         <Estado cargando={q.isLoading} error={q.isError} vacio={!!q.data && !q.data.rows.length} mensajeVacio="No hay puestos bloqueados con estos filtros." />
         {!!q.data?.rows.length && (
           <Tabla cabeceras={['id_sial_rol', 'Puesto', 'Carrera', 'Efector', 'Bloqueado desde', 'Motivo', '']}>
             {q.data.rows.map((r) => (
-              <tr key={r.idSialRol} className="hover:bg-gray-50">
+              <tr key={r.idSialRol} onClick={() => setSeleccionado((p) => (p?.idSialRol === r.idSialRol ? null : r))}
+                className={`cursor-pointer hover:bg-gray-50 ${seleccionado?.idSialRol === r.idSialRol ? 'bg-blue-50' : ''}`}>
                 <td className="px-3 py-2 font-mono text-xs">{r.idSialRol}</td>
                 <td className="px-3 py-2">{r.literalPuesto ?? '—'}{r.especialidad && <span className="text-gray-400"> · {r.especialidad}</span>}</td>
                 <td className="px-3 py-2 text-xs text-gray-600">{r.codigoRegistro ? `CR ${r.codigoRegistro}` : '—'}{r.carrera?.litCodReg && <span className="text-gray-400"> · {r.carrera.litCodReg}</span>}</td>
                 <td className="px-3 py-2 text-xs"><span className="font-mono">{r.hospitalSigla ?? '—'}</span>{r.efector?.nombre && <span className="text-gray-400"> · {r.efector.nombre}</span>}</td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap">{fecha(r.bloqDesde)}</td>
                 <td className="px-3 py-2 text-xs text-gray-700">{r.blMotivo ?? <span className="text-gray-400">Sin motivo registrado</span>}</td>
-                <td className="px-3 py-2 text-right"><BotonCopiar texto={r.idSialRol} /></td>
+                <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}><BotonCopiar texto={r.idSialRol} /></td>
               </tr>
             ))}
           </Tabla>
         )}
+      </div>
+      {seleccionado && <PanelBloqueado puesto={seleccionado} onClose={() => setSeleccionado(null)} />}
       </div>
       {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
     </div>
