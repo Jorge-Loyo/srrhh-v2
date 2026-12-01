@@ -58,7 +58,12 @@ export const dimCargosQuerySchema = z.object({
   efector:          z.string().trim().min(1).optional(),
   codigoRegistro:   z.string().trim().min(1).optional(),
   estado:           z.string().trim().min(1).optional(),
+  /** Código exacto (cargo preseleccionado desde una baja): no aplica el filtro de estado por defecto. */
+  codigoCargo:      z.string().trim().min(1).optional(),
   search:           z.string().trim().min(2).optional(),
+  personaSearch:    z.string().trim().min(2).optional(),
+  puesto:           z.string().trim().min(1).optional(),
+  especialidad:     z.string().trim().min(1).optional(),
   situacionRevista: z.string().trim().min(1).optional(),
   soloVacantes:     z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 })

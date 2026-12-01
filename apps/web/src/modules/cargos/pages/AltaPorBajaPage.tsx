@@ -31,12 +31,15 @@ export function AltaPorBajaPage() {
   const [codigoRegistro, setCodigoRegistro]   = useState('')
   const [estadoFiltro, setEstadoFiltro]       = useState('')
   const [modalOrigenAbierto, setModalOrigen]  = useState(false)
+  // B-17: cargo de la baja desde la que se abrió "Gestión de Cargos" (se precarga en el wizard)
+  const [codigoCargoBaja, setCodigoCargoBaja] = useState('')
   const [page, setPage]                       = useState(1)
   const navigate = useNavigate()
 
   function elegirOrigen(valor: string) {
     setModalOrigen(false)
-    navigate(`/cargos/baja/nueva?origen=${encodeURIComponent(valor)}`)
+    const pre = codigoCargoBaja && valor !== 'Retención de Cargo' ? `&codigoCargo=${encodeURIComponent(codigoCargoBaja)}` : ''
+    navigate(`/cargos/baja/nueva?origen=${encodeURIComponent(valor)}${pre}`)
   }
 
   const { data, isLoading, isError } = useDimIncidencias({
@@ -59,7 +62,7 @@ export function AltaPorBajaPage() {
       <div className="bg-white rounded-lg shadow-sm p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="font-primary text-xl font-bold text-gray-900">Bajas históricas</h1>
-          <button className="btn-outline" onClick={() => setModalOrigen(true)}>
+          <button className="btn-outline" onClick={() => { setCodigoCargoBaja(''); setModalOrigen(true) }}>
             Gestión de Cargos
           </button>
         </div>
@@ -156,6 +159,7 @@ export function AltaPorBajaPage() {
                 <th className="px-4 py-3 font-semibold">Especialidad</th>
                 <th className="px-4 py-3 font-semibold">Concurso</th>
                 <th className="px-4 py-3 font-semibold">Estado</th>
+                <th className="px-4 py-3 font-semibold"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -188,6 +192,16 @@ export function AltaPorBajaPage() {
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO_INCIDENCIA[inc.estado]}`}>
                       {LABEL_ESTADO_INCIDENCIA[inc.estado]}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {inc.estado === 'pendiente' && inc.codigoCargo && (
+                      <button
+                        className="btn-outline text-xs whitespace-nowrap"
+                        onClick={() => { setCodigoCargoBaja(inc.codigoCargo ?? ''); setModalOrigen(true) }}
+                      >
+                        Gestión de cargo
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

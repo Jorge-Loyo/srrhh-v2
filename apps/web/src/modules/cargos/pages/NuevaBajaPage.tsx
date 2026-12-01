@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react'
 import { useNavigate, Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
-import { useHospitales, useCodigosRegistro } from '@/shared/hooks/useCatalogos'
 import { escalafonLabel } from '@/shared/lib/escalafonLabel'
 import { hospitalLabel } from '@/shared/lib/hospitalLabel'
-import type { Baja, Cargo, CargoDetail, PaginatedResponse } from '@srrhh/types'
+import type { Baja, Cargo, CargoDetail, CodigoRegistro, Hospital, PaginatedResponse } from '@srrhh/types'
+import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
+import { buscarCargosDim, crearAltaPorBajaDim, type CargoDim } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 import {
   OPCIONES_ORIGEN, OPCIONES_MOTIVO_BAJA,
   CEETPS_CODIGOS, origenToMotivoConcurso,
@@ -19,13 +20,69 @@ import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 
 type Paso = 1 | 2 | 3
 
+// B-17: el flujo con concurso (Alta por Baja / Cobertura Dotación) busca en dim_cargos. Las bajas sin
+// concurso, la edición de borradores y Retención de Cargo siguen con el buscador legacy (deuda: FEAT-004
+// y destino de la tabla `bajas`). El modal y el formulario trabajan sobre esta vista común.
+interface FilaCargo {
+  key: string
+  codigo: string
+  idSial: string | null
+  sigla: string
+  puesto: string
+  especialidad: string
+  persona: string
+  personaDeBaja: boolean
+  enValidacion: boolean
+  subEstado: 'ocupado' | 'concurso' | 'vacante'
+  legacy?: Cargo
+  dim?: CargoDim
+}
+
+function filaLegacy(c: Cargo): FilaCargo {
+  const sub = c.subEstado ?? (c.ocupado ? 'ocupado' : 'vacante')
+  return {
+    key: c.id,
+    codigo: c.codigo ?? '',
+    idSial: c.idSial ?? null,
+    sigla: c.hospital?.sigla ?? '',
+    puesto: c.literalPuesto ?? '',
+    especialidad: c.especialidadPuesto?.nombre ?? c.especialidadLegacy ?? c.especialidad ?? '',
+    persona: c.personaOcupante?.apellidoNombre ?? '',
+    personaDeBaja: false,
+    enValidacion: c.estado === 'validacion_vacante',
+    subEstado: sub === 'ocupado' ? 'ocupado' : sub === 'concurso' ? 'concurso' : 'vacante',
+    legacy: c,
+  }
+}
+
+function filaDim(c: CargoDim): FilaCargo {
+  const sub = (c.subEstado ?? '').toLowerCase()
+  return {
+    key: c.codigoCargo,
+    codigo: c.codigoCargo,
+    idSial: c.ocupante?.idSialRol ?? null,
+    sigla: c.efector ?? '',
+    puesto: c.puesto ?? '',
+    especialidad: c.especialidad ?? '',
+    persona: c.ocupante?.apellidoNombre ?? '',
+    personaDeBaja: !!c.ocupante && !c.ocupante.vigente,
+    enValidacion: (c.estado ?? '').toLowerCase().startsWith('en validaci'),
+    subEstado: sub === 'ocupado' ? 'ocupado' : sub === 'concurso' ? 'concurso' : 'vacante',
+    dim: c,
+  }
+}
+
 function ModalBuscarCargo({
   origen,
+  modoDim,
   onSeleccionar,
+  onSeleccionarDim,
   onCerrar,
 }: {
   origen: string
+  modoDim: boolean
   onSeleccionar: (c: Cargo) => void
+  onSeleccionarDim: (c: CargoDim) => void
   onCerrar: () => void
 }) {
   // Modo "Cobertura Dotación": se buscan cargos VACANTES (sin ocupante), que
@@ -51,8 +108,26 @@ function ModalBuscarCargo({
   // Cobertura Dotación: la carrera se elige entre los códigos válidos para
   // estos concursos (37 y 23). Default = 37.
   const [codigoCobertura, setCodigoCobertura] = useState('37')
-  const { data: hospitales } = useHospitales()
-  const { data: codigosRegistro } = useCodigosRegistro()
+  // Catálogos: en modo dim salen de dim_efectores / dim_carreras (id = sigla / código de registro);
+  // en modo legacy, de los catálogos de siempre (solo se piden en ese modo).
+  const { data: hospitalesLegacy } = useQuery({
+    queryKey: ['hospitales'],
+    enabled: !modoDim,
+    queryFn: async () => (await apiClient.get<{ data: Hospital[] }>('/api/v1/hospitales')).data.data,
+  })
+  const { data: codigosLegacy } = useQuery({
+    queryKey: ['codigos-registro'],
+    enabled: !modoDim,
+    queryFn: async () => (await apiClient.get<{ data: CodigoRegistro[] }>('/api/v1/codigos-registro')).data.data,
+  })
+  const { data: efectoresDim } = useDimEfectores()
+  const { data: carrerasDim } = useDimCarreras()
+  const hospitales: { id: string; sigla: string; nombre: string }[] | undefined = modoDim
+    ? efectoresDim?.map((e) => ({ id: e.sigla, sigla: e.sigla, nombre: e.nombre ?? e.sigla }))
+    : hospitalesLegacy?.map((h) => ({ id: h.id, sigla: h.sigla, nombre: h.nombre }))
+  const codigosRegistro: { id: string; codigo: string; literal: string }[] | undefined = modoDim
+    ? carrerasDim?.map((c) => ({ id: c.codigoRegistro, codigo: c.codigoRegistro, literal: c.litCodReg ?? '' }))
+    : codigosLegacy?.map((c) => ({ id: c.id, codigo: c.codigo, literal: c.literal }))
 
   // Códigos de registro válidos para Cobertura Dotación (37 y 23). El operador
   // elige cuál; el buscador trae vacantes del código seleccionado.
@@ -94,7 +169,7 @@ function ModalBuscarCargo({
     queryKey: esCobertura
       ? ['cargo-modal-baja-cobertura', hospitalId, codigoRegCoberturaSel?.id, puestoCob, especialidadCob]
       : ['cargo-modal-baja', hospitalId, codigoRegistroId, estadoFiltro, situacionRevista, busqueda, personaBusq],
-    enabled: activo,
+    enabled: activo && !modoDim,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       if (esCobertura) {
@@ -149,6 +224,37 @@ function ModalBuscarCargo({
     },
   })
 
+  // Modo dim: mismos filtros que el buscador legacy, contra GET /api/v1/dim-incidencias/cargos.
+  const dimQ = useQuery({
+    queryKey: ['cargo-modal-baja-dim', esCobertura, hospitalId, codigoRegistroId, codigoCobertura, estadoFiltro, situacionRevista, busqueda, personaBusq, puestoCob, especialidadCob],
+    enabled: activo && modoDim,
+    placeholderData: (prev) => prev,
+    queryFn: () =>
+      buscarCargosDim(
+        esCobertura
+          ? {
+              limit: 40,
+              estado: 'vigente',
+              soloVacantes: true,
+              codigoRegistro: codigoCobertura,
+              ...(hospitalId && { efector: hospitalId }),
+              ...(puestoCob && { puesto: puestoCob }),
+              ...(especialidadCob && { especialidad: especialidadCob }),
+            }
+          : {
+              limit: 40,
+              ...(hospitalId && { efector: hospitalId }),
+              ...(codigoRegistroId && { codigoRegistro: codigoRegistroId }),
+              ...(estadoFiltro && { estado: estadoFiltro }),
+              ...(situacionRevista && { situacionRevista }),
+              ...(busqueda.length >= 2 && { search: busqueda }),
+              ...(personaBusq.length >= 2 && { personaSearch: personaBusq }),
+            },
+      ),
+  })
+  const filas: FilaCargo[] = modoDim ? (dimQ.data ?? []).map(filaDim) : (data ?? []).map(filaLegacy)
+  const cargando = modoDim ? dimQ.isLoading : isLoading
+  const fallo = modoDim ? dimQ.isError : isError
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onCerrar} />
@@ -287,14 +393,14 @@ function ModalBuscarCargo({
                 : 'Seleccioná una sigla o escribí al menos 2 caracteres'}
             </p>
           )}
-          {activo && isLoading && <p className="p-6 text-sm text-gray-400 text-center">Buscando...</p>}
-          {activo && !isLoading && isError && (
+          {activo && cargando && <p className="p-6 text-sm text-gray-400 text-center">Buscando...</p>}
+          {activo && !cargando && fallo && (
             <p className="p-6 text-sm text-danger text-center">
               Ocurrió un error al buscar cargos. Reintentá; si persiste, avisá al equipo técnico.
             </p>
           )}
-          {activo && !isLoading && !isError && (data?.length ?? 0) === 0 && <p className="p-6 text-sm text-gray-400 text-center">Sin resultados.</p>}
-          {activo && !isLoading && !isError && (data?.length ?? 0) > 0 && (
+          {activo && !cargando && !fallo && filas.length === 0 && <p className="p-6 text-sm text-gray-400 text-center">Sin resultados.</p>}
+          {activo && !cargando && !fallo && filas.length > 0 && (
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-100 sticky top-0">
                 <tr>
@@ -308,30 +414,29 @@ function ModalBuscarCargo({
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {data?.map((c) => (
-                  <tr key={c.id} onClick={() => onSeleccionar(c)} className="cursor-pointer hover:bg-blue-50 transition-colors">
-                    <td className="px-3 py-2.5 font-mono text-xs text-gray-700 whitespace-nowrap">{c.codigo ?? '—'}</td>
+                {filas.map((c) => (
+                  <tr key={c.key} onClick={() => (c.dim ? onSeleccionarDim(c.dim) : onSeleccionar(c.legacy!))} className="cursor-pointer hover:bg-blue-50 transition-colors">
+                    <td className="px-3 py-2.5 font-mono text-xs text-gray-700 whitespace-nowrap">{c.codigo || '—'}</td>
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-600 whitespace-nowrap">{c.idSial ?? <span className="text-gray-300">—</span>}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 whitespace-nowrap">{c.hospital?.sigla ?? '—'}</td>
+                    <td className="px-3 py-2.5 text-xs text-gray-600 whitespace-nowrap">{c.sigla || '—'}</td>
                     <td className="px-3 py-2.5 text-xs text-gray-800 max-w-[220px]">
-                      <span className="font-medium leading-tight line-clamp-2">{c.literalPuesto ?? '—'}</span>
+                      <span className="font-medium leading-tight line-clamp-2">{c.puesto || '—'}</span>
                     </td>
                     <td className="px-3 py-2.5 text-xs text-gray-600 max-w-[140px]">
-                      {c.especialidadPuesto?.nombre ?? c.especialidadLegacy ?? c.especialidad ?? <span className="text-gray-300">—</span>}
+                      {c.especialidad || <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-gray-600 max-w-[160px]">
-                      {c.personaOcupante ? c.personaOcupante.apellidoNombre : <span className="text-gray-300">—</span>}
+                      {c.persona
+                        ? <>{c.persona}{c.personaDeBaja && <span className="text-gray-400"> (último ocupante)</span>}</>
+                        : <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {(() => {
-                        if (c.estado === 'validacion_vacante') {
+                        if (c.enValidacion) {
                           return <span className="badge-warning">En validación</span>
                         }
-                        // Lee el sub-estado persistido; fallback transitorio a la
-                        // ocupación mientras el backfill no haya corrido (ver D4).
-                        const sub = c.subEstado ?? (c.ocupado ? 'ocupado' : 'vacante')
-                        const label = sub === 'ocupado' ? 'Ocupado' : sub === 'concurso' ? 'Concurso' : 'Vacante'
-                        const cls = sub === 'ocupado' ? 'badge-success' : sub === 'concurso' ? 'badge-info' : 'badge-warning'
+                        const label = c.subEstado === 'ocupado' ? 'Ocupado' : c.subEstado === 'concurso' ? 'Concurso' : 'Vacante'
+                        const cls = c.subEstado === 'ocupado' ? 'badge-success' : c.subEstado === 'concurso' ? 'badge-info' : 'badge-warning'
                         return <span className={cls}>{label}</span>
                       })()}
                     </td>
@@ -408,6 +513,19 @@ function derivarDesdeCargo(det: CargoDetail) {
   }
 }
 
+function derivarDesdeCargoDim(c: CargoDim) {
+  const codigo = c.codigoCargo.toUpperCase()
+  return {
+    cuil: c.ocupante?.cuil ?? '',
+    nombreApellido: c.ocupante?.apellidoNombre ?? '',
+    codigoRegistro: c.codigoRegistro ?? '37',
+    escalafon: c.carrera ?? '',
+    pouPof: codigo.includes('POF') ? 'POF' : codigo.includes('POU') ? 'POU' : '',
+    puesto: c.puesto ?? '',
+    especialidad: c.especialidad ?? '',
+  }
+}
+
 // ── Página principal ──────────────────────────────────────────────────────────
 export function NuevaBajaPage() {
   const navigate = useNavigate()
@@ -422,6 +540,8 @@ export function NuevaBajaPage() {
 
   // ── cargo seleccionado ──
   const [cargo, setCargo] = useState<CargoDetail | null>(null)
+  // B-17: cargo elegido en el flujo con concurso (dim_cargos). `cargo` queda null en ese modo.
+  const [cargoDim, setCargoDim] = useState<CargoDim | null>(null)
   const [cargandoCargo, setCargandoCargo] = useState(false)
   const [modalAbierto, setModalAbierto] = useState(false)
 
@@ -451,6 +571,10 @@ export function NuevaBajaPage() {
   // Si viene, se inicializa con ese valor y el dropdown queda bloqueado.
   const origenFijado = searchParams.get('origen') ?? ''
   const [origen, setOrigen] = useState(origenFijado)
+  // Flujo con concurso sobre dim_cargos. Quedan en legacy: bajas sin concurso (?sinConcurso=1), edición de
+  // borradores y Retención de Cargo (pendiente de FEAT-004).
+  const modoDim = !modoEdicion && !sinConcurso && origen !== 'Retención de Cargo'
+  const codigoCargoPre = searchParams.get('codigoCargo') ?? ''
   const [exBaja, setExBaja] = useState('')
   const [partida, setPartida] = useState('')
   const [fechaBaja, setFechaBaja] = useState('')   // siempre ISO yyyy-mm-dd en el input
@@ -546,6 +670,30 @@ export function NuevaBajaPage() {
   const esCeetps = CEETPS_CODIGOS.includes(codigoNum)
   // Origen "Retención de Cargo": label de fecha y motivo fijo/bloqueado.
   const esRetencion = origen === 'Retención de Cargo'
+  // Vista común del cargo elegido (dim o legacy) para el encabezado, el paso 3 y las validaciones.
+  const cargoSel = cargoDim
+    ? {
+        codigo: cargoDim.codigoCargo,
+        sigla: cargoDim.efector ?? '',
+        puesto: cargoDim.puesto ?? '',
+        especialidad: cargoDim.especialidad ?? '',
+        enValidacion: (cargoDim.estado ?? '').toLowerCase().startsWith('en validaci'),
+        persona: cargoDim.ocupante
+          ? { apellidoNombre: cargoDim.ocupante.apellidoNombre ?? '', cuil: cargoDim.ocupante.cuil ?? '' }
+          : null,
+        escalafon: cargoDim.carrera ?? '',
+      }
+    : cargo
+      ? {
+          codigo: cargo.codigo ?? '',
+          sigla: cargo.hospital?.sigla ?? '',
+          puesto: cargo.literalPuesto ?? '',
+          especialidad: cargo.especialidad ?? '',
+          enValidacion: cargo.estado === 'validacion_vacante',
+          persona: cargo.ocupacionActual?.persona ?? cargo.historial?.[0]?.persona ?? null,
+          escalafon: escalafonLabel(cargo.escalafon?.nombre ?? ''),
+        }
+      : null
 
   // Refresca solo las etiquetas del cargo tras asignar/quitar una, sin pisar los
   // campos derivados (algunos editables como CUIL/nombre en alta manual).
@@ -576,6 +724,38 @@ export function NuevaBajaPage() {
     setEspecialidadVinoDelCargo(!!d.especialidad)
   }
 
+  function aplicarCargoDim(c: CargoDim) {
+    const d = derivarDesdeCargoDim(c)
+    setCargo(null)
+    setCargoDim(c)
+    setCuil(d.cuil)
+    setNombreApellido(d.nombreApellido)
+    setCodigoRegistro(d.codigoRegistro)
+    setEscalfon(d.escalafon)
+    setPouPof(d.pouPof)
+    setPuesto(d.puesto)
+    setEspecialidad(d.especialidad)
+    // En dim la especialidad es la del cargo (queda en el concurso): no se edita.
+    setEspecialidadVinoDelCargo(true)
+  }
+
+  function seleccionarCargoDim(c: CargoDim) {
+    setModalAbierto(false)
+    setError('')
+    aplicarCargoDim(c)
+  }
+
+  // Baja preseleccionada desde Cobertura de vacantes: ?codigoCargo=... precarga el cargo.
+  useEffect(() => {
+    if (!modoDim || !codigoCargoPre) return
+    setCargandoCargo(true)
+    buscarCargosDim({ codigoCargo: codigoCargoPre, limit: 1 })
+      .then((rows) => { if (rows[0]) aplicarCargoDim(rows[0]) })
+      .catch(() => setError('No se pudo precargar el cargo de la baja. Buscalo manualmente.'))
+      .finally(() => setCargandoCargo(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   async function seleccionarCargo(c: Cargo) {
     setModalAbierto(false)
     setCargandoCargo(true)
@@ -587,6 +767,7 @@ export function NuevaBajaPage() {
         setError(`Respuesta inesperada del servidor al cargar cargo ${c.id}`)
         return
       }
+      setCargoDim(null)
       aplicarCargo(det)
     } catch (e: any) {
       const msg = e?.response?.data?.message ?? e?.message ?? 'Error desconocido'
@@ -612,9 +793,13 @@ export function NuevaBajaPage() {
     }
   }
 
-  const paso1Valido = !!(cargo && fechaBaja && motivo && origen)
+  const paso1Valido = !!(cargoSel && fechaBaja && motivo && origen)
   function avanzar() {
-    if (sinConcurso) {
+    if (modoDim) {
+      // En el flujo dim siempre se genera concurso: no hay paso 2.
+      setGeneraConcurso(true)
+      setPaso(3)
+    } else if (sinConcurso) {
       setGeneraConcurso(false)
       setPaso(3)
     } else {
@@ -651,6 +836,22 @@ export function NuevaBajaPage() {
 
   const mutCrear = useMutation({
     mutationFn: async (conConcurso: boolean) => {
+      if (modoDim && cargoDim) {
+        // B-17: el concurso se crea en dim_concurso (+ cph/ceetps), sin tocar bajas/cargos legacy.
+        return crearAltaPorBajaDim({
+          codigoCargo: cargoDim.codigoCargo,
+          motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | undefined) ?? 'alta_por_baja',
+          fechaBaja,
+          eeBaja: exBaja || undefined,
+          docRespaldatoria: docRespaldatoria || undefined,
+          fechaPaseParalelo: fechaPaseParalelo || undefined,
+          partida: partida || undefined,
+          cargaHoraria: cargaHoraria ? Number(cargaHoraria) : undefined,
+          tipoBaja: motivo || undefined,
+          motivo: motivo || undefined,
+          observaciones: observaciones || undefined,
+        }) as unknown as Baja
+      }
       const body = buildBody(conConcurso)
       if (modoEdicion) {
         // Sale del borrador → confirmada directamente
@@ -744,10 +945,10 @@ export function NuevaBajaPage() {
   }
 
   async function confirmar(conConcurso: boolean) {
-    if (!cargo) return
+    if (!cargoSel) return
     setGuardando(true); setError('')
     try {
-      const baja = await mutCrear.mutateAsync(conConcurso)
+      await mutCrear.mutateAsync(conConcurso)
       if (conConcurso) {
         // El concurso nace sin tipo (se define en Etapa 1): ir a la bandeja
         navigate('/cargos/concurso')
@@ -779,7 +980,9 @@ export function NuevaBajaPage() {
       {modalAbierto && (
         <ModalBuscarCargo
           origen={origen}
+          modoDim={modoDim}
           onSeleccionar={seleccionarCargo}
+          onSeleccionarDim={seleccionarCargoDim}
           onCerrar={() => setModalAbierto(false)}
         />
       )}
@@ -829,12 +1032,12 @@ export function NuevaBajaPage() {
 
         {/* stepper */}
         <div className="flex items-center">
-          {(sinConcurso
+          {(sinConcurso || modoDim
             ? ['Datos de la baja', 'Confirmación']
             : ['Datos de la baja', '¿Genera concurso?', 'Confirmación']
           ).map((label, i, arr) => {
             // mapear índice visual al paso real
-            const pasoReal: Paso = sinConcurso
+            const pasoReal: Paso = sinConcurso || modoDim
               ? ([1, 3] as Paso[])[i]
               : ([1, 2, 3] as Paso[])[i]
             const activo = paso === pasoReal
@@ -899,20 +1102,20 @@ export function NuevaBajaPage() {
                   <div className="h-10 border border-gray-200 rounded-lg px-4 flex items-center text-sm text-gray-400">
                     Cargando datos del cargo...
                   </div>
-                ) : cargo ? (
+                ) : cargoSel ? (
                   <div className="flex items-start gap-3 border border-gray-200 rounded-lg px-4 py-3 bg-gray-50">
                     <div className="flex-1">
-                      <span className="font-mono text-sm font-bold text-gray-800">{cargo.codigo}</span>
+                      <span className="font-mono text-sm font-bold text-gray-800">{cargoSel.codigo}</span>
                       <span className="text-gray-400 mx-2">·</span>
                       <span className="text-sm text-gray-600">
-                        {cargo.hospital?.sigla} — {cargo.literalPuesto}
-                        {cargo.especialidad ? ` · ${cargo.especialidad}` : ''}
+                        {cargoSel.sigla} — {cargoSel.puesto}
+                        {cargoSel.especialidad ? ` · ${cargoSel.especialidad}` : ''}
                       </span>
                       {(() => {
-                        const p = cargo.ocupacionActual?.persona ?? cargo.historial?.[0]?.persona
+                        const p = cargoSel.persona
                         return p ? (
                           <p className="text-xs text-gray-400 mt-1">
-                            {cargo.estado === 'validacion_vacante' && (
+                            {cargoSel.enValidacion && (
                               <span className="badge-warning text-[10px] mr-1">En validación</span>
                             )}
                             Último ocupante: <span className="font-medium text-gray-600">{p.apellidoNombre}</span> · {p.cuil}
@@ -941,7 +1144,7 @@ export function NuevaBajaPage() {
                   </div>
                 )}
 
-                {!cargandoCargo && !cargo && (
+                {!cargandoCargo && !cargoSel && (
                   <button
                     type="button"
                     onClick={() => setModalAbierto(true)}
@@ -959,10 +1162,10 @@ export function NuevaBajaPage() {
                     <input
                       type="text"
                       value={cuil}
-                      readOnly={!!cargo}
+                      readOnly={!!cargoSel}
                       onChange={(e) => setCuil(e.target.value.replace(/\D/g, '').slice(0, 11))}
                       placeholder="20123456789"
-                      className={`input h-10 w-full ${cargo ? 'bg-gray-50 text-gray-600' : ''}`}
+                      className={`input h-10 w-full ${cargoSel ? 'bg-gray-50 text-gray-600' : ''}`}
                     />
                   </Field>
                   <div className="sm:col-span-2">
@@ -970,9 +1173,9 @@ export function NuevaBajaPage() {
                       <input
                         type="text"
                         value={nombreApellido}
-                        readOnly={!!cargo}
+                        readOnly={!!cargoSel}
                         onChange={(e) => setNombreApellido(e.target.value)}
-                        className={`input h-10 w-full ${cargo ? 'bg-gray-50 text-gray-600' : ''}`}
+                        className={`input h-10 w-full ${cargoSel ? 'bg-gray-50 text-gray-600' : ''}`}
                       />
                     </Field>
                   </div>
@@ -1095,7 +1298,7 @@ export function NuevaBajaPage() {
                   </button>
                 )}
                 <p className="text-xs text-gray-400">
-                  {[!cargo && 'Asigná un cargo', !fechaBaja && 'Completá la fecha', !motivo && 'Seleccioná un motivo'].filter(Boolean).join(' · ')}
+                  {[!cargoSel && 'Asigná un cargo', !fechaBaja && 'Completá la fecha', !motivo && 'Seleccioná un motivo'].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1104,9 +1307,12 @@ export function NuevaBajaPage() {
                 {modoEdicion && (
                   <button className="btn-outline" onClick={() => navigate(volverUrl)}>← Volver</button>
                 )}
-                <button className="btn-outline" disabled={!cargo || guardando} onClick={() => conAvisoDiferidos(guardarBorrador)}>
-                  {guardando ? 'Guardando...' : 'Guardar borrador'}
-                </button>
+                {/* Alta por Baja con concurso (dim): sin borrador, no se crea la baja legacy. */}
+                {!modoDim && (
+                  <button className="btn-outline" disabled={!cargo || guardando} onClick={() => conAvisoDiferidos(guardarBorrador)}>
+                    {guardando ? 'Guardando...' : 'Guardar borrador'}
+                  </button>
+                )}
                 <button className="btn-primary" disabled={!paso1Valido} onClick={() => conAvisoDiferidos(avanzar)}>
                   Continuar →
                 </button>
@@ -1201,7 +1407,7 @@ export function NuevaBajaPage() {
         )}
 
         {/* ── PASO 3 ── */}
-        {paso === 3 && cargo && (
+        {paso === 3 && cargoSel && (
           <div className="bg-white rounded-lg shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100">
               <h2 className="font-primary text-lg font-bold text-gray-900">Confirmación</h2>
@@ -1212,10 +1418,10 @@ export function NuevaBajaPage() {
                 <span className="text-2xl">📋</span>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide opacity-70">Cargo</p>
-                  <p className="font-mono text-lg font-bold tracking-wider">{cargo.codigo}</p>
+                  <p className="font-mono text-lg font-bold tracking-wider">{cargoSel.codigo}</p>
                   <p className="text-xs opacity-60 mt-0.5">
-                    {cargo.hospital?.sigla} · {cargo.literalPuesto}
-                    {cargo.especialidad ? ` · ${cargo.especialidad}` : ''} · {escalafonLabel(cargo.escalafon?.nombre ?? '')}
+                    {cargoSel.sigla} · {cargoSel.puesto}
+                    {cargoSel.especialidad ? ` · ${cargoSel.especialidad}` : ''} · {cargoSel.escalafon}
                   </p>
                 </div>
               </div>
@@ -1268,7 +1474,7 @@ export function NuevaBajaPage() {
               )}
             </div>
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
-              <button className="btn-outline" disabled={guardando} onClick={() => setPaso(sinConcurso ? 1 : 2)}>
+              <button className="btn-outline" disabled={guardando} onClick={() => setPaso(sinConcurso || modoDim ? 1 : 2)}>
                 ← Volver
               </button>
               <div className="flex items-center gap-3">

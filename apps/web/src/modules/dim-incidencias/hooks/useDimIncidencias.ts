@@ -409,3 +409,64 @@ export const LABEL_CAMPO_PADRON: Record<CambioCampo['campo'], string> = {
   litCodReg:        'Carrera',
   codRep:           'Repartición',
 }
+
+// ─── B-17: Alta por Baja con concurso sobre dim_cargos / dim_concurso ────────
+export interface CargoDim {
+  codigoCargo: string
+  efector: string | null
+  codigoRegistro: string | null
+  carrera: string | null
+  puesto: string | null
+  especialidad: string | null
+  estado: string | null
+  subEstado: string | null
+  /** Ocupante actual o, si el cargo quedó sin ocupante, el último período (vigente=false). */
+  ocupante: {
+    idSialRol: string
+    idSial: string | null
+    vigente: boolean
+    cuil: string | null
+    apellidoNombre: string | null
+    situacionRevista: string | null
+  } | null
+}
+
+export interface BuscarCargosDimParams {
+  limit?: number
+  efector?: string
+  codigoRegistro?: string
+  estado?: string
+  codigoCargo?: string
+  search?: string
+  personaSearch?: string
+  puesto?: string
+  especialidad?: string
+  situacionRevista?: string
+  soloVacantes?: boolean
+}
+
+export async function buscarCargosDim(params: BuscarCargosDimParams): Promise<CargoDim[]> {
+  const res = await apiClient.get<{ rows: CargoDim[] }>('/api/v1/dim-incidencias/cargos', {
+    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined },
+  })
+  return res.data.rows
+}
+
+export interface AltaPorBajaBody {
+  codigoCargo: string
+  motivoConcurso: 'alta_por_baja' | 'cobertura_dotacion' | 'nuevo_cargo'
+  fechaBaja: string
+  eeBaja?: string
+  docRespaldatoria?: string
+  fechaPaseParalelo?: string
+  partida?: string
+  cargaHoraria?: number
+  tipoBaja?: string
+  motivo?: string
+  observaciones?: string
+}
+
+export async function crearAltaPorBajaDim(body: AltaPorBajaBody): Promise<{ id: string }> {
+  const res = await apiClient.post<{ data: { id: string } }>('/api/v1/dim-incidencias/alta-por-baja', body)
+  return res.data.data
+}

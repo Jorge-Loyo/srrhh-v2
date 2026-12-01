@@ -2,6 +2,7 @@ import { Prisma, type DimEstadoConcurso } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
+import { normalizarSituacionRevista } from '../../shared/situacionRevista.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, CamposBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
@@ -665,46 +666,109 @@ export async function actualizarCamposBajaConcursoService(id: string, body: Camp
   })
 }
 
+// Estados del buscador del wizard (vocabulario legacy) → valores de dim_cargos.estado (B-15)
+const ESTADO_DIM: Record<string, string> = {
+  vigente:            DIM_CARGO_ESTADO.VIGENTE,
+  validacion_vacante: DIM_CARGO_ESTADO.EN_VALIDACION,
+  no_vigente:         'No vigente',
+}
+
+// Filtros de cargo (sigla/carrera) para las queries SQL del buscador
+function condCargo(f: { efector?: string; codigoRegistro?: string }): Prisma.Sql[] {
+  const cond: Prisma.Sql[] = []
+  if (f.efector) cond.push(Prisma.sql`c.efector = ${f.efector}`)
+  if (f.codigoRegistro) cond.push(Prisma.sql`c.codigo_registro = ${f.codigoRegistro}`)
+  return cond
+}
+
+// Texto libre (legacy: id_sial, código, puesto, especialidad). En dim el ID SIAL ROL vive en
+// dim_actividad_hechos (cualquier período, también el cerrado de una baja) y el expediente de baja en
+// dim_puestos.doc_resp_baja / dim_puestos.doc_resp (por id_sial_rol) y dim_concurso.ee_baja (por cargo).
+async function codigosPorTexto(texto: string, f: { efector?: string; codigoRegistro?: string }): Promise<string[]> {
+  const like = `%${texto}%`
+  const cond = condCargo(f)
+  const rows = await prisma.$queryRaw<{ codigo_cargo: string }[]>(Prisma.sql`
+    SELECT c.codigo_cargo
+    FROM dim_cargos c
+    LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
+    LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
+    WHERE ${cond.length ? Prisma.sql`${Prisma.join(cond, ' AND ')} AND` : Prisma.empty} (
+         unaccent(c.codigo_cargo) ILIKE unaccent(${like})
+      OR unaccent(coalesce(t.nombre, '')) ILIKE unaccent(${like})
+      OR unaccent(coalesce(e.nombre, '')) ILIKE unaccent(${like})
+      OR EXISTS (
+        SELECT 1 FROM dim_actividad_hechos a
+        WHERE a.codigo_cargo = c.codigo_cargo
+          AND (a.id_sial_rol ILIKE ${like} OR a.id_sial ILIKE ${like}
+            OR EXISTS (SELECT 1 FROM dim_puestos pu
+                       WHERE pu.id_sial_rol = a.id_sial_rol
+                         AND (pu.doc_resp_baja ILIKE ${like} OR pu.doc_resp ILIKE ${like})))
+      )
+      OR EXISTS (SELECT 1 FROM dim_concurso k WHERE k.codigo_cargo = c.codigo_cargo AND k.ee_baja ILIKE ${like})
+    )
+    LIMIT ${LOTE_IN}`)
+  return rows.map((r) => r.codigo_cargo)
+}
+
+// Persona (legacy personaSearch): nombre, CUIL o ID SIAL ROL del ocupante REPRESENTANTE del cargo:
+// el actual (fecha_hasta null) o, si no hay, el último período. El DNI se encuentra dentro del CUIL.
+async function codigosPorPersona(texto: string, f: { efector?: string; codigoRegistro?: string }): Promise<string[]> {
+  const like = `%${texto}%`
+  const likeNorm = `%${texto.replace(/-/g, '')}%`
+  const cond = condCargo(f)
+  const rows = await prisma.$queryRaw<{ codigo_cargo: string }[]>(Prisma.sql`
+    WITH representante AS (
+      SELECT DISTINCT ON (a.codigo_cargo) a.codigo_cargo, a.cuil, a.id_sial_rol
+      FROM dim_actividad_hechos a
+      WHERE a.codigo_cargo IS NOT NULL
+      ORDER BY a.codigo_cargo, (a.fecha_hasta IS NULL) DESC, a.fecha_hasta DESC NULLS LAST, a.fecha_desde DESC
+    )
+    SELECT r.codigo_cargo
+    FROM representante r
+    JOIN dim_cargos c ON c.codigo_cargo = r.codigo_cargo
+    LEFT JOIN dim_personas p ON p.cuil = r.cuil
+    WHERE ${cond.length ? Prisma.sql`${Prisma.join(cond, ' AND ')} AND` : Prisma.empty} (
+         unaccent(coalesce(p.apellido_nombre, '')) ILIKE unaccent(${like})
+      OR r.cuil ILIKE ${likeNorm}
+      OR r.id_sial_rol ILIKE ${like}
+    )
+    LIMIT ${LOTE_IN}`)
+  return rows.map((r) => r.codigo_cargo)
+}
+
+// Situación de revista (legacy: solo la ocupación vigente, comparada normalizada)
+async function codigosPorSituacion(situacion: string, f: { efector?: string; codigoRegistro?: string }): Promise<string[]> {
+  const cond = condCargo(f)
+  const rows = await prisma.$queryRaw<{ codigo_cargo: string }[]>(Prisma.sql`
+    SELECT DISTINCT a.codigo_cargo
+    FROM dim_actividad_hechos a
+    JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
+    WHERE ${cond.length ? Prisma.sql`${Prisma.join(cond, ' AND ')} AND` : Prisma.empty}
+      a.fecha_hasta IS NULL
+      AND lower(unaccent(trim(coalesce(a.situacion_revista, '')))) = ${normalizarSituacionRevista(situacion)}
+    LIMIT ${LOTE_IN}`)
+  return rows.map((r) => r.codigo_cargo)
+}
+
+// Buscador de cargos del wizard Alta por Baja: mismos filtros que el buscador legacy (GET /api/v1/cargos),
+// sobre tablas dim_*.
 export async function listDimCargosService(q: DimCargosQuery) {
   const and: Prisma.DimCargosWhereInput[] = []
+  const f = { efector: q.efector, codigoRegistro: q.codigoRegistro }
   if (q.efector)        and.push({ efector: q.efector })
   if (q.codigoRegistro) and.push({ codigoRegistro: q.codigoRegistro })
-  if (q.estado)         and.push({ estado: { equals: q.estado, mode: 'insensitive' } })
-  if (q.soloVacantes)   and.push({ subEstado: { equals: 'vacante', mode: 'insensitive' } })
-
-  // Filtros por ocupante: se resuelven contra dim_actividad_hechos (abiertas) y dim_personas.
-  let cuilsBusqueda: string[] | null = null
-  if (q.search) {
-    const personas = await prisma.dimPersonas.findMany({
-      where: { OR: [{ cuil: { startsWith: q.search } }, { apellidoNombre: { contains: q.search, mode: 'insensitive' } }] },
-      select: { cuil: true },
-      take: LOTE_IN,
-    })
-    cuilsBusqueda = personas.map((p) => p.cuil)
+  if (q.codigoCargo) and.push({ codigoCargo: q.codigoCargo })
+  if (q.estado) {
+    and.push({ estado: { equals: ESTADO_DIM[q.estado] ?? q.estado, mode: 'insensitive' } })
+  } else if (!q.codigoCargo) {
+    and.push({ estado: { in: [DIM_CARGO_ESTADO.VIGENTE, DIM_CARGO_ESTADO.EN_VALIDACION] } })
   }
-  if (q.situacionRevista || cuilsBusqueda) {
-    const acts = await prisma.dimActividadHechos.findMany({
-      where: {
-        fechaHasta: null,
-        codigoCargo: { not: null },
-        ...(q.situacionRevista && { situacionRevista: { equals: q.situacionRevista, mode: 'insensitive' as const } }),
-      },
-      select: { codigoCargo: true, cuil: true },
-      take: 50000,
-    })
-    const cuilSet = cuilsBusqueda ? new Set(cuilsBusqueda) : null
-    const codigos = [...new Set(
-      acts.filter((a) => !cuilSet || (a.cuil && cuilSet.has(a.cuil))).map((a) => a.codigoCargo as string),
-    )]
-    // El texto libre también puede ser el código del cargo
-    and.push(
-      q.search
-        ? { OR: [{ codigoCargo: { contains: q.search, mode: 'insensitive' } }, { codigoCargo: { in: codigos.slice(0, LOTE_IN) } }] }
-        : { codigoCargo: { in: codigos.slice(0, LOTE_IN) } },
-    )
-  } else if (q.search) {
-    and.push({ codigoCargo: { contains: q.search, mode: 'insensitive' } })
-  }
+  if (q.soloVacantes) and.push({ subEstado: { equals: 'vacante', mode: 'insensitive' } })
+  if (q.puesto)       and.push({ dimTipoCargo: { nombre: { equals: q.puesto, mode: 'insensitive' } } })
+  if (q.especialidad) and.push({ dimEspecialidad: { nombre: { equals: q.especialidad, mode: 'insensitive' } } })
+  if (q.search)           and.push({ codigoCargo: { in: await codigosPorTexto(q.search, f) } })
+  if (q.personaSearch)    and.push({ codigoCargo: { in: await codigosPorPersona(q.personaSearch, f) } })
+  if (q.situacionRevista) and.push({ codigoCargo: { in: await codigosPorSituacion(q.situacionRevista, f) } })
 
   const where: Prisma.DimCargosWhereInput = and.length ? { AND: and } : {}
   const [cargos, total] = await Promise.all([
@@ -725,9 +789,9 @@ export async function listDimCargosService(q: DimCargosQuery) {
   const codigos = cargos.map((c) => c.codigoCargo)
   const actividades = codigos.length
     ? await prisma.dimActividadHechos.findMany({
-        where:   { codigoCargo: { in: codigos }, fechaHasta: null },
-        orderBy: { fechaDesde: 'desc' },
-        select:  { codigoCargo: true, cuil: true, situacionRevista: true },
+        where:   { codigoCargo: { in: codigos } },
+        orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
+        select:  { codigoCargo: true, idSialRol: true, idSial: true, cuil: true, situacionRevista: true, fechaHasta: true },
       })
     : []
   const cuils = [...new Set(actividades.map((a) => a.cuil).filter((c): c is string => !!c))]
@@ -735,10 +799,13 @@ export async function listDimCargosService(q: DimCargosQuery) {
     ? await prisma.dimPersonas.findMany({ where: { cuil: { in: cuils } }, select: { cuil: true, apellidoNombre: true } })
     : []
   const nombrePorCuil = new Map(personas.map((p) => [p.cuil, p.apellidoNombre]))
-  const ocupantePorCargo = new Map<string, { cuil: string | null; apellidoNombre: string | null; situacionRevista: string | null }>()
+  const ocupantePorCargo = new Map<string, { idSialRol: string; idSial: string | null; vigente: boolean; cuil: string | null; apellidoNombre: string | null; situacionRevista: string | null }>()
   for (const a of actividades) {
     if (!a.codigoCargo || ocupantePorCargo.has(a.codigoCargo)) continue
     ocupantePorCargo.set(a.codigoCargo, {
+      idSialRol: a.idSialRol,
+      idSial: a.idSial,
+      vigente: a.fechaHasta === null,
       cuil: a.cuil,
       apellidoNombre: a.cuil ? nombrePorCuil.get(a.cuil) ?? null : null,
       situacionRevista: a.situacionRevista,
