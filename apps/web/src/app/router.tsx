@@ -26,17 +26,14 @@ const ConfiguracionLayout = lazy(() => import('../modules/configuracion/componen
 const ImportacionLayout = lazy(() => import('../modules/importacion/components/ImportacionLayout').then((m) => ({ default: m.ImportacionLayout })))
 const OrganigramaHomePage = lazy(() => import('../modules/organigrama/pages/OrganigramaHomePage').then((m) => ({ default: m.OrganigramaHomePage })))
 const OrganigramaDetallePage = lazy(() => import('../modules/organigrama/pages/OrganigramaDetallePage').then((m) => ({ default: m.OrganigramaDetallePage })))
-const OrganigramaArbolPage = lazy(() => import('../modules/organigrama/pages/OrganigramaArbolPage').then((m) => ({ default: m.OrganigramaArbolPage })))
 const OrganigramaLayout = lazy(() => import('../modules/organigrama/components/OrganigramaLayout').then((m) => ({ default: m.OrganigramaLayout })))
 const CargaSemanalPage = lazy(() => import('../modules/carga-semanal/pages/CargaSemanalPage').then((m) => ({ default: m.CargaSemanalPage })))
 const CargaSesionRevisionPage = lazy(() => import('../modules/carga-semanal/pages/CargaSesionRevisionPage').then((m) => ({ default: m.CargaSesionRevisionPage })))
 const PouHomePage = lazy(() => import('../modules/pou/pages/PouHomePage').then((m) => ({ default: m.PouHomePage })))
 const PouDetallePage = lazy(() => import('../modules/pou/pages/PouDetallePage').then((m) => ({ default: m.PouDetallePage })))
 const PouComparativaPage = lazy(() => import('../modules/pou/pages/PouComparativaPage').then((m) => ({ default: m.PouComparativaPage })))
-const PouCargaPage = lazy(() => import('../modules/pou/pages/PouCargaPage').then((m) => ({ default: m.PouCargaPage })))
 const PouTriangulacionPage = lazy(() => import('../modules/pou/pages/PouTriangulacionPage').then((m) => ({ default: m.PouTriangulacionPage })))
 const InicioPage = lazy(() => import('../modules/inicio/pages/InicioPage').then((m) => ({ default: m.InicioPage })))
-const PadronPage = lazy(() => import('../modules/padron/pages/PadronPage').then((m) => ({ default: m.PadronPage })))
 const PadronDiffPage = lazy(() => import('../modules/padron/pages/PadronDiffPage').then((m) => ({ default: m.PadronDiffPage })))
 const PersonasPage = lazy(() => import('../modules/personas/pages/PersonasPage').then((m) => ({ default: m.PersonasPage })))
 const IncidenciasPage = lazy(() => import('../modules/incidencias/pages/IncidenciasPage').then((m) => ({ default: m.IncidenciasPage })))
@@ -61,7 +58,6 @@ const ConcursoCeetpsWizard = lazy(() => import('../modules/concursos-ceetps/page
 const ConcursoCeetpsDetail = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsDetail').then((m) => ({ default: m.ConcursoCeetpsDetail })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
 const BajasPage = lazy(() => import('../modules/bajas/pages/BajasPage').then((m) => ({ default: m.BajasPage })))
-const BajasConsolidasPage = lazy(() => import('../modules/bajas/pages/BajasConsolidasPage').then((m) => ({ default: m.BajasConsolidasPage })))
 const BajasSialDiffPage = lazy(() => import('../modules/bajas/pages/BajasSialDiffPage').then((m) => ({ default: m.BajasSialDiffPage })))
 // FASE 6: /bajas/validacion (ValidacionBajasPage) jubilada de la navegación —
 // su función la cubren las pestañas nuevas de Incidencias (cayó del padrón /
@@ -105,28 +101,17 @@ export const router = createBrowserRouter([
           // Perfil del propio usuario — sin RequirePermiso (cualquier
           // autenticado accede a su perfil, igual que Organigrama/POU).
           { path: 'perfil', element: <PerfilPage /> },
-          // Importación — página con pestañas (Padrón / Bajas Consolidadas /
-          // Árbol Organigrama / Carga POU). Cada pestaña conserva su ruta y su
-          // guard de permiso propio. Las vistas de detalle (diffs) van fuera.
+          // Importación — hoy solo Carga Semanal. Padrón Semanal, Bajas
+          // Consolidadas, Árbol Organigrama y Carga POU se reemplazaron por los
+          // procesadores de Carga Semanal (dim_*). Sus rutas viejas redirigen acá
+          // para no romper enlaces guardados (ej. botón "Actualizar norma" de Alta).
+          { path: 'padron', element: <Navigate to="/carga-semanal" replace /> },
+          { path: 'bajas-consolidadas', element: <Navigate to="/carga-semanal" replace /> },
+          { path: 'organigrama/arbol', element: <Navigate to="/carga-semanal" replace /> },
+          { path: 'pou/carga', element: <Navigate to="/carga-semanal" replace /> },
           {
             element: <ImportacionLayout />,
             children: [
-              {
-                element: <RequirePermiso permiso={{ modulo: 'padron', accion: 'tab:padron-semanal' }} />,
-                children: [{ path: 'padron', element: <PadronPage /> }],
-              },
-              {
-                element: <RequirePermiso permiso={{ modulo: 'bajas-sial', accion: 'tab:bajas-consolidadas' }} />,
-                children: [{ path: 'bajas-consolidadas', element: <BajasConsolidasPage /> }],
-              },
-              {
-                element: <RequirePermiso permiso={{ modulo: 'configuracion', accion: 'tab:arbol-organigrama' }} />,
-                children: [{ path: 'organigrama/arbol', element: <OrganigramaArbolPage /> }],
-              },
-              {
-                element: <RequirePermiso permiso={{ modulo: 'configuracion', accion: 'tab:carga-pou' }} />,
-                children: [{ path: 'pou/carga', element: <PouCargaPage /> }],
-              },
               {
                 element: <RequirePermiso permiso={{ modulo: 'carga_semanal', accion: 'ver' }} />,
                 children: [

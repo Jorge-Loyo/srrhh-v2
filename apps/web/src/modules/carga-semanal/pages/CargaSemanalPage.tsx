@@ -11,6 +11,8 @@ import {
   ICONO_TIPO,
   COLOR_ESTADO,
   detectarTipoPorFilename,
+  generaPadron,
+  useExportarPadronSesion,
   type TipoCarga,
 } from '../hooks/useCargaSemanal'
 
@@ -55,6 +57,7 @@ export function CargaSemanalPage() {
   const subir    = useSubirCargaSemanal()
   const descartar = useDescartarCarga()
   const confirmar = useConfirmarCarga()
+  const exportar  = useExportarPadronSesion()
   const { data, isLoading, isError, refetch } = useCargaSesiones({ limit: 20 } as never)
   const sesiones = data?.data ?? []
 
@@ -84,6 +87,14 @@ export function CargaSemanalPage() {
     } catch (err) {
       setError(getApiErrorMessage(err))
     }
+  }
+
+  function handleExportar(sesionId: string) {
+    setError('')
+    exportar.mutate(sesionId, {
+      // El hook ya convierte el Blob de error en un Error con el mensaje del backend.
+      onError: (err) => setError('response' in err ? getApiErrorMessage(err) : err.message),
+    })
   }
 
   function handleDescartar(sesionId: string) {
@@ -288,6 +299,17 @@ export function CargaSemanalPage() {
                             onClick={() => setExpandido((p) => ({ ...p, [s.id]: !p[s.id] }))}
                           >
                             {expandido[s.id] ? '▲ ocultar' : '▼ conciliación'}
+                          </button>
+                        )}
+                        {s.estado === 'completado' && generaPadron(s) && (
+                          <button
+                            type="button"
+                            disabled={exportar.isPending}
+                            className="px-2 py-1 rounded bg-gray-100 text-gray-700 text-xs hover:bg-gray-200 disabled:opacity-40"
+                            onClick={() => handleExportar(s.id)}
+                            title="Descargar el padrón procesado en Excel"
+                          >
+                            ↓ Excel
                           </button>
                         )}
                         {s.estado === 'pendiente_confirmacion' && (

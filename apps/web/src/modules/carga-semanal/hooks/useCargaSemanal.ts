@@ -83,9 +83,13 @@ export interface ResolucionesConfirmar {
   eliminados?: Record<string, 'eliminar' | 'mantener'>
 }
 
-export function useCargaSesiones(params?: { tipo?: TipoCarga; estado?: EstadoCarga; limit?: number }) {
+export function useCargaSesiones(
+  params?: { tipo?: TipoCarga; estado?: EstadoCarga; limit?: number },
+  opciones?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: ['carga-semanal', 'sesiones', params],
+    enabled: opciones?.enabled ?? true,
     queryFn: async () => {
       const res = await apiClient.get<{ data: CargaSesion[]; total: number }>(
         '/api/v1/carga-semanal/sesiones',
@@ -191,6 +195,41 @@ export function useSubirCargaSemanal() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['carga-semanal'] })
+    },
+  })
+}
+
+/** ¿La sesión incluye un archivo que genera padrón (Cargos o Bajas)? */
+export function generaPadron(sesion: Pick<CargaSesion, 'tipo' | 'archivos'>): boolean {
+  const tipos = [sesion.tipo, ...sesion.archivos.map((a) => detectarTipoPorFilename(a.filename))]
+  return tipos.some((t) => t === 'cargos_salud' || t === 'bajas_salud')
+}
+
+/** Descarga el Excel del padrón procesado de una sesión confirmada. */
+export function useExportarPadronSesion() {
+  return useMutation({
+    mutationFn: async (sesionId: string) => {
+      try {
+        const res = await apiClient.get(`/api/v1/carga-semanal/sesiones/${sesionId}/exportar`, {
+          responseType: 'blob',
+        })
+        const nombre = /filename="([^"]+)"/.exec(String(res.headers['content-disposition'] ?? ''))?.[1]
+        const url = URL.createObjectURL(res.data)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = nombre ?? `padron_${sesionId.slice(0, 8)}.xlsx`
+        a.click()
+        URL.revokeObjectURL(url)
+      } catch (err) {
+        // Con responseType 'blob' el cuerpo del error también llega como Blob:
+        // se lee para mostrar el mensaje del backend.
+        const data = (err as { response?: { data?: unknown } })?.response?.data
+        if (data instanceof Blob) {
+          const msg = (JSON.parse(await data.text()) as { error?: { message?: string } })?.error?.message
+          throw new Error(msg ?? 'No se pudo descargar el Excel')
+        }
+        throw err
+      }
     },
   })
 }

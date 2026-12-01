@@ -18,6 +18,7 @@ import {
   listSesionesService,
   getSesionService,
   listDiffsService,
+  exportarPadronSesionService,
 } from './carga-semanal.service.js'
 import type { ResolucionesConfirmar } from './carga-semanal.service.js'
 import { despacharPreview, despacharConfirmar } from './procesadores/index.js'
@@ -286,6 +287,21 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
       const query = diffsQuerySchema.parse(request.query)
       const result = await listDiffsService(id, query)
       return reply.send(result)
+    },
+  )
+
+  /**
+   * GET /sesiones/:id/exportar — Excel del padrón procesado de la sesión
+   */
+  app.get(
+    '/sesiones/:id/exportar',
+    { preHandler: requirePermiso({ modulo: 'carga_semanal', accion: 'ver' }) },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const { buffer, fechaCorte } = await exportarPadronSesionService(id)
+      reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      reply.header('Content-Disposition', `attachment; filename="padron_${fechaCorte}.xlsx"`)
+      return reply.send(buffer)
     },
   )
 }

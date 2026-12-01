@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react'
 import { Outlet, NavLink, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../../modules/auth/hooks/useAuth'
-import { useSnapshots } from '../../../modules/padron/hooks/usePadron'
+import { useCargaSesiones } from '../../../modules/carga-semanal/hooks/useCargaSemanal'
 import { useNotificacionesNoLeidas } from '../../../modules/notificaciones/hooks/useNotificaciones'
 import { useAutorizacionesPendientes } from '../../../modules/autorizaciones/hooks/useAutorizaciones'
 import { useTareasPendientes } from '../../../modules/tareas/hooks/useTareas'
@@ -35,10 +35,7 @@ const BAJAS_SUBITEMS = [
 ]
 
 const IMPORTACION_SUBITEMS = [
-  { to: '/padron',            permiso: { modulo: 'padron', accion: 'tab:padron-semanal' } },
-  { to: '/bajas-consolidadas', permiso: { modulo: 'bajas-sial', accion: 'tab:bajas-consolidadas' } },
-  { to: '/organigrama/arbol', permiso: { modulo: 'configuracion', accion: 'tab:arbol-organigrama' } },
-  { to: '/pou/carga',         permiso: { modulo: 'configuracion', accion: 'tab:carga-pou' } },
+  { to: '/carga-semanal',     permiso: { modulo: 'carga_semanal', accion: 'ver' } },
 ]
 
 const CONFIGURACION_SUBITEMS = [
@@ -64,12 +61,16 @@ function GroupHeader({ titulo, collapsed }: { titulo: string; collapsed: boolean
 
 export function AppShell() {
   const { user, logout } = useAuth()
-  const { data: snapshots } = useSnapshots()
   const { data: noLeidas = 0 } = useNotificacionesNoLeidas()
   const puedeVerAutorizaciones = can(user, 'autorizaciones', 'ver')
   const { data: autorizacionesPendientes = 0 } = useAutorizacionesPendientes(puedeVerAutorizaciones)
   const { data: tareasPendientes = 0 } = useTareasPendientes()
-  const haySnapshotPendiente = snapshots?.some((s) => s.estado === 'pendiente') ?? false
+  // Badge "pendiente de revisión": sesiones de Carga Semanal sin confirmar.
+  const { data: sesionesPendientes } = useCargaSesiones(
+    { estado: 'pendiente_confirmacion', limit: 1 },
+    { enabled: can(user, 'carga_semanal', 'ver') },
+  )
+  const haySnapshotPendiente = (sesionesPendientes?.data.length ?? 0) > 0
   const location = useLocation()
 
   const [collapsed, setCollapsed]     = useState(false)
@@ -348,7 +349,7 @@ export function AppShell() {
           {verImportacion && (
             <NavLink to={importacionSubitems[0].to}
               className={() => `flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-colors ${
-                ['/padron', '/bajas-consolidadas', '/organigrama/arbol', '/pou/carga'].some((p) => location.pathname.startsWith(p))
+                location.pathname.startsWith('/carga-semanal')
                   ? 'bg-primary text-black' : 'text-gray-700 hover:bg-gray-100'
               }`}
               title={collapsed ? 'Importación' : undefined}>
@@ -388,8 +389,8 @@ export function AppShell() {
           </h1>
           <div className="flex items-center h-full">
             {haySnapshotPendiente && (
-              <Link to="/padron" className="badge-warning hover:opacity-80 transition-opacity mr-4">
-                ● Padrón pendiente de revisión
+              <Link to="/carga-semanal" className="badge-warning hover:opacity-80 transition-opacity mr-4">
+                ● Carga semanal pendiente de revisión
               </Link>
             )}
             {/* Badge autorizaciones — separado del de notificaciones (S13-B) */}

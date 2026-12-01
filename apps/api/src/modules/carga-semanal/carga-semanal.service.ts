@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { type TipoCarga, type listSesionesQuerySchema, type diffsQuerySchema } from './carga-semanal.schema.js'
 import type { z } from 'zod'
+// xlsx es CJS — mismo patrón que dotacion.service (createRequire en ESM).
+const requireXlsx = createRequire(import.meta.url)
+const XLSX = requireXlsx('xlsx') as any
 
 export type ResolucionesConfirmar = {
   modificados?: Record<string, 'nuevo' | 'actual'>  // clave → qué valor usar
@@ -281,4 +285,45 @@ export async function listDiffsService(sesionId: string, query: DiffsQuery) {
   ])
 
   return { data: diffs, total, limit, offset }
+}
+
+/**
+ * Excel del padrón procesado de una sesión (filas de dim_carga_padron_snapshot).
+ * Reemplaza la exportación del Padrón Semanal legacy. El snapshot se escribe al
+ * confirmar, así que solo existe para sesiones completadas con Cargos o Bajas.
+ */
+export async function exportarPadronSesionService(sesionId: string): Promise<{ buffer: Buffer; fechaCorte: string }> {
+  const sesion = await prisma.dimCargaSesion.findUnique({ where: { id: sesionId }, select: { estado: true } })
+  if (!sesion) throw AppError.notFound(`Sesión ${sesionId} no encontrada`)
+  if (sesion.estado !== 'completado') {
+    throw AppError.badRequest('El Excel del padrón está disponible cuando la carga está confirmada')
+  }
+  const filas = await prisma.dimCargaPadronSnapshot.findMany({
+    where: { sesionId },
+    orderBy: [{ codigoRegistro: 'asc' }, { idSialRol: 'asc' }, { id: 'asc' }],
+  })
+  if (!filas.length) {
+    throw AppError.notFound('Esta carga no generó padrón (solo las cargas con Cargos o Bajas lo generan)')
+  }
+  const fecha = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '')
+  const data = filas.map((f) => ({
+    'FECHA CORTE': fecha(f.fechaCorte),
+    'ID SIAL ROL': f.idSialRol,
+    CUIL: f.cuil ?? '',
+    'APELLIDO Y NOMBRE': f.apellidoNombre ?? '',
+    'CODIGO DE REGISTRO': f.codigoRegistro ?? '',
+    'LIT COD REG': f.litCodReg ?? '',
+    'COD REP': f.codRep ?? '',
+    'DESC REP': f.descRep ?? '',
+    'LITERAL PUESTO': f.literalPuesto ?? '',
+    ESPECIALIDAD: f.especialidad ?? '',
+    'SITUACION DE REVISTA': f.situacionRevista ?? '',
+    JCAT: f.jcat ?? '',
+    'CARGO DESDE': fecha(f.cargoDesde),
+    'CARGO HASTA': fecha(f.cargoHasta),
+  }))
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(data), 'Padrón')
+  const buffer = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+  return { buffer, fechaCorte: fecha(filas[0]!.fechaCorte) }
 }

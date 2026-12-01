@@ -2,21 +2,13 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 
-// Layout con pestañas para Importación: agrupa las cargas/importaciones que
-// antes eran entradas sueltas del menú (Padrón Semanal, Bajas Consolidadas,
-// Árbol Organigrama, Carga POU). Pestañas sincronizadas con la URL — cada una
-// conserva su ruta original, así no se rompen enlaces existentes. Se filtran
-// por su permiso PROPIO `tab:*`. Importación no es un módulo del catálogo: cada
-// permiso de pestaña vive en el módulo real de su destino (padron, bajas-sial,
-// configuracion).
+// Layout con pestañas para Importación. Las pestañas Padrón Semanal, Bajas
+// Consolidadas, Árbol Organigrama y Carga POU se retiraron: Carga Semanal
+// procesa esos mismos archivos sobre el esquema dim_*. Se mantiene el layout
+// para sumar pestañas futuras; cada una se filtra por su permiso propio.
 const TABS = [
-  { to: '/padron',            label: 'Padrón Semanal',     icono: '📋', end: true,  permiso: { modulo: 'padron', accion: 'tab:padron-semanal' } },
-  { to: '/bajas-consolidadas', label: 'Bajas Consolidadas', icono: '📄', end: true,  permiso: { modulo: 'bajas-sial', accion: 'tab:bajas-consolidadas' } },
-  { to: '/organigrama/arbol', label: 'Árbol Organigrama',  icono: '🌳', end: false, permiso: { modulo: 'configuracion', accion: 'tab:arbol-organigrama' } },
-  { to: '/pou/carga',         label: 'Carga POU',          icono: '📥', end: false, permiso: { modulo: 'configuracion', accion: 'tab:carga-pou' } },
-  { to: '/carga-semanal',     label: 'Carga Semanal',      icono: '📂', end: true,  permiso: { modulo: 'carga_semanal', accion: 'ver' } },
+  { to: '/carga-semanal',     label: 'Carga Semanal',      icono: '📂', end: false, permiso: { modulo: 'carga_semanal', accion: 'ver' } },
 ]
-
 export function ImportacionLayout() {
   const { user } = useAuth()
   const tabs = TABS.filter((t) => can(user, t.permiso.modulo, t.permiso.accion))
