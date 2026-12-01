@@ -51,6 +51,7 @@ import { incidenciasRoutes } from './modules/incidencias/incidencias.routes.js'
 import { cargaSemanalRoutes } from './modules/carga-semanal/carga-semanal.routes.js'
 import { dimDotacionRoutes } from './modules/dim-dotacion/dim-dotacion.routes.js'
 import { dimIncidenciasRoutes } from './modules/dim-incidencias/dim-incidencias.routes.js'
+import { transferenciasRoutes } from './modules/transferencias/transferencias.routes.js'
 import { dimConcursosCphRoutes } from './modules/dim-concursos-cph/dim-concursos-cph.routes.js'
 import { dimConcursosCeetpsRoutes } from './modules/dim-concursos-ceetps/dim-concursos-ceetps.routes.js'
 import { dimKanbanRoutes } from './modules/dim-kanban/dim-kanban.routes.js'
@@ -158,6 +159,7 @@ await app.register(incidenciasRoutes,      { prefix: '/api/v1/incidencias' })
 await app.register(cargaSemanalRoutes,     { prefix: '/api/v1/carga-semanal' })
 await app.register(dimDotacionRoutes,      { prefix: '/api/v1/dim-dotacion' })
 await app.register(dimIncidenciasRoutes,   { prefix: '/api/v1/dim-incidencias' })
+await app.register(transferenciasRoutes,    { prefix: '/api/v1/transferencias' })
 await app.register(dimConcursosCphRoutes,   { prefix: '/api/v1/dim-concursos-cph' })
 await app.register(dimConcursosCeetpsRoutes, { prefix: '/api/v1/dim-concursos-ceetps' })
 await app.register(dimKanbanRoutes,        { prefix: '/api/v1/dim-kanban' })

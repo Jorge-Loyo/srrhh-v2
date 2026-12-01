@@ -1653,6 +1653,34 @@ model DimActividadHechos {
   @@map("dim_actividad_hechos")
 }
 
+/// Transferencias declaradas por el usuario ANTES de aparecer en el padrón (G-J1).
+/// Estados: declarada -> en_padron (la carga semanal cargos_salud trae el CUIL en la sigla
+/// destino) -> confirmada (se creó/vinculó el cargo en dim_cargos). Sin FKs duras a propósito:
+/// siglas, usuarios y sesión se validan en el service (mismo criterio que dim_actividad_hechos).
+model DimTransferenciaDeclarada {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  apellido           String    @db.VarChar(120)
+  nombre             String    @db.VarChar(120)
+  cuil               String    @db.VarChar(11)
+  siglaOrigen        String    @map("sigla_origen") @db.VarChar(20)
+  siglaDestino       String    @map("sigla_destino") @db.VarChar(20)
+  estado             String    @default("declarada") @db.VarChar(20)
+  declaradaPorId     String?   @map("declarada_por_id") @db.Uuid
+  aparecioEnPadronAt DateTime? @map("aparecio_en_padron_at") @db.Timestamptz(6)
+  aparecioSesionId   String?   @map("aparecio_sesion_id") @db.Uuid
+  idSialRolPadron    String?   @map("id_sial_rol_padron") @db.VarChar(12)
+  codigoCargo        String?   @map("codigo_cargo") @db.VarChar(30)
+  confirmadaPorId    String?   @map("confirmada_por_id") @db.Uuid
+  confirmadaAt       DateTime? @map("confirmada_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([cuil])
+  @@index([estado])
+  @@index([siglaDestino])
+  @@map("dim_transferencias_declaradas")
+}
+
 model PouCarga {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   archivo   String   @db.VarChar(500)

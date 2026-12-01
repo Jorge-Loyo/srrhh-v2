@@ -1,0 +1,184 @@
+import { normalizarTexto } from '@srrhh/utils'
+import { prisma } from '../../shared/prisma.js'
+import { AppError } from '../../shared/errors/AppError.js'
+import { asegurarCargoEnPou } from '../pou/pou.service.js'
+import type { DeclararTransferenciaBody, TransferenciasQuery } from './transferencias.schema.js'
+
+// G-J1 — transferencias declaradas (dim_transferencias_declaradas).
+// declarada -> en_padron (la carga semanal cargos_salud trae el CUIL en la sigla
+// destino) -> confirmada (se crea/vincula el cargo en dim_cargos).
+
+type Fila = Awaited<ReturnType<typeof prisma.dimTransferenciaDeclarada.findFirstOrThrow>>
+
+function aDto(t: Fila) {
+  return {
+    id: t.id,
+    apellido: t.apellido,
+    nombre: t.nombre,
+    cuil: t.cuil,
+    siglaOrigen: t.siglaOrigen,
+    siglaDestino: t.siglaDestino,
+    estado: t.estado,
+    declaradaAt: t.createdAt,
+    enPadron: t.estado !== 'declarada',
+    aparecioEnPadronAt: t.aparecioEnPadronAt,
+    aparecioSesionId: t.aparecioSesionId,
+    idSialRolPadron: t.idSialRolPadron,
+    codigoCargo: t.codigoCargo,
+    confirmadaAt: t.confirmadaAt,
+  }
+}
+
+// --- POST / --- declarar -----------------------------------------------------
+export async function declararTransferenciaService(body: DeclararTransferenciaBody, usuarioId?: string) {
+  const efectores = await prisma.dimEfectores.findMany({
+    where: { sigla: { in: [body.siglaOrigen, body.siglaDestino] } },
+    select: { sigla: true },
+  })
+  const conocidas = new Set(efectores.map((e) => e.sigla))
+  for (const s of [body.siglaOrigen, body.siglaDestino]) {
+    if (!conocidas.has(s)) throw AppError.badRequest(`La sigla ${s} no existe en el catálogo de efectores`)
+  }
+
+  const duplicada = await prisma.dimTransferenciaDeclarada.findFirst({
+    where: { cuil: body.cuil, siglaDestino: body.siglaDestino, estado: { in: ['declarada', 'en_padron'] } },
+    select: { id: true },
+  })
+  if (duplicada) throw AppError.conflict('Ya hay una transferencia pendiente para ese CUIL hacia esa sigla')
+
+  const creada = await prisma.dimTransferenciaDeclarada.create({
+    data: {
+      apellido: normalizarTexto(body.apellido) ?? body.apellido,
+      nombre: normalizarTexto(body.nombre) ?? body.nombre,
+      cuil: body.cuil,
+      siglaOrigen: body.siglaOrigen,
+      siglaDestino: body.siglaDestino,
+      declaradaPorId: usuarioId ?? null,
+    },
+  })
+
+  // Si el CUIL ya figura en el último padrón cargado, queda detectada de inmediato.
+  const ultima = await prisma.dimCargaSesion.findFirst({
+    where: { tipo: 'cargos_salud', estado: 'completado' },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
+  })
+  if (ultima) await detectarTransferenciasEnPadron(ultima.id)
+
+  const actual = await prisma.dimTransferenciaDeclarada.findUniqueOrThrow({ where: { id: creada.id } })
+  return aDto(actual)
+}
+
+// --- GET / --- listar --------------------------------------------------------
+export async function listTransferenciasService(query: TransferenciasQuery) {
+  const filas = await prisma.dimTransferenciaDeclarada.findMany({
+    where: {
+      ...(query.estado && { estado: query.estado }),
+      ...(query.siglaDestino && { siglaDestino: query.siglaDestino }),
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+  return filas.map(aDto)
+}
+
+// --- Detección en padrón -----------------------------------------------------
+// Se llama al confirmar una carga semanal cargos_salud (después de escribir
+// dim_puestos y el snapshot de la sesión) y al declarar. Marca como en_padron
+// las transferencias declaradas cuyo CUIL figura en el snapshot de la sesión en
+// un puesto cuya sigla (dim_puestos.efector) es la sigla destino.
+export async function detectarTransferenciasEnPadron(sesionId: string): Promise<number> {
+  const pendientes = await prisma.dimTransferenciaDeclarada.findMany({ where: { estado: 'declarada' } })
+  if (pendientes.length === 0) return 0
+
+  const snapshot = await prisma.dimCargaPadronSnapshot.findMany({
+    where: { sesionId, cuil: { in: [...new Set(pendientes.map((p) => p.cuil))] } },
+    select: { cuil: true, idSialRol: true, cargoHasta: true },
+  })
+  if (snapshot.length === 0) return 0
+
+  const puestos = await prisma.dimPuestos.findMany({
+    where: { idSialRol: { in: snapshot.map((s) => s.idSialRol) } },
+    select: { idSialRol: true, hospitalSigla: true },
+  })
+  const siglaPorRol = new Map(puestos.map((p) => [p.idSialRol, (p.hospitalSigla ?? '').toUpperCase()]))
+
+  let detectadas = 0
+  const ahora = new Date()
+  for (const t of pendientes) {
+    const candidatos = snapshot
+      .filter((s) => s.cuil === t.cuil && siglaPorRol.get(s.idSialRol) === t.siglaDestino.toUpperCase())
+      // prefiere el puesto sin fecha de fin
+      .sort((a, b) => Number(a.cargoHasta !== null) - Number(b.cargoHasta !== null))
+    const hallado = candidatos[0]
+    if (!hallado) continue
+    await prisma.dimTransferenciaDeclarada.update({
+      where: { id: t.id },
+      data: {
+        estado: 'en_padron',
+        aparecioEnPadronAt: ahora,
+        aparecioSesionId: sesionId,
+        idSialRolPadron: hallado.idSialRol,
+      },
+    })
+    detectadas++
+  }
+  return detectadas
+}
+
+// --- POST /:id/confirmar --- crear/vincular el cargo en dim_cargos -----------
+// El código de cargo en dim_cargos es el id_sial_rol del puesto (misma
+// convención que cargos-salud al crear dim_cargos desde puestos nuevos).
+export async function confirmarTransferenciaService(id: string, usuarioId?: string) {
+  const t = await prisma.dimTransferenciaDeclarada.findUnique({ where: { id } })
+  if (!t) throw AppError.notFound('Transferencia no encontrada')
+  if (t.estado === 'confirmada') throw AppError.conflict('La transferencia ya fue confirmada')
+  if (t.estado !== 'en_padron' || !t.idSialRolPadron) {
+    throw AppError.conflict('La persona todavía no apareció en el padrón semanal en la sigla destino')
+  }
+
+  const puesto = await prisma.dimPuestos.findUnique({
+    where: { idSialRol: t.idSialRolPadron },
+    select: { idSialRol: true, codigoRegistro: true, literalPuesto: true, especialidad: true, hospitalSigla: true },
+  })
+  if (!puesto) throw AppError.notFound('El puesto del padrón ya no existe en dim_puestos')
+  if ((puesto.hospitalSigla ?? '').toUpperCase() !== t.siglaDestino.toUpperCase()) {
+    throw AppError.conflict(`El puesto ya no figura en ${t.siglaDestino} (ahora: ${puesto.hospitalSigla ?? 'sin sigla'})`)
+  }
+
+  // G-J2: el cargo debe existir en el POU vigente antes del alta.
+  await asegurarCargoEnPou({ sigla: t.siglaDestino, literalPuesto: puesto.literalPuesto, especialidad: puesto.especialidad })
+
+  const codigoCargo = puesto.idSialRol
+  const ahora = new Date()
+  return prisma.$transaction(async (tx) => {
+    const existente = await tx.dimCargos.findUnique({ where: { codigoCargo }, select: { efector: true } })
+    if (!existente) {
+      await tx.dimCargos.create({
+        data: {
+          codigoCargo,
+          codigoRegistro: puesto.codigoRegistro,
+          efector: t.siglaDestino,
+          literalPuestoLegacy: puesto.literalPuesto,
+          especialidadLegacy: puesto.especialidad,
+          estado: 'vigente',
+          subEstado: 'ocupado',
+        },
+      })
+    } else if ((existente.efector ?? '').toUpperCase() !== t.siglaDestino.toUpperCase()) {
+      throw AppError.conflict(`El cargo ${codigoCargo} existe en otro efector (${existente.efector ?? 'sin efector'})`)
+    }
+    const actualizada = await tx.dimTransferenciaDeclarada.update({
+      where: { id },
+      data: { estado: 'confirmada', codigoCargo, confirmadaPorId: usuarioId ?? null, confirmadaAt: ahora },
+    })
+    return aDto(actualizada)
+  })
+}
+
+// --- DELETE /:id ---------------------------------------------------------------
+export async function eliminarTransferenciaService(id: string) {
+  const t = await prisma.dimTransferenciaDeclarada.findUnique({ where: { id }, select: { estado: true } })
+  if (!t) throw AppError.notFound('Transferencia no encontrada')
+  if (t.estado === 'confirmada') throw AppError.conflict('No se puede eliminar una transferencia confirmada')
+  await prisma.dimTransferenciaDeclarada.delete({ where: { id } })
+}

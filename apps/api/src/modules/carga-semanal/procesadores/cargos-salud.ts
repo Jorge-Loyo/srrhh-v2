@@ -3,6 +3,7 @@ import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
+import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -633,6 +634,14 @@ export async function aplicarCambiosCargosSalud(
     await prisma.dimCargaPadronSnapshot.createMany({ data: snapshotData.slice(i, i + LOTE) })
   }
   console.log(`[cargos-salud] snapshot OK`)
+  // G-J1: transferencias declaradas cuyo CUIL ya figura en el padrón (sigla destino).
+  // Un fallo acá no debe tumbar la carga semanal.
+  try {
+    const detectadas = await detectarTransferenciasEnPadron(sesionId)
+    console.log(`[cargos-salud] transferencias detectadas en padrón: ${detectadas}`)
+  } catch (err) {
+    console.error('[cargos-salud] detección de transferencias falló (se ignora):', err)
+  }
 
   // KPIs
   console.log(`[cargos-salud] KPIs...`)
