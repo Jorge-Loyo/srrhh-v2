@@ -1004,9 +1004,13 @@ export async function createBajaService(body: CreateBajaBody, usuarioId: string)
       // Ídem updateBajaService: el concurso sin tipo no recalcula el sub_estado.
       await recalcularSubEstadoCargo(tx, body.cargoId)
       // B-17: el concurso también debe existir en dim_concurso (pestaña Concurso).
+      // El código puede haberse recodificado en createConcursoTx (retención: CPH-G-0001 → CPH-G-R-0000N):
+      // el concurso dim debe quedar con el código vigente del cargo.
+      const cargoActual = await tx.cargo.findUnique({ where: { id: body.cargoId }, select: { codigo: true } })
       await crearDimConcursoDesdeBaja(tx, {
         cargoId: body.cargoId,
-        cargoCodigo: cargo.codigo,
+        cargoCodigo: cargoActual?.codigo ?? cargo.codigo,
+        motivoOrigen: body.motivoConcurso === 'retencion_de_cargo' ? 'retencion_de_cargo' : 'baja',
         codigoRegistroId: cargo.codigoRegistroId,
         hospitalSigla: hospital.sigla,
         eeBaja: body.eeBaja ?? null,

@@ -243,8 +243,8 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | ✅ (POF, 4 operaciones de POU, Estructura y Editar Estructura probados; ver B-20) |
 | G-A2 | Formulario de transferencia de cargo | 0.5 | ✅ declarar → detección real en padrón (carga del 01/12) → crear cargo → revertido |
 | G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
-| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 🔄 |
-| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 🔄 |
+| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | ✅ Confirmar retención (conducción) → remplazante `CPH-J-POF-R-000001` → aparece en Vencimientos (365 d) → Renovar (+4 años) → revertido |
+| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | ✅ Cobertura de Dotación (carrera 23) y Retención de Cargo (carrera 37) probadas de punta a punta y revertidas |
 
 **Archivos:** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` · `AltaPorBajaPage.tsx` · `retenciones/pages/RetencionesPage.tsx`
 
@@ -310,6 +310,10 @@ Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Con
 
 Mismo hueco que B-17, en el flujo de alta: `aprobarAutorizacion` (alta_cargo) creaba el cargo y el concurso en las tablas **legacy**, pero nada en `dim_concurso`, así que el concurso no aparecía en la pestaña Concurso. Ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS, `motivo_origen = 'nuevo_cargo'`) con puesto y especialidad por id. Probado aprobando un alta real de prueba (HGACA, carrera 37): cargo `CPH-POF-000001` + `dim_concurso` CPH con `tipo_cargo_id`/`especialidad_id` resueltos. Revertido.
 
+### B-24 (nuevo): el `dim_concurso` de una retención quedaba con el código viejo — ✅ corregido y probado
+
+Al registrar una baja con origen *Retención de Cargo*, `createConcursoTx` recodifica el cargo en el legacy (`CPH-G-004614` → `CPH-G-R-000002`), pero el `dim_concurso` se creaba con el código anterior y con motivo `baja`. Ahora `createBajaService` lee el código **después** de crear el concurso y usa el motivo `retencion_de_cargo`. Probado dos veces (antes y después del arreglo) y revertido.
+
 ### Decisión pendiente: duplicados de incidencias de baja (B-22), anotado 2026-12-01
 
 **Qué hay:** en Neon laboratorio, `dim_incidencias` tiene 4.198 filas de tipo `baja_gestionable` para 2.099 puestos. 2.099 son las originales (sesión `fa3e1a5d…`, 26/11) y 2.099 son copias de la sesión `5f9c811a…` (01/12, creada con el usuario admin a las 18:19, aprobada a las 18:32). Esa sesión creó 2.104 en total: 2.099 repetidas más 5 genuinas. La pestaña "Bajas sin concurso" muestra 4.203.
@@ -366,9 +370,9 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 ### Criterio de éxito semana 3
 - [x] Alta de cargo POF/POU genera código correcto y persiste en BD — **verificado (2026-12-01)**: se envió el alta, se aprobó desde Autorizaciones y se creó el cargo `CPH-POF-000001` (vigente/vacante) con su concurso. Revertido.
 - [x] Transferencia de cargo cambia efector y queda registrada — **verificado (2026-12-01)** de punta a punta con detección real contra la carga del 01/12 (G-J1 + G-A2).
-- [ ] Alta por Baja vincula el cargo correctamente — backend auditado (G-J4), pero registra en tablas legacy (B-17)
-- [ ] Retención de Cargo crea la cadena y registra vencimientos — backend auditado (G-J5), pero el servicio lee `cargos` legacy (B-16)
-- [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores — backend (G-J6) ✅; filtro por carrera verificado en front; falta el flujo completo
+- [x] Alta por Baja vincula el cargo correctamente — **verificado**: la baja crea el concurso legacy y ahora también el `dim_concurso` (B-17), visible en la pestaña Concurso.
+- [x] Retención de Cargo crea la cadena y registra vencimientos — **verificado**: remplazante con período, aparece en Vencimientos y se renueva. **Salvedad:** sigue leyendo tablas legacy desactualizadas (B-16, decisión pendiente).
+- [x] Cobertura de Dotación acepta carreras 37 y 23 sin errores — **verificado** (23 por el asistente completo; 37 con el origen Retención).
 ---
 
 ## Cambios fuera de plan (1 dic, Jorge)
