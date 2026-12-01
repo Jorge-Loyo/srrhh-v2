@@ -586,6 +586,14 @@ async function _aprobarCeetps(
   }, TX_OPTS_LARGA)
 }
 
+// "nodo:<sigla>|<codigoReparticion>|<path legible>[|origen:<cargoId>]" (lo arma AltaCargosPage).
+export function parsearNodoEstructura(observaciones: string | null | undefined): { sigla: string; codigoReparticion: string } | null {
+  if (!observaciones?.startsWith('nodo:')) return null
+  const partes = observaciones.slice(5).split('|')
+  if (partes.length < 3 || !partes[0] || !partes[1]) return null
+  return { sigla: partes[0], codigoReparticion: partes[1] }
+}
+
 // ─── Lógica interna: aprobar alta_cargo ──────────────────────────────────────
 async function _aprobarAltaCargo(
   aut: { id: string; referenciaId: string; solicitadoPorId: string | null; tipo: string },
@@ -651,6 +659,26 @@ async function _aprobarAltaCargo(
         subEstado:        'vacante' as const,
       })),
     })
+    // G-J3: una solicitud de Estructura / Editar Estructura trae el nodo del organigrama elegido en
+    // `observaciones` ("nodo:<sigla>|<codigoReparticion>|<path>[|origen:<cargoId>]"). El cargo creado
+    // debe quedar ubicado en ese nodo (cargos.codigo_repa = dim_organigrama.codigo_reparticion), que es el
+    // cruce que usa el organigrama para mostrar quién ocupa cada nodo.
+    const nodoEstructura = parsearNodoEstructura(solicitud.observaciones)
+    if (nodoEstructura) {
+      const nodo = await tx.dimOrganigrama.findUnique({
+        where: { codigoReparticion: nodoEstructura.codigoReparticion },
+        select: { codigoReparticion: true },
+      })
+      if (nodo) {
+        await tx.cargo.updateMany({ where: { id: { in: cargosCreadosIds } }, data: { codigoRepa: nodo.codigoReparticion } })
+      } else {
+        logger.warn(
+          { solicitudId: solicitud.id, codigoReparticion: nodoEstructura.codigoReparticion },
+          'alta_cargo aprobada: el nodo de la solicitud ya no existe en dim_organigrama; el cargo queda sin repartición',
+        )
+      }
+    }
+
     // Propagar etiquetas de la solicitud a cada cargo creado.
     const solicitudConEtiquetas = await tx.dimSolicitudAlta.findUnique({
       where:  { id: aut.referenciaId },

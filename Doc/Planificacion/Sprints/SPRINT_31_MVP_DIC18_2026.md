@@ -29,7 +29,7 @@ Actualizado 2026-12-01 (tarde): semanas 1 y 2 cerradas; semana 3 casi cerrada (v
 |---|---|---|---|
 | Carga semanal (5 procesadores) | ✅ completo. B-12 corregido (`1b09d7e`); B-15: falta corregir datos (B-19) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Limpiar las incidencias duplicadas de la carga del 01/12 (B-22, decisión pendiente) |
 | Incidencias dim | ✅ endpoints. B-13 corregido y probado con dos padrones reales | ✅ 5 pestañas + detalle de bloqueados | Migración `puesto` (20261215) en producción |
-| Creación de cargos | ✅ G-J1 a G-J3 | ✅ G-A1 cerrado (POF, 4 operaciones de POU, Estructura, Editar Estructura); G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; aprobar una Estructura no crea el nodo (G-J3 sin cablear) |
+| Creación de cargos | ✅ G-J1 a G-J3 | ✅ G-A1 cerrado (POF, 4 operaciones de POU, Estructura, Editar Estructura); G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; las operaciones sobre cargos existentes no se ejecutan al aprobar (ver "G-J3 — qué se hizo") |
 | Alta por Baja | ✅ crea también `dim_concurso` (B-17 corregido) | ✅ asistente probado | Nada propio del sprint |
 | Retención de Cargo | 🔄 Validación y Retenidos ya leen el padrón real (`dim_*`); acciones y Vencimientos siguen en legacy | ✅ G-A4 verificado | Decidir el modelo de retenciones en `dim_*` (acciones que escriben) |
 | Cobertura de Dotación | ✅ | ✅ probada con carrera 23 | Origen "Retención de Cargo" del asistente (G-A5) |
@@ -281,7 +281,7 @@ Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `
 **De Agustín, sin depender de Jorge** (cada uno escribe datos en laboratorio: se hacen con OK previo, foto de tablas y reversión):
 - G-A1: ✅ **cerrado** (2026-12-01). Probados con envío real y revertidos (laboratorio idéntico): *Ejecución POF*, *Modificación de la POU* (Agregar, Pasar POU a POF, Eliminar y Modificar cargo), *Estructura* y *Editar Estructura*. Todos hacen `POST /solicitudes-alta/batch` y tocan solo `dim_solicitudes_alta`, `dim_autorizaciones` y `notificaciones`.
 - **Bug corregido (B-20):** *Pasar POU a POF*, *Editar Estructura* y *Modificar* daban **404** ("Puesto no encontrado en el catálogo para ese escalafón") porque en 22.358 de 61.675 cargos legacy el `puesto_cargo_id` apunta a un puesto de **otra carrera**. `createSolicitudesAltaBatchService` ahora busca en la carrera del cargo el puesto de igual nombre. Es un parche del síntoma: el dato legacy sigue desalineado (ver B-19).
-- **Hallazgo G-A1/G-J3:** los formularios de Estructura/Editar Estructura solo generan solicitudes pendientes con el nodo en `observaciones` (y el PDF). **Nadie llama** a los endpoints nuevos `POST/PATCH /organigrama/nodos` (G-J3): ni el front ni la aprobación de la solicitud. Hoy aprobar una Estructura no crea el nodo. Hay que decidir con Jorge dónde se invoca (¿al aprobar la solicitud?).
+- **Hallazgo G-A1/G-J3 (resuelto en parte, ver "G-J3 — qué se hizo"):** al aprobar una solicitud de Estructura el cargo se creaba sin el vínculo al nodo elegido, y las operaciones sobre cargos existentes no se ejecutan al aprobar.
 - G-A5: 🔄 **Cobertura de Dotación con carrera 23 probada** (2026-12-01): cargo SG-000727 de HGACG, asistente de 3 pasos, `POST /bajas` → 201, redirige a la pestaña Concurso. Escribió solo en `bajas` (+1), `concursos` (+1) y 1 fila de `cargos` (`estado_desde`); revertido. **Confirma B-17**: el concurso creado no aparece en la pestaña Concurso (modelo dim). Falta el origen *Retención de Cargo*.
 - **Aviso (laboratorio compartido):** durante la prueba alguien aprobó una carga `cargos_salud` (sesión `5f9c811a…`, 18:19–18:32, usuario admin) en la misma base. No se tocó. Conviene coordinar con Jorge quién usa el laboratorio y cuándo, para que las pruebas con reversión no se mezclen.
 - G-A4: probar *Confirmar retención* y la renovación de período (depende de B-16).
@@ -305,6 +305,23 @@ Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Con
 | B-14 | ⏸ no es código | Hay que rotar la clave en la consola de Neon. |
 
 **B-19 (nuevo, datos):** en laboratorio `dim_actividad_hechos.codigo_cargo` contiene el código de **carrera** ("24", "37", "23"…) en 65.252 de 65.253 filas, no un código de cargo. El puente `id_sial_rol → codigo_cargo` que usa Bajas Salud para marcar `dim_cargos` como `validacion_vacante` nunca encuentra nada. Además `dim_cargos.estado`/`sub_estado` tiene etiquetas ("Vigente", "En validación", "Ocupado", "Vacante") y el código escribe `vigente`/`validacion_vacante`/`ocupado`/`vacante`. Hace falta una corrección de datos, y antes hay que **ver qué hay en producción**.
+
+### G-J3 — qué se hizo y qué queda (2026-12-01)
+
+**El diagnóstico cambió.** Una solicitud de *Estructura* **no crea un nodo** del organigrama: ubica un **cargo** en un nodo existente (el contrato lo define así: el árbol es estático y se le cruza quién ocupa cada nodo por `cargos.codigo_repa` = `dim_organigrama.codigo_reparticion`). Los endpoints `POST/PATCH /organigrama/nodos` de Jorge sirven para otra cosa y no hay que llamarlos al aprobar.
+
+**Corregido y probado:** al aprobar un alta cuya `observaciones` trae `nodo:<sigla>|<codigoReparticion>|…`, el cargo creado ahora guarda `codigo_repa` con ese código. Prueba real (HGACA, nodo "div recupero de gastos", carrera 87): cargo `ENF-011538` con `codigo_repa = 40220872`, el código exacto del nodo. De paso se confirmó que B-23 (creación del `dim_concurso`) funciona también para CEETPS. Revertido, detector `[]`.
+
+**Hallazgo grande, sin resolver:** la aprobación **nunca lee las `observaciones`** de la solicitud, así que las operaciones que apuntan a un cargo **existente** no se ejecutan; solo se crean cargos nuevos:
+
+| Operación del formulario | Qué debería pasar | Qué pasa hoy al aprobar |
+|---|---|---|
+| Pasar POU a POF (`pou_a_pof:<cargoId>`) | El cargo POU pasa a POF (ocupado conserva a la persona; vacante va a concurso) | Se crea un cargo **nuevo**; el POU queda igual |
+| Eliminar cargo POU (`pou_eliminar:<cargoId>`) | Se da de baja el cargo POU vacante | Se crea un cargo **nuevo** |
+| Modificar cargo POU (`pou_modificar:<cargoId>`) | Cambia puesto/especialidad del cargo vacante | Se crea un cargo **nuevo**; el original no cambia |
+| Editar Estructura (`…|origen:<cargoId>`) | Baja del cargo de origen y alta en el nodo destino; la persona pasa al nuevo | Solo se crea el cargo nuevo en el nodo (ya con `codigo_repa`); el origen sigue vigente |
+
+Solo *Ejecución POF* y *Estructura* (alta nueva) hacen hoy lo que dice el formulario. **Hace falta definir con Jorge/negocio** la regla de cada una antes de implementarlas (qué estado/código toma el cargo, qué pasa con la ocupación, si genera concurso y si requiere validar contra el POU: G-J2). Mientras tanto, aprobar una de estas operaciones **crea un cargo de más sin tocar el original**; conviene no demostrarlas el 18/12 o bloquearlas.
 
 ### B-23 (nuevo): el alta aprobada tampoco creaba el concurso en `dim_concurso` — ✅ corregido y probado
 
