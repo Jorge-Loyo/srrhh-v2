@@ -138,7 +138,7 @@ export function AppShell() {
                 BA
               </div>
               <span className="font-primary font-bold text-white text-sm leading-tight truncate">
-                SRRHH v2
+                DGAYDRH
               </span>
             </div>
           )}
@@ -384,8 +384,8 @@ export function AppShell() {
       {/* ── CONTENIDO PRINCIPAL ─────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col overflow-hidden">
         <header className="h-header bg-navy flex items-center justify-between shrink-0">
-          <h1 className="font-primary font-bold text-white text-lg px-6">
-            Sistema de Recursos Humanos
+          <h1 className="font-primary font-bold text-white text-lg px-6 truncate min-w-0" title="Dirección General de Administración y Desarrollo de Recursos Humanos">
+            Dirección General de Administración y Desarrollo de Recursos Humanos
           </h1>
           <div className="flex items-center h-full">
             {haySnapshotPendiente && (

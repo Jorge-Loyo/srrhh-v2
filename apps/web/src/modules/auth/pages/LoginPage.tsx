@@ -35,8 +35,8 @@ export function LoginPage() {
       {/* Contenido */}
       <main className="flex-1 flex items-center justify-center p-4">
         <div className="bg-white rounded-lg shadow-md w-full max-w-sm p-8">
-          <h1 className="font-primary text-2xl font-bold text-gray-900 mb-1">SRRHH v2</h1>
-          <p className="text-sm text-gray-500 mb-6">Sistema de Recursos Humanos</p>
+          <h1 className="font-primary text-2xl font-bold text-gray-900 mb-1">DGAYDRH</h1>
+          <p className="text-sm text-gray-500 mb-6">Dirección General de Administración y Desarrollo de Recursos Humanos</p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
