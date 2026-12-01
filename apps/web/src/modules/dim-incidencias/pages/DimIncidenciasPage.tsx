@@ -10,6 +10,19 @@ import {
 } from '../hooks/useDimIncidencias'
 import { useDimEfectores, useDimCarreras } from '../../dotacion/hooks/useDimDotacion'
 import { PanelContexto } from '../components/PanelContexto'
+import { TabDesaparicion, TabCamposCambiados, TabBloqueados } from '../components/AnalisisIncidencias'
+
+// Las 5 vistas del módulo. Las dos primeras son incidencias de la carga con acciones;
+// las otras tres son análisis del padrón (solo lectura).
+type Vista = 'puestos_nuevos' | 'bajas' | 'desaparicion' | 'campos' | 'bloqueados'
+
+const VISTAS: { key: Vista; label: string; tipo?: TipoIncidencia }[] = [
+  { key: 'puestos_nuevos', label: 'Puestos nuevos sin cargo', tipo: 'puesto_nuevo_gestionable' },
+  { key: 'bajas',          label: 'Bajas sin concurso',       tipo: 'baja_gestionable' },
+  { key: 'desaparicion',   label: 'Desaparición sin baja SIAL' },
+  { key: 'campos',         label: 'Cambios de campos' },
+  { key: 'bloqueados',     label: 'Bloqueados' },
+]
 
 const PAGE_SIZE = 100
 
@@ -99,7 +112,8 @@ function ModalDescartar({ inc, onConfirm, onCancel, isPending }: { inc: DimIncid
 
 export function DimIncidenciasPage() {
   const [tab, setTab]                       = useState<EstadoIncidencia>('pendiente')
-  const [tipo, setTipo]                     = useState<TipoIncidencia | ''>('')
+  const [vista, setVista]                   = useState<Vista>('puestos_nuevos')
+  const [pageAnalisis, setPageAnalisis]     = useState(1)
   const [efector, setEfector]               = useState('')
   const [codigoRegistro, setCodigoRegistro] = useState('')
   const [page, setPage]                     = useState(1)
@@ -115,11 +129,17 @@ export function DimIncidenciasPage() {
   const { data: dataPendiente }  = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente' })
   const { data: dataResuelta }   = useDimIncidencias({ page: 1, limit: 1, estado: 'resuelta' })
   const { data: dataDescartada } = useDimIncidencias({ page: 1, limit: 1, estado: 'descartada' })
+  const { data: cantNuevos } = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente', tipo: 'puesto_nuevo_gestionable' })
+  const { data: cantBajas }  = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente', tipo: 'baja_gestionable' })
+
+  const vistaActual = VISTAS.find((v) => v.key === vista)!
+  const tipo = vistaActual.tipo
+  const esIncidencia = !!tipo
 
   const { data, isLoading } = useDimIncidencias({
     page, limit: PAGE_SIZE,
     estado: tab,
-    tipo:           tipo || undefined,
+    tipo,
     efector:        efector || undefined,
     codigoRegistro: codigoRegistro || undefined,
   })
@@ -128,6 +148,8 @@ export function DimIncidenciasPage() {
   const descartar = useDescartarIncidencia()
 
   function handleTabChange(t: EstadoIncidencia) { setTab(t); setPage(1); setSelected(null) }
+  function handleVista(v: Vista) { setVista(v); setPage(1); setPageAnalisis(1); setSelected(null) }
+  const filtrosAnalisis = { page: pageAnalisis, limit: 50, efector: efector || undefined, codigoRegistro: codigoRegistro || undefined }
   function handleSelect(inc: DimIncidencia) { setSelected((prev) => prev?.id === inc.id ? null : inc) }
 
   function handleIniciar(obs: string) {
@@ -150,8 +172,6 @@ export function DimIncidenciasPage() {
     { key: 'descartada', label: 'Descartadas', count: dataDescartada?.total, color: 'text-gray-500'   },
   ]
 
-  const totalBajas  = data?.rows.filter((r) => r.tipo === 'baja_gestionable').length ?? 0
-  const totalNuevos = data?.rows.filter((r) => r.tipo === 'puesto_nuevo_gestionable').length ?? 0
   const efectoresSet = new Set(data?.rows.map((r) => r.efector) ?? [])
   const carrerasSet  = new Set(data?.rows.map((r) => r.codigoRegistro) ?? [])
 
@@ -160,11 +180,28 @@ export function DimIncidenciasPage() {
 
       {/* Header + KPIs + tabs */}
       <div className="px-6 pt-5 pb-0 border-b bg-white shrink-0">
-        <h1 className="text-xl font-semibold text-gray-900 mb-4">Incidencias de carga semanal</h1>
+        <h1 className="text-xl font-semibold text-gray-900 mb-4">Incidencias</h1>
+        <div className="flex gap-1 -mb-px overflow-x-auto">
+          {VISTAS.map((v) => {
+            const cant = v.key === 'puestos_nuevos' ? cantNuevos?.total : v.key === 'bajas' ? cantBajas?.total : undefined
+            return (
+              <button key={v.key} onClick={() => handleVista(v.key)}
+                className={`px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${vista === v.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                {v.label}
+                {cant !== undefined && <span className="ml-1.5 text-xs font-semibold text-gray-400">({cant})</span>}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {esIncidencia && (
+      <div className="px-6 pt-4 pb-0 border-b bg-white shrink-0">
         <div className="grid grid-cols-4 gap-3 mb-4">
           <KpiCard label="Pendientes"         value={dataPendiente?.total ?? 0} color="bg-yellow-50 border-yellow-200" />
-          <KpiCard label="Bajas gestionables" value={totalBajas}  sub={`de ${data?.total ?? 0} en página`} color="bg-red-50 border-red-200" />
-          <KpiCard label="Puestos nuevos"     value={totalNuevos} sub={totalNuevos === 0 ? 'ninguno en esta carga' : 'en página'} color={totalNuevos === 0 ? 'bg-gray-50 border-gray-200' : 'bg-blue-50 border-blue-200'} />
+          <KpiCard label="Bajas gestionables" value={cantBajas?.total ?? 0}  sub="pendientes" color="bg-red-50 border-red-200" />
+          <KpiCard label="Puestos nuevos"     value={cantNuevos?.total ?? 0} sub={cantNuevos?.total ? 'pendientes' : 'ninguno pendiente'} color={cantNuevos?.total ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'} />
           <KpiCard label="Efectores"          value={efectoresSet.size} sub={`${carrerasSet.size} carreras`} color="bg-gray-50 border-gray-200" />
         </div>
         <div className="flex gap-1">
@@ -180,33 +217,34 @@ export function DimIncidenciasPage() {
           ))}
         </div>
       </div>
+      )}
 
       {/* Filtros */}
       <div className="px-6 py-2.5 border-b bg-gray-50 flex flex-wrap gap-2 items-center shrink-0">
-        <select value={tipo} onChange={(e) => { setTipo(e.target.value as TipoIncidencia | ''); setPage(1) }} className="border rounded px-2.5 py-1.5 text-sm bg-white">
-          <option value="">Todos los tipos</option>
-          <option value="baja_gestionable">Baja gestionable</option>
-          <option value="puesto_nuevo_gestionable">Puesto nuevo</option>
-        </select>
-        <select value={efector} onChange={(e) => { setEfector(e.target.value); setPage(1) }} className="border rounded px-2.5 py-1.5 text-sm bg-white">
+        <select value={efector} onChange={(e) => { setEfector(e.target.value); setPage(1); setPageAnalisis(1) }} className="border rounded px-2.5 py-1.5 text-sm bg-white">
           <option value="">Todos los efectores</option>
           {(efectores ?? []).map((e) => (
             <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${e.nombre}` : ''}</option>
           ))}
         </select>
-        <select value={codigoRegistro} onChange={(e) => { setCodigoRegistro(e.target.value); setPage(1) }} className="border rounded px-2.5 py-1.5 text-sm bg-white">
+        <select value={codigoRegistro} onChange={(e) => { setCodigoRegistro(e.target.value); setPage(1); setPageAnalisis(1) }} className="border rounded px-2.5 py-1.5 text-sm bg-white">
           <option value="">Todas las carreras</option>
-          {carrerasGestionables.map((c) => (
+          {(esIncidencia ? carrerasGestionables : (carreras ?? [])).map((c) => (
             <option key={c.codigoRegistro} value={c.codigoRegistro}>CR {c.codigoRegistro} — {c.litCodReg}</option>
           ))}
         </select>
-        {(tipo || efector || codigoRegistro) && (
-          <button onClick={() => { setTipo(''); setEfector(''); setCodigoRegistro(''); setPage(1) }} className="text-xs text-gray-400 hover:text-gray-600 underline">Limpiar</button>
+        {(efector || codigoRegistro) && (
+          <button onClick={() => { setEfector(''); setCodigoRegistro(''); setPage(1); setPageAnalisis(1) }} className="text-xs text-gray-400 hover:text-gray-600 underline">Limpiar</button>
         )}
-        {data && <span className="ml-auto text-xs text-gray-400">{data.total} incidencias</span>}
+        {esIncidencia && data && <span className="ml-auto text-xs text-gray-400">{data.total} incidencias</span>}
       </div>
 
+      {vista === 'desaparicion' && <TabDesaparicion filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
+      {vista === 'campos'       && <TabCamposCambiados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
+      {vista === 'bloqueados'   && <TabBloqueados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
+
       {/* Lista + panel */}
+      {esIncidencia && (
       <div className="flex flex-1 overflow-hidden">
 
         {/* Lista */}
@@ -244,16 +282,17 @@ export function DimIncidenciasPage() {
           </div>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 select-none">
-            {tab === 'pendiente' && (
+            {tab === 'pendiente' && vista === 'puestos_nuevos' && !data?.rows.length && (
               <div className="rounded-lg border border-blue-200 bg-blue-50 px-5 py-3 max-w-sm text-center">
                 <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-1">Carga actual</p>
-                <p className="text-sm text-blue-800">Esta carga semanal no registró puestos nuevos gestionables. Todas las incidencias son <strong>bajas</strong>.</p>
+                <p className="text-sm text-blue-800">No hay puestos nuevos gestionables pendientes. Las incidencias de la carga están en <strong>Bajas sin concurso</strong>.</p>
               </div>
             )}
             <p className="text-gray-300 text-sm">Seleccioná una incidencia para ver el detalle</p>
           </div>
         )}
       </div>
+      )}
 
       {/* Modales */}
       {confirmando && selected && (

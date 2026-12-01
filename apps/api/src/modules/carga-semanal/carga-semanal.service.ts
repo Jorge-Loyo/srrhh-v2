@@ -211,7 +211,7 @@ export async function listSesionesService(query: ListSesionesQuery) {
         createdAt: true,
         finalizadoAt: true,
         usuario: { select: { username: true } },
-        archivos: { select: { filename: true, filas: true, sha256: true } },
+        archivos: { select: { id: true, filename: true, filas: true, sha256: true } },
       },
     }),
     prisma.dimCargaSesion.count({
@@ -238,7 +238,7 @@ export async function getSesionService(id: string) {
       createdAt: true,
       finalizadoAt: true,
       usuario: { select: { username: true } },
-      archivos: { select: { filename: true, filas: true, sha256: true, createdAt: true } },
+      archivos: { select: { id: true, filename: true, filas: true, sha256: true, createdAt: true } },
     },
   })
   if (!sesion) throw AppError.notFound(`Sesión ${id} no encontrada`)
@@ -273,6 +273,7 @@ export async function listDiffsService(sesionId: string, query: DiffsQuery) {
         campo: true,
         valorAnterior: true,
         valorNuevo: true,
+        archivoCargaId: true,
       },
     }),
     prisma.dimCargaDiff.count({

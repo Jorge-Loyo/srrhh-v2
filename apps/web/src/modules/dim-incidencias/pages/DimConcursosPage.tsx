@@ -135,7 +135,7 @@ function DetalleConcurso({ id, onClose }: { id: string; onClose: () => void }) {
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                   <Field label="Sub-estado" value={data.cph.subEstado ?? '—'} />
                   <Field label="Tipo gestión" value={data.cph.tipoGestion ?? '—'} />
-                  <Field label="EE Baja" value={data.cph.eeBaja ?? '—'} />
+                  <Field label="EE Baja" value={data.eeBaja ?? '—'} />
                   <Field label="Fecha baja" value={data.cph.fechaBaja ? new Date(data.cph.fechaBaja).toLocaleDateString('es-AR') : '—'} />
                   <Field label="IF Autorización" value={data.cph.ifAutorizacion ?? '—'} />
                   <Field label="Fecha autorización" value={data.cph.fechaAutorizacion ? new Date(data.cph.fechaAutorizacion).toLocaleDateString('es-AR') : '—'} />

@@ -15,7 +15,7 @@ interface EtiquetasControlProps {
   /** Id de la entidad concreta. */
   entidadId: string
   /** Etiquetas ya asignadas a la entidad (aplanadas por el backend). */
-  asignadas: Etiqueta[]
+  asignadas: Pick<Etiqueta, 'id' | 'nombre' | 'color'>[]
   /** compacto: chips más chicos, para filas de tabla. */
   variant?: 'normal' | 'compacto'
   /**

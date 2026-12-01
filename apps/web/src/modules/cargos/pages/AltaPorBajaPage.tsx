@@ -6,6 +6,7 @@ import {
   LABEL_ESTADO_INCIDENCIA,
   type DimIncidencia,
 } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
+import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 
 const ORIGENES_GESTION = [
   {
@@ -26,7 +27,8 @@ const ORIGENES_GESTION = [
 ] as const
 
 export function AltaPorBajaPage() {
-  const [search, setSearch]                   = useState('')
+  const [efector, setEfector]                 = useState('')
+  const [codigoRegistro, setCodigoRegistro]   = useState('')
   const [estadoFiltro, setEstadoFiltro]       = useState('')
   const [modalOrigenAbierto, setModalOrigen]  = useState(false)
   const [page, setPage]                       = useState(1)
@@ -42,18 +44,15 @@ export function AltaPorBajaPage() {
     limit: 50,
     tipo: 'baja_gestionable',
     ...(estadoFiltro && { estado: estadoFiltro as DimIncidencia['estado'] }),
+    ...(efector && { efector }),
+    ...(codigoRegistro && { codigoRegistro }),
   })
 
-  const filas = (data?.rows ?? []).filter((inc) => {
-    if (!search || search.length < 2) return true
-    const q = search.toLowerCase()
-    return (
-      inc.codigoCargo?.toLowerCase().includes(q) ||
-      inc.efector.toLowerCase().includes(q) ||
-      inc.literalPuesto.toLowerCase().includes(q) ||
-      inc.efectorRel.nombre?.toLowerCase().includes(q)
-    )
-  })
+  // Los filtros van al servidor: abarcan todas las bajas y no solo la página visible.
+  const { data: efectores } = useDimEfectores()
+  const { data: carreras }  = useDimCarreras()
+  const filas = data?.rows ?? []
+  const hayFiltros = !!(efector || codigoRegistro || estadoFiltro)
 
   return (
     <div className="space-y-6">
@@ -102,13 +101,26 @@ export function AltaPorBajaPage() {
         )}
 
         <div className="flex gap-3">
-          <input
-            type="text"
-            placeholder="Buscar por código de cargo, efector, puesto..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-10 px-3 border border-gray-300 rounded flex-1 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
-          />
+          <select
+            value={efector}
+            onChange={(e) => { setEfector(e.target.value); setPage(1) }}
+            className="h-10 px-3 border border-gray-300 rounded flex-1 min-w-0 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
+          >
+            <option value="">Todos los efectores</option>
+            {(efectores ?? []).map((e) => (
+              <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${e.nombre}` : ''}</option>
+            ))}
+          </select>
+          <select
+            value={codigoRegistro}
+            onChange={(e) => { setCodigoRegistro(e.target.value); setPage(1) }}
+            className="h-10 px-3 border border-gray-300 rounded flex-1 min-w-0 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
+          >
+            <option value="">Todas las carreras</option>
+            {(carreras ?? []).map((c) => (
+              <option key={c.codigoRegistro} value={c.codigoRegistro}>CR {c.codigoRegistro} — {c.litCodReg}</option>
+            ))}
+          </select>
           <select
             value={estadoFiltro}
             onChange={(e) => { setEstadoFiltro(e.target.value); setPage(1) }}
@@ -128,7 +140,7 @@ export function AltaPorBajaPage() {
 
         {!isLoading && !isError && filas.length === 0 && (
           <p className="p-6 text-sm text-gray-400 text-center">
-            {search ? 'Sin resultados para la búsqueda.' : 'No hay bajas gestionables registradas.'}
+            {hayFiltros ? 'Sin resultados para los filtros elegidos.' : 'No hay bajas gestionables registradas.'}
           </p>
         )}
 
@@ -181,6 +193,10 @@ export function AltaPorBajaPage() {
               ))}
             </tbody>
           </table>
+        )}
+
+        {data && (
+          <p className="px-4 py-2 text-xs text-gray-400 border-t">{data.total.toLocaleString('es-AR')} {data.total === 1 ? 'baja' : 'bajas'}</p>
         )}
 
         {data && data.pages > 1 && (

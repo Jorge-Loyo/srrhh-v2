@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { VencimientosPage } from './VencimientosPage'
 import { ValidacionRetencionesPage } from './ValidacionRetencionesPage'
 import { RetencionesListaPage } from './RetencionesListaPage'
@@ -13,9 +12,14 @@ type Tab = 'validacion' | 'retenidos' | 'vencimientos'
 
 export function RetencionesPage() {
   const location = useLocation()
-  const [tab, setTab] = useState<Tab>(
-    location.pathname.endsWith('/vencimientos') ? 'vencimientos' : 'validacion',
-  )
+  const navigate = useNavigate()
+  // La pestaña vive en la URL (igual que Cargos y Bajas): recargar o compartir el enlace la conserva.
+  const tab: Tab = location.pathname.endsWith('/vencimientos')
+    ? 'vencimientos'
+    : location.pathname.endsWith('/retenidos')
+      ? 'retenidos'
+      : 'validacion'
+  const setTab = (t: Tab) => navigate(`/retenciones/${t}`)
 
   const TABS: { key: Tab; label: string }[] = [
     { key: 'validacion', label: 'Validación' },
