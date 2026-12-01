@@ -167,11 +167,13 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
     } else if ((existente.efector ?? '').toUpperCase() !== t.siglaDestino.toUpperCase()) {
       throw AppError.conflict(`El cargo ${codigoCargo} existe en otro efector (${existente.efector ?? 'sin efector'})`)
     }
-    const actualizada = await tx.dimTransferenciaDeclarada.update({
-      where: { id },
+    // Guarda contra doble confirmación concurrente: solo una pasa de en_padron a confirmada.
+    const { count } = await tx.dimTransferenciaDeclarada.updateMany({
+      where: { id, estado: 'en_padron' },
       data: { estado: 'confirmada', codigoCargo, confirmadaPorId: usuarioId ?? null, confirmadaAt: ahora },
     })
-    return aDto(actualizada)
+    if (count === 0) throw AppError.conflict('La transferencia ya fue confirmada')
+    return aDto(await tx.dimTransferenciaDeclarada.findUniqueOrThrow({ where: { id } }))
   })
 }
 

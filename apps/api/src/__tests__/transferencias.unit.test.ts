@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // G-J1: transferencias declaradas (dim_transferencias_declaradas).
 const tx = {
   dimCargos: { findUnique: vi.fn(), create: vi.fn() },
-  dimTransferenciaDeclarada: { update: vi.fn() },
+  dimTransferenciaDeclarada: { update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
 }
 const prismaMock = {
   dimEfectores: { findMany: vi.fn() },
@@ -31,6 +31,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   prismaMock.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx))
   tx.dimTransferenciaDeclarada.update.mockImplementation(async ({ data }: any) => ({ ...base, estado: 'en_padron', idSialRolPadron: '123', ...data }))
+  tx.dimTransferenciaDeclarada.updateMany.mockResolvedValue({ count: 1 })
+  tx.dimTransferenciaDeclarada.findUniqueOrThrow.mockImplementation(async () => ({ ...base, estado: 'confirmada', codigoCargo: 'R1' }))
 })
 
 describe('declararTransferenciaSchema', () => {
@@ -127,7 +129,7 @@ describe('confirmarTransferenciaService', () => {
     expect(asegurarCargoEnPou).toHaveBeenCalledWith(expect.objectContaining({ sigla: 'HGATA' }))
     expect(tx.dimCargos.create.mock.calls[0]![0].data)
       .toMatchObject({ codigoCargo: 'R1', efector: 'HGATA', codigoRegistro: '37', estado: 'vigente', subEstado: 'ocupado' })
-    expect(tx.dimTransferenciaDeclarada.update.mock.calls[0]![0].data)
+    expect(tx.dimTransferenciaDeclarada.updateMany.mock.calls[0]![0].data)
       .toMatchObject({ estado: 'confirmada', codigoCargo: 'R1', confirmadaPorId: 'u1' })
     expect(r.codigoCargo).toBe('R1')
   })
@@ -142,6 +144,13 @@ describe('confirmarTransferenciaService', () => {
     prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue(enPadron)
     prismaMock.dimPuestos.findUnique.mockResolvedValue(puesto)
     tx.dimCargos.findUnique.mockResolvedValue({ efector: 'HGAIP' })
+    await expect(svc.confirmarTransferenciaService('t1')).rejects.toMatchObject({ statusCode: 409 })
+  })
+  it('409 si otra confirmación concurrente ganó la carrera', async () => {
+    prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue(enPadron)
+    prismaMock.dimPuestos.findUnique.mockResolvedValue(puesto)
+    tx.dimCargos.findUnique.mockResolvedValue({ efector: 'HGATA' })
+    tx.dimTransferenciaDeclarada.updateMany.mockResolvedValue({ count: 0 })
     await expect(svc.confirmarTransferenciaService('t1')).rejects.toMatchObject({ statusCode: 409 })
   })
   it('no crea nada si el POU rechaza el cargo', async () => {
