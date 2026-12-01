@@ -9,6 +9,8 @@ import {
   prefijoRemplazante,
   siguienteCodigoCargo,
 } from '../../shared/codigoCargo.js'
+import { esSituacionRetencion, esSituacionComision } from '../../shared/situacionRevista.js'
+import { diasRestantesHasta } from '../../shared/diasRestantes.js'
 import type { RegistrarRetencionBody, TitularCesaBody, RenovarPeriodoBody } from './retenciones.schema.js'
 
 const include = {
@@ -279,8 +281,7 @@ export async function listValidacionRetencionesService() {
       // 3) Es caso de retención solo si quedan 2+ cargos retenibles únicos y
       //    ninguno ya está formalizado como retención/comisión.
       const yaFormalizado = cargosUnicos.some(
-        (o) =>
-          o.situacionRevista === 'retencion de cargo' || o.situacionRevista === 'comision',
+        (o) => esSituacionRetencion(o.situacionRevista) || esSituacionComision(o.situacionRevista),
       )
       if (cargosUnicos.length < 2 || yaFormalizado) return null
 
@@ -416,7 +417,7 @@ export async function listRetenidosService() {
 
   return personas.map((p) => {
     const retenidos = p.ocupaciones
-      .filter((o) => o.situacionRevista === 'retencion de cargo')
+      .filter((o) => esSituacionRetencion(o.situacionRevista))
       .map((o) => ({
         ocupacionId: o.id,
         id: o.cargo.id,
@@ -429,7 +430,7 @@ export async function listRetenidosService() {
       }))
     // Cargo(s) actual(es): ocupaciones activas que NO están en retención.
     const cargosActuales = p.ocupaciones
-      .filter((o) => o.situacionRevista !== 'retencion de cargo')
+      .filter((o) => !esSituacionRetencion(o.situacionRevista))
       .map((o) => {
         // Para la regla de vencimiento (jefatura → inicio + 4 años) se detecta
         // conducción por prefijo del código O por el literal del puesto — un
@@ -635,7 +636,7 @@ export async function listVencimientosService() {
 
   const hoy = new Date()
   return cargos.map((c) => {
-    const diasRestantes = Math.floor((c.periodoHasta!.getTime() - hoy.getTime()) / 86_400_000)
+    const diasRestantes = diasRestantesHasta(c.periodoHasta!, hoy)
     const ocup = c.ocupaciones[0]
     return {
       id: c.id,

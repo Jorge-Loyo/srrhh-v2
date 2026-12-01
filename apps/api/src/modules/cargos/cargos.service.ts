@@ -15,6 +15,7 @@ import {
   PREFIJOS_CONDUCCION,
 } from '../../shared/codigoCargo.js'
 import { cargoIdsOcultosPorRolRedundante } from '../../shared/cargosOcultos.js'
+import { esSituacionRetencion } from '../../shared/situacionRevista.js'
 import { normalizarCrCphId } from '../../shared/crCph.js'
 import { tipoConcursoDeCargo } from '../incidencias/incidencias.gestionable.js'
 
@@ -528,7 +529,7 @@ export async function getCargoByIdService(id: string) {
 
   // Si la persona retiene el cargo, buscar dónde está activa actualmente
   let cargoActivo: Awaited<ReturnType<typeof prisma.ocupacion.findFirst>> | null = null
-  if (ocupacionActual?.situacionRevista === 'retencion de cargo') {
+  if (ocupacionActual && esSituacionRetencion(ocupacionActual.situacionRevista)) {
     cargoActivo = await prisma.ocupacion.findFirst({
       where: {
         personaId: ocupacionActual.personaId,

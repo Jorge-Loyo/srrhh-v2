@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { diasRestantesHasta } from '../../shared/diasRestantes.js'
 import { notificarSgrasvYHijos } from './notificarSgrasv.js'
 import type { NotificacionesQuery } from './notificaciones.schema.js'
 
@@ -293,7 +294,9 @@ export async function materializarAlertasVencimiento() {
   const cargos = await prisma.cargo.findMany({
     where: {
       estado: 'vigente',
-      tipoOrigen: 'TTR',
+      // TTR ya no se genera (todo remplazante es 'R'); 'TTR' se conserva por los
+      // cargos históricos que aún lo tengan.
+      tipoOrigen: { in: ['R', 'TTR'] },
       periodoHasta: { not: null, lte: en90dias },
     },
     select: {
@@ -307,7 +310,7 @@ export async function materializarAlertasVencimiento() {
 
   for (const cargo of cargos) {
     if (!cargo.periodoHasta) continue
-    const diasRestantes = Math.floor((cargo.periodoHasta.getTime() - ahora.getTime()) / 86_400_000)
+    const diasRestantes = diasRestantesHasta(cargo.periodoHasta, ahora)
     const codigo = cargo.codigo ?? cargo.id.slice(0, 8)
     const sigla = cargo.hospital.sigla
 
