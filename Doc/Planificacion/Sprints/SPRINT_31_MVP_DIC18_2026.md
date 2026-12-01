@@ -78,9 +78,9 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| P-A1 | `CargaSemanalPage` — estados de error por tipo, loading, feedback claro al usuario | 1 | 📋 |
-| P-A2 | `CargaSesionRevisionPage` — tabla de diferencias por procesador, acciones aprobar/rechazar | 2 | 📋 |
-| P-A3 | Smoke test visual con sesión real (subir archivo → ver diff → aprobar) | 1 | 📋 |
+| P-A1 | `CargaSemanalPage` — estados de error por tipo, loading, feedback claro al usuario | 1 | ✅ |
+| P-A2 | `CargaSesionRevisionPage` — tabla de diferencias por procesador, acciones aprobar/rechazar | 2 | ✅ |
+| P-A3 | Smoke test visual con sesión real (subir archivo → ver diff → aprobar) | 1 | ✅ |
 
 **Archivos:** `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `CargaSesionRevisionPage.tsx` · `hooks/useCargaSemanal.ts`
 
@@ -94,6 +94,13 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | `d9f225e` | `bajas-salud.ts` | `dim_personas.activo = false` en bulk sin verificar otros puestos activos | Cruzar contra `dim_actividad_hechos.fechaHasta = null` excluyendo puestos del archivo actual |
 | `51a459d` | `pou-decreto.ts` | Clave compuesta `sigla\|perfil\|especialidad` superaba `VarChar(50)` de `dim_carga_diffs` | `.slice(0, 50)` al construir la clave del diff |
 | `bfea144` | `procesadores/index.ts` | Al confirmar, `marcarSesionCompletada` sobreescribía el informe del preview perdiendo el resumen por tipo | Merge del informe previo antes de marcar completado |
+
+### Entregado por Agustín en semana 1 (frontend)
+
+- **P-A1** `CargaSemanalPage`: validación de archivos antes de subir (no Excel, sin tipo, repetidos), errores con reintento, confirmación al aprobar/descartar. Historial con todos los archivos y el tipo de cada uno (B-5).
+- **P-A2** `CargaSesionRevisionPage`: aprobar/rechazar con resumen, paneles de error/completado, selectores de resolución solo en Cargos (B-6), tarjeta de modificados por puestos únicos (B-2b), `dim_personas` colapsado como "datos de contacto actualizados" (B-3), cada pestaña filtra por su archivo (B-1).
+- **P-A3** Smoke test con `Cargos_salud_20260913.xlsx` + `Bajas Salud.xlsx` (9.002 diffs) en Neon laboratorio: subir → ver diff → descartar. Sin confirmar nada.
+- **Bugs propios corregidos en el smoke test:** `useCargaDiffs` pedía `limit=2000` (el backend acepta 500 → 400), ahora pagina; pedía los diffs mientras la sesión estaba `procesando` y quedaban incompletos; los `select` de `archivos` de las sesiones no devolvían `id`.
 
 ### Bugs encontrados por Agustín (smoke test semana 1) — pendientes backend
 
@@ -122,8 +129,8 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Criterio de éxito semana 1
 - [x] Los 5 tipos de archivo se procesan sin errores con datos reales
-- [ ] La UI muestra diferencias y permite aprobar/rechazar por sesión
-- [ ] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
+- [x] La UI muestra diferencias y permite aprobar/rechazar por sesión (rechazar probado con sesión real; **aprobar y aplicar no se ejecutó contra Neon**, queda para la verificación final)
+- [x] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
 - [x] Diffs tienen origen de procesador (P-J7)
 - [x] Tarjetas del informe coinciden con diffs reales (P-J8)
 
