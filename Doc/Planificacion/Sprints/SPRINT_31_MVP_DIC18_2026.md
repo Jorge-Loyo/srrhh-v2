@@ -242,11 +242,16 @@ Se adelantó la semana 3 porque 1 y 2 quedaron cerradas. Se recorrieron las pág
 
 | Tarea | Estado hoy | Hallazgos |
 |---|---|---|
-| **G-A1** `AltaCargosPage` (3.172 líneas) | Carga sin errores de API. Los 4 formularios abren (Ejecución POF, Modificación POU, Estructura, Editar Estructura) con expediente/decreto, repartición, carrera, desde, cantidad y etiqueta. Muchas reglas de carrera ya implementadas (enfermería 87, especialidades). | "Validaciones reales de POU y estructura" depende de **G-J2/G-J3** (backend). No se probó el envío (escribe en `solicitudes_alta`). |
+| **G-A1** `AltaCargosPage` (3.172 líneas) | Alta de Ejecución POF verificada de punta a punta (ver abajo). Carga sin errores de API. Los 4 formularios abren (Ejecución POF, Modificación POU, Estructura, Editar Estructura) con expediente/decreto, repartición, carrera, desde, cantidad y etiqueta. Muchas reglas de carrera ya implementadas (enfermería 87, especialidades). | "Validaciones reales de POU y estructura" depende de **G-J2/G-J3** (backend). No se probó el envío (escribe en `solicitudes_alta`). |
 | **G-A2** Transferencia | Ya existe `FormTransferencia`/`TabTransferencias` dentro de `AltaCargosPage`, pero **las transferencias declaradas se guardan solo en el navegador** (localStorage) y se consulta el padrón por CUIL cada minuto. | Persistir y registrar el acto administrativo requiere el endpoint **G-J1** (no existe). Sin él, G-A2 no se puede cerrar. |
 | **G-A3** `AltaPorBajaPage` (Cobertura de vacantes) | Lista las 2.099 bajas reales. **Corregido:** el buscador solo filtraba las 50 filas de la página; ahora hay filtros de servidor por efector y carrera, y se muestra el total. | **Código Cargo** y **Especialidad** salen en "—" en todas las filas: el procesador de Bajas crea las incidencias sin `codigo_cargo` ni `especialidad` (aunque ya resuelve `codigoCargo` por actividad). Ver B-15. |
 | **G-A4** Retenciones | Validación (30 filas) y Retenciones (30 filas) con datos; Vencimientos vacío. **Corregido:** las pestañas ahora cambian la URL (`/retenciones/validacion\|retenidos\|vencimientos`) como Cargos y Bajas; se agregó la ruta `retenciones/retenidos` en `router.tsx`. | Todo el servicio de retenciones sigue leyendo la tabla **vieja `cargos`** (61.675 filas; 0 de origen "R"), no `dim_cargos` (53.572). Vencimientos vacío es coherente con los datos, pero la cadena de retención no está migrada al modelo dim (B-16). |
 | **G-A5** Cobertura de Dotación | Se abre desde "Gestión de Cargos" en Cobertura de vacantes (elige origen Alta por Baja / Retención / Cobertura Dotación y va a `NuevaBajaPage`). | Carreras 37/23: el filtro por carrera funciona (probado con CR 85). Falta recorrer `NuevaBajaPage` de punta a punta (escribe datos). |
+
+**Pruebas con escritura en laboratorio (con foto previa de las 101 tablas y reversión; el detector final dio 0 diferencias):**
+- **G-A1 alta de Ejecución POF** (HGACA, carrera 37, Antropólogo): `POST /solicitudes-alta/batch` → 201. Tocó solo `dim_solicitudes_alta` (+1), `dim_autorizaciones` (+1, pendiente del director) y `notificaciones` (+1). Aparece como *Pendiente* en Cargos Históricos y el modal de confirmación permite descargar el PDF. Validaciones del formulario correctas (especialidad obligatoria, expediente primero).
+- **G-A5/G-A3 baja "Alta por Baja" con concurso** (cargo `CPH-P-000346`): asistente de 3 pasos, avisa los datos pendientes (doc respaldatoria / pase). Tocó `bajas` (+1), `concursos` (+1) y 1 fila de `cargos`; ver B-17.
+- **Bug corregido (frontend):** la pestaña **Concurso** estaba entera en error ("No se pudo cargar el listado"): `puestoReal()` llamaba `.toLowerCase()` sobre `literalPuesto`, que el listado dim ya no envía. Ahora carga (2.046 concursos); "Puesto" queda vacío hasta resolver B-18.
 
 Bugs nuevos para Jorge:
 
@@ -254,6 +259,8 @@ Bugs nuevos para Jorge:
 |---|---|---|
 | B-15 | `bajas-salud.ts` | Las `dim_incidencias` `baja_gestionable` se crean sin `codigo_cargo` ni `especialidad`: la pantalla de Cobertura de vacantes muestra "—" en ambas columnas. Además `dim_cargos.estado` se escribe como `'validacion_vacante'` (+ `sub_estado 'vacante'`), pero la tabla usa los valores "Vigente" / "En validación": el estado nuevo no coincide con el vocabulario de `dim_cargos`. |
 | B-16 | `retenciones.service.ts` | El servicio entero lee `prisma.cargo` (modelo legacy) y no `dim_cargos`/`dim_actividad_hechos`. Decidir si G-J5 migra Retenciones al modelo dim o se mantiene el legacy para el MVP. |
+| B-17 | `bajas.service.ts` + `NuevaBajaPage` | La baja "Alta por Baja" (con concurso) escribe en las tablas **legacy** `bajas`, `concursos` y `cargos` (`estado_desde`), no en `dim_*`. El concurso creado **no aparece** en la pestaña Concurso, que lee `dim_concurso` por `/dim-incidencias/concursos`. Hay dos modelos de concurso en paralelo. |
+| B-18 | `dim-incidencias.service.ts` (`listDimConcursosService`) | El listado de concursos dim no trae el nombre del puesto ni la especialidad (guarda `tipo_cargo_id`/`especialidad_id`, pero el `include` no los resuelve): la columna "Puesto" de la bandeja sale en "—". |
 
 ### Criterio de éxito semana 3
 - [ ] Alta de cargo POF/POU genera código correcto y persiste en BD

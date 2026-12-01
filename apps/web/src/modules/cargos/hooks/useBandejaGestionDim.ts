@@ -10,9 +10,12 @@ const NOMBRES_CARRERA = [
   'ceetps',
 ]
 
-function puestoReal(literalPuesto: string, especialidad: string | null): string {
-  const esCarrera = NOMBRES_CARRERA.some((s) => literalPuesto.toLowerCase().includes(s))
-  return esCarrera && especialidad ? especialidad : literalPuesto
+// El listado de concursos dim ya no trae `literalPuesto` (el modelo guarda tipo de cargo y especialidad
+// por id): sin esta tolerancia `.toLowerCase()` rompía y la bandeja entera quedaba en error.
+function puestoReal(literalPuesto: string | null | undefined, especialidad: string | null): string {
+  const literal = literalPuesto ?? ''
+  const esCarrera = NOMBRES_CARRERA.some((s) => literal.toLowerCase().includes(s))
+  return esCarrera && especialidad ? especialidad : literal
 }
 
 function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
