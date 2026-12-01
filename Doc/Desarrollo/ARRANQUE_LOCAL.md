@@ -1,7 +1,8 @@
 # Arranque local — SRRHH v2
 
 > Cómo levantar la aplicación completa en esta máquina. Actualizado 2026-12-01 para reflejar
-> el setup vigente: la API y el Dotaneitor usan **Neon `ep-crimson-band-ae8ruvia`** (base de la nueva versión `dim_*`).
+> el setup vigente: solo corre la API en Docker, contra **Neon `ep-crimson-band-ae8ruvia`** (base de la nueva versión `dim_*`).
+> El Dotaneitor y los Postgres locales se retiraron en dic 2026: Carga Semanal no los usa.
 > `docker-compose.override.yml` toma `DATABASE_URL` de la `.env` raíz. Las bases `ep-little-river`, `ep-rough-pond` y `ep-damp-river` ya no se usan.
 
 ---
@@ -26,9 +27,8 @@ Verificar que quedó sano:
 
 ```bash
 curl -s http://localhost:3000/health     # API  -> {"status":"ok",...}
-curl -s http://localhost:5001/health     # Dotaneitor
 docker ps --format 'table {{.Names}}\t{{.Ports}}\t{{.Status}}'
-# Debe mostrar: srrhh_api, srrhh_dotaneitor, srrhh_postgres
+# Debe mostrar solo: srrhh_api
 ```
 
 ### 2) Frontend (Vite) — terminal WSL nº 2
@@ -52,11 +52,10 @@ Usuario/contraseña: `admin` / `Admin1234!`
 
 ```bash
 docker logs -f srrhh_api            # logs de la API en tiempo real
-docker logs -f srrhh_dotaneitor     # logs del servicio Python
 
 # Parar todo:
 docker compose down
-# ⚠️ NO usar `down -v`: borra el volumen postgres_data.
+# `down -v` borra también el volumen carga_buffers (archivos subidos pendientes de confirmar).
 ```
 
 ---
@@ -65,24 +64,20 @@ docker compose down
 
 ```
 Neon ep-crimson-band-ae8ruvia  ←→  API Fastify (Docker, hot-reload)  ←→  Web Vite (WSL, nativo)
-                                              ←→  Dotaneitor Python (Docker)
 ```
 
 | Contenedor        | Imagen             | Puerto host | Base de datos                                    |
 | ----------------- | ------------------ | ----------- | ------------------------------------------------ |
-| `srrhh_postgres`  | postgres:16-alpine | 5432        | `srrhh_db` (levanta pero la API no lo usa)       |
 | `srrhh_api`       | srrhh-legacy-api   | 3000        | Neon `ep-crimson-band-ae8ruvia` (vía override)  |
-| `srrhh_dotaneitor`| (Dockerfile local) | 5001        | Neon `ep-crimson-band-ae8ruvia` (vía override)  |
 
 **Por qué Neon en local:** el sprint de reestructuración de BD consolidó todo en Neon `ep-crimson-band`.
-No hay BD local activa — `srrhh_postgres` (PG16) levanta para satisfacer el `depends_on` del compose
-pero la API lo ignora porque `docker-compose.override.yml` sobreescribe `DATABASE_URL` con Neon.
+No hay BD local: la API toma `DATABASE_URL` de la `.env` raíz.
 
 **Compose files:**
 
 | Archivo                        | Qué aporta                                                              |
 | ------------------------------ | ----------------------------------------------------------------------- |
-| `docker-compose.yml`           | Definición base: postgres16, api, dotaneitor                            |
+| `docker-compose.yml`           | Definición base: solo api                                               |
 | `docker-compose.override.yml`  | `DATABASE_URL` (desde `.env` raíz) → Neon, hot-reload (volúmenes src), CORS 5180, polling  |
 
 ---
@@ -154,8 +149,6 @@ El seed es idempotente (`upsert`) — se puede repetir sin duplicar nada.
 | App (frontend)        | http://localhost:5180                                                       |
 | API                   | http://localhost:3000                                                       |
 | API health            | http://localhost:3000/health                                                |
-| Dotaneitor            | http://localhost:5001                                                       |
-| Dotaneitor health     | http://localhost:5001/health                                                |
 | Neon (psql/Studio)    | `ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech` — ver `.env` |
 
 ---

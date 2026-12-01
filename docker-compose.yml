@@ -1,38 +1,20 @@
+# Desarrollo local: solo la API. La base es Neon ep-crimson-band.
+# DATABASE_URL viene de la .env raíz vía docker-compose.override.yml (no versionado).
+# El Dotaneitor y los Postgres locales se retiraron (dic 2026): Carga Semanal no los usa.
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: srrhh_postgres
-    restart: unless-stopped
-    shm_size: 256mb
-    environment:
-      POSTGRES_USER: srrhh_user
-      POSTGRES_PASSWORD: srrhh_pass
-      POSTGRES_DB: srrhh_db
-    ports:
-      - '5432:5432'
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U srrhh_user -d srrhh_db']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     container_name: srrhh_api
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://srrhh_user:srrhh_pass@postgres:5432/srrhh_db
+      DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: dev-secret-minimo-32-caracteres-cambiar
       JWT_ACCESS_EXPIRES: 15m
       JWT_REFRESH_EXPIRES: 7d
-      PYTHON_SERVICE_URL: http://dotaneitor:5001
+      # env.ts todavía la exige; solo la usa el padrón legacy (Dotaneitor retirado).
+      PYTHON_SERVICE_URL: http://localhost:5001
       PORT: 3000
       NODE_ENV: development
       CORS_ORIGINS: http://localhost:5173,http://localhost:5180
@@ -41,25 +23,5 @@ services:
       - '3000:3000'
     volumes:
       - carga_buffers:/tmp/srrhh-carga-buffers
-
-  dotaneitor:
-    build:
-      context: ./services/dotaneitor
-      dockerfile: Dockerfile
-    container_name: srrhh_dotaneitor
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://srrhh_user:srrhh_pass@postgres:5432/srrhh_db
-      CORS_ORIGINS: ''
-    ports:
-      - '5001:5001'
-    volumes:
-      - dotaneitor_exports:/app/exports
-
 volumes:
-  postgres_data:
-  dotaneitor_exports:
   carga_buffers:

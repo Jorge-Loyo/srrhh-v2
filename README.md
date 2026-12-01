@@ -26,11 +26,6 @@ npx vite --port 5180
 cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
 docker compose up -d api
 ```
-#### BD local PostgreSQL (sin Neon)
-```bash
-cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
-docker compose -f docker-compose.yml -f docker-compose.localdb.yml up -d api
-```
 
 ### 3. Verificar que levantó
 
@@ -50,7 +45,6 @@ docker compose build api && docker compose up -d api
 | Entorno | Branch Neon | Override |
 |---|---|---|
 | Desarrollo (nueva versión `dim_*`) | `ep-crimson-band` | `docker-compose.override.yml` + `.env` raíz |
-| Local | PostgreSQL en Docker | `docker-compose.localdb.yml` |
 
 ---
 
@@ -115,7 +109,7 @@ srrhh-v2/
 ├── packages/utils/    ← Helpers compartidos
 ├── prisma/            ← Schema + migraciones + seed
 ├── services/
-│   └── dotaneitor/    ← Microservicio Python (análisis padrón)
+│   └── dotaneitor/    ← Microservicio Python (análisis padrón) — DEPRECADO, ya no se levanta
 └── docker-compose.yml
 ```
 
