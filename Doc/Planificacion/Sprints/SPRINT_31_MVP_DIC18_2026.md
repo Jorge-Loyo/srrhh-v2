@@ -208,6 +208,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 - Tests: 49 nuevos en 5 archivos, todos OK; `tsc` API sin errores nuevos (130 preexistentes). Auditoría: `.agents/tasks/sprint31-s3-jorge/final-audit.md`.
 
 **Archivos:** `apps/api/src/modules/cargos/cargos.service.ts` · `cargos.routes.ts` · `retenciones/retenciones.service.ts` · `pou/pou.service.ts`
+**Archivos nuevos/tocados por Jorge en semana 3:** `transferencias/` (módulo nuevo) · `pou/pou.service.ts` · `organigrama/estructura.service.ts` · `carga-semanal/procesadores/cargos-salud.ts` · `bajas/` · `retenciones/` · `app.ts` · `prisma/schema.prisma` + migración `20261215000000_dim_transferencias_declaradas` · `apps/web/.../AltaCargosPage.tsx` (pestaña Transferencias) · `apps/web/.../hooks/useTransferencias.ts`
 
 ### Agustín — Frontend
 
@@ -222,11 +223,82 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 **Archivos:** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` · `AltaPorBajaPage.tsx` · `retenciones/pages/RetencionesPage.tsx`
 
 ### Criterio de éxito semana 3
-- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD
-- [ ] Transferencia de cargo cambia efector y queda registrada
-- [ ] Alta por Baja vincula el cargo correctamente
-- [ ] Retención de Cargo crea la cadena y registra vencimientos
-- [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores
+- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD — el alta sigue en el flujo legacy `solicitudes-alta`; no hay alta POF/POU sobre `dim_*` todavía
+- [ ] Transferencia de cargo cambia efector y queda registrada — **backend ✅**: se registra y crea el cargo en el efector destino (`dim_cargos`). No modifica el cargo de origen. Falta aplicar la migración y probar en el front
+- [x] Alta por Baja vincula el cargo correctamente — backend (G-J4). Ojo: el módulo todavía lee tablas legacy
+- [x] Retención de Cargo crea la cadena y registra vencimientos — backend (G-J5). Ojo: el módulo todavía lee tablas legacy
+- [x] Cobertura de Dotación acepta carreras 37 y 23 sin errores — backend (G-J6)
+
+---
+
+## Cambios fuera de plan (1 dic, Jorge)
+
+| Cambio | Detalle | Commit |
+|---|---|---|
+| Credenciales fuera del repo | 38 scripts y `crear-tablas-msgc-dev.ts` leen `DATABASE_URL` del entorno. Se eliminó `docker-compose.neonbd.yml`. **La clave de Neon sigue en el historial de git: hay que rotarla** | `90e294a` |
+| Base única de desarrollo | Todo apunta a Neon `ep-crimson-band`. `ep-damp-river`, `ep-little-river` y `ep-rough-pond` ya no se usan | `90e294a` |
+| Importación = solo Carga Semanal | Se quitaron las pestañas Padrón Semanal, Bajas Consolidadas, Árbol Organigrama y Carga POU (y sus páginas). Las rutas viejas redirigen a `/carga-semanal`. Solo `admin` tiene `carga_semanal:ver` | `68f97aa` |
+| Export Excel del padrón | `GET /api/v1/carga-semanal/sesiones/:id/exportar` + botón "↓ Excel" en el historial (cargas confirmadas con Cargos o Bajas) | `68f97aa` |
+| Badge del header | "Carga semanal pendiente de revisión" → `/carga-semanal` (antes miraba el padrón legacy) | `68f97aa` |
+| Docker de desarrollo | `docker-compose.yml` levanta solo la API. Se retiraron el Dotaneitor (deprecado) y los Postgres locales; se borró `docker-compose.localdb.yml` | `0f03d5d` |
+| Regla de datos | **No se usa más nada legacy.** Código nuevo o corregido lee/escribe solo `dim_*`. `padron_historico` y `padron_diff` quedan como históricos (se renombran después). Diseño: `SPRINT_32_DISENO_cierre_dim.md` | — |
+
+---
+
+## Para Agustín
+
+> Rama `jorge` a partir de `e9086e6`. Leer esto antes de mergear o de tocar los archivos de abajo.
+
+### Archivos compartidos o tuyos que tocó Jorge
+
+| Archivo | Qué cambió |
+|---|---|
+| `prisma/schema.prisma` | Modelo nuevo `DimTransferenciaDeclarada` (`dim_transferencias_declaradas`). Migración `prisma/migrations/20261215000000_dim_transferencias_declaradas` **sin aplicar** todavía |
+| `apps/api/src/app.ts` | Registro de `/api/v1/transferencias` |
+| `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` | Pestaña **Transferencias**: deja `localStorage` y usa los endpoints nuevos. Se quitó el bloque "Cargo destino" (hospital/carrera/puesto): el cargo sale del puesto del padrón. Los 5 campos del formulario no cambiaron |
+| `apps/web/src/modules/cargos/hooks/useTransferencias.ts` | Hook nuevo |
+| `apps/web/src/app/router.tsx` | Fuera las rutas de las 4 pestañas viejas; ahora redirigen a `/carga-semanal` |
+| `apps/web/src/shared/components/layout/AppShell.tsx` | Menú Importación solo con Carga Semanal; badge del header sobre sesiones `pendiente_confirmacion` |
+| `apps/web/src/modules/importacion/components/ImportacionLayout.tsx` | Una sola pestaña |
+| `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `hooks/useCargaSemanal.ts` | Botón "↓ Excel"; `useCargaSesiones` acepta `{ enabled }` |
+| Borrados | `PadronPage.tsx`, `BajasConsolidasPage.tsx`, `OrganigramaArbolPage.tsx`, `PouCargaPage.tsx` |
+
+### Endpoints nuevos
+
+| Endpoint | Uso |
+|---|---|
+| `GET /api/v1/transferencias?estado&siglaDestino` | Lista. Estados: `declarada` → `en_padron` → `confirmada` |
+| `POST /api/v1/transferencias` | Declarar (apellido, nombre, CUIL, sigla origen, sigla destino) |
+| `POST /api/v1/transferencias/:id/confirmar` | Crea/vincula el cargo en `dim_cargos` (`codigo_cargo = id_sial_rol`). 409 si el cargo está en otro efector, 422 si no pasa la validación POU |
+| `DELETE /api/v1/transferencias/:id` | Borra una no confirmada |
+| `GET /api/v1/pou/validar-cargo?sigla&literalPuesto&especialidad` | Validación POU (solo guardia y jefes de unidad/sección; para el resto `aplica:false`) |
+| `POST /api/v1/organigrama/nodos` · `PATCH /api/v1/organigrama/nodos/:codigoReparticion` | Alta/edición de nodos de `dim_organigrama` |
+| `GET /api/v1/carga-semanal/sesiones/:id/exportar` | Excel del padrón procesado |
+
+La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal con Cargos_salud y el CUIL aparece en la sigla destino.
+
+### Qué te queda / qué conviene revisar
+
+- **G-A2 Transferencias:** la pantalla ya está conectada. Falta revisarla visualmente y probar declarar → carga semanal → "apareció en padrón" → crear cargo (cuando se aplique la migración). Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
+- **G-A1, G-A3, G-A4, G-A5:** sin cambios de contrato por parte del backend. Los fixes de G-J4/G-J5/G-J6 cambian mensajes de error y validaciones (Alta por Baja valida hospital, concurso duplicado y baja anulada; Cobertura solo 37/23 y 22 tolerado).
+- **Pendientes tuyos de semanas 1 y 2:** P-A1 a P-A3 e I-A1 a I-A4 siguen en 📋 en este documento.
+- Si un usuario no admin necesita Carga Semanal, hay que darle `carga_semanal:ver` (hoy solo admin, por decisión).
+
+---
+
+## Pendiente antes del cierre (18 dic)
+
+| # | Pendiente | Quién |
+|---|---|---|
+| X-1 | Aplicar la migración `20261215000000_dim_transferencias_declaradas` en `ep-crimson-band` (sin esto los endpoints de transferencias fallan) | Jorge |
+| X-2 | Rotar la clave de Neon (está en el historial de git y se compartió por chat) | Jorge |
+| X-3 | Push de `jorge` y aviso a Agustín | Jorge |
+| X-4 | Probar en el navegador: Importación/Carga Semanal + Excel, pestaña Transferencias | Jorge + Agustín |
+| X-5 | Decidir el formato del código de cargo en transferencias: hoy `codigo_cargo = id_sial_rol` (igual que Carga Semanal) | Jorge |
+| X-6 | Decidir qué pasa con los nodos creados a mano (G-J3): la carga del Árbol Salud hace TRUNCATE de `dim_organigrama` y los pierde | Jorge |
+| X-7 | G-J2: la validación POU solo se aplica al confirmar transferencias; el alta por `solicitudes-alta` es legacy y no la usa | Jorge |
+
+**Post-MVP:** los módulos `cargos`, `retenciones`, `bajas`, `kpis`, `dotacion`, `personas` e `incidencias` todavía leen solo tablas legacy (datos congelados al 15/11). Migrarlos a `dim_*` es la fase 4 de `SPRINT_32_DISENO_cierre_dim.md`.
 
 ---
 
