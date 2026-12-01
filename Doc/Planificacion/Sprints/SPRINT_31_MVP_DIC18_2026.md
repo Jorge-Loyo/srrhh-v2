@@ -23,14 +23,16 @@
 
 ## Estado actual
 
+Actualizado 2026-12-01 (semanas 1 y 2 frontend cerradas; semana 3 en revisión).
+
 | Módulo | Backend | Frontend | Gap principal |
 |---|---|---|---|
-| Carga semanal (5 procesadores) | ✅ completo | ⚠️ incompleto | UX revisión/aprobación por tipo, feedback errores |
-| Incidencias dim | ✅ completo | ⚠️ páginas existen | Desaparición sin baja SIAL, bloqueados, diff campos |
-| Creación cargos | ⚠️ parcial | ⚠️ parcial | Transferencias no existe, validaciones POU/estructura |
-| Alta por Baja | ✅ existe | ⚠️ correcciones | Verificación flujo completo |
-| Retención de Cargo | ✅ existe | ⚠️ correcciones | Cadena, vencimientos, renovación |
-| Cobertura de Dotación | ✅ existe | ⚠️ correcciones | Carreras 37/23, filtros |
+| Carga semanal (5 procesadores) | ✅ completo (B-12, B-15 pendientes) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Aprobar Bajas duplica incidencias (B-12) |
+| Incidencias dim | ✅ endpoints (B-13 pendiente) | ✅ 5 pestañas + detalle de bloqueados | Desaparición sin baja da 500 con muchos puestos (B-13); falta migrar `puesto` en producción |
+| Creación cargos | ⚠️ parcial | 🔄 alta POF verificada; resto por verificar | G-J1 transferencia no existe; validaciones POU/estructura (G-J2/G-J3) |
+| Alta por Baja | ⚠️ escribe en tablas legacy (B-17) | 🔄 asistente probado; filtros de servidor | El concurso creado no aparece en la pestaña Concurso (modelo dim) |
+| Retención de Cargo | ⚠️ lee tabla legacy `cargos` (B-16) | 🔄 pestañas con URL | Migrar o mantener legacy para el MVP |
+| Cobertura de Dotación | ✅ existe | 🔄 filtros 37/23 verificados | Falta recorrer el flujo completo |
 
 ---
 
@@ -161,7 +163,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | I-A1 | `DimIncidenciasPage` — 5 pestañas (una por tipo), filtros por hospital/carrera, tabla con acciones | 2 | ✅ |
 | I-A2 | `AnalisisCargaPage` — diff visual de campos (columna anterior / columna nueva, resaltado de cambios) | 1 | ✅ |
 | I-A3 | Pestaña bloqueados — tabla con motivo, acción de gestión | 0.5 | ✅ |
-| I-A4 | Smoke test visual con datos reales | 0.5 | 🔄 |
+| I-A4 | Smoke test visual con datos reales | 0.5 | ✅ |
 
 **Archivos:** `apps/web/src/modules/dim-incidencias/pages/DimIncidenciasPage.tsx` · `AnalisisCargaPage.tsx` · `hooks/useDimIncidencias.ts`
 
@@ -228,11 +230,11 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | 📋 |
-| G-A2 | Formulario de transferencia de cargo | 0.5 | 📋 |
-| G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | 📋 |
-| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 📋 |
-| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 📋 |
+| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | 🔄 |
+| G-A2 | Formulario de transferencia de cargo | 0.5 | ⚠️ |
+| G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
+| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 🔄 |
+| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 🔄 |
 
 **Archivos:** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` · `AltaPorBajaPage.tsx` · `retenciones/pages/RetencionesPage.tsx`
 
@@ -263,11 +265,11 @@ Bugs nuevos para Jorge:
 | B-18 | `dim-incidencias.service.ts` (`listDimConcursosService`) | El listado de concursos dim no trae el nombre del puesto ni la especialidad (guarda `tipo_cargo_id`/`especialidad_id`, pero el `include` no los resuelve): la columna "Puesto" de la bandeja sale en "—". |
 
 ### Criterio de éxito semana 3
-- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD
-- [ ] Transferencia de cargo cambia efector y queda registrada
-- [ ] Alta por Baja vincula el cargo correctamente
-- [ ] Retención de Cargo crea la cadena y registra vencimientos
-- [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores
+- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD _(la solicitud persiste y queda pendiente de autorización; el código se genera al aprobar, **no verificado**)_
+- [ ] Transferencia de cargo cambia efector y queda registrada _(bloqueado por G-J1: hoy se guarda solo en el navegador)_
+- [ ] Alta por Baja vincula el cargo correctamente _(registra baja y concurso, pero en tablas legacy: B-17)_
+- [ ] Retención de Cargo crea la cadena y registra vencimientos _(sin verificar: depende de B-16)_
+- [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores _(filtro por carrera verificado; falta el flujo completo)_
 
 ---
 
