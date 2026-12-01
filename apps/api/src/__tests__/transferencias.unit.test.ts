@@ -11,7 +11,7 @@ const prismaMock = {
     findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), findUniqueOrThrow: vi.fn(),
     create: vi.fn(), update: vi.fn(), delete: vi.fn(),
   },
-  dimCargaSesion: { findFirst: vi.fn() },
+  dimCargaSesion: { findFirst: vi.fn(), findMany: vi.fn() },
   dimCargaPadronSnapshot: { findMany: vi.fn() },
   dimPuestos: { findMany: vi.fn(), findUnique: vi.fn() },
   $transaction: vi.fn(),
@@ -63,12 +63,28 @@ describe('declararTransferenciaService', () => {
     prismaMock.dimEfectores.findMany.mockResolvedValue([{ sigla: 'HGAIP' }, { sigla: 'HGATA' }])
     prismaMock.dimTransferenciaDeclarada.findFirst.mockResolvedValue(null)
     prismaMock.dimTransferenciaDeclarada.create.mockResolvedValue({ id: 't1' })
-    prismaMock.dimCargaSesion.findFirst.mockResolvedValue(null)
+    prismaMock.dimCargaSesion.findMany.mockResolvedValue([])
     prismaMock.dimTransferenciaDeclarada.findUniqueOrThrow.mockResolvedValue(base)
     const r = await svc.declararTransferenciaService(body, 'u1')
     expect(prismaMock.dimTransferenciaDeclarada.create.mock.calls[0]![0].data)
       .toMatchObject({ cuil: '20123456789', apellido: 'garcia', declaradaPorId: 'u1' })
     expect(r).toMatchObject({ id: 't1', estado: 'declarada', enPadron: false })
+  })
+  it('detecta contra la última carga con archivo Cargos_salud aunque la sesión tenga otro tipo (B-5)', async () => {
+    prismaMock.dimEfectores.findMany.mockResolvedValue([{ sigla: 'HGAIP' }, { sigla: 'HGATA' }])
+    prismaMock.dimTransferenciaDeclarada.findFirst.mockResolvedValue(null)
+    prismaMock.dimTransferenciaDeclarada.create.mockResolvedValue({ id: 't1' })
+    prismaMock.dimCargaSesion.findMany.mockResolvedValue([
+      { id: 's-pou', tipo: 'ocupacion_pou', archivos: [{ filename: 'Ocupacion_POU_16-11.xlsx' }] },
+      { id: 's-multi', tipo: 'bajas_salud', archivos: [{ filename: 'Bajas_salud_20261122.xlsx' }, { filename: 'Cargos_salud_20261122.xlsx' }] },
+    ])
+    prismaMock.dimTransferenciaDeclarada.findMany.mockResolvedValue([base])
+    prismaMock.dimCargaPadronSnapshot.findMany.mockResolvedValue([{ cuil: '20123456789', idSialRol: 'R1', cargoHasta: null }])
+    prismaMock.dimPuestos.findMany.mockResolvedValue([{ idSialRol: 'R1', hospitalSigla: 'HGATA' }])
+    prismaMock.dimTransferenciaDeclarada.findUniqueOrThrow.mockResolvedValue({ ...base, estado: 'en_padron' })
+    await svc.declararTransferenciaService(body, 'u1')
+    expect(prismaMock.dimCargaPadronSnapshot.findMany.mock.calls[0]![0].where).toMatchObject({ sesionId: 's-multi' })
+    expect(prismaMock.dimTransferenciaDeclarada.update.mock.calls[0]![0]).toMatchObject({ data: { estado: 'en_padron' } })
   })
 })
 

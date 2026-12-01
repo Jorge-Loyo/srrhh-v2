@@ -3,6 +3,7 @@ import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { asegurarCargoEnPou } from '../pou/pou.service.js'
 import type { DeclararTransferenciaBody, TransferenciasQuery } from './transferencias.schema.js'
+import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 
 // G-J1 — transferencias declaradas (dim_transferencias_declaradas).
 // declarada -> en_padron (la carga semanal cargos_salud trae el CUIL en la sigla
@@ -58,15 +59,27 @@ export async function declararTransferenciaService(body: DeclararTransferenciaBo
   })
 
   // Si el CUIL ya figura en el último padrón cargado, queda detectada de inmediato.
-  const ultima = await prisma.dimCargaSesion.findFirst({
-    where: { tipo: 'cargos_salud', estado: 'completado' },
-    orderBy: { createdAt: 'desc' },
-    select: { id: true },
-  })
-  if (ultima) await detectarTransferenciasEnPadron(ultima.id)
+  const ultima = await ultimaSesionConCargosSalud()
+  if (ultima) await detectarTransferenciasEnPadron(ultima)
 
   const actual = await prisma.dimTransferenciaDeclarada.findUniqueOrThrow({ where: { id: creada.id } })
   return aDto(actual)
+}
+
+// Última carga semanal confirmada que incluyó un archivo Cargos_salud. Una sesión
+// con varios archivos guarda en `tipo` solo el primero (ver B-5 en el sprint 31),
+// así que también se mira el nombre de cada archivo.
+async function ultimaSesionConCargosSalud(): Promise<string | null> {
+  const sesiones = await prisma.dimCargaSesion.findMany({
+    where: { estado: 'completado' },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+    select: { id: true, tipo: true, archivos: { select: { filename: true } } },
+  })
+  const hallada = sesiones.find(
+    (s) => s.tipo === 'cargos_salud' || s.archivos.some((a) => detectarTipo(a.filename) === 'cargos_salud'),
+  )
+  return hallada?.id ?? null
 }
 
 // --- GET / --- listar --------------------------------------------------------

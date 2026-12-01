@@ -199,7 +199,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | G-J6 | Auditar flujo Cobertura de Dotación — carreras 37/23, validaciones | 0.5 | ✅ |
 
 ### Notas backend semana 3
-- G-J1 ⚠️: `GET/POST /api/v1/transferencias`, `POST /:id/confirmar`, `DELETE /:id` sobre la tabla nueva `dim_transferencias_declaradas` (estados declarada → en_padron → confirmada). La carga semanal `cargos-salud` marca `en_padron` cuando el CUIL aparece en la sigla destino; confirmar crea/vincula el cargo en `dim_cargos` (código = `id_sial_rol`). Pendiente: aplicar la migración `20261215000000_dim_transferencias_declaradas` (no se aplicó a ninguna BD) y no cambia el efector de un cargo existente en origen.
+- G-J1 ⚠️: `GET/POST /api/v1/transferencias`, `POST /:id/confirmar`, `DELETE /:id` sobre la tabla nueva `dim_transferencias_declaradas` (estados declarada → en_padron → confirmada). La carga semanal `cargos-salud` marca `en_padron` cuando el CUIL aparece en la sigla destino; confirmar crea/vincula el cargo en `dim_cargos` (código = `id_sial_rol`). Migración aplicada en `ep-crimson-band`. No cambia el efector de un cargo existente en origen.
 - G-J2 ⚠️: `GET /api/v1/pou/validar-cargo` y `asegurarCargoEnPou` (422) contra `dim_pou_ocupacion`. Solo se aplica al confirmar transferencias; el alta legacy (`solicitudes-alta`) no lo usa (decisión de producto pendiente).
 - G-J3 ✅: `POST /api/v1/organigrama/nodos` y `PATCH /nodos/:codigoReparticion` (recalcula `lvl`, `path` y subárbol, rechaza ciclos). Un nodo editado se pierde si el próximo Árbol Salud no lo incluye (la carga hace TRUNCATE).
 - G-J4 ✅: validación baja ↔ cargo (hospital, concurso duplicado, anulada) y `sub_estado` recalculado tras crear el concurso desde una baja.
@@ -208,7 +208,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 - Tests: 49 nuevos en 5 archivos, todos OK; `tsc` API sin errores nuevos (130 preexistentes). Auditoría: `.agents/tasks/sprint31-s3-jorge/final-audit.md`.
 
 **Archivos:** `apps/api/src/modules/cargos/cargos.service.ts` · `cargos.routes.ts` · `retenciones/retenciones.service.ts` · `pou/pou.service.ts`
-**Archivos nuevos/tocados por Jorge en semana 3:** `transferencias/` (módulo nuevo) · `pou/pou.service.ts` · `organigrama/estructura.service.ts` · `carga-semanal/procesadores/cargos-salud.ts` · `bajas/` · `retenciones/` · `app.ts` · `prisma/schema.prisma` + migración `20261215000000_dim_transferencias_declaradas` · `apps/web/.../AltaCargosPage.tsx` (pestaña Transferencias) · `apps/web/.../hooks/useTransferencias.ts`
+**Archivos nuevos/tocados por Jorge en semana 3:** `transferencias/` (módulo nuevo) · `pou/pou.service.ts` · `organigrama/estructura.service.ts` · `carga-semanal/procesadores/cargos-salud.ts` · `bajas/` · `retenciones/` · `app.ts` · `prisma/schema.prisma` + migración `20261216000000_dim_transferencias_declaradas` · `apps/web/.../AltaCargosPage.tsx` (pestaña Transferencias) · `apps/web/.../hooks/useTransferencias.ts`
 
 ### Agustín — Frontend
 
@@ -253,7 +253,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | Archivo | Qué cambió |
 |---|---|
-| `prisma/schema.prisma` | Modelo nuevo `DimTransferenciaDeclarada` (`dim_transferencias_declaradas`). Migración `prisma/migrations/20261215000000_dim_transferencias_declaradas` **sin aplicar** todavía |
+| `prisma/schema.prisma` | Modelo nuevo `DimTransferenciaDeclarada` (`dim_transferencias_declaradas`). Migración `prisma/migrations/20261216000000_dim_transferencias_declaradas` **aplicada en `ep-crimson-band`** (se renombró desde `20261215000000_…` para no chocar con `20261215000000_dim_incidencias_puesto`, que vino de `main`) |
 | `apps/api/src/app.ts` | Registro de `/api/v1/transferencias` |
 | `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` | Pestaña **Transferencias**: deja `localStorage` y usa los endpoints nuevos. Se quitó el bloque "Cargo destino" (hospital/carrera/puesto): el cargo sale del puesto del padrón. Los 5 campos del formulario no cambiaron |
 | `apps/web/src/modules/cargos/hooks/useTransferencias.ts` | Hook nuevo |
@@ -279,7 +279,7 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 ### Qué te queda / qué conviene revisar
 
-- **G-A2 Transferencias:** la pantalla ya está conectada. Falta revisarla visualmente y probar declarar → carga semanal → "apareció en padrón" → crear cargo (cuando se aplique la migración). Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
+- **G-A2 Transferencias:** la pantalla ya está conectada. Falta revisarla visualmente y probar declarar → carga semanal → "apareció en padrón" → crear cargo (la migración ya está aplicada). Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
 - **G-A1, G-A3, G-A4, G-A5:** sin cambios de contrato por parte del backend. Los fixes de G-J4/G-J5/G-J6 cambian mensajes de error y validaciones (Alta por Baja valida hospital, concurso duplicado y baja anulada; Cobertura solo 37/23 y 22 tolerado).
 - **Pendientes tuyos de semanas 1 y 2:** P-A1 a P-A3 e I-A1 a I-A4 siguen en 📋 en este documento.
 - Si un usuario no admin necesita Carga Semanal, hay que darle `carga_semanal:ver` (hoy solo admin, por decisión).
@@ -290,7 +290,7 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 | # | Pendiente | Quién |
 |---|---|---|
-| X-1 | Aplicar la migración `20261215000000_dim_transferencias_declaradas` en `ep-crimson-band` (sin esto los endpoints de transferencias fallan) | Jorge |
+| X-1 ✅ | Migración `20261216000000_dim_transferencias_declaradas` aplicada en `ep-crimson-band` (1 dic). Prueba de API OK: declarar → detecta en padrón → borrar; export Excel OK | Jorge |
 | X-2 | Rotar la clave de Neon (está en el historial de git y se compartió por chat) | Jorge |
 | X-3 | Push de `jorge` y aviso a Agustín | Jorge |
 | X-4 | Probar en el navegador: Importación/Carga Semanal + Excel, pestaña Transferencias | Jorge + Agustín |
