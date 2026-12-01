@@ -129,7 +129,7 @@ function TabResumen({
     personasPorCampo.get(campo)!.add(d.clave)
   })
 
-  let cards: { label: string; valor: number; color: string; sufijo?: string }[] = []
+  let cards: { label: string; valor: number; color: string; sufijo?: string; desc?: string }[] = []
   if ((tipo === 'cargos_salud' || tipo === 'bajas_salud') && res) {
     const r = res as any
     // El informe cuenta filas por campo; la tarjeta cuenta puestos únicos, igual que la tabla de abajo.
@@ -175,7 +175,7 @@ function TabResumen({
       {cards.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {cards.map((c) => (
-            <div key={c.label} className={`rounded-lg p-3 ${c.color}`} title={(c as any).desc}>
+            <div key={c.label} className={`rounded-lg p-3 ${c.color}`} title={c.desc}>
               <p className="text-2xl font-bold tabular-nums">{c.valor.toLocaleString('es-AR')}{c.sufijo ?? ''}</p>
               <p className="text-xs mt-0.5">{c.label}</p>
             </div>
@@ -507,6 +507,12 @@ export function CargaSesionRevisionPage() {
 
   // Decisiones del usuario que se apartan del valor por defecto (aplicar nuevo / cerrar actividad)
   const hayCargos = tiposEnSesion.includes('cargos_salud')
+  // Cada pestaña muestra solo los diffs de su archivo. Los diffs sin origen (cargas viejas o
+  // tipos que no lo etiquetan) se muestran en todas, como antes.
+  const archivosDeLaTab = new Set(
+    (sesion?.archivos ?? []).filter((a) => detectarTipoPorFilename(a.filename) === tipoVisible).map((a) => a.id),
+  )
+  const diffsDeLaTab = diffs.filter((d) => !d.archivoCargaId || archivosDeLaTab.has(d.archivoCargaId))
   const clavesModificadas  = new Set(!hayCargos ? [] : diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'modificado').map((d) => d.clave))
   const clavesEliminadas   = new Set(!hayCargos ? [] : diffs.filter((d) => d.tablaAfectada === 'dim_puestos' && d.tipoDiff === 'eliminado').map((d) => d.clave))
   const modMantener = [...clavesModificadas].filter((k) => modResol[k] === 'actual').length
@@ -635,7 +641,7 @@ export function CargaSesionRevisionPage() {
             <TabResumen
               tipo={tipoVisible}
               informe={informeTipo}
-              diffs={diffs}
+              diffs={diffsDeLaTab}
               modResol={modResol}
               delResol={delResol}
               onModResol={(k, v) => setModResol((p) => ({ ...p, [k]: v }))}

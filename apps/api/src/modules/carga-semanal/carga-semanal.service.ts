@@ -269,6 +269,7 @@ export async function listDiffsService(sesionId: string, query: DiffsQuery) {
         campo: true,
         valorAnterior: true,
         valorNuevo: true,
+        archivoCargaId: true,
       },
     }),
     prisma.dimCargaDiff.count({

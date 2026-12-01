@@ -76,6 +76,8 @@ export interface CargaDiff {
   campo: string | null
   valorAnterior: string | null
   valorNuevo: string | null
+  /** Archivo de la sesión que generó el diff; null en cargas anteriores a la columna de origen. */
+  archivoCargaId: string | null
 }
 
 export interface ResolucionesConfirmar {
