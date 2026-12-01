@@ -3,6 +3,8 @@ import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
+import { parseFechaExcel } from '../../../shared/parseFechaExcel.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
 const require = createRequire(import.meta.url)
@@ -76,12 +78,9 @@ export interface AdvertenciaFila {
 // ─── Parser ────────────────────────────────���──────────────────────────────────
 
 function parseFecha(v: unknown): Date | null {
-  if (!v) return null
-  if (v instanceof Date) return isNaN(v.getTime()) ? null : v
-  const s = String(v).trim()
-  if (!s || s === '01/01/4000 0:00:00' || s === '1/1/4000 0:00:00') return null
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? null : d
+  const d = parseFechaExcel(v)
+  // 01/01/4000 es el centinela de "sin fecha" del padrón
+  return d && d.getUTCFullYear() >= 4000 ? null : d
 }
 
 function str(v: unknown): string | null {
@@ -404,7 +403,7 @@ async function bulkUpsertPuestos(filas: FilaCargo[], fechaCorte: Date): Promise<
         efector            = EXCLUDED.efector,
         situacion_revista  = EXCLUDED.situacion_revista,
         puesto_desde       = EXCLUDED.puesto_desde,
-        puesto_hasta       = EXCLUDED.puesto_hasta,
+        puesto_hasta       = COALESCE(EXCLUDED.puesto_hasta, dim_puestos.puesto_hasta),
         doc_respald_alta   = EXCLUDED.doc_respald_alta,
         doc_resp_baja      = EXCLUDED.doc_resp_baja,
         sr_doc_respald     = EXCLUDED.sr_doc_respald,
@@ -606,8 +605,8 @@ export async function aplicarCambiosCargosSalud(
           efector:             f.sigla,
           literalPuestoLegacy: f.litPuesto,
           especialidadLegacy:  f.especialidad,
-          estado:              'vigente',
-          subEstado:           f.cuil ? 'ocupado' : 'vacante',
+          estado:              DIM_CARGO_ESTADO.VIGENTE,
+          subEstado:           f.cuil ? DIM_CARGO_SUB_ESTADO.OCUPADO : DIM_CARGO_SUB_ESTADO.VACANTE,
         })
       }
     }
