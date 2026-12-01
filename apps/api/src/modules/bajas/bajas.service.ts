@@ -5,7 +5,8 @@ import { AppError } from '../../shared/errors/AppError.js'
 import type { BajasQuery, CamposDiferidosBody, CreateBajaBody, VinculacionQuery } from './bajas.schema.js'
 import { createConcursoTx } from '../concursos/concursos.service.js'
 import { datosTrasConfirmar } from './bajas.validacion.helpers.js'
-import { recalcularSubEstado } from '../cargos/subEstado.repo.js'
+import { recalcularSubEstado, recalcularSubEstadoCargo } from '../cargos/subEstado.repo.js'
+import { tipoConcursoDeCargo } from '../incidencias/incidencias.gestionable.js'
 
 const include = {
   cargo: { include: { hospital: true, escalafon: true } },
@@ -31,6 +32,67 @@ async function getSialIdSialSet(): Promise<Set<string>> {
     SELECT DISTINCT cargo FROM baja_sial_registros
   `
   return new Set(rows.map((r) => r.cargo))
+}
+
+// --- Validaciones de consistencia baja ↔ cargo -------------------------------
+// Códigos de registro (carrera) válidos para Cobertura de Dotación: 37 y 23
+// (CPH). El 22 es el duplicado histórico del 37 y se tolera al leer.
+export const CODIGOS_REGISTRO_COBERTURA = ['37', '23', '22'] as const
+
+interface CargoParaBaja {
+  id: string
+  estado: string
+  hospitalId: string
+  literalPuesto: string | null
+}
+
+// Reglas que NO dependen de la DB (testeables sin Prisma).
+export function validarBajaContraCargo(
+  cargo: CargoParaBaja & { codigoRegistro: { codigo: string } | null },
+  datos: { hospitalId: string; generaConcurso?: boolean; motivoConcurso?: string; tieneOcupanteVigente: boolean },
+): void {
+  // El hospital de la baja es el del cargo: el concurso que se genera hereda ese hospital.
+  if (datos.hospitalId !== cargo.hospitalId) {
+    throw AppError.badRequest('El hospital de la baja no coincide con el hospital del cargo')
+  }
+  if (datos.generaConcurso === true && datos.motivoConcurso === 'cobertura_dotacion') {
+    const codigo = cargo.codigoRegistro?.codigo ?? null
+    if (!codigo || !(CODIGOS_REGISTRO_COBERTURA as readonly string[]).includes(codigo)
+      || tipoConcursoDeCargo({ codigoRegistro: codigo, literalPuesto: cargo.literalPuesto }) !== 'cph') {
+      throw AppError.badRequest('Cobertura de Dotación solo admite cargos de las carreras 37 y 23')
+    }
+    if (cargo.estado !== 'vigente') {
+      throw AppError.conflict('Cobertura de Dotación solo admite cargos vigentes')
+    }
+    if (datos.tieneOcupanteVigente) {
+      throw AppError.conflict('Cobertura de Dotación solo admite cargos vacantes (el cargo tiene un ocupante vigente)')
+    }
+  }
+}
+
+async function validarBajaSobreCargo(
+  cargoId: string,
+  datos: { hospitalId: string; generaConcurso?: boolean; motivoConcurso?: string },
+): Promise<void> {
+  const cargo = await prisma.cargo.findUnique({
+    where: { id: cargoId },
+    select: {
+      id: true, estado: true, hospitalId: true, literalPuesto: true,
+      codigoRegistro: { select: { codigo: true } },
+    },
+  })
+  if (!cargo) throw AppError.notFound('Cargo no encontrado')
+  const tieneOcupanteVigente = (await prisma.ocupacion.count({ where: { cargoId, hasta: null } })) > 0
+  validarBajaContraCargo(cargo, { ...datos, tieneOcupanteVigente })
+
+  if (datos.generaConcurso === true) {
+    // Mismo criterio que createConcursoService: un cargo no admite dos concursos abiertos.
+    const [cph, ceetps] = await Promise.all([
+      prisma.concursoCph.findFirst({ where: { cargoId, estado: { not: 'finalizado' }, suspendido: false }, select: { id: true } }),
+      prisma.concursoCeetps.findFirst({ where: { cargoId, estado: { notIn: ['finalizado', 'desierto'] } }, select: { id: true } }),
+    ])
+    if (cph || ceetps) throw AppError.conflict('Ya existe un concurso abierto para este cargo')
+  }
 }
 
 // --- S5-4: listado paginado con filtros -------------------------------------
@@ -141,6 +203,16 @@ export async function updateBajaService(id: string, body: CreateBajaBody, usuari
   const baja = await prisma.baja.findUnique({ where: { id } })
   if (!baja) throw AppError.notFound('Baja no encontrada')
   if (baja.estado !== 'resolucion_a_la_firma') throw AppError.conflict('Solo se pueden editar bajas en estado resolucion_a_la_firma')
+  // 'anulada' tiene su endpoint (POST /:id/anular, que no toca el cargo): por acá
+  // aplicaría la lógica de confirmación (cargo no vigente) y dejaría la baja 'confirmada'.
+  if (body.estado === 'anulada') throw AppError.badRequest('Para anular una baja usar POST /bajas/:id/anular')
+  if (body.estado && body.estado !== 'resolucion_a_la_firma') {
+    await validarBajaSobreCargo(baja.cargoId, {
+      hospitalId: baja.hospitalId,
+      generaConcurso: body.generaConcurso ?? baja.generaConcurso ?? undefined,
+      motivoConcurso: body.motivoConcurso,
+    })
+  }
 
   return prisma.$transaction(async (tx) => {
     const updated = await tx.baja.update({
@@ -171,7 +243,7 @@ export async function updateBajaService(id: string, body: CreateBajaBody, usuari
       const especialidadBaja = body.especialidad ?? baja.especialidad ?? undefined
 
     if (generaConcurso) {
-        // Con concurso: cargo pasa a vigente vacante (sub_estado 'concurso' lo setea createConcursoTx)
+        // Con concurso: cargo pasa a vigente (sub_estado se recalcula tras crear el concurso)
         await tx.cargo.update({
           where: { id: baja.cargoId },
           data: { estado: 'vigente', estadoDesde: new Date() },
@@ -200,6 +272,11 @@ export async function updateBajaService(id: string, body: CreateBajaBody, usuari
           usuarioId,
           id
         )
+        // createConcursoTx solo recalcula el sub_estado cuando el concurso ya tiene
+        // tipo (CPH/CEETPS); desde una baja el tipo se define en Etapa 1, así que
+        // sin esto un cargo que venía no_vigente/validacion_vacante (sub_estado
+        // null) quedaba 'vigente' con sub_estado null.
+        await recalcularSubEstadoCargo(tx, baja.cargoId)
       } else {
         // Sin concurso: destino del cargo según lo que eligió el operador
         const destino = body.destinoCargo ?? 'no_vigente'
@@ -852,6 +929,19 @@ export async function createBajaService(body: CreateBajaBody, usuarioId: string)
     if (!persona) throw AppError.notFound('Persona no encontrada')
   }
 
+  if (body.estado === 'anulada') throw AppError.badRequest('Una baja no se puede crear anulada')
+  if (body.estado === 'resolucion_a_la_firma') {
+    if (body.hospitalId !== cargo.hospitalId) {
+      throw AppError.badRequest('El hospital de la baja no coincide con el hospital del cargo')
+    }
+  } else {
+    await validarBajaSobreCargo(body.cargoId, {
+      hospitalId: body.hospitalId,
+      generaConcurso: body.generaConcurso,
+      motivoConcurso: body.motivoConcurso,
+    })
+  }
+
   return prisma.$transaction(async (tx) => {
     const baja = await tx.baja.create({
       data: {
@@ -883,7 +973,7 @@ export async function createBajaService(body: CreateBajaBody, usuarioId: string)
     // generaConcurso puede ser undefined si el borrador no pasó por paso 2 —
     // en ese caso tratarlo como false (baja sin concurso) hasta que se confirme
     if (body.generaConcurso === true) {
-      // Con concurso: cargo pasa a vigente vacante (sub_estado 'concurso' lo setea createConcursoTx)
+      // Con concurso: cargo pasa a vigente (sub_estado se recalcula tras crear el concurso)
       await tx.cargo.update({
         where: { id: body.cargoId },
         data: { estado: 'vigente', estadoDesde: new Date() },
@@ -910,6 +1000,8 @@ export async function createBajaService(body: CreateBajaBody, usuarioId: string)
         usuarioId,
         baja.id
       )
+      // Ídem updateBajaService: el concurso sin tipo no recalcula el sub_estado.
+      await recalcularSubEstadoCargo(tx, body.cargoId)
     } else {
       // Sin concurso: destino del cargo según lo que eligió el operador
       const destino = body.destinoCargo ?? 'no_vigente'
