@@ -1844,6 +1844,8 @@ model DimConcurso {
   eeBaja              String?            @map("ee_baja") @db.VarChar(150)
   eeCreacion          String?            @map("ee_creacion") @db.VarChar(150)
   eeConcurso          String?            @map("ee_concurso") @db.VarChar(150)
+  idSialRolBaja       String?            @map("id_sial_rol_baja") @db.VarChar(50)
+  codigoCargoMapeo    String?            @map("codigo_cargo_mapeo") @db.VarChar(30)
   fechaInicio         DateTime?          @map("fecha_inicio") @db.Date
   observaciones       String?
   sesionId            String?            @map("sesion_id") @db.Uuid
@@ -1864,7 +1866,74 @@ model DimConcurso {
   @@index([efector, codigoRegistro])
   @@index([sesionId])
   @@index([etapa])
+  @@index([idSialRolBaja])
   @@map("dim_concurso")
+}
+
+// ── Actualizadores (concursos): mapeo de cargos y sesiones de comparación ──
+model DimMapeoCargo {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigoCargo String   @map("codigo_cargo") @db.VarChar(30)
+  idSialRol   String?  @map("id_sial_rol") @db.VarChar(50)
+  expediente  String?  @db.VarChar(150)
+  fuente      String?  @db.VarChar(50)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([idSialRol])
+  @@index([expediente])
+  @@map("dim_mapeo_cargo")
+}
+
+model DimActualizadorSesion {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tipo         String   @default("concursos") @db.VarChar(30)
+  estado       String   @default("procesando") @db.VarChar(30)
+  informe      Json?
+  errorMsg     String?  @map("error_msg")
+  usuarioId    String?  @map("usuario_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  finalizadoAt DateTime? @map("finalizado_at") @db.Timestamptz(6)
+  archivos     DimActualizadorArchivo[]
+  items        DimActualizadorItem[]
+
+  @@index([tipo, estado])
+  @@index([createdAt])
+  @@map("dim_actualizador_sesiones")
+}
+
+model DimActualizadorArchivo {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sesionId String   @map("sesion_id") @db.Uuid
+  origen   String   @db.VarChar(10)
+  filename String   @db.VarChar(255)
+  sha256   String?  @db.VarChar(64)
+  filas    Int      @default(0)
+  estado   String   @default("procesando") @db.VarChar(30)
+  sesion   DimActualizadorSesion @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  items    DimActualizadorItem[]
+
+  @@index([sesionId])
+  @@map("dim_actualizador_archivos")
+}
+
+model DimActualizadorItem {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sesionId   String   @map("sesion_id") @db.Uuid
+  archivoId  String   @map("archivo_id") @db.Uuid
+  categoria  String   @db.VarChar(20)
+  clave      String?  @db.VarChar(200)
+  concursoId String?  @map("concurso_id") @db.Uuid
+  filaOrigen Int?     @map("fila_origen")
+  motivo     String?  @db.VarChar(200)
+  payload    Json?
+  cambios    Json?
+  aplicar    Boolean  @default(true)
+  sesion     DimActualizadorSesion  @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  archivo    DimActualizadorArchivo @relation(fields: [archivoId], references: [id], onDelete: Cascade)
+
+  @@index([sesionId, categoria])
+  @@index([archivoId])
+  @@map("dim_actualizador_items")
 }
 
 model DimConcursoCph {

@@ -49,6 +49,7 @@ import { cesacsRoutes } from './modules/areas-programaticas/cesacs.routes.js'
 import { unidadesFijasRoutes } from './modules/areas-programaticas/unidades-fijas.routes.js'
 import { incidenciasRoutes } from './modules/incidencias/incidencias.routes.js'
 import { cargaSemanalRoutes } from './modules/carga-semanal/carga-semanal.routes.js'
+import { actualizadoresRoutes } from './modules/actualizadores/actualizadores.routes.js'
 import { dimDotacionRoutes } from './modules/dim-dotacion/dim-dotacion.routes.js'
 import { dimIncidenciasRoutes } from './modules/dim-incidencias/dim-incidencias.routes.js'
 import { transferenciasRoutes } from './modules/transferencias/transferencias.routes.js'
@@ -157,6 +158,7 @@ await app.register(cesacsRoutes,           { prefix: '/api/v1/cesacs' })
 await app.register(unidadesFijasRoutes,    { prefix: '/api/v1/unidades-fijas' })
 await app.register(incidenciasRoutes,      { prefix: '/api/v1/incidencias' })
 await app.register(cargaSemanalRoutes,     { prefix: '/api/v1/carga-semanal' })
+await app.register(actualizadoresRoutes,    { prefix: '/api/v1/actualizadores' })
 await app.register(dimDotacionRoutes,      { prefix: '/api/v1/dim-dotacion' })
 await app.register(dimIncidenciasRoutes,   { prefix: '/api/v1/dim-incidencias' })
 await app.register(transferenciasRoutes,    { prefix: '/api/v1/transferencias' })
