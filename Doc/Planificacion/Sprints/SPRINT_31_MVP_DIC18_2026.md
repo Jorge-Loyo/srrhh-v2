@@ -23,16 +23,16 @@
 
 ## Estado actual
 
-Actualizado 2026-12-01 (semanas 1 y 2 frontend cerradas; semana 3 en revisión).
+Actualizado 2026-12-01 (tarde): semanas 1 y 2 cerradas; semana 3 casi cerrada (ver "Pendiente de cierre de semana 3").
 
-| Módulo | Backend | Frontend | Gap principal |
+| Módulo | Backend | Frontend | Qué falta |
 |---|---|---|---|
-| Carga semanal (5 procesadores) | ✅ completo (B-12, B-15 pendientes) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Aprobar Bajas duplica incidencias (B-12) |
-| Incidencias dim | ✅ endpoints (B-13 pendiente) | ✅ 5 pestañas + detalle de bloqueados | Desaparición sin baja da 500 con muchos puestos (B-13); falta migrar `puesto` en producción |
-| Creación cargos | ⚠️ parcial | 🔄 alta POF verificada; resto por verificar | G-J1 transferencia no existe; validaciones POU/estructura (G-J2/G-J3) |
-| Alta por Baja | ⚠️ escribe en tablas legacy (B-17) | 🔄 asistente probado; filtros de servidor | El concurso creado no aparece en la pestaña Concurso (modelo dim) |
-| Retención de Cargo | ⚠️ lee tabla legacy `cargos` (B-16) | 🔄 pestañas con URL | Migrar o mantener legacy para el MVP |
-| Cobertura de Dotación | ✅ existe | 🔄 filtros 37/23 verificados | Falta recorrer el flujo completo |
+| Carga semanal (5 procesadores) | ✅ completo. B-12 corregido (`1b09d7e`); B-15: falta corregir datos (B-19) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Limpiar las incidencias duplicadas de la carga del 01/12 (B-22, decisión pendiente) |
+| Incidencias dim | ✅ endpoints. B-13 corregido y probado con dos padrones reales | ✅ 5 pestañas + detalle de bloqueados | Migración `puesto` (20261215) en producción |
+| Creación de cargos | ✅ G-J1 a G-J3 | ✅ G-A1 cerrado (POF, 4 operaciones de POU, Estructura, Editar Estructura); G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; aprobar una Estructura no crea el nodo (G-J3 sin cablear) |
+| Alta por Baja | ✅ crea también `dim_concurso` (B-17 corregido) | ✅ asistente probado | Nada propio del sprint |
+| Retención de Cargo | ⚠️ lee tablas legacy desactualizadas desde el 19/11 (B-16, decisión pendiente) | 🔄 pestañas con URL propia | Probar "Confirmar retención" y la renovación (G-A4) |
+| Cobertura de Dotación | ✅ | ✅ probada con carrera 23 | Origen "Retención de Cargo" del asistente (G-A5) |
 
 ---
 
@@ -240,7 +240,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | 🔄 |
+| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | ✅ (POF, 4 operaciones de POU, Estructura y Editar Estructura probados; ver B-20) |
 | G-A2 | Formulario de transferencia de cargo | 0.5 | 🔄 declarar/listar/eliminar verificado contra G-J1 (2026-12-01); falta "apareció en padrón" → confirmar |
 | G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
 | G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 🔄 |
@@ -286,7 +286,7 @@ Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `
 - **Aviso (laboratorio compartido):** durante la prueba alguien aprobó una carga `cargos_salud` (sesión `5f9c811a…`, 18:19–18:32, usuario admin) en la misma base. No se tocó. Conviene coordinar con Jorge quién usa el laboratorio y cuándo, para que las pruebas con reversión no se mezclen.
 - G-A4: probar *Confirmar retención* y la renovación de período (depende de B-16).
 
-**Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261215 en Neon producción · confirmar rotación de la clave de Neon (B-14).
+**Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261216 en Neon producción · confirmar rotación de la clave de Neon (B-14).
 
 ### Resolución de bugs B-12 a B-18 (2026-12-01, Agustín — acordado con Jorge)
 
@@ -440,10 +440,11 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 ## Checklist de deploy a producción (verificar en Neon prod antes del 18)
 
-`jorge-loyo/main` está atrasado respecto de `origin/main`. Migraciones que Neon producción debe tener aplicadas: **20261201 → 20261215**, en particular:
+`jorge-loyo/main` está atrasado respecto de `origin/main`. Migraciones que Neon producción debe tener aplicadas: **20261201 → 20261216**, en particular:
 - `20261213000000_ampliar_clave_carga_diff` (clave de diffs a VARCHAR(200))
 - `20261214000000_archivo_carga_id_en_diffs` (origen del diff por archivo)
 - `20261215000000_dim_incidencias_puesto` (columna que faltaba; sin ella el listado de incidencias da 500)
+- `20261216000000_dim_transferencias_declaradas` (tabla de transferencias de Jorge, G-J1; sin ella la pestaña Transferencia da 500)
 - Verificar con `prisma migrate status` apuntando a producción **antes** de empujar a `jorge-loyo/main`; no aplicar nada sin confirmación.
 - Pendiente de rotar la clave de Neon expuesta en el historial de git.
 - Probar "aprobar y aplicar" de una carga (nunca se ejecutó contra Neon desde el frontend nuevo).
