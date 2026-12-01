@@ -4,8 +4,8 @@ import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { z } from 'zod'
-import { pouQuerySchema, pouCompararQuerySchema, siglaSchema } from './pou.schema.js'
-import { listPouPorSiglaService, listHospitalesPouService, compararPouService, reemplazarPouService, triangularPouService, listPouCargasService, comparacionPouService, detalleCargosComparacionService } from './pou.service.js'
+import { pouQuerySchema, pouCompararQuerySchema, pouValidarCargoQuerySchema, siglaSchema } from './pou.schema.js'
+import { listPouPorSiglaService, listHospitalesPouService, compararPouService, reemplazarPouService, triangularPouService, listPouCargasService, comparacionPouService, detalleCargosComparacionService, validarCargoEnPouService } from './pou.service.js'
 
 export async function pouRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
@@ -54,6 +54,12 @@ export async function pouRoutes(app: FastifyInstance) {
     const { sigla } = pouQuerySchema.parse(request.query)
     const data = await listPouPorSiglaService(sigla)
     return reply.send({ data })
+  })
+
+  // G-J2: ¿el cargo existe en el POU vigente? (antes de dar de alta)
+  app.get('/validar-cargo', async (request, reply) => {
+    const q = pouValidarCargoQuerySchema.parse(request.query)
+    return reply.send({ data: await validarCargoEnPouService(q) })
   })
 
   app.get('/cargas', async (_request, reply) => {

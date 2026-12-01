@@ -28,3 +28,10 @@ export const pouCompararQuerySchema = z.object({
     ),
 })
 export type PouCompararQuery = z.infer<typeof pouCompararQuerySchema>
+
+// G-J2: validar que un cargo exista en el POU vigente antes del alta
+export const pouValidarCargoQuerySchema = z.object({
+  sigla: siglaSchema,
+  literalPuesto: z.string().trim().min(1).max(200),
+  especialidad: z.string().trim().max(200).optional(),
+})

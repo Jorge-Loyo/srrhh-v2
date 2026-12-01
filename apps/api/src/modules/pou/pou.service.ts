@@ -8,7 +8,10 @@ import { AppError } from '../../shared/errors/AppError.js'
 // (createRequire porque este proyecto es ESM).
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
-  read: (data: Buffer, opts: Record<string, unknown>) => { SheetNames: string[]; Sheets: Record<string, unknown> }
+  read: (
+    data: Buffer,
+    opts: Record<string, unknown>,
+  ) => { SheetNames: string[]; Sheets: Record<string, unknown> }
   utils: { sheet_to_json: (ws: unknown, opts: Record<string, unknown>) => unknown[][] }
 }
 
@@ -139,9 +142,12 @@ export interface ComparacionDetalleCargo {
 }
 
 export async function detalleCargosComparacionService(
-  sigla: string, perfil: string, especialidad: string
+  sigla: string,
+  perfil: string,
+  especialidad: string,
 ): Promise<ComparacionDetalleCargo[]> {
-  const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(`
+  const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
+    `
     SELECT c.codigo, c.estado::text, c.sub_estado::text AS sub_estado,
            c.especialidad_legacy,
            p.apellido_nombre AS ocupante_nombre,
@@ -158,16 +164,20 @@ export async function detalleCargosComparacionService(
       AND ${CASE_PERFIL} = $2
       AND ${CASE_ESPECIALIDAD} = $3
     ORDER BY c.codigo
-  `, sigla, perfil, especialidad)
+  `,
+    sigla,
+    perfil,
+    especialidad,
+  )
 
   return rows.map((r) => ({
-    codigo:           r.codigo as string,
-    estado:           r.estado as string,
-    subEstado:        r.sub_estado as string | null,
+    codigo: r.codigo as string,
+    estado: r.estado as string,
+    subEstado: r.sub_estado as string | null,
     especialidadLegacy: r.especialidad_legacy as string | null,
-    ocupanteNombre:   r.ocupante_nombre as string | null,
-    ocupanteCuil:     r.ocupante_cuil as string | null,
-    ocupanteIdSial:   r.ocupante_id_sial as string | null,
+    ocupanteNombre: r.ocupante_nombre as string | null,
+    ocupanteCuil: r.ocupante_cuil as string | null,
+    ocupanteIdSial: r.ocupante_id_sial as string | null,
   }))
 }
 
@@ -252,19 +262,19 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
   const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql, ...params)
 
   return rows.map((r) => ({
-    sigla:             r.sigla as string,
-    perfil:            r.perfil as string,
-    especialidad:      r.especialidad as string,
-    pouDotacion:       Number(r.pou_dotacion),
-    pouActivos:        Number(r.pou_activos),
-    pouVacantes:       Number(r.pou_vacantes),
-    sistemaTotal:      Number(r.sistema_total),
-    sistemaOcupado:    Number(r.sistema_ocupado),
-    sistemaVacante:    Number(r.sistema_vacante),
-    sistemaConcurso:   Number(r.sistema_concurso),
+    sigla: r.sigla as string,
+    perfil: r.perfil as string,
+    especialidad: r.especialidad as string,
+    pouDotacion: Number(r.pou_dotacion),
+    pouActivos: Number(r.pou_activos),
+    pouVacantes: Number(r.pou_vacantes),
+    sistemaTotal: Number(r.sistema_total),
+    sistemaOcupado: Number(r.sistema_ocupado),
+    sistemaVacante: Number(r.sistema_vacante),
+    sistemaConcurso: Number(r.sistema_concurso),
     sistemaValidacion: Number(r.sistema_validacion),
-    diferencia:        Number(r.diferencia),
-    enNorma:           Boolean(r.en_norma),
+    diferencia: Number(r.diferencia),
+    enNorma: Boolean(r.en_norma),
   }))
 }
 
@@ -316,20 +326,20 @@ export async function triangularPouService(sigla?: string): Promise<Triangulacio
   `)
 
   return rows.map((r) => ({
-    sigla:             r.sigla as string,
-    codigo:            r.codigo as string,
-    estadoCargo:       r.estado_cargo as string,
-    subEstado:         r.sub_estado as string | null,
+    sigla: r.sigla as string,
+    codigo: r.codigo as string,
+    estadoCargo: r.estado_cargo as string,
+    subEstado: r.sub_estado as string | null,
     especialidadLegacy: r.especialidad_legacy as string | null,
-    fechaVacante:      r.fecha_vacante as Date | null,
-    tieneConcurso:     Boolean(r.tiene_concurso),
-    tipoConcurso:      r.tipo_concurso as string | null,
-    pouPerfil:         r.pou_perfil as string | null,
-    pouEspecialidad:   r.pou_especialidad as string | null,
-    dotacionTotal:     r.dotacion_total != null ? Number(r.dotacion_total) : null,
-    pouActivos:        r.pou_activos != null ? Number(r.pou_activos) : null,
-    pouVacantes:       r.pou_vacantes != null ? Number(r.pou_vacantes) : null,
-    estadoPou:         r.estado_pou as TriangulacionRow['estadoPou'],
+    fechaVacante: r.fecha_vacante as Date | null,
+    tieneConcurso: Boolean(r.tiene_concurso),
+    tipoConcurso: r.tipo_concurso as string | null,
+    pouPerfil: r.pou_perfil as string | null,
+    pouEspecialidad: r.pou_especialidad as string | null,
+    dotacionTotal: r.dotacion_total != null ? Number(r.dotacion_total) : null,
+    pouActivos: r.pou_activos != null ? Number(r.pou_activos) : null,
+    pouVacantes: r.pou_vacantes != null ? Number(r.pou_vacantes) : null,
+    estadoPou: r.estado_pou as TriangulacionRow['estadoPou'],
   }))
 }
 
@@ -338,6 +348,120 @@ export async function listPouPorSiglaService(sigla: string): Promise<PouRow[]> {
     where: { sigla },
     orderBy: [{ perfil: 'asc' }, { especialidad: 'asc' }],
   })
+}
+
+// ── G-J2: validación POU antes de un alta ───────────────────────────────────
+// El POU (dim_pou_ocupacion, reemplazado por la carga semanal "ocupacion_pou")
+// solo cubre cargos de guardia y jefaturas de unidad/sección. Para esos cargos
+// el alta exige una fila POU vigente (sigla + perfil + especialidad); para el
+// resto el POU no aplica y no se bloquea. Mismo mapeo literal -> perfil que
+// CASE_PERFIL / CASE_ESPECIALIDAD de la comparación.
+const PERFIL_ESPECIALIDAD_GUARDIA: Record<string, { perfil: string; especialidad: string | null }> =
+  {
+    'especialista en la guardia medico': {
+      perfil: 'especialista en la guardia medico',
+      especialidad: null,
+    },
+    'profesional guardia medico': {
+      perfil: 'profesional de la guardia medico',
+      especialidad: 'sin especialidad',
+    },
+    'kinesiologo de guardia': { perfil: 'profesional de la salud', especialidad: 'kinesiologo/a' },
+    'bioquimico de guardia': { perfil: 'profesional de la salud', especialidad: 'bioquimico/a' },
+    'farmaceutico de guardia': {
+      perfil: 'profesional de la salud',
+      especialidad: 'farmaceutico/a',
+    },
+    'obstetrica de guardia': { perfil: 'profesional de la salud', especialidad: 'obstetrica' },
+    'psicologo de guardia': { perfil: 'profesional de la salud', especialidad: 'psicologo/a' },
+    'asistente social de guardia': {
+      perfil: 'profesional de la salud',
+      especialidad: 'trabajador/a social',
+    },
+    'trabajador social de guardia': {
+      perfil: 'profesional de la salud',
+      especialidad: 'trabajador/a social',
+    },
+    'odontologo de guardia': { perfil: 'profesional de la salud', especialidad: 'odontologo/a' },
+    'bacteriologo de guardia': {
+      perfil: 'profesional de la salud',
+      especialidad: 'bacteriologo/a',
+    },
+    'fonoaudiologo de guardia': {
+      perfil: 'profesional de la salud',
+      especialidad: 'fonoaudiologia',
+    },
+    'terapista ocupacional de guardia': {
+      perfil: 'profesional de la salud',
+      especialidad: 'terapia ocupacional',
+    },
+  }
+
+/** Perfil/especialidad POU de un cargo, o null si el cargo no es de guardia/jefatura (POU no aplica). */
+export function perfilEspecialidadPou(
+  literalPuesto: string | null | undefined,
+  especialidad: string | null | undefined,
+): { perfil: string; especialidad: string } | null {
+  const lit = normalizarTexto(literalPuesto ?? '')
+  if (!lit) return null
+  const guardia = PERFIL_ESPECIALIDAD_GUARDIA[lit]
+  if (guardia) {
+    return {
+      perfil: guardia.perfil,
+      especialidad: guardia.especialidad ?? (normalizarTexto(especialidad ?? '') || ''),
+    }
+  }
+  if (/^jefe.*unidad/.test(lit)) return { perfil: 'jefe de unidad', especialidad: 'jefe de unidad' }
+  if (/^jefe.*seccion/.test(lit))
+    return { perfil: 'jefe de seccion', especialidad: 'jefe de seccion' }
+  return null
+}
+
+export interface ValidacionPou {
+  /** false = el cargo no es de guardia/jefatura: el POU no lo regula. */
+  aplica: boolean
+  existe: boolean
+  perfil: string | null
+  especialidad: string | null
+  pouId: string | null
+}
+
+export async function validarCargoEnPouService(input: {
+  sigla: string
+  literalPuesto: string | null | undefined
+  especialidad?: string | null
+}): Promise<ValidacionPou> {
+  const clave = perfilEspecialidadPou(input.literalPuesto, input.especialidad)
+  if (!clave) return { aplica: false, existe: true, perfil: null, especialidad: null, pouId: null }
+  const fila = await prisma.dimPouOcupacion.findFirst({
+    where: { sigla: input.sigla, perfil: clave.perfil, especialidad: clave.especialidad },
+    select: { id: true },
+  })
+  return {
+    aplica: true,
+    existe: !!fila,
+    perfil: clave.perfil,
+    especialidad: clave.especialidad,
+    pouId: fila?.id ?? null,
+  }
+}
+
+/** Para usar antes de un alta: lanza 422 si el cargo es de guardia/jefatura y no está en el POU vigente. */
+export async function asegurarCargoEnPou(input: {
+  sigla: string
+  literalPuesto: string | null | undefined
+  especialidad?: string | null
+}): Promise<ValidacionPou> {
+  const v = await validarCargoEnPouService(input)
+  if (v.aplica && !v.existe) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `El cargo (${v.perfil} / ${v.especialidad || 'sin especialidad'}) no existe en el POU vigente de ${input.sigla}`,
+      422,
+      v,
+    )
+  }
+  return v
 }
 
 export async function listHospitalesPouService(): Promise<string[]> {
@@ -368,7 +492,12 @@ export async function compararPouService(siglas: string[]): Promise<PouRow[]> {
 const SHEET_NAME = 'base'
 const LOTE_UPLOAD = 500
 
-const COLUMN_MAPPING: { header: string; field: keyof Prisma.DimPouOcupacionCreateManyInput; tipo: 'string' | 'int'; occurrence?: number }[] = [
+const COLUMN_MAPPING: {
+  header: string
+  field: keyof Prisma.DimPouOcupacionCreateManyInput
+  tipo: 'string' | 'int'
+  occurrence?: number
+}[] = [
   { header: 'SIGLA', field: 'sigla', tipo: 'string' },
   { header: 'Descrip. Sigla', field: 'descripcionSigla', tipo: 'string' },
   { header: 'PERFIL', field: 'perfil', tipo: 'string' },
@@ -400,7 +529,9 @@ function normalizeCell(raw: unknown, tipo: 'string' | 'int'): string | number | 
 
 // Resuelve, para cada campo del mapeo, en qué columna está — por "ocurrencia N
 // del header" en vez de nombre puro, porque "Vacantes" aparece dos veces.
-function resolveColumns(headerRow: unknown[]): { mapping: (typeof COLUMN_MAPPING)[number]; colIndex: number | null }[] {
+function resolveColumns(
+  headerRow: unknown[],
+): { mapping: (typeof COLUMN_MAPPING)[number]; colIndex: number | null }[] {
   const seen = new Map<string, number>()
   const indexByHeaderOccurrence = new Map<string, number>() // `${header}#${occurrence}` -> colIndex
   headerRow.forEach((raw, colIndex) => {
@@ -436,13 +567,19 @@ export async function listPouCargasService(): Promise<PouCarga[]> {
   `
 }
 
-export async function reemplazarPouService(buffer: Buffer, nombreArchivo: string, usuarioId?: string): Promise<{ filas: number }> {
+export async function reemplazarPouService(
+  buffer: Buffer,
+  nombreArchivo: string,
+  usuarioId?: string,
+): Promise<{ filas: number }> {
   const wb = XLSX.read(buffer, { type: 'buffer' })
   if (!wb.SheetNames.length) throw AppError.badRequest('El archivo no tiene ninguna hoja')
 
   const sheetName = wb.SheetNames.find((n) => n.trim().toLowerCase() === SHEET_NAME)
   if (!sheetName) {
-    throw AppError.badRequest(`El archivo no tiene una hoja llamada "Base" (hojas encontradas: ${wb.SheetNames.join(', ')})`)
+    throw AppError.badRequest(
+      `El archivo no tiene una hoja llamada "Base" (hojas encontradas: ${wb.SheetNames.join(', ')})`,
+    )
   }
   const filasCrudas = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' })
   if (filasCrudas.length < 2) throw AppError.badRequest('La hoja "Base" no tiene filas de datos')
@@ -469,15 +606,20 @@ export async function reemplazarPouService(buffer: Buffer, nombreArchivo: string
     // ANTES del dedup y la validación, para que el colapso por casing sea
     // consistente. La sigla se deja como código (solo trim de normalizeCell).
     for (const campo of ['perfil', 'especialidad', 'descripcionSigla'] as const) {
-      if (typeof valores[campo] === 'string') valores[campo] = normalizarTexto(valores[campo] as string) || null
+      if (typeof valores[campo] === 'string')
+        valores[campo] = normalizarTexto(valores[campo] as string) || null
     }
 
     // Fila vacía (las 3 columnas clave sin datos) — se descarta en silencio, igual que la app vieja.
     if (!valores.sigla && !valores.perfil && !valores.especialidad) continue
 
-    const faltantes = (['sigla', 'perfil', 'especialidad'] as const).filter((k) => valores[k] === null)
+    const faltantes = (['sigla', 'perfil', 'especialidad'] as const).filter(
+      (k) => valores[k] === null,
+    )
     if (faltantes.length) {
-      throw AppError.badRequest(`Fila ${numeroFila}: faltan columnas obligatorias (${faltantes.join(', ')})`)
+      throw AppError.badRequest(
+        `Fila ${numeroFila}: faltan columnas obligatorias (${faltantes.join(', ')})`,
+      )
     }
     for (const [campo, max] of Object.entries(MAX_LENGTH)) {
       const v = valores[campo]
@@ -488,7 +630,9 @@ export async function reemplazarPouService(buffer: Buffer, nombreArchivo: string
 
     const key = `${valores.sigla}::${valores.perfil}::${valores.especialidad}`
     if (vistos.has(key)) {
-      throw AppError.badRequest(`Fila ${numeroFila}: combinación sigla+perfil+especialidad duplicada en el archivo (${key})`)
+      throw AppError.badRequest(
+        `Fila ${numeroFila}: combinación sigla+perfil+especialidad duplicada en el archivo (${key})`,
+      )
     }
     vistos.add(key)
 
