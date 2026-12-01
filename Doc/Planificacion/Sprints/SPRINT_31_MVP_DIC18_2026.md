@@ -241,7 +241,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | # | Tarea | Días | Estado |
 |---|---|---|---|
 | G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | 🔄 |
-| G-A2 | Formulario de transferencia de cargo | 0.5 | ⚠️ |
+| G-A2 | Formulario de transferencia de cargo | 0.5 | 🔄 declarar/listar/eliminar verificado contra G-J1 (2026-12-01); falta "apareció en padrón" → confirmar |
 | G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
 | G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 🔄 |
 | G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 🔄 |
@@ -276,10 +276,11 @@ Bugs nuevos para Jorge:
 
 ### Pendiente de cierre de semana 3 (2026-12-01)
 
-Estado: a la espera de que Jorge confirme el merge. `origin/jorge` no tiene novedades desde `e171861`; `origin/main`/`origin/agustin` (`974ca20`) tienen todo el trabajo de Agustín. Producción (`jorge-loyo/main`) sigue sin tocarse.
+Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `origin/jorge` y `origin/agustin` están alineados. Producción (`jorge-loyo/main`) sigue sin tocarse. G-A2 quedó verificada y se avanzó en G-A1 (ver abajo).
 
 **De Agustín, sin depender de Jorge** (cada uno escribe datos en laboratorio: se hacen con OK previo, foto de tablas y reversión):
-- G-A1: probar el envío de *Modificación de la POU*, *Estructura* y *Editar Estructura* (solo se probó *Ejecución POF*).
+- G-A1: ✅ probados *Ejecución POF*, *Modificación de la POU → Agregar cargo POU* y *Estructura* (los tres hacen `POST /solicitudes-alta/batch` → 201 y tocan solo `dim_solicitudes_alta`, `dim_autorizaciones` y `notificaciones`; revertido, detector `[]`). **Sin probar:** *Editar Estructura* y las otras operaciones de POU (Modificar, Eliminar, Pasar POU a POF).
+- **Hallazgo G-A1/G-J3:** los formularios de Estructura/Editar Estructura solo generan solicitudes pendientes con el nodo en `observaciones` (y el PDF). **Nadie llama** a los endpoints nuevos `POST/PATCH /organigrama/nodos` (G-J3): ni el front ni la aprobación de la solicitud. Hoy aprobar una Estructura no crea el nodo. Hay que decidir con Jorge dónde se invoca (¿al aprobar la solicitud?).
 - G-A5: recorrer los orígenes *Cobertura Dotación* y *Retención de Cargo* del asistente de baja, y el alta con carrera 23 (solo se probó la 37).
 - G-A4: probar *Confirmar retención* y la renovación de período (depende de B-16).
 
@@ -356,7 +357,7 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 ### Qué te queda / qué conviene revisar
 
-- **G-A2 Transferencias:** la pantalla ya está conectada. Falta revisarla visualmente y probar declarar → carga semanal → "apareció en padrón" → crear cargo (la migración ya está aplicada). Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
+- **G-A2 Transferencias:** la pantalla ya está conectada. **Verificado en laboratorio (2026-12-01):** declarar una transferencia (CUIL ficticio), verla en la tabla con "Sin padrón — esperando" y eliminarla con ×; laboratorio quedó idéntico (detector de tablas `[]`). Falta probar declarar → carga semanal con el CUIL → "apareció en padrón" → confirmar (crea cargo): necesita subir un archivo cargos-salud con una persona real y revertir la sesión. Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
 - **G-A1, G-A3, G-A4, G-A5:** sin cambios de contrato por parte del backend. Los fixes de G-J4/G-J5/G-J6 cambian mensajes de error y validaciones (Alta por Baja valida hospital, concurso duplicado y baja anulada; Cobertura solo 37/23 y 22 tolerado).
 - **Bugs que reportaste (B-12 a B-18):** siguen abiertos del lado de Jorge; se ven después del merge.
 - Si un usuario no admin necesita Carga Semanal, hay que darle `carga_semanal:ver` (hoy solo admin, por decisión).
