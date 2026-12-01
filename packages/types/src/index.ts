@@ -2299,6 +2299,8 @@ export interface CargoValidacionRetencion {
   hospital: { sigla: string; nombre: string }
   escalafon: { nombre: string }
   situacionRevista: string | null
+  /** false si el cargo figura en el padrón (dim_*) pero no existe en el modelo legacy: no se puede confirmar la retención */
+  accionable?: boolean
 }
 
 // GET /api/v1/retenciones/validacion — personas con 2+ cargos activos

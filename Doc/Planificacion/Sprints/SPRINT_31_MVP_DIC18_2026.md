@@ -31,7 +31,7 @@ Actualizado 2026-12-01 (tarde): semanas 1 y 2 cerradas; semana 3 casi cerrada (v
 | Incidencias dim | ✅ endpoints. B-13 corregido y probado con dos padrones reales | ✅ 5 pestañas + detalle de bloqueados | Migración `puesto` (20261215) en producción |
 | Creación de cargos | ✅ G-J1 a G-J3 | ✅ G-A1 cerrado (POF, 4 operaciones de POU, Estructura, Editar Estructura); G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; aprobar una Estructura no crea el nodo (G-J3 sin cablear) |
 | Alta por Baja | ✅ crea también `dim_concurso` (B-17 corregido) | ✅ asistente probado | Nada propio del sprint |
-| Retención de Cargo | ⚠️ lee tablas legacy desactualizadas desde el 19/11 (B-16, decisión pendiente) | 🔄 pestañas con URL propia | Probar "Confirmar retención" y la renovación (G-A4) |
+| Retención de Cargo | 🔄 Validación y Retenidos ya leen el padrón real (`dim_*`); acciones y Vencimientos siguen en legacy | ✅ G-A4 verificado | Decidir el modelo de retenciones en `dim_*` (acciones que escriben) |
 | Cobertura de Dotación | ✅ | ✅ probada con carrera 23 | Origen "Retención de Cargo" del asistente (G-A5) |
 
 ---
@@ -297,7 +297,7 @@ Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Con
 | B-12 | ✅ corregido y probado | `bajas-salud.ts` saltea los puestos que ya tienen incidencia `baja_gestionable`. Prueba en laboratorio (borrando 50 incidencias y aprobando `Bajas Salud.xlsx`): total 2.049 → 2.102 (50 recreadas + 3 nuevas), antes duplicaba todo. Revertido, detector `[]`. |
 | B-13 | ✅ corregido y probado con dos padrones reales (2026-12-01) | Desaparición y Cambios de campos comparan solo cargas con Cargos_salud y consultan por lotes de 10.000 (límite P2029). Prueba de solo lectura con las dos sesiones que hoy tienen Cargos_salud (26/11 y 01/12): Desaparición → 200, 0 filas, 5,6 s; Cambios de campos → 200, 13 puestos con cambio de `situacionRevista`, 12,9 s. **Rendimiento:** Cambios de campos tarda ~13 s con 65 mil puestos; aceptable para el MVP, mejorable comparando en SQL. |
 | B-15 | 🔄 parcial | Especialidad se completa desde `dim_puestos`. `codigo_cargo` solo se copia si existe en `dim_cargos`. **Ver B-19**: el puente no existe en los datos. El vocabulario de estado **no es un bug del código**: el contrato documenta `validacion_vacante`; lo que está mal son los datos (ver B-19). |
-| B-16 | ⏸ por diseño | `Contrato_Retenciones` y `Contrato_Logica_Cargo` definen Retenciones sobre `cargos`/`ocupaciones` legacy; `dim_*` no tiene modelo de retenciones. Migrarlo es una tarea de diseño, no un arreglo. **Riesgo:** Jorge dejó la Carga Semanal como única vía de carga y esa carga no alimenta las tablas legacy, que quedarían sin actualizar. |
+| B-16 | 🔄 listados migrados a `dim_*` (2026-12-01); acciones y Vencimientos siguen en legacy | Ver "B-16 — qué se hizo" abajo. Falta decidir el modelo de retenciones en `dim_*` para las acciones que escriben. |
 | B-17 | ✅ corregido y probado (2026-12-01) | `createBajaService` ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS según `dim_gestionables`) en la misma transacción, con el puesto y la especialidad resueltos por id. Prueba por la UI (Cobertura de Dotación, cargo SG-000727, carrera 23): el concurso aparece primero en la pestaña Concurso. Revertido por id. **Nota:** el contrato (`Contrato_Datos.md`) todavía describe los campos de puente `concursoLegacyId`/`concursoCphLegacyId`, que **ya no existen en el esquema**: no hay vínculo entre el concurso legacy y el dim; el legacy sigue creándose por los tabs viejos de Concursos. |
 | B-21 (nuevo) | ✅ corregido y probado | `iniciarConcursoService` (Iniciar concurso desde una incidencia) escribía `literalPuesto`/`puesto`/`especialidad` como texto, campos que `dim_concurso` ya no tiene: el endpoint fallaba. Ahora resuelve `tipoCargoid`/`especialidadId`. Probado por la API (201) y revertido. |
 | B-22 (nuevo) | ⚠️ visto en vivo | Una carga con Bajas Salud hecha con una API **sin** el arreglo de B-12 duplicó 2.099 incidencias (sesión `5f9c811a…`): hay 4.198 filas para 2.099 puestos. Hace falta que Jorge actualice su API y limpiar los duplicados (borrar los de la sesión más nueva que ya existían). |
@@ -333,6 +333,21 @@ WHERE n.tipo = 'baja_gestionable' AND n.sesion_id = '5f9c811a-5841-45b6-ae19-bc3
               WHERE o.tipo = 'baja_gestionable' AND o.id_sial_rol = n.id_sial_rol AND o.sesion_id <> n.sesion_id);
 ```
 Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar que ninguna tenga `concurso_id` ni estado distinto de `pendiente`.
+
+### B-16 — qué se hizo (2026-12-01)
+
+**Validación** y **Retenidos** ahora se calculan desde `dim_actividad_hechos` + `dim_puestos` + `dim_personas` (mismas reglas: excluir docentes/residentes/suplentes de guardia, deduplicar jefatura, excluir retención/comisión ya formalizada). Cada cargo trae su id legacy (cruce `id_sial` = `id_sial_rol`, 80 % de cobertura) para que "Confirmar retención" siga funcionando; si el cargo no existe en legacy la fila se muestra con el botón deshabilitado (`accionable: false`). **Vencimientos y las acciones (confirmar, renovar) no cambian**: los períodos de conducción solo existen en `cargos`. `?fuente=legacy` devuelve la versión vieja para comparar.
+
+**Lo que mostró la comparación** (laboratorio, carga del 01/12):
+
+| Pantalla | Antes (legacy) | Ahora (`dim_*`) | Por qué |
+|---|---|---|---|
+| Validación (personas por validar) | 1.490 | **71** (143 cargos; 132 con acción) | 1.233 de las filas viejas eran personas **ya retenidas**: legacy guarda `retencion_de_cargo` (guion bajo) en 1.391 ocupaciones y el helper `esSituacionRetencion` solo reconoce `retencion de cargo`. Otras 198 estaban desactualizadas (ya retenidas en el padrón nuevo, legacy decía `activo`). |
+| Retenidos | 256 personas | **1.756** (1.770 cargos) | Mismo problema: ignoraba los 1.391 con guion bajo. Los 256 de antes están todos incluidos. |
+
+**Para Jorge:** el helper `normalizarSituacionRevista` debería convertir `_` en espacio; mientras Retenciones lea legacy, ese bug sigue ahí. Los datos de `dim_*` ya traen el formato con espacios.
+
+**Limitaciones:** (1) 8 % de los cargos de Validación y 3 % de los de Retenidos no existen en `cargos` (puestos nuevos desde el 19/11) y no se pueden accionar; (2) "Confirmar retención" sobre un cargo cuya ocupación legacy esté desactualizada puede responder 409 ("no tiene una ocupación activa"); (3) hay que revisar las cifras con quien opera Retenciones, porque el cambio es grande (de 1.490 a 71 en Validación).
 
 ### Dato para decidir B-16 (Retenciones sobre tablas legacy), medido 2026-12-01
 
