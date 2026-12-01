@@ -97,6 +97,7 @@ function parsearFila(row: Record<string, unknown>): FilaBaja {
 
 type DiffInput = {
   sesionId: string
+  archivoCargaId?: string
   tablaAfectada: string
   tipoDiff: 'nuevo' | 'modificado' | 'eliminado'
   clave: string
@@ -121,6 +122,7 @@ function parsearBuffer(buffer: Buffer): FilaBaja[] {
 export async function parsearYDiffearBajasSalud(
   sesionId: string,
   buffer: Buffer,
+  archivoId?: string,
 ): Promise<ResumenBajasSalud> {
   const filas = parsearBuffer(buffer)
 
@@ -132,7 +134,7 @@ export async function parsearYDiffearBajasSalud(
   const mapaActual = new Map(puestosActuales.map((p) => [p.idSialRol, p]))
 
   const diffs: DiffInput[] = []
-  let aCerrar = 0
+  const archivoCargaId = archivoId
 
   // dim_actividad_hechos — detectar cuáles tienen actividad abierta y se van a cerrar
   const idsConFechaHasta = filas.filter((f) => f.cargoHasta).map((f) => f.idSialRol)
@@ -147,33 +149,28 @@ export async function parsearYDiffearBajasSalud(
   for (const f of filas) {
     const actual = mapaActual.get(f.idSialRol)
     if (!actual) {
-      diffs.push({ sesionId, tablaAfectada: 'dim_puestos', tipoDiff: 'nuevo', clave: f.idSialRol })
+      diffs.push({ sesionId, archivoCargaId, tablaAfectada: 'dim_puestos', tipoDiff: 'nuevo', clave: f.idSialRol })
     } else {
       const anteriorHasta = actual.puestoHasta?.toISOString().slice(0, 10) ?? null
       const nuevoHasta    = f.cargoHasta?.toISOString().slice(0, 10) ?? null
       if (anteriorHasta !== nuevoHasta) {
         diffs.push({
-          sesionId, tablaAfectada: 'dim_puestos', tipoDiff: 'modificado',
+          sesionId, archivoCargaId, tablaAfectada: 'dim_puestos', tipoDiff: 'modificado',
           clave: f.idSialRol, campo: 'puesto_hasta',
           valorAnterior: anteriorHasta, valorNuevo: nuevoHasta,
         })
       }
-      if ((actual.motivoBaja ?? null) !== (f.motBaja ?? null)) {
+      if ((norm(actual.motivoBaja) ?? null) !== (f.motBaja ?? null)) {
         diffs.push({
-          sesionId, tablaAfectada: 'dim_puestos', tipoDiff: 'modificado',
+          sesionId, archivoCargaId, tablaAfectada: 'dim_puestos', tipoDiff: 'modificado',
           clave: f.idSialRol, campo: 'motivo_baja',
           valorAnterior: actual.motivoBaja, valorNuevo: f.motBaja,
         })
       }
     }
-    if (f.cargoHasta) aCerrar++
-  }
-
-  // Generar diffs de dim_actividad_hechos para trazabilidad en el panel
-  for (const f of filas) {
     if (f.cargoHasta && idsConActividadAbierta.has(f.idSialRol)) {
       diffs.push({
-        sesionId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'eliminado',
+        sesionId, archivoCargaId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'eliminado',
         clave: f.idSialRol, campo: 'fecha_hasta',
         valorAnterior: null, valorNuevo: f.cargoHasta.toISOString().slice(0, 10),
       })
@@ -191,7 +188,7 @@ export async function parsearYDiffearBajasSalud(
       nuevos:      diffs.filter((d) => d.tipoDiff === 'nuevo').length,
       modificados: new Set(diffs.filter((d) => d.tipoDiff === 'modificado').map((d) => d.clave)).size,
     },
-    dimActividadHechos: { aCerrar },
+    dimActividadHechos: { aCerrar: idsConActividadAbierta.size },
     gestionables: {
       bajas: (await clasificarGestionablesBulk(
         filas

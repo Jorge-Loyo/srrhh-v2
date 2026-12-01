@@ -22,11 +22,53 @@ import {
 import type { ResolucionesConfirmar } from './carga-semanal.service.js'
 import { despacharPreview, despacharConfirmar } from './procesadores/index.js'
 import { prisma } from '../../shared/prisma.js'
+import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
-// Buffer store: sesionId → Map<tipo, buffer>
-// Se limpia al confirmar o descartar.
-// Si el proceso reinicia, las sesiones pendiente_confirmacion quedan huérfanas → 410.
-const bufferStore = new Map<string, Map<TipoCarga, Buffer>>()
+// Directorio para persistir buffers entre hot-reloads
+const BUFFER_DIR = join(tmpdir(), 'srrhh-carga-buffers')
+try { mkdirSync(BUFFER_DIR, { recursive: true }) } catch { /* ignorar */ }
+
+// Fallback en memoria por si el disco falla
+const bufferMemoria = new Map<string, Buffer>()
+
+function bufferKey(sesionId: string, tipo: TipoCarga): string {
+  return `${sesionId}__${tipo}`
+}
+
+function bufferPath(sesionId: string, tipo: TipoCarga): string {
+  return join(BUFFER_DIR, `${bufferKey(sesionId, tipo)}.xlsx`)
+}
+
+function guardarBuffer(sesionId: string, tipo: TipoCarga, buf: Buffer): void {
+  bufferMemoria.set(bufferKey(sesionId, tipo), buf)
+  try { writeFileSync(bufferPath(sesionId, tipo), buf) } catch { /* disco opcional */ }
+}
+
+function leerBuffers(sesionId: string, tipos: TipoCarga[]): Map<TipoCarga, Buffer> {
+  const map = new Map<TipoCarga, Buffer>()
+  for (const tipo of tipos) {
+    const key = bufferKey(sesionId, tipo)
+    if (bufferMemoria.has(key)) {
+      map.set(tipo, bufferMemoria.get(key)!)
+    } else {
+      const p = bufferPath(sesionId, tipo)
+      try {
+        if (existsSync(p)) map.set(tipo, readFileSync(p))
+      } catch { /* ignorar */ }
+    }
+  }
+  return map
+}
+
+function limpiarBuffers(sesionId: string): void {
+  for (const tipo of ['bajas_salud', 'cargos_salud', 'ocupacion_pou', 'arbol', 'pou_decreto'] as TipoCarga[]) {
+    bufferMemoria.delete(bufferKey(sesionId, tipo))
+    const p = bufferPath(sesionId, tipo)
+    try { if (existsSync(p)) rmSync(p) } catch { /* ignorar */ }
+  }
+}
 
 function extraerFechaDeNombre(filename: string): Date | null {
   const m = filename.match(/(\d{4})(\d{2})(\d{2})/)
@@ -89,12 +131,17 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
         usuarioId,
       })
 
-      // Guardar buffers de tipos con preview
-      const buffersMapa = new Map<TipoCarga, Buffer>()
+      // Mapear tipo → archivoId (para pasarlo al procesador)
+      const archivoIdPorTipo = new Map<TipoCarga, string>(
+        sesion.archivos
+          .map((a) => [detectarTipo(a.filename), a.id] as [TipoCarga | null, string])
+          .filter((pair): pair is [TipoCarga, string] => pair[0] !== null)
+      )
+
+      // Persistir buffers en disco (sobrevive hot-reloads)
       for (const a of archivosConTipo) {
-        if (TIPOS_CON_PREVIEW.has(a.tipo)) buffersMapa.set(a.tipo, a.buffer)
+        if (TIPOS_CON_PREVIEW.has(a.tipo)) guardarBuffer(sesion.id, a.tipo, a.buffer)
       }
-      if (buffersMapa.size > 0) bufferStore.set(sesion.id, buffersMapa)
 
       const ORDEN: TipoCarga[] = ['bajas_salud', 'cargos_salud', 'ocupacion_pou', 'arbol', 'pou_decreto']
       const archivosOrdenados = [...archivosConTipo].sort(
@@ -106,7 +153,7 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
         for (const a of archivosOrdenados) {
           console.log(`[carga-semanal] iniciando preview ${a.tipo} para sesión ${sesion.id}`)
           try {
-            await despacharPreview(sesion.id, a.tipo, a.buffer, tiposEnSesion)
+            await despacharPreview(sesion.id, a.tipo, a.buffer, tiposEnSesion, archivoIdPorTipo.get(a.tipo))
             console.log(`[carga-semanal] preview ${a.tipo} OK`)
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err)
@@ -151,19 +198,19 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
         )
       }
 
-      const buffersMapa = bufferStore.get(id)
-      if (!buffersMapa || buffersMapa.size === 0) {
-        await prisma.dimCargaSesion.update({
-          where: { id },
-          data: { estado: 'error', errorMsg: 'El servidor fue reiniciado y el archivo ya no está disponible. Volvé a subir los archivos.' },
-        })
-        throw new AppError("NOT_FOUND", "El buffer del archivo ya no esta disponible (el servidor fue reiniciado). Por favor vuelva a subir el archivo.", 410)
-      }
-
       // Reconstruir tiposEnSesion desde los archivos guardados en BD
       const tiposEnSesion = sesion.archivos
         .map((a) => detectarTipo(a.filename))
         .filter((t): t is TipoCarga => t !== null)
+
+      const buffersMapa = leerBuffers(id, tiposEnSesion)
+      if (buffersMapa.size === 0) {
+        await prisma.dimCargaSesion.update({
+          where: { id },
+          data: { estado: 'error', errorMsg: 'Los archivos ya no están disponibles. Volvé a subir los archivos.' },
+        })
+        throw new AppError('NOT_FOUND', 'Los archivos ya no están disponibles. Por favor volvé a subir los archivos.', 410)
+      }
 
       const resoluciones: ResolucionesConfirmar = body?.resoluciones ?? {}
 
@@ -174,11 +221,11 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
 
       setImmediate(() => {
         despacharConfirmar(id, tiposEnSesion, buffersMapa, resoluciones)
-          .then(() => bufferStore.delete(id))
+          .then(() => limpiarBuffers(id))
           .catch((err) => {
             const msg = err instanceof Error ? err.message : String(err)
             console.error(`[carga-semanal] confirmar falló para sesión ${id}:`, msg)
-            bufferStore.delete(id)
+            limpiarBuffers(id)
           })
       })
 
@@ -197,7 +244,7 @@ export async function cargaSemanalRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { id } = request.params as { id: string }
       await descartarSesionService(id)
-      bufferStore.delete(id)
+      limpiarBuffers(id)
       return reply.send({ data: { ok: true } })
     },
   )

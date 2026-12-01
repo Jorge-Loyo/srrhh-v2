@@ -13,3 +13,4 @@ services:
       - ./packages/types/src:/repo/packages/types/src
       - ./packages/utils/src:/repo/packages/utils/src
       - ./prisma:/repo/prisma
+      - carga_buffers:/tmp/srrhh-carga-buffers

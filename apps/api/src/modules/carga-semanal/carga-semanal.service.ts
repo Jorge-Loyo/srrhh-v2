@@ -169,6 +169,8 @@ export async function descartarSesionService(sesionId: string): Promise<void> {
   if (!['pendiente_confirmacion', 'error', 'procesando'].includes(sesion.estado)) {
     throw AppError.badRequest(`No se puede descartar una sesión en estado ${sesion.estado}`)
   }
+  // Eliminar tablas con FK RESTRICT que no están en cascada del schema
+  await prisma.dimPouDecretoCarga.deleteMany({ where: { sesionId } })
   // Eliminar en cascada (diffs, archivos, snapshots, kpis)
   await prisma.dimCargaSesion.delete({ where: { id: sesionId } })
 }
@@ -256,7 +258,7 @@ export async function listDiffsService(sesionId: string, query: DiffsQuery) {
         ...(tabla && { tablaAfectada: tabla }),
         ...(tipo  && { tipoDiff: tipo }),
       },
-      orderBy: [{ tablaAfectada: 'asc' }, { tipoDiff: 'asc' }, { clave: 'asc' }],
+      orderBy: [{ tablaAfectada: 'asc' }, { tipoDiff: 'asc' }, { clave: 'asc' }, { id: 'asc' }],
       take: limit,
       skip: offset,
       select: {
