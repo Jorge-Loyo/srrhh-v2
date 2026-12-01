@@ -464,6 +464,32 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 ---
 
+## Decisiones a tomar (consolidado, 2026-12-01)
+
+Cada una tiene su detalle más arriba. Ninguna se ejecutó sin decidirse.
+
+| # | Decisión | Quién | Opciones / recomendación |
+|---|---|---|---|
+| D1 | **Duplicados de incidencias de baja (B-22)**: 2.099 filas repetidas en laboratorio | Agustín + Jorge | (a) Jorge actualiza su API y se borran solo las copias; (b) borrar la sesión `5f9c811a…` completa; (c) dejarlas. Recomendado (a). Consulta de verificación en "Decisión pendiente: duplicados…" |
+| D2 | **Operaciones sobre cargos existentes**: Pasar POU a POF, Eliminar, Modificar cargo POU y Editar Estructura crean un cargo nuevo y no tocan el original | Negocio + Jorge | Definir la regla de cada una (estado, código, qué pasa con la persona, concurso, validación POU). **Mientras tanto: bloquearlas o no demostrarlas el 18/12.** Ver "G-J3 — qué se hizo" |
+| D3 | **Retenciones (B-16)**: modelo para las acciones que escriben (confirmar, renovar) y Vencimientos | Agustín + Jorge | Hoy: listados en `dim_*`, acciones y Vencimientos en legacy. Opciones 1/2/3 en "Dato para decidir B-16". Recomendado: dejar así para el MVP y diseñar el modelo `dim_*` después |
+| D4 | **Cifras de Validación**: pasó de 1.490 a 71 personas | Quien opera Retenciones | Confirmar que 71 es lo esperado antes de desplegar |
+| D5 | **Regla R-01** en Validación: se ofrecen pares que la regla rechaza con 409 | Agustín | Esconder el botón en esos casos o dejar el mensaje del 409 |
+| D6 | **Datos de `dim_*` (B-19)**: `dim_actividad_hechos.codigo_cargo` guarda la carrera y `dim_cargos.estado` mezcla etiquetas con códigos | Jorge | Corrección de datos, **después de ver Neon producción** (no tocar sin tu OK) |
+| D7 | **X-5**: formato del código de cargo en transferencias (`id_sial_rol` hoy) | Jorge | — |
+| D8 | **X-6**: nodos creados a mano vs. TRUNCATE de `dim_organigrama` en la carga del Árbol | Jorge | — |
+| D9 | **X-7**: la validación POU (G-J2) solo aplica a transferencias; el alta legacy no la usa | Jorge | — |
+| D10 | **Laboratorio compartido**: dos personas escribiendo en la misma Neon | Agustín + Jorge | Acordar quién la usa y cuándo; usar `dim_carga_sesiones` para ver actividad ajena |
+| D11 | **Helper `normalizarSituacionRevista`**: no convierte `_` en espacio (1.391 `retencion_de_cargo`) | Jorge | Corregir mientras algo lea legacy |
+| D12 | **Pantallas que leen datos legacy sin actualizar** (ver abajo) | Agustín | Decidir cuáles se mantienen, migran o eliminan |
+| D13 | **API vieja** (`/incidencias`, `/padron`, `/bajas-sial`) sin pantalla que la use | Agustín + Jorge | Eliminar en un cambio aparte, con revisión |
+
+### Limpieza de pantallas (2026-12-01)
+
+Eliminadas por no tener uso: **Incidencias** (`/incidencias`, módulo `modules/incidencias`: la reemplaza Incidencias MSGC; `/incidencias` redirige a `/dim-incidencias`), **PadronDiffPage** (`/padron/:id`) y **BajasSialDiffPage** (`/bajas-consolidadas/:id`): ninguna pantalla viva enlazaba a las dos últimas desde que Jorge dejó la Carga Semanal como única vía. Se conservaron los hooks que otras pantallas siguen usando (`usePadron` → Presentación; `useBajasSial` → Bajas). Typecheck limpio y 215 pruebas pasan.
+
+**A revisar (D12):** *Bajas → Vinculaciones* lee `baja_sial_*` (última carga 17/11); *Presentación* usa los snapshots del padrón legacy (`padron_snapshots`, último 15/11); *Dotación*, *Reportes*, *KPIs* y *Personas* no se auditaron todavía: hay que confirmar de qué tablas leen.
+
 ## Pendiente antes del cierre (18 dic)
 
 | # | Pendiente | Quién |
