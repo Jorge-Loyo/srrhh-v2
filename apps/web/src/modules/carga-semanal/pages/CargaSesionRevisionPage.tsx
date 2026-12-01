@@ -480,7 +480,7 @@ export function CargaSesionRevisionPage() {
   const navigate = useNavigate()
 
   const { data: sesionData, isError: sesionError } = useCargaSesion(sesionId!)
-  const { data: diffsData }  = useCargaDiffs(sesionId!)
+  const { data: diffsData }  = useCargaDiffs(sesionId!, sesionData?.data?.estado)
   const confirmar = useConfirmarCarga()
   const descartar = useDescartarCarga()
 

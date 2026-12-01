@@ -103,10 +103,12 @@ export function useCargaSesiones(params?: { tipo?: TipoCarga; estado?: EstadoCar
 
 const DIFFS_POR_PAGINA = 500
 
-export function useCargaDiffs(sesionId: string | null) {
+// Los diffs se escriben durante el preview: mientras la sesión está `procesando` la lista está
+// incompleta, así que solo se piden cuando ya terminó (y se vuelven a pedir si cambia el estado).
+export function useCargaDiffs(sesionId: string | null, estado?: EstadoCarga) {
   return useQuery({
-    queryKey: ['carga-semanal', 'diffs', sesionId],
-    enabled: !!sesionId,
+    queryKey: ['carga-semanal', 'diffs', sesionId, estado],
+    enabled: !!sesionId && !!estado && estado !== 'procesando',
     queryFn: async () => {
       // El backend limita `limit` a 500 (más da 400): se pagina y se juntan todas las páginas.
       const url = `/api/v1/carga-semanal/sesiones/${sesionId}/diffs`
