@@ -1,0 +1,82 @@
+// Tipos compartidos del actualizador de concursos (lógica pura).
+
+export type OrigenArchivo = 'cph' | 'ceetps'
+export type MotivoOrigen = 'baja' | 'ampliacion' | 'retencion'
+export type EstadoConcursoArchivo = 'no_iniciado' | 'autorizado' | 'activo' | 'finalizado' | 'suspendido'
+
+/** Fila de un Excel ya normalizada (solo campos de etapa 1). */
+export interface FilaConcursoNormalizada {
+  origen: OrigenArchivo
+  /** Hoja de origen (CPH: 'Base de Concursos'; CEETPS: la hoja '... 2.0'). */
+  hoja: string
+  /** Número de fila en el Excel (1 = primera fila de la hoja). */
+  filaOrigen: number
+  sigla: string | null
+  motivoOrigen: MotivoOrigen | null
+  origenCrudo: string | null
+  origenDesconocido: boolean
+  eeBaja: string | null
+  idSialRolBaja: string | null
+  eeConcurso: string | null
+  estado: EstadoConcursoArchivo | null
+  /** Estado vacío o no reconocido. */
+  sinEstado: boolean
+  /** CEETPS 'No Prospera'. */
+  noProspera: boolean
+  subEstado: string | null
+  fechaBaja: Date | null
+  escalafon: string | null
+  puestoSolicitado: string | null
+  puestoBaja: string | null
+  especialidadSolicitada: string | null
+  especialidadBaja: string | null
+  cambioEspecialidad: boolean | null
+  /** Código de seguimiento CPH-G-nnn / CPH-P-nnn (solo CPH). */
+  codigoSeguimiento: string | null
+  etapa: 1 | 2 | null
+  /** CEETPS: 'TIPIFICADOR / OBRA / SERVICIO' (informativo). */
+  tipificadorObraServicio: string | null
+  // Los completa el service (FEAT-002) con consultas a la BD; el parseo no los conoce.
+  tipoCargoId?: number | null
+  especialidadId?: number | null
+  codigoCargoMapeo?: string | null
+}
+
+/** Concurso de la BD (dim_concurso + hijo cph/ceetps) ya cargado en memoria. */
+export interface ConcursoExistente {
+  id: string
+  tipo: OrigenArchivo
+  efector: string
+  motivoOrigen: string | null
+  eeBaja: string | null
+  idSialRolBaja: string | null
+  eeConcurso: string | null
+  codigoCargo: string | null
+  codigoCargoMapeo: string | null
+  estado: string | null
+  etapa: number | null
+  tipoCargoId: number | null
+  especialidadId: number | null
+  // Campos del hijo
+  fechaBaja: Date | null
+  subEstado: string | null
+  cambioEspecialidad: boolean | null
+  puestoSolicitado: string | null
+  especialidadSolicitada: string | null
+}
+
+export interface ResultadoMatch {
+  estado: 'existente' | 'nuevo' | 'ambiguo'
+  concursoId: string | null
+  /** Clave con la que se resolvió (o se detectó la duplicación). */
+  clave: string | null
+  motivo?: string
+}
+
+export type CategoriaItem = 'nuevo' | 'modificado' | 'sin_cambios' | 'ambiguo' | 'no_actualizado' | 'solo_sistema'
+
+export interface CambioCampo {
+  campo: string
+  anterior: unknown
+  nuevo: unknown
+}
