@@ -490,6 +490,52 @@ Eliminadas por no tener uso: **Incidencias** (`/incidencias`, módulo `modules/i
 
 **A revisar (D12):** *Bajas → Vinculaciones* lee `baja_sial_*` (última carga 17/11); *Presentación* usa los snapshots del padrón legacy (`padron_snapshots`, último 15/11); *Dotación*, *Reportes*, *KPIs* y *Personas* no se auditaron todavía: hay que confirmar de qué tablas leen.
 
+## Qué queda por hacer (aparte de las decisiones), 2026-12-01
+
+**Estado:** tareas de las semanas 1 a 3 cerradas (G-A1 a G-A5, criterios de semana 3 verificados). Lo que sigue no es del plan original sino de verificación y cierre.
+
+### 1. Verificación de Importación (Carga Semanal) e Incidencias MSGC — PENDIENTE (en curso)
+
+Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; pestañas Desaparición y Cambios de campos (en pantalla); Iniciar concurso (solo por API); conteos con duplicados.
+
+**Checklist de Incidencias MSGC** (`/dim-incidencias`):
+- [ ] Las 5 pestañas cargan sin error y los conteos de las tarjetas coinciden con la base (hoy Bajas sin concurso muestra 4.203 por los duplicados B-22).
+- [ ] Filtros por efector y carrera en cada pestaña.
+- [ ] Paginación (siguiente/anterior) en Bajas y en Cambios de campos.
+- [ ] "Iniciar concurso" desde la pantalla (escribe: probar con reversión).
+- [ ] "Descartar" desde la pantalla (escribe: probar con reversión).
+- [ ] Bloqueados: detalle lateral y botón copiar id.
+- [ ] Mensajes cuando hay menos de 2 cargas completadas.
+
+**Checklist de Importación** (`/carga-semanal`):
+- [ ] Subir un Árbol, un POU de ocupación y un POU decreto (**reemplazan tablas completas y no se revierten con los scripts de prueba: pedir OK explícito**).
+- [ ] Botón "↓ Excel" del historial.
+- [ ] Rechazar una carga (la sesión queda descartada y no aplica nada).
+- [ ] Archivo inválido o mal nombrado: mensaje de error claro.
+- [ ] Varios archivos juntos: la revisión muestra el origen por archivo y el orden de aplicación (Bajas → Cargos → POU → Árbol).
+- [ ] Carga con 0 diferencias.
+
+### 2. Auditar pantallas que leen datos legacy desactualizados
+Confirmado: *Bajas → Vinculaciones* (`baja_sial_*`, última carga 17/11) y *Presentación* (`padron_snapshots`, 15/11). **Sin auditar:** Dotación, Reportes, KPIs, Personas. Ver D12.
+
+### 3. Pruebas automáticas faltantes
+Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConcursoDesdeBaja`), `parsearNodoEstructura`, y las listas de Retenciones desde `dim_*`.
+
+### 4. Documentación
+- Actualizar `Doc/Contratos/Contrato_Datos.md`: describe los puentes `concursoLegacyId`/`concursoCphLegacyId`, que ya no existen en el esquema, y no refleja `dim_cargos` ni `dim_transferencias_declaradas`.
+- Eliminar los endpoints viejos `/incidencias`, `/padron`, `/bajas-sial` (D13) cuando se decida.
+
+### 5. Despliegue y cierre del 18/12
+- [ ] Verificar con `prisma migrate status` que Neon **producción** tenga las migraciones 20261201 → 20261216 (sin aplicar nada sin confirmación explícita).
+- [ ] Que Jorge traiga mis arreglos a su API (B-12 en particular) y se limpien los duplicados (D1).
+- [ ] Rotar la clave de Neon (B-14; Jorge).
+- [ ] Revisar `jorge-loyo/main` (producción): hoy está unos 50 commits atrás de `origin/main`; no se empujó.
+- [ ] Decidir qué operaciones se demuestran el 18/12 (ver D2).
+- [ ] Demo interna.
+
+### Estado del repositorio
+`origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
+
 ## Pendiente antes del cierre (18 dic)
 
 | # | Pendiente | Quién |
