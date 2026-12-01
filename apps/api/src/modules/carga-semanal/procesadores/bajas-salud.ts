@@ -132,7 +132,6 @@ export async function parsearYDiffearBajasSalud(
   const mapaActual = new Map(puestosActuales.map((p) => [p.idSialRol, p]))
 
   const diffs: DiffInput[] = []
-  let aCerrar = 0
 
   // dim_actividad_hechos — detectar cuáles tienen actividad abierta y se van a cerrar
   const idsConFechaHasta = filas.filter((f) => f.cargoHasta).map((f) => f.idSialRol)
@@ -166,7 +165,6 @@ export async function parsearYDiffearBajasSalud(
         })
       }
     }
-    if (f.cargoHasta) aCerrar++
   }
 
   // Generar diffs de dim_actividad_hechos para trazabilidad en el panel
@@ -191,7 +189,8 @@ export async function parsearYDiffearBajasSalud(
       nuevos:      diffs.filter((d) => d.tipoDiff === 'nuevo').length,
       modificados: new Set(diffs.filter((d) => d.tipoDiff === 'modificado').map((d) => d.clave)).size,
     },
-    dimActividadHechos: { aCerrar },
+    // Solo cuentan las filas con actividad abierta: son las que realmente se cierran (y las que tienen diff).
+    dimActividadHechos: { aCerrar: idsConActividadAbierta.size },
     gestionables: {
       bajas: (await clasificarGestionablesBulk(
         filas

@@ -256,7 +256,7 @@ export async function listDiffsService(sesionId: string, query: DiffsQuery) {
         ...(tabla && { tablaAfectada: tabla }),
         ...(tipo  && { tipoDiff: tipo }),
       },
-      orderBy: [{ tablaAfectada: 'asc' }, { tipoDiff: 'asc' }, { clave: 'asc' }],
+      orderBy: [{ tablaAfectada: 'asc' }, { tipoDiff: 'asc' }, { clave: 'asc' }, { id: 'asc' }],
       take: limit,
       skip: offset,
       select: {
