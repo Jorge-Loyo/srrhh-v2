@@ -454,7 +454,7 @@ export async function buscarCargosDim(params: BuscarCargosDimParams): Promise<Ca
 
 export interface AltaPorBajaBody {
   codigoCargo: string
-  motivoConcurso: 'alta_por_baja' | 'cobertura_dotacion' | 'nuevo_cargo'
+  motivoConcurso: 'alta_por_baja' | 'cobertura_dotacion' | 'nuevo_cargo' | 'retencion_de_cargo'
   fechaBaja: string
   eeBaja?: string
   docRespaldatoria?: string
@@ -464,6 +464,8 @@ export interface AltaPorBajaBody {
   tipoBaja?: string
   motivo?: string
   observaciones?: string
+  periodoDesde?: string
+  periodoHasta?: string
 }
 
 export async function crearAltaPorBajaDim(body: AltaPorBajaBody): Promise<{ id: string }> {

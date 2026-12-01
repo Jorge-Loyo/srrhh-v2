@@ -21,8 +21,8 @@ import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 type Paso = 1 | 2 | 3
 
 // B-17: el flujo con concurso (Alta por Baja / Cobertura Dotación) busca en dim_cargos. Las bajas sin
-// concurso, la edición de borradores y Retención de Cargo siguen con el buscador legacy (deuda: FEAT-004
-// y destino de la tabla `bajas`). El modal y el formulario trabajan sobre esta vista común.
+// concurso y la edición de borradores siguen con el buscador legacy (deuda: destino de la tabla `bajas`).
+// Retención de Cargo (B-16) también va por dim: crea el remplazante R- y el concurso sobre él. El modal y el formulario trabajan sobre esta vista común.
 interface FilaCargo {
   key: string
   codigo: string
@@ -547,7 +547,7 @@ export function NuevaBajaPage() {
 
   // S18-8: alerta de cascada — si el cargo forma parte de una cadena de
   // retención activa, avisar antes de confirmar la baja
-  const { data: cadenaRetencion } = useCadenaRetencion(cargo?.id, paso === 3)
+  const { data: cadenaRetencion } = useCadenaRetencion(cargoDim?.codigoCargo ?? cargo?.codigo ?? undefined, paso === 3)
 
   // ── campos derivados del cargo (readonly) ──
   const [cuil, setCuil] = useState('')
@@ -571,9 +571,9 @@ export function NuevaBajaPage() {
   // Si viene, se inicializa con ese valor y el dropdown queda bloqueado.
   const origenFijado = searchParams.get('origen') ?? ''
   const [origen, setOrigen] = useState(origenFijado)
-  // Flujo con concurso sobre dim_cargos. Quedan en legacy: bajas sin concurso (?sinConcurso=1), edición de
-  // borradores y Retención de Cargo (pendiente de FEAT-004).
-  const modoDim = !modoEdicion && !sinConcurso && origen !== 'Retención de Cargo'
+  // Flujo con concurso sobre dim_cargos. Quedan en legacy: bajas sin concurso (?sinConcurso=1) y edición de
+  // borradores.
+  const modoDim = !modoEdicion && !sinConcurso
   const codigoCargoPre = searchParams.get('codigoCargo') ?? ''
   const [exBaja, setExBaja] = useState('')
   const [partida, setPartida] = useState('')
@@ -581,6 +581,9 @@ export function NuevaBajaPage() {
   const [cargaHoraria, setCargaHoraria] = useState('')
   const [motivo, setMotivo] = useState('')
   const [docRespaldatoria, setDocRespaldatoria] = useState('')
+  // Retención de Cargo (B-16): período del remplazante, obligatorio solo si el cargo es de conducción.
+  const [periodoDesde, setPeriodoDesde] = useState('')
+  const [periodoHasta, setPeriodoHasta] = useState('')
   const [fechaPaseParalelo, setFechaPaseParalelo] = useState('')  // ISO
   const [observaciones, setObservaciones] = useState('')
 
@@ -840,7 +843,8 @@ export function NuevaBajaPage() {
         // B-17: el concurso se crea en dim_concurso (+ cph/ceetps), sin tocar bajas/cargos legacy.
         return crearAltaPorBajaDim({
           codigoCargo: cargoDim.codigoCargo,
-          motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | undefined) ?? 'alta_por_baja',
+          motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | 'retencion_de_cargo' | undefined) ?? 'alta_por_baja',
+          ...(esRetencion && { periodoDesde: periodoDesde || undefined, periodoHasta: periodoHasta || undefined }),
           fechaBaja,
           eeBaja: exBaja || undefined,
           docRespaldatoria: docRespaldatoria || undefined,
@@ -1232,6 +1236,16 @@ export function NuevaBajaPage() {
                       className="input h-10 w-full"
                     />
                   </Field>
+                  {esRetencion && modoDim && (
+                    <>
+                      <Field label="Período desde (solo conducción)">
+                        <input type="date" value={periodoDesde} onChange={(e) => setPeriodoDesde(e.target.value)} className="input h-10 w-full" />
+                      </Field>
+                      <Field label="Período hasta (solo conducción)">
+                        <input type="date" value={periodoHasta} onChange={(e) => setPeriodoHasta(e.target.value)} className="input h-10 w-full" />
+                      </Field>
+                    </>
+                  )}
                   <Field label="Carga horaria">
                     <input
                       type="text"

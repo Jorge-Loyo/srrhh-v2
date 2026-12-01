@@ -40,14 +40,14 @@ export function CadenaRetencionTree({ nodos }: Props) {
       {nodos.map((nodo, i) => {
         const restante = diasRestantes(nodo.periodoHasta)
         return (
-          <li key={nodo.id} className="ml-4 pb-4 last:pb-0">
+          <li key={nodo.codigoCargo} className="ml-4 pb-4 last:pb-0">
             <span className={`absolute -left-[9px] w-4 h-4 rounded-full border-2 border-white flex items-center justify-center ${i === nodos.length - 1 ? 'bg-secondary' : 'bg-gray-300'}`} />
 
             <div className="flex items-start gap-2 flex-wrap">
               {tipoBadge(nodo.tipoOrigen)}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-800">
-                  {nodo.literalPuesto ?? nodo.codigo ?? nodo.id}
+                  {nodo.literalPuesto ?? nodo.codigo ?? nodo.codigoCargo}
                 </p>
                 <p className="text-xs text-gray-400 font-mono">{nodo.codigo}</p>
                 {nodo.estaOcupado ? (

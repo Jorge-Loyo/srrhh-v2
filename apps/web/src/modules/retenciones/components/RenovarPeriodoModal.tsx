@@ -37,7 +37,7 @@ export function RenovarPeriodoModal({ cargo, onClose }: Props) {
   function confirmar() {
     setFormError('')
     renovar.mutate(
-      { cargoId: cargo.id, periodoHasta, docRespaldo: docRespaldo.trim() },
+      { codigoCargo: cargo.codigoCargo, periodoHasta, docRespaldo: docRespaldo.trim() },
       {
         onSuccess: onClose,
         onError: (e: any) =>

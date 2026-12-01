@@ -3,14 +3,14 @@ import { useCadenaRetencion } from '../hooks/useCadenaRetencion'
 import { CadenaRetencionTree } from './CadenaRetencionTree'
 
 interface Props {
-  cargoId: string
+  codigoCargo: string
 }
 
 // Panel autocontenido — mismo patrón que CadenaMandoPanel (cadena-mando/):
 // colapsado por defecto, fetch lazy al abrir.
-export function CadenaRetencionPanel({ cargoId }: Props) {
+export function CadenaRetencionPanel({ codigoCargo }: Props) {
   const [open, setOpen] = useState(false)
-  const { data, isLoading, isError } = useCadenaRetencion(cargoId, open)
+  const { data, isLoading, isError } = useCadenaRetencion(codigoCargo, open)
 
   return (
     <div className="bg-white rounded-lg shadow-sm overflow-hidden">

@@ -19,8 +19,8 @@ export function useVencimientos(enabled = true) {
 export function useRenovarPeriodo() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ cargoId, ...body }: RenovarPeriodoRequest & { cargoId: string }) =>
-      apiClient.patch(`/api/v1/retenciones/${cargoId}/renovar`, body),
+    mutationFn: ({ codigoCargo, ...body }: RenovarPeriodoRequest & { codigoCargo: string }) =>
+      apiClient.patch(`/api/v1/retenciones/${codigoCargo}/renovar`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['retenciones-vencimientos'] })
       queryClient.invalidateQueries({ queryKey: ['retenciones-retenidos'] })

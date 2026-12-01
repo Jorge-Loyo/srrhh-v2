@@ -172,7 +172,7 @@ export function RetencionesListaPage() {
                         ) : (
                           <div className="space-y-1">
                             {r.cargosActuales.map((c) => (
-                              <div key={c.id} className="flex items-center gap-1.5">
+                              <div key={c.codigoCargo} className="flex items-center gap-1.5">
                                 <span className="font-mono text-xs font-bold text-gray-800">
                                   {c.codigo ?? '—'}
                                 </span>
@@ -205,7 +205,7 @@ export function RetencionesListaPage() {
                         ) : (
                           <div className="space-y-1">
                             {r.cargosActuales.map((c) => (
-                              <div key={c.id} className="text-xs">
+                              <div key={c.codigoCargo} className="text-xs">
                                 {c.venceEl ? (
                                   <span
                                     className="inline-flex items-center gap-1 text-amber-700"

@@ -50,7 +50,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
 
 export default function PersonaModal({ open, onClose, data }: Props) {
   const navigate = useNavigate()
-  const { data: cadena } = useCadenaRetencion(data?.persona.cargoId ?? undefined, open)
+  const { data: cadena } = useCadenaRetencion(data?.persona.codigoCargo ?? undefined, open)
   if (!open || !data) return null
   const { persona, nodeName, nodeTitle } = data
 

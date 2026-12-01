@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Auditoría Sprint 31 S3 (G-J5): vencimientos y situación de revista de retenciones.
 const prismaMock = {
-  cargo: { findMany: vi.fn() },
-  persona: { findMany: vi.fn() },
+  cargo: { findMany: vi.fn() }, // legacy: solo materializarAlertasVencimiento (notificaciones) lo usa todavía
+  dimCargos: { findMany: vi.fn() },
+  dimActividadHechos: { findMany: vi.fn() },
+  dimPuestos: { findMany: vi.fn() },
+  dimPersonas: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }
 const notificar = vi.fn()
@@ -64,32 +67,32 @@ describe('listVencimientosService', () => {
   it('el día del vencimiento da 0 días y urgencia crítica (no vencido)', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-18T15:00:00Z'))
-    prismaMock.cargo.findMany.mockResolvedValue([
-      { id: 'c1', codigo: 'R-1', literalPuesto: 'J', periodoHasta: new Date('2026-12-18T00:00:00Z'), periodoRenovado: false, hospital: { sigla: 'HGA' }, ocupaciones: [] },
+    prismaMock.dimCargos.findMany.mockResolvedValue([
+      { codigoCargo: 'R-1', efector: 'HGA', literalPuestoLegacy: 'J', dimTipoCargo: null, periodoHasta: new Date('2026-12-18T00:00:00Z'), periodoRenovado: false },
     ])
+    prismaMock.dimActividadHechos.findMany.mockResolvedValue([])
     const [v] = await listVencimientosService()
     vi.useRealTimers()
     expect(v!.diasRestantes).toBe(0)
     expect(v!.urgencia).toBe('critico')
   })
 })
-
 describe('listRetenidosService', () => {
-  it('una ocupación con "Retencion de Cargo" (casing del padrón) cuenta como retenida', async () => {
-    prismaMock.$queryRaw.mockResolvedValue([{ persona_id: 'p1' }])
-    const cargo = (id: string) => ({
-      id, codigo: `CPH-POF-${id}`, literalPuesto: 'MEDICO', tipoOrigen: null, periodoDesde: null, periodoHasta: null,
-      hospital: { sigla: 'HGA', nombre: 'HGA' }, escalafon: { nombre: 'CPH' },
+  it('una actividad con "Retencion de Cargo" (casing del padrón) cuenta como retenida', async () => {
+    prismaMock.$queryRaw.mockResolvedValue([{ cuil: '20' }])
+    const cargo = (codigoCargo: string) => ({
+      codigoCargo, literalPuestoLegacy: 'MEDICO', dimTipoCargo: null, tipoOrigen: null, periodoDesde: null, periodoHasta: null,
+      efector: 'HGA', dimCarrera: { escalafon: 'CPH' },
     })
-    prismaMock.persona.findMany.mockResolvedValue([{
-      id: 'p1', apellidoNombre: 'X', cuil: '20',
-      ocupaciones: [
-        { id: 'o1', situacionRevista: 'Retencion de Cargo', srDocRespaldo: null, cargoHastaFecha: null, cargoDesdeFecha: null, cargo: cargo('a') },
-        { id: 'o2', situacionRevista: 'Activo', srDocRespaldo: null, cargoHastaFecha: null, cargoDesdeFecha: null, cargo: cargo('b') },
-      ],
-    }])
+    prismaMock.dimActividadHechos.findMany.mockResolvedValue([
+      { id: 1, cuil: '20', codigoCargo: 'a', situacionRevista: 'Retencion de Cargo', srDocRespaldo: null, idSialRol: 'r1', fechaDesde: new Date('2020-01-01') },
+      { id: 2, cuil: '20', codigoCargo: 'b', situacionRevista: 'Activo', srDocRespaldo: null, idSialRol: 'r2', fechaDesde: new Date('2020-01-01') },
+    ])
+    prismaMock.dimCargos.findMany.mockResolvedValue([cargo('a'), cargo('b')])
+    prismaMock.dimPuestos.findMany.mockResolvedValue([])
+    prismaMock.dimPersonas.findMany.mockResolvedValue([{ cuil: '20', apellidoNombre: 'X' }])
     const [r] = await listRetenidosService()
-    expect(r!.retenidos.map((x) => x.id)).toEqual(['a'])
-    expect(r!.cargosActuales.map((x) => x.id)).toEqual(['b'])
+    expect(r!.retenidos.map((x) => x.codigoCargo)).toEqual(['a'])
+    expect(r!.cargosActuales.map((x) => x.codigoCargo)).toEqual(['b'])
   })
 })

@@ -4,7 +4,7 @@ const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD requer
 
 // S18-4: registrar retención — genera el cargo remplazante (R o TTR)
 export const registrarRetencionSchema = z.object({
-  cargoId: z.string().uuid(),
+  codigoCargo: z.string().trim().min(1).max(30),
   srDocRespaldo: z.string().trim().min(1, 'Documento de respaldo obligatorio'),
   srComentario: z.string().trim().max(2000).optional(),
   // Solo se usan si el cargo retenido resulta ser de conducción (TTR)
@@ -19,8 +19,8 @@ export type RegistrarRetencionBody = z.infer<typeof registrarRetencionSchema>
 
 // S18-9: titular cesa — el ocupante del cargo R hereda el cargo titular
 export const titularCesaSchema = z.object({
-  cargoId: z.string().uuid(),
-  ocupanteRId: z.string().uuid(),
+  codigoCargo: z.string().trim().min(1).max(30),
+  ocupanteCuil: z.string().regex(/^\d{11}$/, 'CUIL de 11 dígitos'),
   docRespaldo: z.string().trim().min(1, 'Documento de respaldo obligatorio'),
 })
 

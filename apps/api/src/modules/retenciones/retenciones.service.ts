@@ -5,181 +5,215 @@ import { AppError } from '../../shared/errors/AppError.js'
 import {
   esConduccionPorPrefijo,
   esConduccionPorLiteral,
-  prefijoDeCargo,
   prefijoRemplazante,
-  siguienteCodigoCargo,
 } from '../../shared/codigoCargo.js'
+import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { esSituacionRetencion, esSituacionComision } from '../../shared/situacionRevista.js'
 import { diasRestantesHasta } from '../../shared/diasRestantes.js'
 import type { RegistrarRetencionBody, TitularCesaBody, RenovarPeriodoBody } from './retenciones.schema.js'
 
-const include = {
-  hospital: true,
-  escalafon: true,
-  codigoRegistro: true,
-} satisfies Prisma.CargoInclude
-
-function esCargoDeConduccion(cargo: { codigo: string | null; literalPuesto: string | null }): boolean {
-  if (cargo.codigo) return esConduccionPorPrefijo(cargo.codigo)
-  return esConduccionPorLiteral(cargo.literalPuesto)
-}
-
-// Prefiere el prefijo del código YA asignado al cargo (misma lógica que usa
-// scripts/backfill_cadenas_retencion.mjs) en vez de recalcularlo desde
-// escalafón/unificador/agrupador — esos campos pueden haberse editado o
-// mapeado distinto históricamente y dar un prefijo distinto al que el cargo
-// realmente tiene en su código (ej. remplazante CPH-POF-R-… sobre un cargo
-// cuyo código real es CPH-J-POF-…). Solo cae al cálculo si no hay código
-// (cargos legacy sin codificar).
-function prefijoDelCargo(cargo: {
-  codigo: string | null
-  escalafon: { nombre: string }
-}): string {
-  if (cargo.codigo) return cargo.codigo.replace(/-\d{6}$/, '')
-  return prefijoDeCargo({
-    escalafon: cargo.escalafon.nombre,
-  })
-}
-
-// ─── S18-4: registrar retención — genera el cargo remplazante (R o TTR) ─────
-export async function registrarRetencionService(body: RegistrarRetencionBody) {
-  const cargo = await prisma.cargo.findUnique({ where: { id: body.cargoId }, include })
-  if (!cargo) throw AppError.notFound('Cargo no encontrado')
-
-  const ocupacionActiva = await prisma.ocupacion.findFirst({
-    where: { cargoId: cargo.id, hasta: null },
-    include: { persona: true },
-  })
-  if (!ocupacionActiva) throw AppError.conflict('El cargo no tiene una ocupación activa para retener')
-
-  const conduccion = esCargoDeConduccion(cargo)
-  // TTR ya no existe — todo remplazante es R. La conducción se identifica
-  // por el prefijo/literal del cargo (R-CPH-J-*, ENF-J-*, etc.).
-  const tipoOrigen = 'R'
-
-  if (conduccion && (!body.periodoDesde || !body.periodoHasta)) {
-    throw AppError.badRequest('periodoDesde y periodoHasta son obligatorios para retener un cargo de conducción')
-  }
-
-  const cargoBaseId = cargo.cargoBaseId ?? cargo.id
-
-  return prisma.$transaction(async (tx) => {
-    // Revalidar dentro de la transacción (no solo antes) para achicar la
-    // ventana de carrera entre dos POST simultáneos sobre el mismo cargo.
-    const remplazanteExistente = await tx.cargo.findFirst({
-      where: { cargoRetenidoId: cargo.id, estado: 'vigente' },
-    })
-    if (remplazanteExistente) {
-      throw AppError.conflict('El cargo ya tiene un remplazante vigente — no se puede retener dos veces')
-    }
-
-    // R-01: no se puede retener un cargo de ejecución si la persona ya tiene
-    // otro cargo de ejecución activo simultáneamente — en ese caso
-    // corresponde una baja del cargo anterior, no una retención.
-    if (!conduccion) {
-      const otrasActivas = await tx.ocupacion.findMany({
-        where: { personaId: ocupacionActiva.personaId, hasta: null, cargoId: { not: cargo.id } },
-        include: { cargo: true },
-      })
-      const otraEjecucion = otrasActivas.find((o) => !esCargoDeConduccion(o.cargo))
-      if (otraEjecucion) {
-        throw AppError.conflict(
-          'La persona ya tiene otro cargo de ejecución activo — no puede retener ejecución con ejecución, corresponde una baja'
-        )
-      }
-    }
-
-    await tx.ocupacion.update({
-      where: { id: ocupacionActiva.id },
-      data: {
-        situacionRevista: 'retencion de cargo',
-        srDocRespaldo: body.srDocRespaldo,
-        srComentario: body.srComentario ?? null,
-      },
-    })
-
-    const prefijo = prefijoRemplazante(prefijoDelCargo(cargo), tipoOrigen)
-    const codigo = await siguienteCodigoCargo(prefijo, tx)
-
-    const remplazante = await tx.cargo.create({
-      data: {
-        idSial: `SISTEMA-${randomUUID().slice(0, 8)}`,
-        codigo,
-        hospitalId: cargo.hospitalId,
-        escalafonId: cargo.escalafonId,
-        puestoCargoId: cargo.puestoCargoId,
-        especialidadPuestoId: cargo.especialidadPuestoId,
-        codigoRegistroId: cargo.codigoRegistroId,
-        literalPuesto: cargo.literalPuesto,
-        regimen: cargo.regimen,
-        codigoRepa: cargo.codigoRepa,
-        estado: 'vigente',
-        estadoDesde: new Date(),
-        // Cargo remplazante recién creado, vigente sin ocupante ni concurso
-        // todavía (lo concursa/designa el flujo siguiente) -> 'vacante'.
-        subEstado: 'vacante',
-        tipoOrigen,
-        cargoRetenidoId: cargo.id,
-        cargoBaseId,
-        ...(conduccion && {
-          periodoDesde: new Date(body.periodoDesde!),
-          periodoHasta: new Date(body.periodoHasta!),
-        }),
-      },
-      include,
-    })
-
-    return { remplazante, cadena: await getCadenaRetencionTx(tx, cargoBaseId) }
-  })
-}
-
-// ─── S18-4: consultar la cadena completa de un cargo ────────────────────────
-export async function getCadenaRetencionService(cargoId: string) {
-  const cargo = await prisma.cargo.findUnique({ where: { id: cargoId } })
-  if (!cargo) throw AppError.notFound('Cargo no encontrado')
-
-  const cargoBaseId = cargo.cargoBaseId ?? cargo.id
-  return getCadenaRetencionTx(prisma, cargoBaseId)
-}
+// B-16: todo sobre dim_cargos (PK codigo_cargo), dim_actividad_hechos (fecha_hasta null = abierta),
+// dim_puestos (por id_sial_rol) y dim_personas (por cuil). Sin tablas legacy (cargos/ocupaciones/personas).
 
 type TxClient = Omit<typeof prisma, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>
 
-async function getCadenaRetencionTx(tx: TxClient, cargoBaseId: string) {
-  const cargos = await tx.cargo.findMany({
-    where: { OR: [{ id: cargoBaseId }, { cargoBaseId }] },
-    include: { ocupaciones: { where: { hasta: null }, include: { persona: true } } },
-  })
+const LOTE = 5000
+const SITUACION_RETENCION = 'retencion de cargo'
 
-  const nodos = []
-  // visitados: guarda contra ciclos (no deberían existir, pero un recorrido
-  // sin protección puede colgar el proceso — Node es single-threaded y este
-  // while no tiene ningún await adentro).
-  const visitados = new Set<string>()
-  let actual = cargos.find((c) => c.id === cargoBaseId)
-  while (actual && !visitados.has(actual.id)) {
-    visitados.add(actual.id)
-    const ocup = actual.ocupaciones[0]
-    nodos.push({
-      id: actual.id,
-      codigo: actual.codigo,
-      literalPuesto: actual.literalPuesto,
-      tipoOrigen: actual.tipoOrigen as 'R' | 'TTR' | null,
-      estado: actual.estado,
-      estaOcupado: actual.ocupaciones.length > 0,
-      ocupanteNombre: ocup?.persona.apellidoNombre,
-      ocupanteCuil: ocup?.persona.cuil,
-      periodoDesde: actual.periodoDesde?.toISOString().slice(0, 10) ?? null,
-      periodoHasta: actual.periodoHasta?.toISOString().slice(0, 10) ?? null,
-      cargoRetenidoId: actual.cargoRetenidoId,
-    })
-    // Si por algún motivo hay más de un remplazante para el mismo nodo
-    // (no debería, registrarRetencionService lo previene), preferir el
-    // vigente en vez de uno viejo elegido arbitrariamente.
-    const siguientes = cargos.filter((c) => c.cargoRetenidoId === actual!.id)
-    actual = siguientes.find((c) => c.estado === 'vigente') ?? siguientes[0]
+const include = {
+  dimCarrera: true,
+  dimTipoCargo: true,
+  dimEspecialidad: true,
+  dimEfector: true,
+} satisfies Prisma.DimCargosInclude
+
+type CargoDim = Prisma.DimCargosGetPayload<{ include: typeof include }>
+
+async function enLotes<T, R>(items: T[], fn: (lote: T[]) => Promise<R[]>): Promise<R[]> {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += LOTE) out.push(...(await fn(items.slice(i, i + LOTE))))
+  return out
+}
+
+const literalDe = (c: { dimTipoCargo?: { nombre: string } | null; literalPuestoLegacy: string | null }): string | null =>
+  c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy ?? null
+
+function esCargoDeConduccion(cargo: { codigoCargo: string; dimTipoCargo?: { nombre: string } | null; literalPuestoLegacy: string | null }): boolean {
+  if (esConduccionPorPrefijo(cargo.codigoCargo)) return true
+  return esConduccionPorLiteral(literalDe(cargo))
+}
+
+// Estado de dim_cargos -> vocabulario EstadoCargo que consume el front.
+function estadoFront(estado: string | null): 'vigente' | 'no_vigente' | 'validacion_vacante' {
+  if (estado === DIM_CARGO_ESTADO.VIGENTE) return 'vigente'
+  if (estado === DIM_CARGO_ESTADO.EN_VALIDACION) return 'validacion_vacante'
+  return 'no_vigente'
+}
+
+const tipoOrigenFront = (t: string | null): 'R' | 'TTR' | null => (t === 'R' || t === 'TTR' ? t : null)
+
+// Prefijo del código YA asignado al cargo (sin el número final).
+const prefijoDelCargo = (codigoCargo: string): string => codigoCargo.replace(/-\d{5,6}$/, '')
+
+async function cargosPorCodigo(tx: TxClient, codigos: string[]): Promise<CargoDim[]> {
+  const unicos = [...new Set(codigos)]
+  return enLotes(unicos, (lote) => tx.dimCargos.findMany({ where: { codigoCargo: { in: lote } }, include }))
+}
+
+async function personasPorCuil(tx: TxClient, cuils: string[]): Promise<Map<string, string | null>> {
+  const unicos = [...new Set(cuils)]
+  const rows = await enLotes(unicos, (lote) =>
+    tx.dimPersonas.findMany({ where: { cuil: { in: lote } }, select: { cuil: true, apellidoNombre: true } }),
+  )
+  return new Map(rows.map((p) => [p.cuil, p.apellidoNombre]))
+}
+
+async function puestosPorRol(tx: TxClient, roles: string[]) {
+  const unicos = [...new Set(roles)]
+  const rows = await enLotes(unicos, (lote) =>
+    tx.dimPuestos.findMany({
+      where: { idSialRol: { in: lote } },
+      select: { idSialRol: true, descRep: true, codRep: true, jcat: true, puestoHasta: true },
+    }),
+  )
+  return new Map(rows.map((p) => [p.idSialRol, p]))
+}
+
+const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString().slice(0, 10) : null)
+
+// ─── S18-4: registrar retención — genera el cargo remplazante (R) ───────────
+// Núcleo reutilizable dentro de una transacción (lo usa también el alta por baja
+// con motivo retencion_de_cargo).
+export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencionBody) {
+  const cargo = await tx.dimCargos.findUnique({ where: { codigoCargo: body.codigoCargo }, include })
+  if (!cargo) throw AppError.notFound('Cargo no encontrado')
+
+  const actividad = await tx.dimActividadHechos.findFirst({
+    where: { codigoCargo: cargo.codigoCargo, fechaHasta: null },
+  })
+  if (!actividad) throw AppError.conflict('El cargo no tiene una ocupación activa para retener')
+
+  const conduccion = esCargoDeConduccion(cargo)
+  // Todo remplazante es R. La conducción se identifica por el prefijo/literal del cargo.
+  const tipoOrigen = 'R'
+  if (conduccion && (!body.periodoDesde || !body.periodoHasta)) {
+    throw AppError.badRequest('periodoDesde y periodoHasta son obligatorios para retener un cargo de conducción')
+  }
+  const cargoBaseCodigo = cargo.cargoBaseCodigo ?? cargo.codigoCargo
+
+  // Revalidar dentro de la transacción para achicar la ventana de carrera entre dos POST simultáneos.
+  const remplazanteExistente = await tx.dimCargos.findFirst({
+    where: { cargoRetenidoCodigo: cargo.codigoCargo, estado: DIM_CARGO_ESTADO.VIGENTE },
+  })
+  if (remplazanteExistente) {
+    throw AppError.conflict('El cargo ya tiene un remplazante vigente — no se puede retener dos veces')
   }
 
-  return { cargoBaseId, nodos }
+  // R-01: no se retiene ejecución si la persona ya tiene otra ejecución activa (corresponde una baja).
+  if (!conduccion && actividad.cuil) {
+    const otras = await tx.dimActividadHechos.findMany({
+      where: { cuil: actividad.cuil, fechaHasta: null, codigoCargo: { not: cargo.codigoCargo } },
+      select: { codigoCargo: true },
+    })
+    const codigos = otras.map((o) => o.codigoCargo).filter((c): c is string => !!c)
+    if (codigos.length > 0) {
+      const cargosOtros = await cargosPorCodigo(tx, codigos)
+      if (cargosOtros.some((c) => !esCargoDeConduccion(c))) {
+        throw AppError.conflict(
+          'La persona ya tiene otro cargo de ejecución activo — no puede retener ejecución con ejecución, corresponde una baja',
+        )
+      }
+    }
+  }
+
+  await tx.dimActividadHechos.update({
+    where: { id: actividad.id },
+    data: {
+      situacionRevista: SITUACION_RETENCION,
+      srDocRespaldo: body.srDocRespaldo,
+      srComentario: body.srComentario ?? null,
+    },
+  })
+
+  const prefijo = prefijoRemplazante(prefijoDelCargo(cargo.codigoCargo), tipoOrigen)
+  const codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
+  const remplazante = await tx.dimCargos.create({
+    data: {
+      codigoCargo,
+      codigoRegistro: cargo.codigoRegistro,
+      tipoCargoid: cargo.tipoCargoid,
+      especialidadId: cargo.especialidadId,
+      efector: cargo.efector,
+      modalidad: cargo.modalidad,
+      jornadaEnfermeria: cargo.jornadaEnfermeria,
+      literalPuestoLegacy: cargo.literalPuestoLegacy,
+      especialidadLegacy: cargo.especialidadLegacy,
+      estado: DIM_CARGO_ESTADO.VIGENTE,
+      // Remplazante recién creado, vigente sin ocupante ni concurso todavía.
+      subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
+      tipoOrigen,
+      cargoRetenidoCodigo: cargo.codigoCargo,
+      cargoBaseCodigo,
+      ...(conduccion && {
+        periodoDesde: new Date(body.periodoDesde!),
+        periodoHasta: new Date(body.periodoHasta!),
+      }),
+    },
+    include,
+  })
+  return { remplazante, cadena: await getCadenaRetencionTx(tx, cargoBaseCodigo) }
+}
+
+export async function registrarRetencionService(body: RegistrarRetencionBody) {
+  return prisma.$transaction((tx) => registrarRetencionTx(tx as TxClient, body), { timeout: 20000 })
+}
+
+// ─── S18-4: consultar la cadena completa de un cargo ────────────────────────
+export async function getCadenaRetencionService(codigoCargo: string) {
+  const cargo = await prisma.dimCargos.findUnique({ where: { codigoCargo } })
+  if (!cargo) throw AppError.notFound('Cargo no encontrado')
+  return getCadenaRetencionTx(prisma, cargo.cargoBaseCodigo ?? cargo.codigoCargo)
+}
+
+async function getCadenaRetencionTx(tx: TxClient, cargoBaseCodigo: string) {
+  const cargos = await tx.dimCargos.findMany({
+    where: { OR: [{ codigoCargo: cargoBaseCodigo }, { cargoBaseCodigo }] },
+    include: { dimTipoCargo: true },
+  })
+  const abiertas = await tx.dimActividadHechos.findMany({
+    where: { codigoCargo: { in: cargos.map((c) => c.codigoCargo) }, fechaHasta: null },
+    select: { codigoCargo: true, cuil: true },
+  })
+  const ocupante = new Map<string, string>()
+  for (const a of abiertas) if (a.codigoCargo && a.cuil && !ocupante.has(a.codigoCargo)) ocupante.set(a.codigoCargo, a.cuil)
+  const nombres = await personasPorCuil(tx, [...ocupante.values()])
+
+  const nodos = []
+  // visitados: guarda contra ciclos (no deberían existir).
+  const visitados = new Set<string>()
+  let actual = cargos.find((c) => c.codigoCargo === cargoBaseCodigo)
+  while (actual && !visitados.has(actual.codigoCargo)) {
+    visitados.add(actual.codigoCargo)
+    const cuil = ocupante.get(actual.codigoCargo)
+    nodos.push({
+      codigoCargo: actual.codigoCargo,
+      codigo: actual.codigoCargo,
+      literalPuesto: literalDe(actual),
+      tipoOrigen: tipoOrigenFront(actual.tipoOrigen),
+      estado: estadoFront(actual.estado),
+      estaOcupado: !!cuil,
+      ocupanteNombre: cuil ? (nombres.get(cuil) ?? undefined) : undefined,
+      ocupanteCuil: cuil,
+      periodoDesde: iso(actual.periodoDesde),
+      periodoHasta: iso(actual.periodoHasta),
+      cargoRetenidoCodigo: actual.cargoRetenidoCodigo,
+    })
+    // Si hubiera más de un remplazante para el mismo nodo, preferir el vigente.
+    const siguientes = cargos.filter((c) => c.cargoRetenidoCodigo === actual!.codigoCargo)
+    actual = siguientes.find((c) => c.estado === DIM_CARGO_ESTADO.VIGENTE) ?? siguientes[0]
+  }
+  return { cargoBaseCodigo, nodos }
 }
 
 // ─── Validación de retenciones: personas con 2+ cargos activos simultáneos
@@ -208,100 +242,97 @@ const esSuplenteDeGuardia = (descripcionRepa: string | null | undefined): boolea
   return /sup.*guardia/.test(d)
 }
 
-// Una ocupación NO cuenta para retención si su cargo es de escalafón no
-// retenible (docente/residente) o es un suplente de guardia.
-const ocupacionNoRetenible = (cargo: {
-  escalafon: { nombre: string }
-  descripcionRepa?: string | null
-}): boolean =>
-  esEscalafonNoRetenible(cargo.escalafon.nombre) || esSuplenteDeGuardia(cargo.descripcionRepa)
+// Una actividad NO cuenta para retención si su cargo es de carrera docente/residente
+// (07 Docentes, 24 Residencias) o es un suplente de guardia (dim_puestos.desc_rep).
+const cargoNoRetenible = (
+  cargo: { codigoRegistro: string | null; dimCarrera?: { escalafon: string | null } | null },
+  descRep: string | null | undefined,
+): boolean =>
+  cargo.codigoRegistro === '07' ||
+  cargo.codigoRegistro === '24' ||
+  esEscalafonNoRetenible(cargo.dimCarrera?.escalafon) ||
+  esSuplenteDeGuardia(descRep)
 
 export async function listValidacionRetencionesService() {
-  // Precandidatos: personas con 2+ ocupaciones activas (de cualquier tipo).
-  // El filtrado real (excluir no-retenibles + deduplicar) se hace en JS para
-  // que el conteo y lo que se muestra usen EXACTAMENTE el mismo criterio.
-  const rows = await prisma.$queryRaw<{ persona_id: string }[]>`
-    SELECT persona_id
-    FROM ocupaciones
-    WHERE hasta IS NULL
-    GROUP BY persona_id
+  // Precandidatos: cuils con 2+ actividades abiertas (de cualquier tipo). El filtrado real
+  // (excluir no-retenibles + deduplicar) se hace en JS para que el conteo y lo que se muestra
+  // usen EXACTAMENTE el mismo criterio.
+  const rows = await prisma.$queryRaw<{ cuil: string }[]>`
+    SELECT cuil
+    FROM dim_actividad_hechos
+    WHERE fecha_hasta IS NULL AND cuil IS NOT NULL AND codigo_cargo IS NOT NULL
+    GROUP BY cuil
     HAVING count(*) > 1
   `
-  const personaIds = rows.map((r) => r.persona_id)
-  if (personaIds.length === 0) return []
+  const cuils = rows.map((r) => r.cuil)
+  if (cuils.length === 0) return []
 
-  const personas = await prisma.persona.findMany({
-    where: { id: { in: personaIds } },
-    select: {
-      id: true,
-      apellidoNombre: true,
-      cuil: true,
-      ocupaciones: {
-        where: { hasta: null },
-        include: {
-          cargo: {
-            include: {
-              hospital: { select: { sigla: true, nombre: true } },
-              escalafon: { select: { nombre: true } },
-            },
-          },
-        },
-      },
-    },
-    orderBy: { apellidoNombre: 'asc' },
-  })
+  const actividades = await enLotes(cuils, (lote) =>
+    prisma.dimActividadHechos.findMany({
+      where: { cuil: { in: lote }, fechaHasta: null, codigoCargo: { not: null } },
+      select: { id: true, cuil: true, codigoCargo: true, situacionRevista: true, idSialRol: true },
+    }),
+  )
+  const cargos = new Map((await cargosPorCodigo(prisma, actividades.map((a) => a.codigoCargo!))).map((c) => [c.codigoCargo, c]))
+  const puestos = await puestosPorRol(prisma, actividades.map((a) => a.idSialRol))
+  const nombres = await personasPorCuil(prisma, cuils)
 
-  const resultado = personas
-    .map((p) => {
-      // 1) Excluir ocupaciones no retenibles (docente/residente/suplente guardia).
-      const retenibles = p.ocupaciones.filter((o) => !ocupacionNoRetenible(o.cargo))
+  const porCuil = new Map<string, typeof actividades>()
+  for (const a of actividades) {
+    const arr = porCuil.get(a.cuil!) ?? []
+    arr.push(a)
+    porCuil.set(a.cuil!, arr)
+  }
 
-      // 2) Deduplicar: en la misma repartición + mismo puesto, un registro CON
-      //    jefatura y otro SIN jefatura son el MISMO cargo (dos ids SIAL, uno
-      //    lleva el código de jefatura). Se descarta el sin-jefatura. Mismo
-      //    criterio que filtrarDuplicados del detalle de persona.
-      const porGrupo = new Map<string, typeof retenibles>()
-      for (const o of retenibles) {
-        const key = `${o.cargo.codigoRepa ?? ''}|${o.cargo.literalPuesto ?? ''}`
-        const arr = porGrupo.get(key) ?? []
-        arr.push(o)
-        porGrupo.set(key, arr)
-      }
-      const ocultar = new Set<string>()
-      for (const grupo of porGrupo.values()) {
-        if (grupo.length < 2) continue
-        const conJefatura = grupo.some((o) => o.codigoJefaturas)
-        const sinJefatura = grupo.filter((o) => !o.codigoJefaturas)
-        if (conJefatura && sinJefatura.length > 0) {
-          for (const o of sinJefatura) ocultar.add(o.id)
-        }
-      }
-      const cargosUnicos = retenibles.filter((o) => !ocultar.has(o.id))
-
-      // 3) Es caso de retención solo si quedan 2+ cargos retenibles únicos y
-      //    ninguno ya está formalizado como retención/comisión.
-      const yaFormalizado = cargosUnicos.some(
-        (o) => esSituacionRetencion(o.situacionRevista) || esSituacionComision(o.situacionRevista),
-      )
-      if (cargosUnicos.length < 2 || yaFormalizado) return null
-
-      return {
-        persona: { id: p.id, apellidoNombre: p.apellidoNombre, cuil: p.cuil },
-        cargos: cargosUnicos.map((o) => ({
-          id: o.cargo.id,
-          codigo: o.cargo.codigo,
-          literalPuesto: o.cargo.literalPuesto,
-          tipoOrigen: o.cargo.tipoOrigen as 'R' | 'TTR' | null,
-          estado: o.cargo.estado,
-          hospital: o.cargo.hospital,
-          escalafon: o.cargo.escalafon,
-          situacionRevista: o.situacionRevista,
-        })),
-      }
+  const resultado = []
+  for (const [cuil, acts] of porCuil) {
+    // 1) Excluir actividades no retenibles (docente/residente/suplente guardia).
+    const retenibles = acts.filter((a) => {
+      const cargo = cargos.get(a.codigoCargo!)
+      if (!cargo) return false
+      return !cargoNoRetenible(cargo, puestos.get(a.idSialRol)?.descRep)
     })
-    .filter((x): x is NonNullable<typeof x> => x !== null)
-
-  return resultado
+    // 2) Deduplicar: en la misma repartición + mismo puesto, un registro CON jefatura y otro SIN
+    //    jefatura son el MISMO cargo (dos ids SIAL, uno lleva la jefatura). Se descarta el sin-jefatura.
+    const tieneJefatura = (a: (typeof acts)[number]) => {
+      const j = puestos.get(a.idSialRol)?.jcat?.trim()
+      return !!j && j !== '0'
+    }
+    const porGrupo = new Map<string, typeof retenibles>()
+    for (const a of retenibles) {
+      const key = `${puestos.get(a.idSialRol)?.codRep ?? ''}|${literalDe(cargos.get(a.codigoCargo!)!) ?? ''}`
+      const arr = porGrupo.get(key) ?? []
+      arr.push(a)
+      porGrupo.set(key, arr)
+    }
+    const ocultar = new Set<number>()
+    for (const grupo of porGrupo.values()) {
+      if (grupo.length < 2) continue
+      const sinJefatura = grupo.filter((a) => !tieneJefatura(a))
+      if (grupo.some(tieneJefatura) && sinJefatura.length > 0) for (const a of sinJefatura) ocultar.add(a.id)
+    }
+    const unicos = retenibles.filter((a) => !ocultar.has(a.id))
+    // 3) Caso de retención: quedan 2+ cargos retenibles únicos y ninguno ya formalizado como retención/comisión.
+    const yaFormalizado = unicos.some((a) => esSituacionRetencion(a.situacionRevista) || esSituacionComision(a.situacionRevista))
+    if (unicos.length < 2 || yaFormalizado) continue
+    resultado.push({
+      persona: { id: cuil, apellidoNombre: nombres.get(cuil) ?? null, cuil },
+      cargos: unicos.map((a) => {
+        const c = cargos.get(a.codigoCargo!)!
+        return {
+          codigoCargo: c.codigoCargo,
+          codigo: c.codigoCargo,
+          literalPuesto: literalDe(c),
+          tipoOrigen: tipoOrigenFront(c.tipoOrigen),
+          estado: estadoFront(c.estado),
+          hospital: { sigla: c.efector ?? '', nombre: c.dimEfector?.nombre ?? c.efector ?? '' },
+          escalafon: { nombre: c.dimCarrera?.escalafon ?? '' },
+          situacionRevista: a.situacionRevista,
+        }
+      }),
+    })
+  }
+  return resultado.sort((x, y) => (x.persona.apellidoNombre ?? '').localeCompare(y.persona.apellidoNombre ?? ''))
 }
 
 // Fecha de vencimiento (fin) de un cargo, según la regla de negocio:
@@ -363,108 +394,87 @@ function fechaVencimiento(args: {
   return null
 }
 
-// ─── Listado de cargos RETENIDOS (situacionRevista = 'retencion de cargo') ──
-// Una fila por ocupación activa en retención — el cargo que la persona retiene,
-// con su remplazante (R/TTR) vigente si ya se generó.
+// ─── Listado de cargos RETENIDOS (situación de revista = 'retencion de cargo') ──
+// Una fila por persona con al menos una actividad abierta en retención: los cargos que retiene y
+// el/los cargo(s) que ejerce actualmente.
 export async function listRetenidosService() {
-  // Traigo las personas que tienen AL MENOS una ocupación activa en retención,
-  // con TODAS sus ocupaciones activas — así puedo separar los cargos retenidos
-  // (pueden ser más de uno) del/los cargo(s) actual(es) que ejerce.
-  const rows = await prisma.$queryRaw<{ persona_id: string }[]>`
-    SELECT DISTINCT persona_id
-    FROM ocupaciones
-    -- Casing mezclado en la BD: el grueso del padrón quedó en 'Retencion de
-    -- Cargo' (mayúscula) y solo los registros nuevos del Dotaneitor v2 en
-    -- minúscula. lower(unaccent(...)) para no perder el 99% ni los acentos.
-    WHERE hasta IS NULL AND lower(unaccent(situacion_revista)) = 'retencion de cargo'
+  const rows = await prisma.$queryRaw<{ cuil: string }[]>`
+    SELECT DISTINCT cuil
+    FROM dim_actividad_hechos
+    -- Casing mezclado en la BD ('Retencion de Cargo' / 'retencion de cargo'): lower(unaccent(...)).
+    WHERE fecha_hasta IS NULL AND cuil IS NOT NULL AND lower(unaccent(trim(situacion_revista))) = 'retencion de cargo'
   `
-  const personaIds = rows.map((r) => r.persona_id)
-  if (personaIds.length === 0) return []
+  const cuils = rows.map((r) => r.cuil)
+  if (cuils.length === 0) return []
 
-  const personas = await prisma.persona.findMany({
-    where: { id: { in: personaIds } },
-    select: {
-      id: true,
-      apellidoNombre: true,
-      cuil: true,
-      ocupaciones: {
-        where: { hasta: null },
-        select: {
-          id: true,
-          situacionRevista: true,
-          srDocRespaldo: true,
-          // CARGO_HASTA del padrón/SIAL — fecha de vencimiento del cargo en la
-          // ocupación (fuente principal del "vence" del cargo actual).
-          cargoHastaFecha: true,
-          cargoDesdeFecha: true,
-          cargo: {
-            select: {
-              id: true,
-              codigo: true,
-              literalPuesto: true,
-              tipoOrigen: true,
-              periodoDesde: true,
-              periodoHasta: true,
-              hospital: { select: { sigla: true, nombre: true } },
-              escalafon: { select: { nombre: true } },
-            },
-          },
-        },
-      },
-    },
-    orderBy: { apellidoNombre: 'asc' },
-  })
+  const actividades = await enLotes(cuils, (lote) =>
+    prisma.dimActividadHechos.findMany({
+      where: { cuil: { in: lote }, fechaHasta: null, codigoCargo: { not: null } },
+      select: { id: true, cuil: true, codigoCargo: true, situacionRevista: true, srDocRespaldo: true, idSialRol: true, fechaDesde: true },
+    }),
+  )
+  const cargos = new Map((await cargosPorCodigo(prisma, actividades.map((a) => a.codigoCargo!))).map((c) => [c.codigoCargo, c]))
+  const puestos = await puestosPorRol(prisma, actividades.map((a) => a.idSialRol))
+  const nombres = await personasPorCuil(prisma, cuils)
 
-  return personas.map((p) => {
-    const retenidos = p.ocupaciones
-      .filter((o) => esSituacionRetencion(o.situacionRevista))
-      .map((o) => ({
-        ocupacionId: o.id,
-        id: o.cargo.id,
-        codigo: o.cargo.codigo,
-        literalPuesto: o.cargo.literalPuesto,
-        tipoOrigen: o.cargo.tipoOrigen as 'R' | 'TTR' | null,
-        hospitalSigla: o.cargo.hospital.sigla,
-        escalafon: o.cargo.escalafon.nombre,
-        srDocRespaldo: o.srDocRespaldo,
-      }))
-    // Cargo(s) actual(es): ocupaciones activas que NO están en retención.
-    const cargosActuales = p.ocupaciones
-      .filter((o) => !esSituacionRetencion(o.situacionRevista))
-      .map((o) => {
-        // Para la regla de vencimiento (jefatura → inicio + 4 años) se detecta
-        // conducción por prefijo del código O por el literal del puesto — un
-        // cargo legacy puede tener código de ejecución (CPH-POF) pero literal
-        // "Jefe de Sección". (No se usa esCargoDeConduccion, que prioriza el
-        // prefijo a propósito para decidir R vs TTR al registrar la retención.)
-        const esConduccion =
-          esConduccionPorPrefijo(o.cargo.codigo) || esConduccionPorLiteral(o.cargo.literalPuesto)
+  const porCuil = new Map<string, typeof actividades>()
+  for (const a of actividades) {
+    if (!cargos.has(a.codigoCargo!)) continue
+    const arr = porCuil.get(a.cuil!) ?? []
+    arr.push(a)
+    porCuil.set(a.cuil!, arr)
+  }
+
+  const resultado = []
+  for (const [cuil, acts] of porCuil) {
+    const retenidos = acts
+      .filter((a) => esSituacionRetencion(a.situacionRevista))
+      .map((a) => {
+        const c = cargos.get(a.codigoCargo!)!
         return {
-          id: o.cargo.id,
-          codigo: o.cargo.codigo,
-          literalPuesto: o.cargo.literalPuesto,
-          tipoOrigen: o.cargo.tipoOrigen as 'R' | 'TTR' | null,
-          situacionRevista: o.situacionRevista,
-          hospitalSigla: o.cargo.hospital.sigla,
-          escalafon: o.cargo.escalafon.nombre,
+          ocupacionId: String(a.id),
+          codigoCargo: c.codigoCargo,
+          codigo: c.codigoCargo,
+          literalPuesto: literalDe(c),
+          tipoOrigen: tipoOrigenFront(c.tipoOrigen),
+          hospitalSigla: c.efector ?? '',
+          escalafon: c.dimCarrera?.escalafon ?? '',
+          srDocRespaldo: a.srDocRespaldo,
+        }
+      })
+    // Cargo(s) actual(es): actividades abiertas que NO están en retención.
+    const cargosActuales = acts
+      .filter((a) => !esSituacionRetencion(a.situacionRevista))
+      .map((a) => {
+        const c = cargos.get(a.codigoCargo!)!
+        // Para la regla de vencimiento (jefatura → inicio + 4 años) se detecta conducción por prefijo
+        // del código O por el literal del puesto.
+        const esConduccion = esConduccionPorPrefijo(c.codigoCargo) || esConduccionPorLiteral(literalDe(c))
+        return {
+          codigoCargo: c.codigoCargo,
+          codigo: c.codigoCargo,
+          literalPuesto: literalDe(c),
+          tipoOrigen: tipoOrigenFront(c.tipoOrigen),
+          situacionRevista: a.situacionRevista,
+          hospitalSigla: c.efector ?? '',
+          escalafon: c.dimCarrera?.escalafon ?? '',
           esConduccion,
-          // Vencimiento: jefatura → inicio + 4 años; Director/Subdirector y
-          // planta no vencen; si no, CARGO_HASTA genuino.
           venceEl: fechaVencimiento({
             esConduccion,
-            literalPuesto: o.cargo.literalPuesto,
-            cargoDesdeFecha: o.cargoDesdeFecha,
-            cargoHastaFecha: o.cargoHastaFecha,
-            periodoHasta: o.cargo.periodoHasta,
+            literalPuesto: literalDe(c),
+            cargoDesdeFecha: a.fechaDesde,
+            cargoHastaFecha: puestos.get(a.idSialRol)?.puestoHasta ?? null,
+            periodoHasta: c.periodoHasta,
           }),
         }
       })
-    return {
-      persona: { id: p.id, apellidoNombre: p.apellidoNombre, cuil: p.cuil },
+    resultado.push({
+      persona: { id: cuil, apellidoNombre: nombres.get(cuil) ?? null, cuil },
       retenidos,
       cargosActuales,
-    }
-  })
+    })
+  }
+  return resultado.sort((x, y) => (x.persona.apellidoNombre ?? '').localeCompare(y.persona.apellidoNombre ?? ''))
 }
 
 // ─── B-16: listados Validación y Retenidos desde dim_* ───────────────────────
@@ -679,114 +689,89 @@ export async function listRetenidosDimService() {
 }
 
 // ─── S18-5: cargo + su remplazante directo, si existe ───────────────────────
-export async function getCargoConRemplazanteService(cargoId: string) {
-  const cargo = await prisma.cargo.findUnique({
-    where: { id: cargoId },
-    include: {
-      ...include,
-      remplazantes: { where: { estado: 'vigente' }, include },
-      cargoRetenido: { include },
-    },
-  })
+export async function getCargoConRemplazanteService(codigoCargo: string) {
+  const cargo = await prisma.dimCargos.findUnique({ where: { codigoCargo }, include })
   if (!cargo) throw AppError.notFound('Cargo no encontrado')
-  return cargo
+  const remplazantes = await prisma.dimCargos.findMany({
+    where: { cargoRetenidoCodigo: codigoCargo, estado: DIM_CARGO_ESTADO.VIGENTE },
+    include,
+  })
+  const cargoRetenido = cargo.cargoRetenidoCodigo
+    ? await prisma.dimCargos.findUnique({ where: { codigoCargo: cargo.cargoRetenidoCodigo }, include })
+    : null
+  return { ...cargo, remplazantes, cargoRetenido }
 }
 
 // ─── S18-9: titular cesa — el ocupante del cargo R hereda el cargo titular ──
 export async function titularCesaService(body: TitularCesaBody) {
-  const cargo = await prisma.cargo.findUnique({ where: { id: body.cargoId } })
+  const cargo = await prisma.dimCargos.findUnique({ where: { codigoCargo: body.codigoCargo } })
   if (!cargo) throw AppError.notFound('Cargo no encontrado')
-
   const hoy = new Date()
 
   return prisma.$transaction(async (tx) => {
-    // Revalidar todo dentro de la transacción (no solo antes) — igual
-    // criterio que registrarRetencionService, para achicar la ventana de
-    // carrera entre dos titular-cesa simultáneos sobre el mismo cargo.
-    const ocupacionTitular = await tx.ocupacion.findFirst({ where: { cargoId: cargo.id, hasta: null } })
-    if (!ocupacionTitular) throw AppError.conflict('El cargo no tiene titular activo')
+    // Revalidar todo dentro de la transacción (misma razón que registrarRetencionTx).
+    const titular = await tx.dimActividadHechos.findFirst({ where: { codigoCargo: cargo.codigoCargo, fechaHasta: null } })
+    if (!titular) throw AppError.conflict('El cargo no tiene titular activo')
 
-    // estado: 'vigente' — si el cargo ya pasó por un ciclo anterior de
-    // retención + titular-cesa, puede haber un R viejo (no_vigente) además
-    // del actual; sin este filtro findFirst podría devolver cualquiera.
-    const cargoR = await tx.cargo.findFirst({
-      where: { cargoRetenidoId: cargo.id, tipoOrigen: 'R', estado: 'vigente' },
-      orderBy: { createdAt: 'desc' },
+    // estado Vigente: si hubo un ciclo anterior puede haber un R viejo (No vigente) además del actual.
+    const cargoR = await tx.dimCargos.findFirst({
+      where: { cargoRetenidoCodigo: cargo.codigoCargo, tipoOrigen: 'R', estado: DIM_CARGO_ESTADO.VIGENTE },
     })
     if (!cargoR) throw AppError.notFound('El cargo no tiene un cargo R asociado')
 
-    const ocupacionR = await tx.ocupacion.findFirst({ where: { cargoId: cargoR.id, hasta: null } })
-    if (!ocupacionR || ocupacionR.personaId !== body.ocupanteRId) {
+    const ocupanteR = await tx.dimActividadHechos.findFirst({ where: { codigoCargo: cargoR.codigoCargo, fechaHasta: null } })
+    if (!ocupanteR || ocupanteR.cuil !== body.ocupanteCuil) {
       throw AppError.conflict('El ocupante indicado no coincide con el ocupante activo del cargo R')
     }
 
-    await tx.ocupacion.update({
-      where: { id: ocupacionTitular.id },
-      data: { hasta: hoy, documentacionBaja: body.docRespaldo },
-    })
-
-    await tx.ocupacion.update({
-      where: { id: ocupacionR.id },
-      data: { hasta: hoy, documentacionBaja: body.docRespaldo },
-    })
-
-    await tx.ocupacion.create({
+    await tx.dimActividadHechos.update({ where: { id: titular.id }, data: { fechaHasta: hoy } })
+    await tx.dimActividadHechos.update({ where: { id: ocupanteR.id }, data: { fechaHasta: hoy } })
+    await tx.dimActividadHechos.create({
       data: {
-        personaId: body.ocupanteRId,
-        cargoId: cargo.id,
-        // random, no determinístico por cargo+fecha — dos ciclos de
-        // titular-cesa sobre el mismo cargo el mismo día generarían el
-        // mismo idSialRol y violarían la unicidad
+        cuil: body.ocupanteCuil,
+        codigoCargo: cargo.codigoCargo,
+        // random: dos ciclos de titular-cesa el mismo día no deben repetir id_sial_rol
         idSialRol: `SISTEMA-${randomUUID().slice(0, 8)}`,
-        desde: hoy,
-        hasta: null,
+        fechaDesde: hoy,
+        fechaHasta: null,
         situacionRevista: 'activo',
+        srComentario: `Titular cesa — respaldo: ${body.docRespaldo}`,
       },
     })
-
-    const cargoRActualizado = await tx.cargo.update({
-      where: { id: cargoR.id },
-      data: { estado: 'no_vigente', estadoDesde: hoy, subEstado: null },
+    const cargoRActualizado = await tx.dimCargos.update({
+      where: { codigoCargo: cargoR.codigoCargo },
+      data: { estado: 'No vigente', subEstado: null },
     })
-
-    // El cargo titular sigue vigente y ahora tiene al ex-ocupante R como
-    // ocupante vivo -> 'ocupado'.
-    await tx.cargo.update({ where: { id: cargo.id }, data: { subEstado: 'ocupado' } })
-
-    const cargoActualizado = await tx.cargo.findUnique({ where: { id: cargo.id }, include })
-
+    // El cargo titular sigue vigente con el ex-ocupante R como ocupante vivo.
+    await tx.dimCargos.update({ where: { codigoCargo: cargo.codigoCargo }, data: { subEstado: DIM_CARGO_SUB_ESTADO.OCUPADO } })
+    const cargoActualizado = await tx.dimCargos.findUnique({ where: { codigoCargo: cargo.codigoCargo }, include })
     return { cargo: cargoActualizado, cargoR: cargoRActualizado }
   })
 }
 
-// ─── S19-4: renovar el período de un cargo de conducción (TTR) ──────────────
-// Extiende periodoHasta, marca periodoRenovado y fechaRenovacion, e invalida
-// (marca como leídas) las notificaciones de vencimiento previas del cargo — el
-// período se extendió, dejan de ser relevantes; si vuelve a acercarse el nuevo
-// vencimiento, materializarAlertasVencimiento crea notificaciones nuevas.
-export async function renovarPeriodoService(cargoId: string, body: RenovarPeriodoBody) {
-  const cargo = await prisma.cargo.findUnique({ where: { id: cargoId } })
+// ─── S19-4: renovar el período de un cargo de conducción ────────────────────
+// Extiende periodo_hasta, marca periodo_renovado y fecha_renovacion, e invalida (marca como leídas)
+// las notificaciones de vencimiento previas del cargo (origen_key `vencimiento_ttr:<codigo>:...`).
+export async function renovarPeriodoService(codigoCargo: string, body: RenovarPeriodoBody) {
+  const cargo = await prisma.dimCargos.findUnique({ where: { codigoCargo }, include })
   if (!cargo) throw AppError.notFound('Cargo no encontrado')
-  // TTR ya no existe — todo remplazante es R. Los de conducción (R-CPH-J-*)
-  // son los que tienen período asignado y pueden renovarse.
   if (cargo.tipoOrigen !== 'R') {
     throw AppError.badRequest('Solo se puede renovar el período de un cargo remplazante (R)')
   }
   if (!esCargoDeConduccion(cargo)) {
     throw AppError.badRequest('Solo se puede renovar el período de un cargo de conducción')
   }
-  if (cargo.estado !== 'vigente') {
+  if (cargo.estado !== DIM_CARGO_ESTADO.VIGENTE) {
     throw AppError.conflict('Solo se puede renovar un cargo vigente')
   }
-
   const nuevaFecha = new Date(body.periodoHasta)
   if (cargo.periodoHasta && nuevaFecha <= cargo.periodoHasta) {
     throw AppError.badRequest('La nueva fecha de vencimiento debe ser posterior al período actual')
   }
 
   return prisma.$transaction(async (tx) => {
-    const actualizado = await tx.cargo.update({
-      where: { id: cargoId },
+    const actualizado = await tx.dimCargos.update({
+      where: { codigoCargo },
       data: {
         periodoHasta: nuevaFecha,
         periodoRenovado: true,
@@ -795,18 +780,15 @@ export async function renovarPeriodoService(cargoId: string, body: RenovarPeriod
       },
       include,
     })
-
-    // Invalida las notificaciones de vencimiento previas de este cargo.
+    // notificaciones.origen_id es uuid y no admite un codigo_cargo: se invalida por origen_key.
     await tx.notificacion.updateMany({
       where: {
         tipo: 'vencimiento_conduccion',
-        origenTipo: 'cargo',
-        origenId: cargoId,
+        origenKey: { startsWith: `vencimiento_ttr:${codigoCargo}:` },
         leida: false,
       },
       data: { leida: true, leidaAt: new Date() },
     })
-
     return actualizado
   })
 }
@@ -826,37 +808,34 @@ function urgenciaDeDias(dias: number): 'ok' | 'aviso' | 'recordatorio' | 'critic
 }
 
 export async function listVencimientosService() {
-  // Vigila R-CPH-J-* (conducción) con período asignado — TTR ya no existe.
-  const cargos = await prisma.cargo.findMany({
-    where: { estado: 'vigente', tipoOrigen: 'R', periodoHasta: { not: null } },
-    select: {
-      id: true,
-      codigo: true,
-      literalPuesto: true,
-      periodoHasta: true,
-      periodoRenovado: true,
-      hospital: { select: { sigla: true } },
-      ocupaciones: {
-        where: { hasta: null },
-        select: { persona: { select: { apellidoNombre: true, cuil: true } } },
-        take: 1,
-      },
-    },
+  // Vigila los remplazantes R de conducción con período asignado.
+  const cargos = await prisma.dimCargos.findMany({
+    where: { estado: DIM_CARGO_ESTADO.VIGENTE, tipoOrigen: 'R', periodoHasta: { not: null } },
+    include,
     orderBy: { periodoHasta: 'asc' },
   })
+  const abiertas = await enLotes(cargos.map((c) => c.codigoCargo), (lote) =>
+    prisma.dimActividadHechos.findMany({
+      where: { codigoCargo: { in: lote }, fechaHasta: null },
+      select: { codigoCargo: true, cuil: true },
+    }),
+  )
+  const ocupante = new Map<string, string>()
+  for (const a of abiertas) if (a.codigoCargo && a.cuil && !ocupante.has(a.codigoCargo)) ocupante.set(a.codigoCargo, a.cuil)
+  const nombres = await personasPorCuil(prisma, [...ocupante.values()])
 
   const hoy = new Date()
   return cargos.map((c) => {
     const diasRestantes = diasRestantesHasta(c.periodoHasta!, hoy)
-    const ocup = c.ocupaciones[0]
+    const cuil = ocupante.get(c.codigoCargo)
     return {
-      id: c.id,
-      codigo: c.codigo,
-      literalPuesto: c.literalPuesto,
-      hospitalSigla: c.hospital.sigla,
-      ocupanteNombre: ocup?.persona.apellidoNombre,
-      ocupanteCuil: ocup?.persona.cuil,
-      periodoHasta: c.periodoHasta!.toISOString().slice(0, 10),
+      codigoCargo: c.codigoCargo,
+      codigo: c.codigoCargo,
+      literalPuesto: literalDe(c),
+      hospitalSigla: c.efector ?? '',
+      ocupanteNombre: cuil ? (nombres.get(cuil) ?? undefined) : undefined,
+      ocupanteCuil: cuil,
+      periodoHasta: iso(c.periodoHasta)!,
       diasRestantes,
       urgencia: urgenciaDeDias(diasRestantes),
       periodoRenovado: c.periodoRenovado,

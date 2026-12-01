@@ -1512,6 +1512,16 @@ model DimCargos {
   // Legacy — reemplazados por FKs. Mantener hasta producción.
   literalPuestoLegacy  String?         @map("literal_puesto") @db.VarChar(150)
   especialidadLegacy   String?         @map("especialidad_cargo")
+  // B-16 — cadena de retención (sin FKs: se resuelve por codigo_cargo en el service)
+  tipoOrigen          String?        @map("tipo_origen") @db.VarChar(3)
+  cargoRetenidoCodigo String?        @map("cargo_retenido_codigo") @db.VarChar(30)
+  cargoBaseCodigo     String?        @map("cargo_base_codigo") @db.VarChar(30)
+  periodoDesde        DateTime?      @map("periodo_desde") @db.Date
+  periodoHasta        DateTime?      @map("periodo_hasta") @db.Date
+  periodoRenovado     Boolean        @default(false) @map("periodo_renovado")
+  fechaRenovacion     DateTime?      @map("fecha_renovacion") @db.Timestamptz(6)
+  docRenovacion       String?        @map("doc_renovacion") @db.VarChar(500)
+
   // Relaciones
   dimCarrera        DimCarreras?       @relation(fields: [codigoRegistro], references: [codigoRegistro])
   dimEfector        DimEfectores?      @relation(fields: [efector], references: [sigla])
@@ -1526,6 +1536,8 @@ model DimCargos {
   @@index([especialidadId])
   @@index([modalidad])
   @@index([subEstado])
+  @@index([cargoRetenidoCodigo])
+  @@index([cargoBaseCodigo])
   @@map("dim_cargos")
 }
 
@@ -1645,6 +1657,8 @@ model DimActividadHechos {
   fechaDesde       DateTime  @map("fecha_desde") @db.Date
   fechaHasta       DateTime? @map("fecha_hasta") @db.Date
   esActual         Boolean?  @default(dbgenerated("(fecha_hasta IS NULL)")) @map("es_actual")
+  srDocRespaldo    String?   @map("sr_doc_respaldo") @db.VarChar(500)
+  srComentario     String?   @map("sr_comentario")
 
   @@index([codigoCargo])
   @@index([cuil])

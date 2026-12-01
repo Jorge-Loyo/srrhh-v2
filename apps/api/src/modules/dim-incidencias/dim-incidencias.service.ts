@@ -1,6 +1,7 @@
 import { Prisma, type DimEstadoConcurso } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { registrarRetencionTx } from '../retenciones/retenciones.service.js'
 import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
 import { normalizarSituacionRevista } from '../../shared/situacionRevista.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
@@ -628,30 +629,44 @@ export async function getBloqueadosService(q: PaginadoQuery) {
 
 export async function altaPorBajaService(body: AltaPorBajaBody) {
   return prisma.$transaction(async (tx) => {
-    const abierto = await tx.dimConcurso.findFirst({
-      where:  { codigoCargo: body.codigoCargo, estado: { not: 'finalizado' } },
-      select: { id: true },
-    })
-    if (abierto) throw AppError.conflict(`El cargo ${body.codigoCargo} ya tiene un concurso abierto`)
-
     const observaciones = [body.motivo, body.observaciones].filter(Boolean).join(' — ') || undefined
+    const extras = {
+      docRespaldatoria:      body.docRespaldatoria,
+      fechaPaseParalelo:     body.fechaPaseParalelo ? new Date(body.fechaPaseParalelo) : undefined,
+      partidaPresupuestaria: body.partida,
+      cargaHoraria:          body.cargaHoraria,
+      tipoBaja:              body.tipoBaja,
+    }
+    // B-16: retención de cargo. Se crea el remplazante R- (cadena + actividad retenida) y el concurso
+    // va sobre ese cargo nuevo; el cargo retenido no cambia de código.
+    let codigoCargo = body.codigoCargo
+    if (body.motivoConcurso === 'retencion_de_cargo') {
+      if (!body.docRespaldatoria) throw AppError.badRequest('El documento de respaldo es obligatorio para una retención de cargo')
+      const { remplazante } = await registrarRetencionTx(tx, {
+        codigoCargo:   body.codigoCargo,
+        srDocRespaldo: body.docRespaldatoria,
+        srComentario:  observaciones,
+        periodoDesde:  body.periodoDesde,
+        periodoHasta:  body.periodoHasta,
+      })
+      codigoCargo = remplazante.codigoCargo
+    } else {
+      const abierto = await tx.dimConcurso.findFirst({
+        where:  { codigoCargo, estado: { not: 'finalizado' } },
+        select: { id: true },
+      })
+      if (abierto) throw AppError.conflict(`El cargo ${codigoCargo} ya tiene un concurso abierto`)
+    }
     return crearConcursoDimTx(tx, {
-      codigoCargo:   body.codigoCargo,
+      codigoCargo,
       motivoOrigen:  body.motivoConcurso,
       observaciones,
       eeBaja:        body.eeBaja,
       fechaBaja:     new Date(body.fechaBaja),
-      extras: {
-        docRespaldatoria:      body.docRespaldatoria,
-        fechaPaseParalelo:     body.fechaPaseParalelo ? new Date(body.fechaPaseParalelo) : undefined,
-        partidaPresupuestaria: body.partida,
-        cargaHoraria:          body.cargaHoraria,
-        tipoBaja:              body.tipoBaja,
-      },
+      extras,
     })
   }, { timeout: 20000 })
 }
-
 export async function actualizarCamposBajaConcursoService(id: string, body: CamposBajaBody) {
   const c = await prisma.dimConcurso.findUnique({ where: { id }, select: { id: true } })
   if (!c) throw AppError.notFound('Concurso no encontrado')

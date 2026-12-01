@@ -2252,7 +2252,7 @@ export type TipoOrigen = (typeof TipoOrigen)[keyof typeof TipoOrigen] | null
 // Nodo de una cadena de retención — distinto de `NodoCadena` (useCadenaMando.ts,
 // feature no relacionada de "cadena de mando"/jerarquía org).
 export interface NodoCadenaRetencion {
-  id: string
+  codigoCargo: string
   codigo: string | null
   literalPuesto: string | null
   tipoOrigen: TipoOrigen
@@ -2262,18 +2262,18 @@ export interface NodoCadenaRetencion {
   ocupanteCuil?: string
   periodoDesde?: string | null
   periodoHasta?: string | null
-  cargoRetenidoId?: string | null
+  cargoRetenidoCodigo?: string | null
 }
 
-// Devuelto por GET /api/v1/retenciones/cadena/:cargoId
+// Devuelto por GET /api/v1/retenciones/cadena/:codigoCargo
 export interface CadenaRetencion {
-  cargoBaseId: string
+  cargoBaseCodigo: string
   nodos: NodoCadenaRetencion[] // ordenados base → más reciente
 }
 
 // POST /api/v1/retenciones
 export interface RegistrarRetencionRequest {
-  cargoId: string
+  codigoCargo: string
   srDocRespaldo: string
   srComentario?: string
   periodoDesde?: string
@@ -2282,8 +2282,8 @@ export interface RegistrarRetencionRequest {
 
 // POST /api/v1/retenciones/titular-cesa
 export interface TitularCesaRequest {
-  cargoId: string
-  ocupanteRId: string
+  codigoCargo: string
+  ocupanteCuil: string
   docRespaldo: string
 }
 
@@ -2291,7 +2291,7 @@ export interface TitularCesaRequest {
 // distinta a NodoCadenaRetencion (no viene de una cadena, viene de las
 // ocupaciones activas simultáneas de una persona)
 export interface CargoValidacionRetencion {
-  id: string
+  codigoCargo: string
   codigo: string | null
   literalPuesto: string | null
   tipoOrigen: TipoOrigen
@@ -2318,7 +2318,7 @@ export interface CargoRetenidoItem {
   // Cargos que esta persona retiene (situacionRevista = 'Retencion de Cargo').
   retenidos: {
     ocupacionId: string
-    id: string
+    codigoCargo: string
     codigo: string | null
     literalPuesto: string | null
     tipoOrigen: TipoOrigen
@@ -2329,7 +2329,7 @@ export interface CargoRetenidoItem {
   // Cargo(s) que la persona ejerce actualmente (ocupaciones activas no
   // retenidas), con su vencimiento (venceEl) si lo tienen (solo TTR vencen).
   cargosActuales: {
-    id: string
+    codigoCargo: string
     codigo: string | null
     literalPuesto: string | null
     tipoOrigen: TipoOrigen
@@ -2349,7 +2349,7 @@ export type UrgenciaVencimiento = 'ok' | 'aviso' | 'recordatorio' | 'critico' | 
 // Fila de la vista de vencimientos de conducción (frontend arma la urgencia a
 // partir de diasRestantes; el backend puede enviarla ya calculada).
 export interface VencimientoCargo {
-  id: string
+  codigoCargo: string
   codigo: string | null
   literalPuesto: string | null
   hospitalSigla: string
@@ -2361,7 +2361,7 @@ export interface VencimientoCargo {
   periodoRenovado: boolean
 }
 
-// PATCH /api/v1/retenciones/:cargoId/renovar
+// PATCH /api/v1/retenciones/:codigoCargo/renovar
 export interface RenovarPeriodoRequest {
   periodoHasta: string // 'YYYY-MM-DD'
   docRespaldo: string // acto administrativo que respalda la renovación

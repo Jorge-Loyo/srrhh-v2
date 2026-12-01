@@ -232,8 +232,8 @@ export function CargoDetailPanel() {
       {cargo.codigoRepa && <CadenaMandoPanel codigoRepa={cargo.codigoRepa} />}
 
       {/* S18-7: cadena de retención (solo si es base o tiene remplazantes) */}
-      {(cargo.cargoBaseId || (cargo.remplazantes?.length ?? 0) > 0) && (
-        <CadenaRetencionPanel cargoId={cargo.id} />
+      {cargo.codigo && (cargo.cargoBaseId || (cargo.remplazantes?.length ?? 0) > 0) && (
+        <CadenaRetencionPanel codigoCargo={cargo.codigo} />
       )}
 
       {/* Proceso concursal activo */}

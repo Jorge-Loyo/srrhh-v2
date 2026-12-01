@@ -170,9 +170,9 @@ export function VencimientosPage() {
               <tbody className="divide-y divide-gray-100">
                 {pagina.map((v) => {
                   const b = BADGE[v.urgencia]
-                  const abierta = conCadena === v.id
+                  const abierta = conCadena === v.codigoCargo
                   return (
-                    <Fragment key={v.id}>
+                    <Fragment key={v.codigoCargo}>
                       <tr className="hover:bg-gray-50 align-top">
                         <td className="px-4 py-3">
                           <p className="font-mono text-xs font-bold text-gray-800">{v.codigo ?? '—'}</p>
@@ -202,7 +202,7 @@ export function VencimientosPage() {
                         <td className="px-4 py-3 whitespace-nowrap">
                           <button
                             className="text-xs font-semibold text-navy hover:underline"
-                            onClick={() => setConCadena(abierta ? null : v.id)}
+                            onClick={() => setConCadena(abierta ? null : v.codigoCargo)}
                           >
                             {abierta ? '▲ Ocultar cadena' : '▼ Ver cadena'}
                           </button>
@@ -219,7 +219,7 @@ export function VencimientosPage() {
                       {abierta && (
                         <tr>
                           <td colSpan={7} className="px-4 py-3 bg-gray-50">
-                            <CadenaRetencionPanel cargoId={v.id} />
+                            <CadenaRetencionPanel codigoCargo={v.codigoCargo} />
                           </td>
                         </tr>
                       )}

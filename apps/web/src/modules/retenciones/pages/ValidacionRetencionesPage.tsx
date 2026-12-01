@@ -61,7 +61,7 @@ export function ValidacionRetencionesPage() {
     if (!confirmando || !srDocRespaldo.trim()) return
     setFormError('')
     confirmar.mutate({
-      cargoId: confirmando.cargo.id,
+      codigoCargo: confirmando.cargo.codigoCargo,
       srDocRespaldo: srDocRespaldo.trim(),
       srComentario: srComentario.trim() || undefined,
       periodoDesde: periodoDesde || undefined,
@@ -273,7 +273,7 @@ export function ValidacionRetencionesPage() {
                     <td className="px-4 py-3">
                       <div className="space-y-2">
                         {c.cargos.map((cargo) => (
-                          <div key={cargo.id} className="flex items-center justify-between gap-3 bg-gray-50 rounded-lg px-3 py-2">
+                          <div key={cargo.codigoCargo} className="flex items-center justify-between gap-3 bg-gray-50 rounded-lg px-3 py-2">
                             <div className="min-w-0">
                               <p className="font-mono text-xs font-bold text-gray-800">{cargo.codigo ?? '—'}</p>
                               <p className="text-xs text-gray-500 truncate">

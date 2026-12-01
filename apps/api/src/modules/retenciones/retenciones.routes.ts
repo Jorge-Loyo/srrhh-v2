@@ -53,22 +53,22 @@ export async function retencionesRoutes(app: FastifyInstance) {
     return reply.send({ data })
   })
 
-  // GET /cadena/:cargoId — S18-4: cadena completa desde el base
-  app.get<{ Params: { cargoId: string } }>(
-    '/cadena/:cargoId',
+  // GET /cadena/:codigoCargo — S18-4: cadena completa desde el base
+  app.get<{ Params: { codigoCargo: string } }>(
+    '/cadena/:codigoCargo',
     { preHandler: requirePermiso(READ_PERMISO) },
     async (request, reply) => {
-      const data = await getCadenaRetencionService(request.params.cargoId)
+      const data = await getCadenaRetencionService(request.params.codigoCargo)
       return reply.send({ data })
     }
   )
 
-  // GET /cargo/:cargoId — S18-4: detalle del cargo + su remplazante directo
-  app.get<{ Params: { cargoId: string } }>(
-    '/cargo/:cargoId',
+  // GET /cargo/:codigoCargo — S18-4: detalle del cargo + su remplazante directo
+  app.get<{ Params: { codigoCargo: string } }>(
+    '/cargo/:codigoCargo',
     { preHandler: requirePermiso(READ_PERMISO) },
     async (request, reply) => {
-      const data = await getCargoConRemplazanteService(request.params.cargoId)
+      const data = await getCargoConRemplazanteService(request.params.codigoCargo)
       return reply.send({ data })
     }
   )
@@ -84,13 +84,13 @@ export async function retencionesRoutes(app: FastifyInstance) {
     }
   )
 
-  // PATCH /:cargoId/renovar — S19-5: renovar el período de un cargo TTR
-  app.patch<{ Params: { cargoId: string } }>(
-    '/:cargoId/renovar',
+  // PATCH /:codigoCargo/renovar — S19-5: renovar el período de un cargo TTR
+  app.patch<{ Params: { codigoCargo: string } }>(
+    '/:codigoCargo/renovar',
     { preHandler: requirePermiso(WRITE_PERMISO) },
     async (request, reply) => {
       const body = renovarPeriodoSchema.parse(request.body)
-      const data = await renovarPeriodoService(request.params.cargoId, body)
+      const data = await renovarPeriodoService(request.params.codigoCargo, body)
       return reply.send({ data })
     }
   )
