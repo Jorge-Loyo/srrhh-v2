@@ -313,3 +313,90 @@ export function useDimConcursoDetalle(id: string | null) {
     },
   })
 }
+
+// ─── Análisis del padrón (I-J3 / I-J4 / I-J5) ────────────────────────────────
+
+export interface FiltrosAnalisis {
+  page: number
+  limit: number
+  efector?: string
+  codigoRegistro?: string
+}
+
+export interface SesionesComparadas {
+  actual: { id: string; fechaArchivo: string | null; finalizadoAt: string | null }
+  anterior: { id: string; fechaArchivo: string | null; finalizadoAt: string | null }
+}
+
+export interface PuestoResumen {
+  idSialRol: string
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  hospitalSigla: string | null
+  situacionRevista: string | null
+  puestoDesde: string | null
+  puestoHasta: string | null
+  bloqDesde: string | null
+  blMotivo: string | null
+}
+
+export interface PaginaAnalisis<T> {
+  rows: T[]
+  total: number
+  page: number
+  limit: number
+  pages: number
+  /** Con menos de 2 cargas completadas el backend devuelve un array en vez del par actual/anterior. */
+  sesiones?: SesionesComparadas | unknown[]
+}
+
+export interface FilaDesaparicion {
+  idSialRol: string
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoRegistro: string | null
+  litCodReg: string | null
+  puesto: PuestoResumen | null
+}
+
+export interface CambioCampo {
+  campo: 'situacionRevista' | 'codigoRegistro' | 'litCodReg' | 'codRep'
+  anterior: string | null
+  nuevo: string | null
+}
+
+export interface FilaCamposCambiados {
+  idSialRol: string
+  cambios: CambioCampo[]
+  puesto: PuestoResumen | null
+}
+
+export interface FilaBloqueado extends PuestoResumen {
+  efector: { nombre: string | null } | null
+  carrera: { litCodReg: string | null } | null
+}
+
+function useAnalisis<T>(ruta: string, filtros: FiltrosAnalisis) {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'analisis', ruta, filtros],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { page: filtros.page, limit: filtros.limit }
+      if (filtros.efector) params.efector = filtros.efector
+      if (filtros.codigoRegistro) params.codigoRegistro = filtros.codigoRegistro
+      const res = await apiClient.get<{ data: PaginaAnalisis<T> }>(`/api/v1/dim-incidencias/analisis/${ruta}`, { params })
+      return res.data.data
+    },
+  })
+}
+
+export const useDesaparicionSinBaja = (f: FiltrosAnalisis) => useAnalisis<FilaDesaparicion>('desaparicion-sin-baja', f)
+export const useCamposCambiados     = (f: FiltrosAnalisis) => useAnalisis<FilaCamposCambiados>('campos-cambiados', f)
+export const useBloqueados          = (f: FiltrosAnalisis) => useAnalisis<FilaBloqueado>('bloqueados', f)
+
+export const LABEL_CAMPO_PADRON: Record<CambioCampo['campo'], string> = {
+  situacionRevista: 'Situación de revista',
+  codigoRegistro:   'Código de registro',
+  litCodReg:        'Carrera',
+  codRep:           'Repartición',
+}
