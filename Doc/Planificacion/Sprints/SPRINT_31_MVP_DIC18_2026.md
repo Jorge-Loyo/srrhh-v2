@@ -191,12 +191,21 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| G-J1 | Endpoint transferencia de cargo — cambio de efector/hospital con acto administrativo | 1 | 📋 |
-| G-J2 | Validaciones POU — verificar que cargo existe en POU vigente antes de alta | 0.5 | 📋 |
-| G-J3 | Endpoint creación/modificación de estructura | 0.5 | 📋 |
-| G-J4 | Auditar flujo Alta por Baja — estados consistentes, cargo vinculado correctamente | 0.5 | 📋 |
-| G-J5 | Auditar flujo Retención de Cargo — cadena, vencimientos | 0.5 | 📋 |
-| G-J6 | Auditar flujo Cobertura de Dotación — carreras 37/23, validaciones | 0.5 | 📋 |
+| G-J1 | Endpoint transferencia de cargo — cambio de efector/hospital con acto administrativo | 1 | ⚠️ |
+| G-J2 | Validaciones POU — verificar que cargo existe en POU vigente antes de alta | 0.5 | ⚠️ |
+| G-J3 | Endpoint creación/modificación de estructura | 0.5 | ✅ |
+| G-J4 | Auditar flujo Alta por Baja — estados consistentes, cargo vinculado correctamente | 0.5 | ✅ |
+| G-J5 | Auditar flujo Retención de Cargo — cadena, vencimientos | 0.5 | ✅ |
+| G-J6 | Auditar flujo Cobertura de Dotación — carreras 37/23, validaciones | 0.5 | ✅ |
+
+### Notas backend semana 3
+- G-J1 ⚠️: `GET/POST /api/v1/transferencias`, `POST /:id/confirmar`, `DELETE /:id` sobre la tabla nueva `dim_transferencias_declaradas` (estados declarada → en_padron → confirmada). La carga semanal `cargos-salud` marca `en_padron` cuando el CUIL aparece en la sigla destino; confirmar crea/vincula el cargo en `dim_cargos` (código = `id_sial_rol`). Pendiente: aplicar la migración `20261215000000_dim_transferencias_declaradas` (no se aplicó a ninguna BD) y no cambia el efector de un cargo existente en origen.
+- G-J2 ⚠️: `GET /api/v1/pou/validar-cargo` y `asegurarCargoEnPou` (422) contra `dim_pou_ocupacion`. Solo se aplica al confirmar transferencias; el alta legacy (`solicitudes-alta`) no lo usa (decisión de producto pendiente).
+- G-J3 ✅: `POST /api/v1/organigrama/nodos` y `PATCH /nodos/:codigoReparticion` (recalcula `lvl`, `path` y subárbol, rechaza ciclos). Un nodo editado se pierde si el próximo Árbol Salud no lo incluye (la carga hace TRUNCATE).
+- G-J4 ✅: validación baja ↔ cargo (hospital, concurso duplicado, anulada) y `sub_estado` recalculado tras crear el concurso desde una baja.
+- G-J5 ✅: situación de revista sin depender de casing/tildes, vencimientos de remplazantes `R` y días restantes por día calendario.
+- G-J6 ✅: Cobertura de Dotación solo admite carreras 37/23 (22 tolerado), cargo vigente y vacante.
+- Tests: 49 nuevos en 5 archivos, todos OK; `tsc` API sin errores nuevos (130 preexistentes). Auditoría: `.agents/tasks/sprint31-s3-jorge/final-audit.md`.
 
 **Archivos:** `apps/api/src/modules/cargos/cargos.service.ts` · `cargos.routes.ts` · `retenciones/retenciones.service.ts` · `pou/pou.service.ts`
 
