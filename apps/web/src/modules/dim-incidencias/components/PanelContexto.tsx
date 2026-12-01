@@ -139,7 +139,7 @@ function TabCargo({ ctx, inc }: { ctx: DimIncidenciaContexto; inc: DimIncidencia
       {inc.codigoCargo && <p className="text-xs text-gray-400">Código buscado: <Mono v={inc.codigoCargo} /></p>}
     </div>
   )
-  const esVV = c.estado === 'validacion_vacante'
+  const esVV = c.estado === 'En validación'
   return (
     <div className="space-y-4">
       <div className={`rounded-lg border p-3 ${esVV ? 'border-amber-200 bg-amber-50' : 'border-gray-200 bg-white'}`}>
@@ -158,7 +158,7 @@ function TabCargo({ ctx, inc }: { ctx: DimIncidenciaContexto; inc: DimIncidencia
       </div>
       {esVV && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
-          Este cargo fue marcado como <strong>validacion_vacante</strong> al procesar la baja.
+          Este cargo fue marcado como <strong>En validación</strong> al procesar la baja.
           Requiere iniciar concurso o descartar para resolverlo.
         </p>
       )}

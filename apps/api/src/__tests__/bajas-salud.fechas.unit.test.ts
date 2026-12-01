@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createRequire } from 'node:module'
 
-// B-19 (fechas d/m/aaaa) al aplicar un archivo de Bajas.
+// B-19 (fechas d/m/aaaa) y B-15 (vocabulario de dim_cargos.estado) al aplicar un archivo de Bajas.
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx')
 
@@ -55,5 +55,15 @@ describe('aplicarCambiosBajasSalud: fechas d/m/aaaa (B-19)', () => {
     const snap = prismaMock.dimCargaPadronSnapshot.createMany.mock.calls.flatMap((c) => c[0].data)
     const hasta = Object.fromEntries(snap.map((r: any) => [r.idSialRol, r.cargoHasta?.toISOString().slice(0, 10) ?? null]))
     expect(hasta).toEqual({ '100': '2026-02-01', '200': '2026-11-25', '300': null })
+  })
+})
+
+describe('aplicarCambiosBajasSalud: estado de dim_cargos (B-15)', () => {
+  it("deja los cargos en estado 'En validación' / 'Vacante' (vocabulario de dim_cargos)", async () => {
+    prismaMock.dimActividadHechos.findMany.mockResolvedValue([{ idSialRol: '100', codigoCargo: 'CPH-P-00001' }])
+    await aplicarCambiosBajasSalud('s1', xlsx([fila('100', '20111111111', '2026-01-31')]), {} as never)
+    expect(prismaMock.dimCargos.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { estado: 'En validación', subEstado: 'Vacante' } }),
+    )
   })
 })

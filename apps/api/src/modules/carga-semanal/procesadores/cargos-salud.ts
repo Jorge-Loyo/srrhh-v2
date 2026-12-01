@@ -4,6 +4,7 @@ import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { parseFechaExcel } from '../../../shared/parseFechaExcel.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
 const require = createRequire(import.meta.url)
@@ -604,8 +605,8 @@ export async function aplicarCambiosCargosSalud(
           efector:             f.sigla,
           literalPuestoLegacy: f.litPuesto,
           especialidadLegacy:  f.especialidad,
-          estado:              'vigente',
-          subEstado:           f.cuil ? 'ocupado' : 'vacante',
+          estado:              DIM_CARGO_ESTADO.VIGENTE,
+          subEstado:           f.cuil ? DIM_CARGO_SUB_ESTADO.OCUPADO : DIM_CARGO_SUB_ESTADO.VACANTE,
         })
       }
     }

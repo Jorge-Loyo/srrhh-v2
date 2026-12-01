@@ -4,6 +4,7 @@ import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { parseFechaExcel } from '../../../shared/parseFechaExcel.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -285,7 +286,7 @@ export async function aplicarCambiosBajasSalud(
     if (codigosCargo.length > 0) {
       await prisma.dimCargos.updateMany({
         where: { codigoCargo: { in: codigosCargo } },
-        data:  { estado: 'validacion_vacante', subEstado: 'vacante' },
+        data:  { estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: DIM_CARGO_SUB_ESTADO.VACANTE },
       })
     }
 

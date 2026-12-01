@@ -1,6 +1,7 @@
 import { Prisma, type TipoConcurso } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery } from './dim-incidencias.schema.js'
 
@@ -223,7 +224,7 @@ export async function getDimIncidenciaContextoService(incidenciaId: string) {
           where: {
             efector:        inc.efector,
             codigoRegistro: inc.codigoRegistro,
-            estado:         'validacion_vacante',
+            estado:         DIM_CARGO_ESTADO.EN_VALIDACION,
             literalPuestoLegacy: { contains: inc.literalPuesto.split(' ')[0], mode: 'insensitive' },
           },
         }),
@@ -284,7 +285,7 @@ export async function getAnalisisCargaService(sesionId?: string) {
     }),
     // cargos en validacion_vacante (acumulado)
     prisma.dimCargos.findMany({
-      where:   { estado: 'validacion_vacante' },
+      where:   { estado: DIM_CARGO_ESTADO.EN_VALIDACION },
       orderBy: { codigoCargo: 'asc' },
       select:  { codigoCargo: true, codigoRegistro: true, efector: true, estado: true, subEstado: true, literalPuestoLegacy: true, especialidadLegacy: true },
     }),
