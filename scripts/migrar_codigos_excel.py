@@ -7,6 +7,7 @@ Cruce:
   - dim_cargos id_sial (000147367-1 etc.): buscar en Excel por id_sial_rol
   - dim_concurso.codigo_cargo: mismo cruce que dim_cargos (FK)
 """
+import os
 import sys
 import re
 import psycopg2
@@ -14,7 +15,7 @@ import openpyxl
 
 sys.stdout.reconfigure(encoding='utf-8')
 
-DB   = "postgresql://neondb_owner:npg_Sse7auT1knHB@ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DB   = os.environ["DATABASE_URL"]
 XLSX = r'C:\Desarrollo\SRH\SRRHH-Legacy\Doc\Referencias\Seguimiento_Cargos_MSGC_22-11-26.xlsx'
 
 # ── Cargar Excel ──────────────────────────────────────────────────────────────

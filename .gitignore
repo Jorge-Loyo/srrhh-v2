@@ -102,3 +102,4 @@ backups/*.sql
 
 # Documentación interna de procesos de agentes (registro local, no se versiona)
 .agents/
+docker-compose.neonbd.yml

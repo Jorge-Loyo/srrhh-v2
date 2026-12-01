@@ -1,7 +1,8 @@
 # Arranque local — SRRHH v2
 
-> Cómo levantar la aplicación completa en esta máquina. Actualizado 2026-11-24 para reflejar
-> el setup vigente: la API usa **Neon producción (`ep-little-river-aexgqwxz`)** vía `docker-compose.override.yml`.
+> Cómo levantar la aplicación completa en esta máquina. Actualizado 2026-12-01 para reflejar
+> el setup vigente: la API y el Dotaneitor usan **Neon `ep-crimson-band-ae8ruvia`** (base de la nueva versión `dim_*`).
+> `docker-compose.override.yml` toma `DATABASE_URL` de la `.env` raíz. Las bases `ep-little-river`, `ep-rough-pond` y `ep-damp-river` ya no se usan.
 
 ---
 
@@ -63,17 +64,17 @@ docker compose down
 ## Arquitectura de lo que se levanta
 
 ```
-Neon producción (ep-little-river-aexgqwxz)  ←→  API Fastify (Docker, hot-reload)  ←→  Web Vite (WSL, nativo)
+Neon ep-crimson-band-ae8ruvia  ←→  API Fastify (Docker, hot-reload)  ←→  Web Vite (WSL, nativo)
                                               ←→  Dotaneitor Python (Docker)
 ```
 
 | Contenedor        | Imagen             | Puerto host | Base de datos                                    |
 | ----------------- | ------------------ | ----------- | ------------------------------------------------ |
 | `srrhh_postgres`  | postgres:16-alpine | 5432        | `srrhh_db` (levanta pero la API no lo usa)       |
-| `srrhh_api`       | srrhh-legacy-api   | 3000        | Neon `ep-little-river-aexgqwxz` (vía override)  |
-| `srrhh_dotaneitor`| (Dockerfile local) | 5001        | Neon `ep-little-river-aexgqwxz` (vía override)  |
+| `srrhh_api`       | srrhh-legacy-api   | 3000        | Neon `ep-crimson-band-ae8ruvia` (vía override)  |
+| `srrhh_dotaneitor`| (Dockerfile local) | 5001        | Neon `ep-crimson-band-ae8ruvia` (vía override)  |
 
-**Por qué Neon en local:** el sprint de reestructuración de BD consolidó todo en Neon producción.
+**Por qué Neon en local:** el sprint de reestructuración de BD consolidó todo en Neon `ep-crimson-band`.
 No hay BD local activa — `srrhh_postgres` (PG16) levanta para satisfacer el `depends_on` del compose
 pero la API lo ignora porque `docker-compose.override.yml` sobreescribe `DATABASE_URL` con Neon.
 
@@ -82,7 +83,7 @@ pero la API lo ignora porque `docker-compose.override.yml` sobreescribe `DATABAS
 | Archivo                        | Qué aporta                                                              |
 | ------------------------------ | ----------------------------------------------------------------------- |
 | `docker-compose.yml`           | Definición base: postgres16, api, dotaneitor                            |
-| `docker-compose.override.yml`  | `DATABASE_URL` → Neon, hot-reload (volúmenes src), CORS 5180, polling  |
+| `docker-compose.override.yml`  | `DATABASE_URL` (desde `.env` raíz) → Neon, hot-reload (volúmenes src), CORS 5180, polling  |
 
 ---
 
@@ -91,21 +92,21 @@ pero la API lo ignora porque `docker-compose.override.yml` sobreescribe `DATABAS
 ### `.env` (raíz del repo — para API nativa fuera de Docker)
 
 ```
-DATABASE_URL="postgresql://neondb_owner:npg_Sse7auT1knHB@ep-little-river-aexgqwxz-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DATABASE_URL="postgresql://neondb_owner:<NEON_PASSWORD>@ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
 ```
 
-Solo se usa cuando corrés `pnpm --filter api dev` directamente en WSL/Windows (sin Docker).
-El contenedor `srrhh_api` **ignora este archivo** — toma sus vars del compose.
+Lo usa `pnpm --filter api dev` directamente en WSL/Windows (sin Docker), los scripts de `scripts/` (leen `DATABASE_URL` del entorno)
+y Docker Compose para interpolar `${DATABASE_URL}` en `docker-compose.override.yml`. La clave real nunca se commitea.
 
-### `docker-compose.override.yml` (local, no commitear cambios con secretos)
+### `docker-compose.override.yml` (local, no versionado)
 
-Contiene `DATABASE_URL` → Neon, hot-reload y CORS:
+Toma `DATABASE_URL` de la `.env` raíz; aporta hot-reload y CORS:
 
 ```yaml
 services:
   api:
     environment:
-      DATABASE_URL: postgresql://neondb_owner:npg_Sse7auT1knHB@ep-little-river-aexgqwxz-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+      DATABASE_URL: ${DATABASE_URL}
       CORS_ORIGINS: http://localhost:5173,http://localhost:5180
       CHOKIDAR_USEPOLLING: 'true'
     volumes:
@@ -155,7 +156,7 @@ El seed es idempotente (`upsert`) — se puede repetir sin duplicar nada.
 | API health            | http://localhost:3000/health                                                |
 | Dotaneitor            | http://localhost:5001                                                       |
 | Dotaneitor health     | http://localhost:5001/health                                                |
-| Neon (psql/Studio)    | `ep-little-river-aexgqwxz-pooler.c-2.us-east-2.aws.neon.tech` — ver `.env` |
+| Neon (psql/Studio)    | `ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech` — ver `.env` |
 
 ---
 
@@ -184,9 +185,8 @@ docker exec srrhh_api printenv | grep DATABASE
 | ------- | ----- | -------- |
 | `docker: command not found` | Estás en Git Bash/PowerShell, no en WSL | Escribí `wsl` primero |
 | `--no-cache` flag desconocido en `docker compose up` | La versión de compose no soporta ese flag en `up` | Usar `docker compose build --no-cache && docker compose up -d` |
-| `docker-compose.neonbd.yml` da error "no image nor build context" | Ese archivo es un override parcial, no un compose completo | Usar `docker compose up -d` (el override.yml se aplica automáticamente) |
 | Login: "Usuario o contraseña incorrectos" + log `table 'public.usuarios' does not exist` | BD vacía, faltan migraciones | Correr migraciones y seed (ver sección anterior) |
-| Login: 500 Internal Server Error | `docker-compose.override.yml` tiene URL de Neon vieja | Verificar que `DATABASE_URL` en el override apunta a `ep-little-river-aexgqwxz` |
+| Login: 500 Internal Server Error | `docker-compose.override.yml` tiene URL de Neon vieja | Verificar que `DATABASE_URL` en la `.env` raíz apunta a `ep-crimson-band-ae8ruvia` y que el override usa `${DATABASE_URL}` |
 | La API usa `postgres:5432/srrhh_db` en vez de Neon | `docker-compose.override.yml` no se aplicó | `docker exec srrhh_api printenv \| grep DATABASE` para confirmar; `docker compose up -d` desde la raíz del repo |
 | Error de CORS en el browser | El origin del frontend no está en `CORS_ORIGINS` | Verificar `docker-compose.override.yml` tiene el puerto correcto y que se levantó con ese archivo |
 | `vite` arranca en `5173` aunque se pidió `5180` | Se usó `pnpm ... dev -- --port 5180` (el `--` extra hace que vite no reciba el flag) | Usar `pnpm --filter @srrhh/web exec vite --port 5180` |

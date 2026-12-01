@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 
-const DB = 'postgresql://neondb_owner:npg_Sse7auT1knHB@ep-little-river-aexgqwxz-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require'
+const DB = process.env.DATABASE_URL
 const prisma = new PrismaClient({ datasources: { db: { url: DB } } })
 
 try {

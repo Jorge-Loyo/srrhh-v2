@@ -4,11 +4,12 @@ Hojas CPH:    CPH POF, CPH POU, CPH JEFES       → tipo=cph
 Hojas CEETPS: ENFERMERIA, TECNICOS, CAP ANEXO 2  → tipo=ceetps
 codigo_cargo resuelto cruzando cargo_sial con Seguimiento_Cargos_MSGC_22-11-26.xlsx
 """
+import os
 import re, uuid, unicodedata
 from datetime import datetime, date
 import openpyxl, psycopg2
 
-DB     = "postgresql://neondb_owner:npg_Sse7auT1knHB@ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DB     = os.environ["DATABASE_URL"]
 XLSX   = r"C:\Desarrollo\SRH\SRRHH-Legacy\Doc\Referencias\Archivo_de_concursos_22-11.xlsx"
 SEGUM  = r"C:\Desarrollo\SRH\SRRHH-Legacy\Doc\Referencias\Seguimiento_Cargos_MSGC_22-11-26.xlsx"
 

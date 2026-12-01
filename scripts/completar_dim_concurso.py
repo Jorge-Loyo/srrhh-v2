@@ -3,10 +3,11 @@
 2. Pobla etapa desde sub_estado de dim_concurso_cph/ceetps
 3. Pobla fecha_inicio desde fecha_baja de los hijos
 """
+import os
 import sys, psycopg2, openpyxl, re
 sys.stdout.reconfigure(encoding='utf-8')
 
-DB   = "postgresql://neondb_owner:npg_Sse7auT1knHB@ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DB   = os.environ["DATABASE_URL"]
 SEGUM = r"C:\Desarrollo\SRH\SRRHH-Legacy\Doc\Referencias\Seguimiento_Cargos_MSGC_22-11-26.xlsx"
 
 conn = psycopg2.connect(DB)

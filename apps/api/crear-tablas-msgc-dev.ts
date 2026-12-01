@@ -1,7 +1,8 @@
 import XLSX from 'xlsx'
 import { PrismaClient, Prisma } from '@prisma/client'
 
-const DEV_URL = 'postgresql://neondb_owner:npg_Sse7auT1knHB@ep-rough-pond-aeuzuxh9-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require'
+const DEV_URL = process.env.DATABASE_URL
+if (!DEV_URL) throw new Error("Falta DATABASE_URL")
 
 const prisma = new PrismaClient({ datasources: { db: { url: DEV_URL } } })
 

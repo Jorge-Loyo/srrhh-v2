@@ -2,10 +2,11 @@
 1. Restaura dim_concurso.codigo_cargo cruzando cargo_sial / id_sial con dim_cargos
 2. Diagnostica los sin tipo_cargo_id y sin especialidad_id
 """
+import os
 import sys, re, unicodedata, psycopg2, openpyxl
 sys.stdout.reconfigure(encoding='utf-8')
 
-DB   = "postgresql://neondb_owner:npg_Sse7auT1knHB@ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DB   = os.environ["DATABASE_URL"]
 XLSX = r'C:\Desarrollo\SRH\SRRHH-Legacy\Doc\Referencias\Seguimiento_Cargos_MSGC_22-11-26.xlsx'
 
 conn = psycopg2.connect(DB)

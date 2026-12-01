@@ -20,25 +20,12 @@ npx vite --port 5180
 ```
 
 ### 2. API — elegir a qué BD apuntar
-
-#### Producción (`srrhh-sync` / `ep-little-river`)
+#### Desarrollo — Neon `ep-crimson-band` (default)
+`docker-compose.override.yml` (local, no versionado) toma `DATABASE_URL` de la `.env` raíz, que apunta a `ep-crimson-band`.
 ```bash
 cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
 docker compose up -d api
 ```
-
-#### Laboratorio — branch Neon con datos reales para pruebas (`ep-crimson-band`)
-```bash
-cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
-docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api
-```
-
-#### Reestructuración BD (`Neon_BD` / `ep-rough-pond`)
-```bash
-cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
-docker compose -f docker-compose.yml -f docker-compose.neonbd.yml up -d api
-```
-
 #### BD local PostgreSQL (sin Neon)
 ```bash
 cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
@@ -54,25 +41,15 @@ docker exec srrhh_api node -e "const u=process.env.DATABASE_URL;console.log(u?.m
 ```
 
 ### 4. Rebuild del API (después de cambios en el código)
-
 ```bash
-# Producción
 cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
 docker compose build api && docker compose up -d api
-
-# Laboratorio
-cd /mnt/c/Desarrollo/SRH/SRRHH-Legacy
-docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml build api && \
-docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api
 ```
-
 ### Mapa de branches Neon
 
 | Entorno | Branch Neon | Override |
 |---|---|---|
-| Producción | `srrhh-sync` (`ep-little-river`) | ninguno |
-| Laboratorio | `laboratorio` (`ep-crimson-band`) | `docker-compose.laboratorio.yml` |
-| Reestructuración | `Neon_BD` (`ep-rough-pond`) | `docker-compose.neonbd.yml` |
+| Desarrollo (nueva versión `dim_*`) | `ep-crimson-band` | `docker-compose.override.yml` + `.env` raíz |
 | Local | PostgreSQL en Docker | `docker-compose.localdb.yml` |
 
 ---

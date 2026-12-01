@@ -1,10 +1,11 @@
 """
 Completa fecha_inicio en dim_concurso cruzando codigo_cargo con CARGO del CSV de bajas.
 """
+import os
 import csv, re, psycopg2
 from datetime import datetime
 
-DB  = "postgresql://neondb_owner:npg_Sse7auT1knHB@ep-crimson-band-ae8ruvia-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DB  = os.environ["DATABASE_URL"]
 CSV = "/mnt/c/Desarrollo/SRH/SRRHH-Legacy/Doc/Referencias/Bajas_salud_20261115.csv"
 
 def parse_date(v):
