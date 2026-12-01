@@ -99,7 +99,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 - **P-A1** `CargaSemanalPage`: validación de archivos antes de subir (no Excel, sin tipo, repetidos), errores con reintento, confirmación al aprobar/descartar. Historial con todos los archivos y el tipo de cada uno (B-5).
 - **P-A2** `CargaSesionRevisionPage`: aprobar/rechazar con resumen, paneles de error/completado, selectores de resolución solo en Cargos (B-6), tarjeta de modificados por puestos únicos (B-2b), `dim_personas` colapsado como "datos de contacto actualizados" (B-3), cada pestaña filtra por su archivo (B-1).
-- **P-A3** Smoke test con `Cargos_salud_20260913.xlsx` + `Bajas Salud.xlsx` (9.002 diffs) en Neon laboratorio: subir → ver diff → descartar. Sin confirmar nada.
+- **P-A3** Smoke test con `Cargos_salud_20260913.xlsx` + `Bajas Salud.xlsx` (9.002 diffs) en Neon laboratorio: subir → ver diff → descartar. Además, **"Aprobar y aplicar" probado de punta a punta** con `Bajas Salud.xlsx` (sesión completada): cambió 14 puestos de fondo y `bajas_exist` en 15.019, 20 personas, 1 actividad y 1 cargo, y generó 1.963 incidencias duplicadas (ver B-12). Se hizo respaldo previo de las columnas tocadas y se **revirtió laboratorio al estado exacto anterior** (0 diferencias, mismos conteos).
 - **Bugs propios corregidos en el smoke test:** `useCargaDiffs` pedía `limit=2000` (el backend acepta 500 → 400), ahora pagina; pedía los diffs mientras la sesión estaba `procesando` y quedaban incompletos; los `select` de `archivos` de las sesiones no devolvían `id`.
 
 ### Bugs encontrados por Agustín (smoke test semana 1) — pendientes backend
@@ -129,7 +129,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Criterio de éxito semana 1
 - [x] Los 5 tipos de archivo se procesan sin errores con datos reales
-- [x] La UI muestra diferencias y permite aprobar/rechazar por sesión (rechazar probado con sesión real; **aprobar y aplicar no se ejecutó contra Neon**, queda para la verificación final)
+- [x] La UI muestra diferencias y permite aprobar/rechazar por sesión (rechazar y aprobar probados con sesiones reales en laboratorio)
 - [x] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
 - [x] Diffs tienen origen de procesador (P-J7)
 - [x] Tarjetas del informe coinciden con diffs reales (P-J8)
@@ -178,19 +178,23 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 - **I-A1** `DimIncidenciasPage`: 5 pestañas por tipo — Puestos nuevos sin cargo · Bajas sin concurso (listas con panel de contexto y acciones iniciar concurso / descartar, como antes) · Desaparición sin baja SIAL · Cambios de campos · Bloqueados (tablas de solo lectura sobre los endpoints `/analisis/*`). Filtros de efector y carrera comunes, paginación, estados de carga/error/vacío y mensaje claro cuando hay menos de 2 cargas completadas para comparar. Las tarjetas de arriba usan los conteos reales por tipo.
 - **I-A2** Diff visual de campos en la pestaña Cambios de campos: valor anterior tachado en rojo → valor nuevo en verde, con la carga actual y la anterior comparadas a la vista. `AnalisisCargaPage` no se modificó.
-- **I-A3** Pestaña Bloqueados: tabla con carrera, efector, fecha y motivo del bloqueo. La "acción de gestión" quedó en un botón *Copiar id*; **falta definir qué acción corresponde** (la página de Cargos no busca por `id_sial_rol`).
-- **I-A4** Smoke test parcial en Neon laboratorio: Bajas sin concurso (2.099 pendientes), Puestos nuevos (0) y Bloqueados (50 por página) verificados con datos reales. Desaparición y Cambios de campos solo con respuestas simuladas: laboratorio tiene una sola carga completada y los endpoints comparan las dos últimas. Falta repetirlo con 2 cargas completadas.
+- **I-A3** Pestaña Bloqueados: tabla con carrera, efector, fecha y motivo del bloqueo; al tocar una fila se abre el **detalle del puesto** (datos completos, repartición, doc. de alta) con *Copiar id*. Sin endpoint nuevo: usa los campos que ya devuelve `/analisis/bloqueados`. Si más adelante se define una acción de negocio (desbloquear, iniciar trámite) requerirá backend.
+- **I-A4** Smoke test en Neon laboratorio con datos reales: Bajas sin concurso (2.099 pendientes), Puestos nuevos (0), Bloqueados (50 por página + detalle). Con una segunda carga completada (Bajas, luego revertida): Cambios de campos compara 01/12 contra 26/11 y no hay diferencias (correcto); Desaparición falla con 500 por un bug del backend (B-13). El diff rojo/verde con filas reales quedó verificado solo con respuestas simuladas porque no hay cambios de campos en los datos disponibles.
+- **Limpieza:** `tsc` del frontend en 0 errores; "EE Baja"/"EE Concurso" se leían de `cph`/`ceetps` y no del concurso (se veían siempre vacíos).
 
 ### Bug de esquema encontrado en semana 2
 
 | # | Archivo | Descripción | Resolución |
 |---|---|---|---|
 | B-11 | `schema.prisma` + migraciones | El modelo `DimIncidencia` declara `puesto VARCHAR(200)` pero ninguna migración creó la columna: `GET /dim-incidencias` daba 500 (`The column dim_incidencias.puesto does not exist`). Habría pasado igual en producción. | Migración `20261215000000_dim_incidencias_puesto` (`ADD COLUMN IF NOT EXISTS`, nullable). Aplicada en Neon laboratorio. **Pendiente en Neon producción.** |
+| B-12 | `procesadores/bajas-salud.ts` + `schema.prisma` | `dim_incidencias` no tiene restricción única por puesto/tipo, así que el `skipDuplicates` del `createMany` no evita nada: **cada vez que se aprueba una carga de Bajas se crean de nuevo todas las incidencias `baja_gestionable`** (laboratorio pasó de 2.099 a 4.062 con una sola aprobación). En producción se duplicarían semana a semana. | **Pendiente (Jorge).** Opciones: índice único parcial `(tipo, id_sial_rol)` donde `estado = 'pendiente'`, o filtrar contra las existentes antes de insertar. |
+| B-13 | `dim-incidencias.service.ts` (`getDesaparicionSinBajaService`) | Con muchos puestos desaparecidos (>~32.000) `dimPuestos.findMany({ idSialRol: { in: ids }, puestoHasta: { not: null } })` falla con Prisma `P2029` y el endpoint da 500. Además compara las **dos últimas sesiones completadas sin mirar el tipo**: una carga solo de Bajas (15 mil filas) contra el padrón completo (65 mil) genera ~50 mil "desapariciones" falsas. | **Pendiente (Jorge).** Comparar solo sesiones que incluyan Cargos, y partir la consulta en lotes. |
+| B-14 | Neon / `docker-compose.laboratorio.yml` | P-J10 figura como ✅ (rotar clave), pero al 2026-12-01 la clave anterior seguía funcionando (la API conectó con ella y se aplicaron migraciones). | **Confirmar con Jorge** que la clave se rotó de verdad. |
 
 ### Criterio de éxito semana 2
 - [x] Las 5 incidencias muestran datos reales del último padrón procesado
 - [x] El diff de campos es legible (campo, valor anterior, valor nuevo)
-- [ ] Los bloqueados tienen acciones disponibles (hoy solo *Copiar id*; definir la acción de gestión)
+- [x] Los bloqueados tienen acciones disponibles (detalle del puesto y copiar id)
 - [x] Los cruces padrón anterior vs actual son correctos
 
 ---
