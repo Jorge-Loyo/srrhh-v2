@@ -467,6 +467,217 @@ export async function listRetenidosService() {
   })
 }
 
+// ─── B-16: listados Validación y Retenidos desde dim_* ───────────────────────
+// Las tablas legacy (cargos/ocupaciones) ya no se actualizan: la Carga Semanal solo
+// escribe en dim_*. Los listados se calculan desde dim_actividad_hechos + dim_puestos
+// (padrón real) con las mismas reglas de negocio que la versión legacy. Las acciones
+// (confirmar retención, renovar) siguen operando sobre `cargos`, por eso cada cargo se
+// enriquece con su id legacy (cruce por id_sial = id_sial_rol); si no existe, la fila se
+// muestra pero con `accionable: false`.
+const LOTE_DIM = 10_000
+function enLotesDim<T>(arr: T[]): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < arr.length; i += LOTE_DIM) out.push(arr.slice(i, i + LOTE_DIM))
+  return out
+}
+
+interface FilaActivaDim {
+  cuil: string
+  idSialRol: string
+  situacionRevista: string | null
+  desde: Date | null
+  literalPuesto: string | null
+  codRep: string | null
+  descRep: string | null
+  jcat: string | null
+  sigla: string
+  hospitalNombre: string
+  escalafonNombre: string
+  legacy: { id: string; codigo: string | null; tipoOrigen: string | null; estado: string; periodoHasta: Date | null } | null
+}
+
+async function cargarActivasDim(cuils: string[]): Promise<{ filas: FilaActivaDim[]; nombres: Map<string, string | null> }> {
+  const actividades: { cuil: string; idSialRol: string; situacionRevista: string | null; fechaDesde: Date }[] = []
+  for (const lote of enLotesDim(cuils)) {
+    const rows = await prisma.dimActividadHechos.findMany({
+      where: { cuil: { in: lote }, fechaHasta: null },
+      select: { cuil: true, idSialRol: true, situacionRevista: true, fechaDesde: true },
+    })
+    for (const r of rows) if (r.cuil) actividades.push({ ...r, cuil: r.cuil })
+  }
+  const ids = [...new Set(actividades.map((a) => a.idSialRol))]
+  const puestoPorId = new Map<string, Awaited<ReturnType<typeof prisma.dimPuestos.findMany>>[number]>()
+  const legacyPorId = new Map<string, FilaActivaDim['legacy']>()
+  for (const lote of enLotesDim(ids)) {
+    for (const p of await prisma.dimPuestos.findMany({ where: { idSialRol: { in: lote } } })) puestoPorId.set(p.idSialRol, p)
+    for (const c of await prisma.cargo.findMany({
+      where: { idSial: { in: lote } },
+      select: { id: true, idSial: true, codigo: true, tipoOrigen: true, estado: true, periodoHasta: true },
+    })) {
+      if (c.idSial) legacyPorId.set(c.idSial, { id: c.id, codigo: c.codigo, tipoOrigen: c.tipoOrigen, estado: c.estado, periodoHasta: c.periodoHasta })
+    }
+  }
+  const [crs, efectores] = await Promise.all([
+    prisma.codigoRegistro.findMany({ select: { codigo: true, escalafon: { select: { nombre: true } } } }),
+    prisma.dimEfectores.findMany({ select: { sigla: true, nombre: true } }),
+  ])
+  const escalafonPorCr = new Map(crs.map((c) => [c.codigo, c.escalafon.nombre]))
+  const nombreEfector = new Map(efectores.map((e) => [e.sigla, e.nombre]))
+  const nombres = new Map<string, string | null>()
+  for (const lote of enLotesDim(cuils)) {
+    for (const p of await prisma.dimPersonas.findMany({ where: { cuil: { in: lote } }, select: { cuil: true, apellidoNombre: true } })) {
+      nombres.set(p.cuil, p.apellidoNombre)
+    }
+  }
+  // Retenciones confirmadas desde el sistema DESPUÉS de la última carga: el padrón (dim_*) todavía
+  // dice "activo", pero en legacy el cargo ya tiene un remplazante vigente. Se toma como retenido
+  // para que Validación/Retenidos reflejen la acción al instante.
+  const yaRetenidosLegacy = new Set<string>()
+  const idsLegacy = [...legacyPorId.values()].filter((v): v is NonNullable<typeof v> => !!v).map((v) => v.id)
+  for (const lote of enLotesDim(idsLegacy)) {
+    const remps = await prisma.cargo.findMany({
+      where: { cargoRetenidoId: { in: lote }, estado: 'vigente' },
+      select: { cargoRetenidoId: true },
+    })
+    for (const r of remps) if (r.cargoRetenidoId) yaRetenidosLegacy.add(r.cargoRetenidoId)
+  }
+
+  const filas: FilaActivaDim[] = []
+  for (const a of actividades) {
+    const pu = puestoPorId.get(a.idSialRol)
+    if (!pu) continue
+    const legacyDeFila = legacyPorId.get(a.idSialRol) ?? null
+    const retenidoEnSistema = !!legacyDeFila && yaRetenidosLegacy.has(legacyDeFila.id)
+    filas.push({
+      cuil: a.cuil,
+      idSialRol: a.idSialRol,
+      situacionRevista: retenidoEnSistema ? 'retencion de cargo' : a.situacionRevista,
+      desde: a.fechaDesde,
+      literalPuesto: pu.literalPuesto,
+      codRep: pu.codRep,
+      descRep: pu.descRep,
+      jcat: pu.jcat,
+      sigla: pu.hospitalSigla ?? '—',
+      hospitalNombre: nombreEfector.get(pu.hospitalSigla ?? '') ?? pu.hospitalSigla ?? '—',
+      escalafonNombre: escalafonPorCr.get(pu.codigoRegistro ?? '') ?? '—',
+      legacy: legacyPorId.get(a.idSialRol) ?? null,
+    })
+  }
+  return { filas, nombres }
+}
+
+export async function listValidacionRetencionesDimService() {
+  const rows = await prisma.$queryRaw<{ cuil: string }[]>`
+    SELECT cuil FROM dim_actividad_hechos
+    WHERE fecha_hasta IS NULL AND cuil IS NOT NULL
+    GROUP BY cuil HAVING count(*) > 1
+  `
+  const cuils = rows.map((r) => r.cuil)
+  if (cuils.length === 0) return []
+  const { filas, nombres } = await cargarActivasDim(cuils)
+
+  const porCuil = new Map<string, FilaActivaDim[]>()
+  for (const f of filas) (porCuil.get(f.cuil) ?? porCuil.set(f.cuil, []).get(f.cuil)!).push(f)
+
+  const resultado = [...porCuil.entries()]
+    .map(([cuil, activas]) => {
+      // 1) excluir no retenibles (docente/residente/suplente de guardia)
+      const retenibles = activas.filter((o) => !(esEscalafonNoRetenible(o.escalafonNombre) || esSuplenteDeGuardia(o.descRep)))
+      // 2) deduplicar: misma repartición + mismo puesto, con y sin jefatura (jcat) son el mismo cargo
+      const porGrupo = new Map<string, FilaActivaDim[]>()
+      for (const o of retenibles) {
+        const key = `${o.codRep ?? ''}|${o.literalPuesto ?? ''}`
+        porGrupo.set(key, [...(porGrupo.get(key) ?? []), o])
+      }
+      const ocultar = new Set<string>()
+      for (const grupo of porGrupo.values()) {
+        if (grupo.length < 2) continue
+        const sinJefatura = grupo.filter((o) => !o.jcat)
+        if (grupo.some((o) => o.jcat) && sinJefatura.length > 0) for (const o of sinJefatura) ocultar.add(o.idSialRol)
+      }
+      const unicos = retenibles.filter((o) => !ocultar.has(o.idSialRol))
+      // 3) caso de retención: 2+ cargos y ninguno formalizado como retención/comisión
+      if (unicos.length < 2 || unicos.some((o) => esSituacionRetencion(o.situacionRevista) || esSituacionComision(o.situacionRevista))) return null
+      return {
+        persona: { id: cuil, apellidoNombre: nombres.get(cuil) ?? '—', cuil },
+        cargos: unicos.map((o) => ({
+          id: o.legacy?.id ?? `dim:${o.idSialRol}`,
+          codigo: o.legacy?.codigo ?? o.idSialRol,
+          literalPuesto: o.literalPuesto,
+          tipoOrigen: (o.legacy?.tipoOrigen ?? null) as 'R' | 'TTR' | null,
+          estado: (o.legacy?.estado ?? 'vigente') as string,
+          hospital: { sigla: o.sigla, nombre: o.hospitalNombre },
+          escalafon: { nombre: o.escalafonNombre },
+          situacionRevista: o.situacionRevista,
+          accionable: !!o.legacy,
+        })),
+      }
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+  return resultado.sort((a, b) => a.persona.apellidoNombre.localeCompare(b.persona.apellidoNombre, 'es'))
+}
+
+export async function listRetenidosDimService() {
+  // Personas en retención según el padrón (dim_*) + las que ya tienen un remplazante vigente
+  // confirmado en el sistema aunque el padrón todavía no lo refleje.
+  const rows = await prisma.$queryRaw<{ cuil: string }[]>`
+    SELECT cuil FROM dim_actividad_hechos
+    WHERE fecha_hasta IS NULL AND cuil IS NOT NULL
+      AND lower(unaccent(replace(situacion_revista, '_', ' '))) = 'retencion de cargo'
+    UNION
+    SELECT a.cuil FROM cargos r
+    JOIN cargos c ON c.id = r.cargo_retenido_id
+    JOIN dim_actividad_hechos a ON a.id_sial_rol = c.id_sial AND a.fecha_hasta IS NULL AND a.cuil IS NOT NULL
+    WHERE r.estado = 'vigente'
+  `
+  const cuils = rows.map((r) => r.cuil)
+  if (cuils.length === 0) return []
+  const { filas, nombres } = await cargarActivasDim(cuils)
+  const porCuil = new Map<string, FilaActivaDim[]>()
+  for (const f of filas) (porCuil.get(f.cuil) ?? porCuil.set(f.cuil, []).get(f.cuil)!).push(f)
+
+  return [...porCuil.entries()]
+    .map(([cuil, activas]) => ({
+      persona: { id: cuil, apellidoNombre: nombres.get(cuil) ?? '—', cuil },
+      retenidos: activas
+        .filter((o) => esSituacionRetencion(o.situacionRevista))
+        .map((o) => ({
+          ocupacionId: o.idSialRol,
+          id: o.legacy?.id ?? `dim:${o.idSialRol}`,
+          codigo: o.legacy?.codigo ?? o.idSialRol,
+          literalPuesto: o.literalPuesto,
+          tipoOrigen: (o.legacy?.tipoOrigen ?? null) as 'R' | 'TTR' | null,
+          hospitalSigla: o.sigla,
+          escalafon: o.escalafonNombre,
+          srDocRespaldo: null as string | null,
+        })),
+      cargosActuales: activas
+        .filter((o) => !esSituacionRetencion(o.situacionRevista))
+        .map((o) => {
+          const codigo = o.legacy?.codigo ?? o.idSialRol
+          const esConduccion = esConduccionPorPrefijo(o.legacy?.codigo ?? null) || esConduccionPorLiteral(o.literalPuesto)
+          return {
+            id: o.legacy?.id ?? `dim:${o.idSialRol}`,
+            codigo,
+            literalPuesto: o.literalPuesto,
+            tipoOrigen: (o.legacy?.tipoOrigen ?? null) as 'R' | 'TTR' | null,
+            situacionRevista: o.situacionRevista,
+            hospitalSigla: o.sigla,
+            escalafon: o.escalafonNombre,
+            esConduccion,
+            venceEl: fechaVencimiento({
+              esConduccion,
+              literalPuesto: o.literalPuesto,
+              cargoDesdeFecha: o.desde,
+              cargoHastaFecha: null,
+              periodoHasta: o.legacy?.periodoHasta ?? null,
+            }),
+          }
+        }),
+    }))
+    .sort((a, b) => a.persona.apellidoNombre.localeCompare(b.persona.apellidoNombre, 'es'))
+}
+
 // ─── S18-5: cargo + su remplazante directo, si existe ───────────────────────
 export async function getCargoConRemplazanteService(cargoId: string) {
   const cargo = await prisma.cargo.findUnique({

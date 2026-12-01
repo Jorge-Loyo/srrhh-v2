@@ -191,6 +191,23 @@ export async function createSolicitudesAltaBatchService(
   const puestoMap     = new Map(puestos.map((p) => [p.id, p]))
   const especialidadMap = new Map(especialidades.map((e) => [e.id, e]))
 
+  // Datos legacy: ~1/3 de los cargos tiene `puesto_cargo_id` apuntando a un puesto de OTRA
+  // carrera (p. ej. "pasar POU a POF" de un cargo de Guardias con el puesto del catálogo médico).
+  // En vez de rechazar el lote con 404, se busca en la carrera del item el puesto de igual nombre.
+  const normNombre = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
+  const desalineados = items.filter((i) => {
+    const pu = puestoMap.get(i.puestoCargoId)
+    return pu && pu.escalafonId !== i.escalafonId
+  })
+  const equivalentes = new Map<string, { id: string; nombre: string; escalafonId: string }>()
+  if (desalineados.length) {
+    const candidatos = await prisma.puestoCargo.findMany({
+      where: { escalafonId: { in: [...new Set(desalineados.map((i) => i.escalafonId))] } },
+      select: { id: true, nombre: true, escalafonId: true },
+    })
+    for (const c of candidatos) equivalentes.set(`${c.escalafonId}|${normNombre(c.nombre)}`, c)
+  }
+
   // Snapshot (literalPuesto/especialidad) resuelto por item, igual que el individual.
   const preparados = items.map((item, idx) => {
     if (!hospitalSet.has(item.hospitalId))   throw AppError.notFound(`Hospital no encontrado (item ${idx + 1})`)
@@ -198,14 +215,17 @@ export async function createSolicitudesAltaBatchService(
     if (item.codigoRegistroId && !crSet.has(item.codigoRegistroId)) {
       throw AppError.notFound(`Codigo de registro no encontrado (item ${idx + 1})`)
     }
-    const puesto = puestoMap.get(item.puestoCargoId)
+    let puesto = puestoMap.get(item.puestoCargoId)
+    if (puesto && puesto.escalafonId !== item.escalafonId) {
+      puesto = equivalentes.get(`${item.escalafonId}|${normNombre(puesto.nombre)}`)
+    }
     if (!puesto || puesto.escalafonId !== item.escalafonId) {
       throw AppError.notFound(`Puesto no encontrado en el catálogo para ese escalafón (item ${idx + 1})`)
     }
     let especialidad: { id: string; nombre: string; puestoCargId: string } | undefined
     if (item.especialidadPuestoId) {
       especialidad = especialidadMap.get(item.especialidadPuestoId)
-      if (!especialidad || especialidad.puestoCargId !== item.puestoCargoId) {
+      if (!especialidad || especialidad.puestoCargId !== puesto.id) {
         throw AppError.notFound(`Especialidad no encontrada en el catálogo para ese puesto (item ${idx + 1})`)
       }
       if (violaReglaEnfermeria(puesto.nombre, especialidad.nombre)) {
@@ -221,20 +241,20 @@ export async function createSolicitudesAltaBatchService(
         crFallbackPorEscalafon.get(item.escalafonId),
       )?.id ??
       null
-    return { item, literalPuesto: puesto.nombre, especialidadNombre: especialidad?.nombre ?? null, codigoRegistroId }
+    return { item, puestoCargoId: puesto.id, literalPuesto: puesto.nombre, especialidadNombre: especialidad?.nombre ?? null, codigoRegistroId }
   })
 
   // ── UNA transacción: crea las N solicitudes + N autorizaciones ─────────────
   return prisma.$transaction(async (tx) => {
     const creadas: unknown[] = []
 
-    for (const { item, literalPuesto, especialidadNombre, codigoRegistroId } of preparados) {
+    for (const { item, puestoCargoId, literalPuesto, especialidadNombre, codigoRegistroId } of preparados) {
       const solicitud = await tx.dimSolicitudAlta.create({
         data: {
           hospitalId:       item.hospitalId,
           escalafonId:      item.escalafonId,
           codigoRegistroId,
-          puestoCargoId:      item.puestoCargoId,
+          puestoCargoId,
           especialidadPuestoId: item.especialidadPuestoId ?? null,
           literalPuesto,
           especialidad:     especialidadNombre,

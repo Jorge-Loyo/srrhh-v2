@@ -23,16 +23,16 @@
 
 ## Estado actual
 
-Actualizado 2026-12-01 (semanas 1 y 2 frontend cerradas; semana 3 en revisión).
+Actualizado 2026-12-01 (tarde): semanas 1 y 2 cerradas; semana 3 casi cerrada (ver "Pendiente de cierre de semana 3").
 
-| Módulo | Backend | Frontend | Gap principal |
+| Módulo | Backend | Frontend | Qué falta |
 |---|---|---|---|
-| Carga semanal (5 procesadores) | ✅ completo (B-12, B-15 pendientes) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Aprobar Bajas duplica incidencias (B-12) |
-| Incidencias dim | ✅ endpoints (B-13 pendiente) | ✅ 5 pestañas + detalle de bloqueados | Desaparición sin baja da 500 con muchos puestos (B-13); falta migrar `puesto` en producción |
-| Creación cargos | ⚠️ parcial | 🔄 alta POF verificada; resto por verificar | G-J1 transferencia no existe; validaciones POU/estructura (G-J2/G-J3) |
-| Alta por Baja | ⚠️ escribe en tablas legacy (B-17) | 🔄 asistente probado; filtros de servidor | El concurso creado no aparece en la pestaña Concurso (modelo dim) |
-| Retención de Cargo | ⚠️ lee tabla legacy `cargos` (B-16) | 🔄 pestañas con URL | Migrar o mantener legacy para el MVP |
-| Cobertura de Dotación | ✅ existe | 🔄 filtros 37/23 verificados | Falta recorrer el flujo completo |
+| Carga semanal (5 procesadores) | ✅ completo. B-12 corregido (`1b09d7e`); B-15: falta corregir datos (B-19) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Limpiar las incidencias duplicadas de la carga del 01/12 (B-22, decisión pendiente) |
+| Incidencias dim | ✅ endpoints. B-13 corregido y probado con dos padrones reales | ✅ 5 pestañas + detalle de bloqueados | Migración `puesto` (20261215) en producción |
+| Creación de cargos | ✅ G-J1 a G-J3 | ✅ G-A1 cerrado (POF, 4 operaciones de POU, Estructura, Editar Estructura); G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; las operaciones sobre cargos existentes no se ejecutan al aprobar (ver "G-J3 — qué se hizo") |
+| Alta por Baja | ✅ crea también `dim_concurso` (B-17 corregido) | ✅ asistente probado | Nada propio del sprint |
+| Retención de Cargo | 🔄 Validación y Retenidos ya leen el padrón real (`dim_*`); acciones y Vencimientos siguen en legacy | ✅ G-A4 verificado | Decidir el modelo de retenciones en `dim_*` (acciones que escriben) |
+| Cobertura de Dotación | ✅ | ✅ probada con carrera 23 | Origen "Retención de Cargo" del asistente (G-A5) |
 
 ---
 
@@ -240,11 +240,11 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | 🔄 |
-| G-A2 | Formulario de transferencia de cargo | 0.5 | ⚠️ |
+| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | ✅ (POF, 4 operaciones de POU, Estructura y Editar Estructura probados; ver B-20) |
+| G-A2 | Formulario de transferencia de cargo | 0.5 | ✅ declarar → detección real en padrón (carga del 01/12) → crear cargo → revertido |
 | G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
-| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 🔄 |
-| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 🔄 |
+| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | ✅ Confirmar retención (conducción) → remplazante `CPH-J-POF-R-000001` → aparece en Vencimientos (365 d) → Renovar (+4 años) → revertido |
+| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | ✅ Cobertura de Dotación (carrera 23) y Retención de Cargo (carrera 37) probadas de punta a punta y revertidas |
 
 **Archivos:** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` · `AltaPorBajaPage.tsx` · `retenciones/pages/RetencionesPage.tsx`
 
@@ -276,14 +276,115 @@ Bugs nuevos para Jorge:
 
 ### Pendiente de cierre de semana 3 (2026-12-01)
 
-Estado: a la espera de que Jorge confirme el merge. `origin/jorge` no tiene novedades desde `e171861`; `origin/main`/`origin/agustin` (`974ca20`) tienen todo el trabajo de Agustín. Producción (`jorge-loyo/main`) sigue sin tocarse.
+Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `origin/jorge` y `origin/agustin` están alineados. Producción (`jorge-loyo/main`) sigue sin tocarse. G-A2 quedó verificada y se avanzó en G-A1 (ver abajo).
 
 **De Agustín, sin depender de Jorge** (cada uno escribe datos en laboratorio: se hacen con OK previo, foto de tablas y reversión):
-- G-A1: probar el envío de *Modificación de la POU*, *Estructura* y *Editar Estructura* (solo se probó *Ejecución POF*).
-- G-A5: recorrer los orígenes *Cobertura Dotación* y *Retención de Cargo* del asistente de baja, y el alta con carrera 23 (solo se probó la 37).
+- G-A1: ✅ **cerrado** (2026-12-01). Probados con envío real y revertidos (laboratorio idéntico): *Ejecución POF*, *Modificación de la POU* (Agregar, Pasar POU a POF, Eliminar y Modificar cargo), *Estructura* y *Editar Estructura*. Todos hacen `POST /solicitudes-alta/batch` y tocan solo `dim_solicitudes_alta`, `dim_autorizaciones` y `notificaciones`.
+- **Bug corregido (B-20):** *Pasar POU a POF*, *Editar Estructura* y *Modificar* daban **404** ("Puesto no encontrado en el catálogo para ese escalafón") porque en 22.358 de 61.675 cargos legacy el `puesto_cargo_id` apunta a un puesto de **otra carrera**. `createSolicitudesAltaBatchService` ahora busca en la carrera del cargo el puesto de igual nombre. Es un parche del síntoma: el dato legacy sigue desalineado (ver B-19).
+- **Hallazgo G-A1/G-J3 (resuelto en parte, ver "G-J3 — qué se hizo"):** al aprobar una solicitud de Estructura el cargo se creaba sin el vínculo al nodo elegido, y las operaciones sobre cargos existentes no se ejecutan al aprobar.
+- G-A5: 🔄 **Cobertura de Dotación con carrera 23 probada** (2026-12-01): cargo SG-000727 de HGACG, asistente de 3 pasos, `POST /bajas` → 201, redirige a la pestaña Concurso. Escribió solo en `bajas` (+1), `concursos` (+1) y 1 fila de `cargos` (`estado_desde`); revertido. **Confirma B-17**: el concurso creado no aparece en la pestaña Concurso (modelo dim). Falta el origen *Retención de Cargo*.
+- **Aviso (laboratorio compartido):** durante la prueba alguien aprobó una carga `cargos_salud` (sesión `5f9c811a…`, 18:19–18:32, usuario admin) en la misma base. No se tocó. Conviene coordinar con Jorge quién usa el laboratorio y cuándo, para que las pruebas con reversión no se mezclen.
 - G-A4: probar *Confirmar retención* y la renovación de período (depende de B-16).
 
-**Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261215 en Neon producción · confirmar rotación de la clave de Neon (B-14).
+**Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261216 en Neon producción · confirmar rotación de la clave de Neon (B-14).
+
+### Resolución de bugs B-12 a B-18 (2026-12-01, Agustín — acordado con Jorge)
+
+Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Contrato_Padron.md` y `Contrato_Logica_Cargo.md`:
+
+| Bug | Estado | Qué se hizo / qué falta |
+|---|---|---|
+| B-12 | ✅ corregido y probado | `bajas-salud.ts` saltea los puestos que ya tienen incidencia `baja_gestionable`. Prueba en laboratorio (borrando 50 incidencias y aprobando `Bajas Salud.xlsx`): total 2.049 → 2.102 (50 recreadas + 3 nuevas), antes duplicaba todo. Revertido, detector `[]`. |
+| B-13 | ✅ corregido y probado con dos padrones reales (2026-12-01) | Desaparición y Cambios de campos comparan solo cargas con Cargos_salud y consultan por lotes de 10.000 (límite P2029). Prueba de solo lectura con las dos sesiones que hoy tienen Cargos_salud (26/11 y 01/12): Desaparición → 200, 0 filas, 5,6 s; Cambios de campos → 200, 13 puestos con cambio de `situacionRevista`, 12,9 s. **Rendimiento:** Cambios de campos tarda ~13 s con 65 mil puestos; aceptable para el MVP, mejorable comparando en SQL. |
+| B-15 | 🔄 parcial | Especialidad se completa desde `dim_puestos`. `codigo_cargo` solo se copia si existe en `dim_cargos`. **Ver B-19**: el puente no existe en los datos. El vocabulario de estado **no es un bug del código**: el contrato documenta `validacion_vacante`; lo que está mal son los datos (ver B-19). |
+| B-16 | 🔄 listados migrados a `dim_*` (2026-12-01); acciones y Vencimientos siguen en legacy | Ver "B-16 — qué se hizo" abajo. Falta decidir el modelo de retenciones en `dim_*` para las acciones que escriben. |
+| B-17 | ✅ corregido y probado (2026-12-01) | `createBajaService` ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS según `dim_gestionables`) en la misma transacción, con el puesto y la especialidad resueltos por id. Prueba por la UI (Cobertura de Dotación, cargo SG-000727, carrera 23): el concurso aparece primero en la pestaña Concurso. Revertido por id. **Nota:** el contrato (`Contrato_Datos.md`) todavía describe los campos de puente `concursoLegacyId`/`concursoCphLegacyId`, que **ya no existen en el esquema**: no hay vínculo entre el concurso legacy y el dim; el legacy sigue creándose por los tabs viejos de Concursos. |
+| B-21 (nuevo) | ✅ corregido y probado | `iniciarConcursoService` (Iniciar concurso desde una incidencia) escribía `literalPuesto`/`puesto`/`especialidad` como texto, campos que `dim_concurso` ya no tiene: el endpoint fallaba. Ahora resuelve `tipoCargoid`/`especialidadId`. Probado por la API (201) y revertido. |
+| B-22 (nuevo) | ⚠️ visto en vivo | Una carga con Bajas Salud hecha con una API **sin** el arreglo de B-12 duplicó 2.099 incidencias (sesión `5f9c811a…`): hay 4.198 filas para 2.099 puestos. Hace falta que Jorge actualice su API y limpiar los duplicados (borrar los de la sesión más nueva que ya existían). |
+| B-18 | ✅ corregido | El listado y el detalle de concursos dim resuelven `tipoCargo` y `especialidad`. Además se corrigieron los filtros `search`, `especialidad` y `puesto`, que usaban campos que ya no existen en `DimConcurso`. |
+| B-14 | ⏸ no es código | Hay que rotar la clave en la consola de Neon. |
+
+**B-19 (nuevo, datos):** en laboratorio `dim_actividad_hechos.codigo_cargo` contiene el código de **carrera** ("24", "37", "23"…) en 65.252 de 65.253 filas, no un código de cargo. El puente `id_sial_rol → codigo_cargo` que usa Bajas Salud para marcar `dim_cargos` como `validacion_vacante` nunca encuentra nada. Además `dim_cargos.estado`/`sub_estado` tiene etiquetas ("Vigente", "En validación", "Ocupado", "Vacante") y el código escribe `vigente`/`validacion_vacante`/`ocupado`/`vacante`. Hace falta una corrección de datos, y antes hay que **ver qué hay en producción**.
+
+### G-J3 — qué se hizo y qué queda (2026-12-01)
+
+**El diagnóstico cambió.** Una solicitud de *Estructura* **no crea un nodo** del organigrama: ubica un **cargo** en un nodo existente (el contrato lo define así: el árbol es estático y se le cruza quién ocupa cada nodo por `cargos.codigo_repa` = `dim_organigrama.codigo_reparticion`). Los endpoints `POST/PATCH /organigrama/nodos` de Jorge sirven para otra cosa y no hay que llamarlos al aprobar.
+
+**Corregido y probado:** al aprobar un alta cuya `observaciones` trae `nodo:<sigla>|<codigoReparticion>|…`, el cargo creado ahora guarda `codigo_repa` con ese código. Prueba real (HGACA, nodo "div recupero de gastos", carrera 87): cargo `ENF-011538` con `codigo_repa = 40220872`, el código exacto del nodo. De paso se confirmó que B-23 (creación del `dim_concurso`) funciona también para CEETPS. Revertido, detector `[]`.
+
+**Hallazgo grande, sin resolver:** la aprobación **nunca lee las `observaciones`** de la solicitud, así que las operaciones que apuntan a un cargo **existente** no se ejecutan; solo se crean cargos nuevos:
+
+| Operación del formulario | Qué debería pasar | Qué pasa hoy al aprobar |
+|---|---|---|
+| Pasar POU a POF (`pou_a_pof:<cargoId>`) | El cargo POU pasa a POF (ocupado conserva a la persona; vacante va a concurso) | Se crea un cargo **nuevo**; el POU queda igual |
+| Eliminar cargo POU (`pou_eliminar:<cargoId>`) | Se da de baja el cargo POU vacante | Se crea un cargo **nuevo** |
+| Modificar cargo POU (`pou_modificar:<cargoId>`) | Cambia puesto/especialidad del cargo vacante | Se crea un cargo **nuevo**; el original no cambia |
+| Editar Estructura (`…|origen:<cargoId>`) | Baja del cargo de origen y alta en el nodo destino; la persona pasa al nuevo | Solo se crea el cargo nuevo en el nodo (ya con `codigo_repa`); el origen sigue vigente |
+
+Solo *Ejecución POF* y *Estructura* (alta nueva) hacen hoy lo que dice el formulario. **Hace falta definir con Jorge/negocio** la regla de cada una antes de implementarlas (qué estado/código toma el cargo, qué pasa con la ocupación, si genera concurso y si requiere validar contra el POU: G-J2). Mientras tanto, aprobar una de estas operaciones **crea un cargo de más sin tocar el original**; conviene no demostrarlas el 18/12 o bloquearlas.
+
+### B-23 (nuevo): el alta aprobada tampoco creaba el concurso en `dim_concurso` — ✅ corregido y probado
+
+Mismo hueco que B-17, en el flujo de alta: `aprobarAutorizacion` (alta_cargo) creaba el cargo y el concurso en las tablas **legacy**, pero nada en `dim_concurso`, así que el concurso no aparecía en la pestaña Concurso. Ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS, `motivo_origen = 'nuevo_cargo'`) con puesto y especialidad por id. Probado aprobando un alta real de prueba (HGACA, carrera 37): cargo `CPH-POF-000001` + `dim_concurso` CPH con `tipo_cargo_id`/`especialidad_id` resueltos. Revertido.
+
+### B-24 (nuevo): el `dim_concurso` de una retención quedaba con el código viejo — ✅ corregido y probado
+
+Al registrar una baja con origen *Retención de Cargo*, `createConcursoTx` recodifica el cargo en el legacy (`CPH-G-004614` → `CPH-G-R-000002`), pero el `dim_concurso` se creaba con el código anterior y con motivo `baja`. Ahora `createBajaService` lee el código **después** de crear el concurso y usa el motivo `retencion_de_cargo`. Probado dos veces (antes y después del arreglo) y revertido.
+
+### Decisión pendiente: duplicados de incidencias de baja (B-22), anotado 2026-12-01
+
+**Qué hay:** en Neon laboratorio, `dim_incidencias` tiene 4.198 filas de tipo `baja_gestionable` para 2.099 puestos. 2.099 son las originales (sesión `fa3e1a5d…`, 26/11) y 2.099 son copias de la sesión `5f9c811a…` (01/12, creada con el usuario admin a las 18:19, aprobada a las 18:32). Esa sesión creó 2.104 en total: 2.099 repetidas más 5 genuinas. La pestaña "Bajas sin concurso" muestra 4.203.
+
+**Causa:** la carga se hizo con una API sin el arreglo de B-12 (`1b09d7e`). Con la API actual no se repite.
+
+**No se limpió** porque son datos de otra persona en un laboratorio compartido. Opciones para decidir:
+1. Que Jorge actualice su API y se borren solo las copias (las de la sesión `5f9c811a…` cuyo `id_sial_rol` ya tenía incidencia en la sesión anterior). Conserva las originales y las 5 nuevas.
+2. Borrar la sesión `5f9c811a…` completa (la cascada elimina sus incidencias, diffs y snapshot). Deshace también su carga de Cargos_salud: solo si él lo acepta.
+3. Dejarlas: en producción no pasa mientras el arreglo esté desplegado.
+
+**Cómo identificar las copias (solo lectura):**
+```sql
+SELECT count(*) FROM dim_incidencias n
+WHERE n.tipo = 'baja_gestionable' AND n.sesion_id = '5f9c811a-5841-45b6-ae19-bc39132d7a42'
+  AND EXISTS (SELECT 1 FROM dim_incidencias o
+              WHERE o.tipo = 'baja_gestionable' AND o.id_sial_rol = n.id_sial_rol AND o.sesion_id <> n.sesion_id);
+```
+Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar que ninguna tenga `concurso_id` ni estado distinto de `pendiente`.
+
+### B-16 — qué se hizo (2026-12-01)
+
+**Validación** y **Retenidos** ahora se calculan desde `dim_actividad_hechos` + `dim_puestos` + `dim_personas` (mismas reglas: excluir docentes/residentes/suplentes de guardia, deduplicar jefatura, excluir retención/comisión ya formalizada). Cada cargo trae su id legacy (cruce `id_sial` = `id_sial_rol`, 80 % de cobertura) para que "Confirmar retención" siga funcionando; si el cargo no existe en legacy la fila se muestra con el botón deshabilitado (`accionable: false`). **Vencimientos y las acciones (confirmar, renovar) no cambian**: los períodos de conducción solo existen en `cargos`. `?fuente=legacy` devuelve la versión vieja para comparar.
+
+**Lo que mostró la comparación** (laboratorio, carga del 01/12):
+
+| Pantalla | Antes (legacy) | Ahora (`dim_*`) | Por qué |
+|---|---|---|---|
+| Validación (personas por validar) | 1.490 | **71** (143 cargos; 132 con acción) | 1.233 de las filas viejas eran personas **ya retenidas**: legacy guarda `retencion_de_cargo` (guion bajo) en 1.391 ocupaciones y el helper `esSituacionRetencion` solo reconoce `retencion de cargo`. Otras 198 estaban desactualizadas (ya retenidas en el padrón nuevo, legacy decía `activo`). |
+| Retenidos | 256 personas | **1.756** (1.770 cargos) | Mismo problema: ignoraba los 1.391 con guion bajo. Los 256 de antes están todos incluidos. |
+
+**Para Jorge:** el helper `normalizarSituacionRevista` debería convertir `_` en espacio; mientras Retenciones lea legacy, ese bug sigue ahí. Los datos de `dim_*` ya traen el formato con espacios.
+
+**Verificado con una acción real (2026-12-01):** "Confirmar retención" sobre la jefatura `ENF-J-000164` de BARRIENTOS, OSCAR creó el remplazante `ENF-J-R-000001`. Como la acción escribe en legacy y la lista lee el padrón, **al principio la persona seguía en Validación**; se corrigió tratando como retenido a todo cargo que ya tiene un remplazante vigente en el sistema. Resultado: Validación 71 → 70 y Retenidos 1.756 → 1.757 al instante. Revertido. Otro intento (AGUIRRE, LAURA) dio **409** por la regla R-01 ("no puede retener ejecución con ejecución, corresponde una baja"): la regla ya existía, la pantalla muestra el mensaje y no escribió nada. La lista de Validación puede ofrecer pares que R-01 rechaza.
+
+**Limitaciones:** (1) 8 % de los cargos de Validación y 3 % de los de Retenidos no existen en `cargos` (puestos nuevos desde el 19/11) y no se pueden accionar; (2) "Confirmar retención" sobre un cargo cuya ocupación legacy esté desactualizada puede responder 409 ("no tiene una ocupación activa"); (3) hay que revisar las cifras con quien opera Retenciones, porque el cambio es grande (de 1.490 a 71 en Validación).
+
+### Dato para decidir B-16 (Retenciones sobre tablas legacy), medido 2026-12-01
+
+Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan**: la Carga Semanal es la única vía de carga y solo escribe en `dim_*`.
+
+| Medición (Neon laboratorio) | Legacy | `dim_*` |
+|---|---|---|
+| Última actualización de ocupaciones / actividad | 19/11/2026 | 01/12/2026 (última carga) |
+| Retenidos vigentes | 1.647 | 1.770 (**+123**) |
+| Ocupaciones abiertas | 49.357 | ~48.600 |
+| Casing de `situacion_revista` | mezcla: `activo`, `Activo`, `retencion_de_cargo`, `Retencion de Cargo`, `Comisión` | mezcla parecida: `activo`, `Activo`, `retencion de cargo`, `comision`, `Comisión` |
+
+**Consecuencia:** hoy la pantalla Retenciones (Validación, Retenidos y Vencimientos) muestra una foto del 19/11 y cada semana se aleja más del padrón real. Los listados de solo lectura se podrían servir desde `dim_actividad_hechos` + `dim_puestos` sin tocar el modelo; las acciones que escriben (confirmar retención, renovar período) necesitan una tabla propia en `dim_*` que hoy no existe.
+
+**Opciones:**
+1. **Migrar solo los listados a `dim_*`** y dejar las acciones de escritura sobre legacy hasta diseñar el modelo. Menor esfuerzo; las acciones operarían sobre datos viejos.
+2. **Sincronizar legacy desde la Carga Semanal** (un paso que actualice `ocupaciones`/`cargos`). Mantiene Retenciones como está, duplica lógica y contradice el contrato (la carga dim "no modifica cargos, ocupaciones ni personas").
+3. **Diseñar el modelo de retenciones en `dim_*`** (tabla de retenciones con titular, reemplazante, período y vencimiento) y migrar todo. Es lo correcto a mediano plazo y lo más grande.
 
 ### Temas para hablar con Jorge (con contexto de cada caso)
 
@@ -301,11 +402,11 @@ Estado: a la espera de que Jorge confirme el merge. `origin/jorge` no tiene nove
 **Para avisar (archivos compartidos):** se agregó la ruta `retenciones/retenidos` en `router.tsx`; la migración `20261215000000_dim_incidencias_puesto` (columna que el modelo declaraba y la tabla no tenía: sin ella `GET /dim-incidencias` da 500) ya está aplicada en laboratorio y **falta en producción**.
 
 ### Criterio de éxito semana 3
-- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD — la solicitud persiste y queda pendiente de autorización; el código se genera al aprobar (**no verificado**). El alta sigue en el flujo legacy `solicitudes-alta`
-- [ ] Transferencia de cargo cambia efector y queda registrada — **backend ✅ (G-J1)**: se registra en `dim_transferencias_declaradas` y crea el cargo en el efector destino (`dim_cargos`); no modifica el cargo de origen. Falta probar el front (G-A2)
-- [ ] Alta por Baja vincula el cargo correctamente — backend auditado (G-J4), pero registra en tablas legacy (B-17)
-- [ ] Retención de Cargo crea la cadena y registra vencimientos — backend auditado (G-J5), pero el servicio lee `cargos` legacy (B-16)
-- [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores — backend (G-J6) ✅; filtro por carrera verificado en front; falta el flujo completo
+- [x] Alta de cargo POF/POU genera código correcto y persiste en BD — **verificado (2026-12-01)**: se envió el alta, se aprobó desde Autorizaciones y se creó el cargo `CPH-POF-000001` (vigente/vacante) con su concurso. Revertido.
+- [x] Transferencia de cargo cambia efector y queda registrada — **verificado (2026-12-01)** de punta a punta con detección real contra la carga del 01/12 (G-J1 + G-A2).
+- [x] Alta por Baja vincula el cargo correctamente — **verificado**: la baja crea el concurso legacy y ahora también el `dim_concurso` (B-17), visible en la pestaña Concurso.
+- [x] Retención de Cargo crea la cadena y registra vencimientos — **verificado**: remplazante con período, aparece en Vencimientos y se renueva. **Salvedad:** sigue leyendo tablas legacy desactualizadas (B-16, decisión pendiente).
+- [x] Cobertura de Dotación acepta carreras 37 y 23 sin errores — **verificado** (23 por el asistente completo; 37 con el origen Retención).
 ---
 
 ## Cambios fuera de plan (1 dic, Jorge)
@@ -356,7 +457,7 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 ### Qué te queda / qué conviene revisar
 
-- **G-A2 Transferencias:** la pantalla ya está conectada. Falta revisarla visualmente y probar declarar → carga semanal → "apareció en padrón" → crear cargo (la migración ya está aplicada). Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
+- **G-A2 Transferencias:** la pantalla ya está conectada. **Verificado en laboratorio (2026-12-01):** declarar una transferencia (CUIL ficticio), verla en la tabla con "Sin padrón — esperando" y eliminarla con ×; laboratorio quedó idéntico (detector de tablas `[]`). Falta probar declarar → carga semanal con el CUIL → "apareció en padrón" → confirmar (crea cargo): necesita subir un archivo cargos-salud con una persona real y revertir la sesión. Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.
 - **G-A1, G-A3, G-A4, G-A5:** sin cambios de contrato por parte del backend. Los fixes de G-J4/G-J5/G-J6 cambian mensajes de error y validaciones (Alta por Baja valida hospital, concurso duplicado y baja anulada; Cobertura solo 37/23 y 22 tolerado).
 - **Bugs que reportaste (B-12 a B-18):** siguen abiertos del lado de Jorge; se ven después del merge.
 - Si un usuario no admin necesita Carga Semanal, hay que darle `carga_semanal:ver` (hoy solo admin, por decisión).
@@ -381,10 +482,11 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 ## Checklist de deploy a producción (verificar en Neon prod antes del 18)
 
-`jorge-loyo/main` está atrasado respecto de `origin/main`. Migraciones que Neon producción debe tener aplicadas: **20261201 → 20261215**, en particular:
+`jorge-loyo/main` está atrasado respecto de `origin/main`. Migraciones que Neon producción debe tener aplicadas: **20261201 → 20261216**, en particular:
 - `20261213000000_ampliar_clave_carga_diff` (clave de diffs a VARCHAR(200))
 - `20261214000000_archivo_carga_id_en_diffs` (origen del diff por archivo)
 - `20261215000000_dim_incidencias_puesto` (columna que faltaba; sin ella el listado de incidencias da 500)
+- `20261216000000_dim_transferencias_declaradas` (tabla de transferencias de Jorge, G-J1; sin ella la pestaña Transferencia da 500)
 - Verificar con `prisma migrate status` apuntando a producción **antes** de empujar a `jorge-loyo/main`; no aplicar nada sin confirmación.
 - Pendiente de rotar la clave de Neon expuesta en el historial de git.
 - Probar "aprobar y aplicar" de una carga (nunca se ejecutó contra Neon desde el frontend nuevo).
