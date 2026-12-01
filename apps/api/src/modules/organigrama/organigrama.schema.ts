@@ -31,3 +31,33 @@ export const organigramaQuerySchema = z
   })
 
 export type OrganigramaQuery = z.infer<typeof organigramaQuerySchema>
+
+// G-J3: alta/modificación puntual de un nodo de la estructura (dim_organigrama).
+// El árbol completo sigue cargándose por carga semanal "arbol" / upload.
+const codigo = z.string().trim().min(1).max(20)
+
+export const crearNodoOrganigramaSchema = z.object({
+  codigoReparticion: codigo,
+  padreCodigo: codigo,
+  tipo: z.string().trim().min(1).max(50),
+  descRep: z.string().trim().min(1).max(200),
+  // Si no vienen, se heredan del nodo padre.
+  sigla: z.string().trim().min(1).max(20).optional(),
+  universoTotalizador: z.string().trim().min(1).max(100).optional(),
+  regimenEmpleo: z.string().trim().min(1).max(200).optional(),
+})
+
+export const modificarNodoOrganigramaSchema = z
+  .object({
+    descRep: z.string().trim().min(1).max(200).optional(),
+    tipo: z.string().trim().min(1).max(50).optional(),
+    padreCodigo: codigo.optional(),
+    universoTotalizador: z.string().trim().min(1).max(100).optional(),
+    regimenEmpleo: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Se requiere al menos un campo a modificar' })
+
+export const nodoParamsSchema = z.object({ codigoReparticion: codigo })
+
+export type CrearNodoOrganigramaBody = z.infer<typeof crearNodoOrganigramaSchema>
+export type ModificarNodoOrganigramaBody = z.infer<typeof modificarNodoOrganigramaSchema>

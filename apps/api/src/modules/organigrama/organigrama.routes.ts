@@ -3,7 +3,8 @@ import multipart from '@fastify/multipart'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { organigramaQuerySchema } from './organigrama.schema.js'
+import { organigramaQuerySchema, crearNodoOrganigramaSchema, modificarNodoOrganigramaSchema, nodoParamsSchema } from './organigrama.schema.js'
+import { crearNodoOrganigramaService, modificarNodoOrganigramaService } from './estructura.service.js'
 import { getOrganigramaService, reemplazarOrganigramaService, listOrganigramaUploadsService, listSiglasOrganigramaService, getVacantesConduccionService, getCargosConduccionHuerfanosService, exportOrganigramaExcelService } from './organigrama.service.js'
 
 export async function organigramaRoutes(app: FastifyInstance) {
@@ -81,6 +82,26 @@ export async function organigramaRoutes(app: FastifyInstance) {
     async (_request, reply) => {
       const uploads = await listOrganigramaUploadsService()
       return reply.send({ data: uploads })
+    }
+  )
+
+  // G-J3: alta y modificación puntual de nodos de la estructura (dim_organigrama).
+  app.post(
+    '/nodos',
+    { preHandler: requirePermiso({ modulo: 'configuracion', accion: 'gestionar_organigrama' }) },
+    async (request, reply) => {
+      const body = crearNodoOrganigramaSchema.parse(request.body)
+      return reply.code(201).send({ data: await crearNodoOrganigramaService(body) })
+    }
+  )
+
+  app.patch(
+    '/nodos/:codigoReparticion',
+    { preHandler: requirePermiso({ modulo: 'configuracion', accion: 'gestionar_organigrama' }) },
+    async (request, reply) => {
+      const { codigoReparticion } = nodoParamsSchema.parse(request.params)
+      const body = modificarNodoOrganigramaSchema.parse(request.body)
+      return reply.send({ data: await modificarNodoOrganigramaService(codigoReparticion, body) })
     }
   )
 }
