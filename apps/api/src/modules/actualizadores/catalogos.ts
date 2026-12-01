@@ -1,0 +1,71 @@
+// Resolución de tipo de cargo y especialidad (port de resolver_tipo_cargo_id / resolver_especialidad_id
+// de scripts/cargar_concursos_excel.py). Puro: recibe los catálogos ya cargados.
+import { normClave } from './concursos/normalizar.js'
+
+export const ESCALAFON_CR: Record<string, string> = { POF: '37', POU: '37', CAPE: '87', CEETPS: '85', CAP: '83' }
+
+/** Correcciones del literal de puesto del Excel hacia el nombre en dim_tipos_cargos. */
+export const LIT_MAP: Record<string, string> = {
+  'enfermeria': 'enfermero profesional',
+  'enfermero': 'enfermero profesional',
+  'enfermero/a': 'enfermero profesional',
+  'jefatura seccion ca': 'jefe seccion (06)',
+  'jefatura div ca': 'jefe division (04)',
+  'jefatura dept ca': 'jefe departamento (02)',
+  'jefatura unid ca': 'jefe unidad (05)',
+  'jefatura seccion': 'jefe seccion (06)',
+  'jefatura div': 'jefe division (04)',
+  'jefatura dept': 'jefe departamento (02)',
+  'jefatura unid': 'jefe unidad (05)',
+  'jefatura sdhos': 'sub-director (03)',
+  'tecnico/a de la salud de guardia': 'tecnico en radiologia',
+  'tecnico de la salud': 'tecnico en radiologia',
+  'tecnico': 'tecnico en radiologia',
+  'chofer de ambulancias': 'chofer de ambulancia',
+}
+
+/** Código de registro por defecto (dim_concurso.codigo_registro) según el origen del archivo. */
+export function codigoRegistroDe(origen: 'cph' | 'ceetps', escalafon: string | null): string {
+  if (origen === 'ceetps') return '87'
+  return ESCALAFON_CR[(escalafon ?? '').toUpperCase()] ?? '37'
+}
+
+export interface CatalogosCargo {
+  resolverTipoCargoId(cr: string, nombre: unknown): number | null
+  resolverEspecialidadId(tipoCargoId: number | null, nombre: unknown): number | null
+}
+
+export function crearCatalogos(
+  tipos: Array<{ id: number; codigoRegistro: string; nombre: string }>,
+  especialidades: Array<{ id: number; tipoCargoid: number; nombre: string }>,
+): CatalogosCargo {
+  const porCr = new Map<string, number>()
+  const porNombre = new Map<string, number>()
+  for (const t of tipos) {
+    const n = normClave(t.nombre)
+    if (!n) continue
+    porCr.set(`${t.codigoRegistro}|${n}`, t.id)
+    if (!porNombre.has(n)) porNombre.set(n, t.id)
+  }
+  const espPorTipo = new Map<string, number>()
+  const espPorNombre = new Map<string, number>()
+  for (const e of especialidades) {
+    const n = normClave(e.nombre)
+    if (!n) continue
+    espPorTipo.set(`${e.tipoCargoid}|${n}`, e.id)
+    if (!espPorNombre.has(n)) espPorNombre.set(n, e.id)
+  }
+  return {
+    resolverTipoCargoId(cr, nombre) {
+      const n0 = normClave(nombre)
+      if (!n0 || !cr) return null
+      const n = LIT_MAP[n0] ?? n0
+      return porCr.get(`${cr}|${n}`) ?? porNombre.get(n) ?? null
+    },
+    resolverEspecialidadId(tipoCargoId, nombre) {
+      const n = normClave(nombre)
+      if (!n || !tipoCargoId) return null
+      return espPorTipo.get(`${tipoCargoId}|${n}`) ?? espPorNombre.get(n) ?? null
+    },
+  }
+}

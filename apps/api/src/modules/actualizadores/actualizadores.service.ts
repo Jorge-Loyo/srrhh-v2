@@ -1,0 +1,414 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { prisma } from '../../shared/prisma.js'
+import { AppError } from '../../shared/errors/AppError.js'
+import { parsearCph } from './concursos/parse-cph.js'
+import { parsearCeetps } from './concursos/parse-ceetps.js'
+import { resolverFilas } from './concursos/matcher.js'
+import { clasificarFila, soloSistema, type BajaPuesto } from './concursos/diff.js'
+import type {
+  CambioCampo, CategoriaItem, ConcursoExistente, FilaConcursoNormalizada, OrigenArchivo,
+} from './concursos/tipos.js'
+import { codigoRegistroDe, crearCatalogos } from './catalogos.js'
+import { guardarBuffer, leerBuffers, limpiarBuffers } from './buffers.js'
+
+const LOTE = 1000
+const TIMEOUT_TX_MS = 5 * 60 * 1000
+const ORIGENES: OrigenArchivo[] = ['cph', 'ceetps']
+const CATEGORIAS: CategoriaItem[] = ['nuevo', 'modificado', 'sin_cambios', 'ambiguo', 'no_actualizado', 'solo_sistema']
+
+function trozos<T>(arr: T[], n: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n))
+  return out
+}
+
+const cortar = (s: string | null | undefined, n: number): string | null => (s ? s.slice(0, n) : null)
+/** Objeto con fechas a JSON plano (Prisma Json no acepta Date). */
+const aJson = <T>(v: T): any => JSON.parse(JSON.stringify(v))
+
+export const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex')
+
+// ─── Crear sesión ──────────────────────────────────────────────────────────────
+
+export interface ArchivoSubido { buffer: Buffer; filename: string }
+
+export async function crearSesionConcursos(input: { cph: ArchivoSubido; ceetps: ArchivoSubido; usuarioId?: string }): Promise<{ sesionId: string }> {
+  const sesion = await prisma.dimActualizadorSesion.create({
+    data: {
+      tipo: 'concursos',
+      estado: 'procesando',
+      usuarioId: input.usuarioId ?? null,
+      archivos: {
+        create: ORIGENES.map((origen) => ({
+          origen,
+          filename: input[origen].filename.slice(0, 255),
+          sha256: sha256(input[origen].buffer),
+          estado: 'procesando',
+        })),
+      },
+    },
+    select: { id: true },
+  })
+  guardarBuffer(sesion.id, 'cph', input.cph.buffer)
+  guardarBuffer(sesion.id, 'ceetps', input.ceetps.buffer)
+  return { sesionId: sesion.id }
+}
+
+// ─── Preview ───────────────────────────────────────────────────────────────────
+
+interface Existentes { lista: ConcursoExistente[]; porId: Map<string, ConcursoExistente> }
+
+async function cargarExistentes(): Promise<Existentes> {
+  const rows = await prisma.dimConcurso.findMany({
+    select: {
+      id: true, tipo: true, efector: true, motivoOrigen: true, eeBaja: true, idSialRolBaja: true,
+      eeConcurso: true, codigoCargo: true, codigoCargoMapeo: true, estado: true, etapa: true,
+      tipoCargoid: true, especialidadId: true,
+      cph: { select: { fechaBaja: true, subEstado: true, cambioEspecialidad: true, puestoSolicitado: true, especialidadSolicitada: true } },
+      ceetps: { select: { fechaBaja: true, subEstado: true, cambioEspecialidad: true, puestoSolicitado: true } },
+    },
+  })
+  const lista = rows.map((r: any): ConcursoExistente => {
+    const h = (r.tipo === 'cph' ? r.cph : r.ceetps) ?? {}
+    return {
+      id: r.id,
+      tipo: r.tipo,
+      efector: r.efector,
+      motivoOrigen: r.motivoOrigen ?? null,
+      eeBaja: r.eeBaja ?? null,
+      idSialRolBaja: r.idSialRolBaja ?? null,
+      eeConcurso: r.eeConcurso ?? null,
+      codigoCargo: r.codigoCargo ?? null,
+      codigoCargoMapeo: r.codigoCargoMapeo ?? null,
+      estado: r.estado ?? null,
+      etapa: r.etapa ?? null,
+      tipoCargoId: r.tipoCargoid ?? null,
+      especialidadId: r.especialidadId ?? null,
+      fechaBaja: h.fechaBaja ?? null,
+      subEstado: h.subEstado ?? null,
+      cambioEspecialidad: h.cambioEspecialidad ?? null,
+      puestoSolicitado: h.puestoSolicitado ?? null,
+      especialidadSolicitada: h.especialidadSolicitada ?? null,
+    }
+  })
+  return { lista, porId: new Map(lista.map((c) => [c.id, c])) }
+}
+
+/**
+ * Lee los dos Excel (buffers de la sesión), los compara contra dim_concurso y guarda los ítems.
+ * No escribe en dim_concurso* ni en sus hijos: solo en dim_actualizador_*.
+ */
+export async function generarPreview(sesionId: string): Promise<void> {
+  try {
+    const buffers = leerBuffers(sesionId)
+    const bufCph = buffers.get('cph')
+    const bufCeetps = buffers.get('ceetps')
+    if (!bufCph || !bufCeetps) throw new Error('No se encontraron los archivos subidos (volvé a subirlos)')
+
+    const archivos = await prisma.dimActualizadorArchivo.findMany({ where: { sesionId }, select: { id: true, origen: true } })
+    const archivoId = new Map<string, string>(archivos.map((a: any) => [a.origen, a.id]))
+
+    const filasPor: Record<OrigenArchivo, FilaConcursoNormalizada[]> = {
+      cph: parsearCph(bufCph),
+      ceetps: parsearCeetps(bufCeetps),
+    }
+    const todas = [...filasPor.cph, ...filasPor.ceetps]
+
+    // Una sola carga de la BD para todo el preview.
+    const [existentes, efectoresRows, tiposRows, espRows] = await Promise.all([
+      cargarExistentes(),
+      prisma.dimEfectores.findMany({ select: { sigla: true } }),
+      prisma.dimTiposCargos.findMany({ select: { id: true, codigoRegistro: true, nombre: true } }),
+      prisma.dimEspecialidades.findMany({ select: { id: true, tipoCargoid: true, nombre: true } }),
+    ])
+    const efectores = new Set<string>(efectoresRows.map((e: any) => String(e.sigla).toUpperCase()))
+    const catalogos = crearCatalogos(tiposRows as any, espRows as any)
+
+    const idsSial = [...new Set(todas.map((f) => f.idSialRolBaja).filter((x): x is string => !!x))]
+    const bajasPorIdSialRol = new Map<string, BajaPuesto>()
+    const mapeoPorId = new Map<string, string>()
+    const actividadPorId = new Map<string, string>()
+    for (const lote of trozos(idsSial, 5000)) {
+      const [puestos, mapeo, actividad] = await Promise.all([
+        prisma.dimPuestos.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, puestoHasta: true } }),
+        prisma.dimMapeoCargo.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, codigoCargo: true } }),
+        prisma.dimActividadHechos.findMany({
+          where: { idSialRol: { in: lote }, fechaHasta: null, codigoCargo: { not: null } },
+          select: { idSialRol: true, codigoCargo: true },
+        }),
+      ])
+      for (const p of puestos as any[]) bajasPorIdSialRol.set(p.idSialRol, { puestoHasta: p.puestoHasta ?? null })
+      for (const m of mapeo as any[]) if (m.idSialRol && !mapeoPorId.has(m.idSialRol)) mapeoPorId.set(m.idSialRol, m.codigoCargo)
+      for (const a of actividad as any[]) if (a.codigoCargo && !actividadPorId.has(a.idSialRol)) actividadPorId.set(a.idSialRol, a.codigoCargo)
+    }
+
+    // Completa los campos que resuelve el service (el parseo no conoce la BD).
+    for (const f of todas) {
+      const cr = codigoRegistroDe(f.origen, f.escalafon)
+      f.tipoCargoId = catalogos.resolverTipoCargoId(cr, f.puestoSolicitado ?? f.puestoBaja)
+      f.especialidadId = catalogos.resolverEspecialidadId(f.tipoCargoId, f.especialidadSolicitada ?? f.especialidadBaja)
+      f.codigoCargoMapeo = f.idSialRolBaja
+        ? (mapeoPorId.get(f.idSialRolBaja) ?? actividadPorId.get(f.idSialRolBaja) ?? null)
+        : null
+    }
+
+    const informe: Record<string, any> = { porArchivo: {}, totales: Object.fromEntries(CATEGORIAS.map((c) => [c, 0])) }
+    const items: any[] = []
+
+    for (const origen of ORIGENES) {
+      const filas = filasPor[origen]
+      const matches = resolverFilas(filas, existentes.lista)
+      const conteo: Record<string, number> = Object.fromEntries(CATEGORIAS.map((c) => [c, 0]))
+      const aid = archivoId.get(origen)!
+      filas.forEach((fila, i) => {
+        const match = matches[i]
+        const existente = match.concursoId ? (existentes.porId.get(match.concursoId) ?? null) : null
+        const cl = clasificarFila(fila, match, existente, { efectores, bajasPorIdSialRol })
+        conteo[cl.categoria]++
+        const aplicar = cl.categoria === 'nuevo' || cl.categoria === 'modificado'
+        items.push({
+          sesionId,
+          archivoId: aid,
+          categoria: cl.categoria,
+          clave: cortar(match.clave, 200),
+          concursoId: match.concursoId,
+          filaOrigen: fila.filaOrigen,
+          motivo: cortar(cl.motivo, 200),
+          payload: aJson({
+            ...fila,
+            codigoRegistro: codigoRegistroDe(fila.origen, fila.escalafon),
+            codigoCargo: fila.codigoCargoMapeo ?? fila.codigoSeguimiento ?? null,
+          }),
+          cambios: cl.cambios.length ? aJson(cl.cambios) : undefined,
+          aplicar,
+        })
+      })
+      for (const c of soloSistema(existentes.lista, matches, origen)) {
+        conteo.solo_sistema++
+        items.push({
+          sesionId, archivoId: aid, categoria: 'solo_sistema', clave: null, concursoId: c.id,
+          filaOrigen: null, motivo: 'no figura en el archivo', payload: aJson({ eeConcurso: c.eeConcurso, eeBaja: c.eeBaja, estado: c.estado, efector: c.efector }),
+          aplicar: false,
+        })
+      }
+      informe.porArchivo[origen] = { filas: filas.length, ...conteo }
+      for (const c of CATEGORIAS) informe.totales[c] += conteo[c]
+      await prisma.dimActualizadorArchivo.update({ where: { id: aid }, data: { filas: filas.length, estado: 'procesado' } })
+    }
+
+    for (const lote of trozos(items, LOTE)) {
+      await prisma.dimActualizadorItem.createMany({ data: lote })
+    }
+    await prisma.dimActualizadorSesion.update({
+      where: { id: sesionId },
+      data: { estado: 'pendiente_confirmacion', informe: aJson(informe) },
+    })
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    await prisma.dimActualizadorSesion.update({
+      where: { id: sesionId },
+      data: { estado: 'error', errorMsg: msg, finalizadoAt: new Date() },
+    }).catch(() => undefined)
+  }
+}
+
+// ─── Consultas ─────────────────────────────────────────────────────────────────
+
+export async function listarSesiones(q: { estado?: string; limit: number; offset: number }) {
+  const where = { tipo: 'concursos', ...(q.estado ? { estado: q.estado } : {}) }
+  const [total, data] = await Promise.all([
+    prisma.dimActualizadorSesion.count({ where }),
+    prisma.dimActualizadorSesion.findMany({
+      where, orderBy: { createdAt: 'desc' }, take: q.limit, skip: q.offset,
+      include: { archivos: { select: { id: true, origen: true, filename: true, filas: true, estado: true } } },
+    }),
+  ])
+  return { total, data }
+}
+
+export async function getSesion(id: string) {
+  const sesion = await prisma.dimActualizadorSesion.findUnique({
+    where: { id },
+    include: { archivos: { select: { id: true, origen: true, filename: true, sha256: true, filas: true, estado: true } } },
+  })
+  if (!sesion) throw AppError.notFound('Sesión no encontrada')
+  const grupos = await prisma.dimActualizadorItem.groupBy({
+    by: ['archivoId', 'categoria'],
+    where: { sesionId: id },
+    _count: { _all: true },
+  })
+  const conteos: Record<string, Record<string, number>> = {}
+  for (const g of grupos as any[]) {
+    const origen = (sesion as any).archivos.find((a: any) => a.id === g.archivoId)?.origen ?? g.archivoId
+    ;(conteos[origen] ??= {})[g.categoria] = g._count._all
+  }
+  return { ...sesion, conteos }
+}
+
+export async function listarItems(
+  sesionId: string,
+  q: { archivo?: OrigenArchivo; categoria?: CategoriaItem; limit: number; offset: number },
+) {
+  const where: Record<string, unknown> = { sesionId }
+  if (q.categoria) where.categoria = q.categoria
+  if (q.archivo) where.archivo = { origen: q.archivo }
+  const limit = Math.min(q.limit, 500)
+  const [total, data] = await Promise.all([
+    prisma.dimActualizadorItem.count({ where }),
+    prisma.dimActualizadorItem.findMany({
+      where, orderBy: [{ archivoId: 'asc' }, { filaOrigen: 'asc' }], take: limit, skip: q.offset,
+      include: { archivo: { select: { origen: true } } },
+    }),
+  ])
+  return { total, data }
+}
+
+export async function descartarSesion(id: string): Promise<void> {
+  const sesion = await prisma.dimActualizadorSesion.findUnique({ where: { id }, select: { id: true, estado: true } })
+  if (!sesion) throw AppError.notFound('Sesión no encontrada')
+  if (sesion.estado === 'confirmando') throw AppError.conflict('La sesión se está confirmando')
+  // Items y archivos caen por ON DELETE CASCADE.
+  await prisma.dimActualizadorSesion.delete({ where: { id } })
+  limpiarBuffers(id)
+}
+
+// ─── Confirmar ─────────────────────────────────────────────────────────────────
+
+const CAMPO_PADRE: Record<string, string> = {
+  motivo_origen: 'motivoOrigen',
+  ee_baja: 'eeBaja',
+  id_sial_rol_baja: 'idSialRolBaja',
+  ee_concurso: 'eeConcurso',
+  estado: 'estado',
+  tipo_cargo_id: 'tipoCargoid',
+  especialidad_id: 'especialidadId',
+  etapa: 'etapa',
+  codigo_cargo_mapeo: 'codigoCargoMapeo',
+}
+const CAMPO_HIJO: Record<string, string> = {
+  fecha_baja: 'fechaBaja',
+  sub_estado: 'subEstado',
+  cambio_especialidad: 'cambioEspecialidad',
+  puesto_solicitado: 'puestoSolicitado',
+  especialidad_solicitada: 'especialidadSolicitada',
+}
+
+const aFecha = (v: unknown): Date | null => (v ? new Date(v as string) : null)
+
+/** Separa item.cambios en datos del padre y del hijo. Solo toca los campos informados. */
+export function datosDeCambios(origen: OrigenArchivo, cambios: CambioCampo[]): { padre: Record<string, unknown>; hijo: Record<string, unknown> } {
+  const padre: Record<string, unknown> = {}
+  const hijo: Record<string, unknown> = {}
+  for (const c of cambios) {
+    if (CAMPO_PADRE[c.campo]) padre[CAMPO_PADRE[c.campo]] = c.nuevo
+    else if (CAMPO_HIJO[c.campo]) {
+      if (c.campo === 'especialidad_solicitada' && origen === 'ceetps') continue // el hijo CEETPS no tiene esa columna
+      hijo[CAMPO_HIJO[c.campo]] = c.campo === 'fecha_baja' ? aFecha(c.nuevo) : c.nuevo
+    } else throw new Error(`Campo no actualizable: ${c.campo}`)
+  }
+  return { padre, hijo }
+}
+
+async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise<{ altas: number; modificados: number }> {
+  return prisma.$transaction(async (tx: any) => {
+    const items: any[] = await tx.dimActualizadorItem.findMany({
+      where: { archivoId, aplicar: true, categoria: { in: ['nuevo', 'modificado'] } },
+      orderBy: { filaOrigen: 'asc' },
+    })
+    const nuevos = items.filter((i) => i.categoria === 'nuevo')
+    const modificados = items.filter((i) => i.categoria === 'modificado')
+
+    // Fase 1: altas
+    const padres: any[] = []
+    const hijos: any[] = []
+    for (const it of nuevos) {
+      const p = it.payload
+      const id = randomUUID()
+      padres.push({
+        id,
+        tipo: origen,
+        motivoOrigen: p.motivoOrigen,
+        efector: String(p.sigla).toUpperCase(),
+        codigoRegistro: p.codigoRegistro,
+        tipoCargoid: p.tipoCargoId ?? null,
+        especialidadId: p.especialidadId ?? null,
+        codigoCargo: cortar(p.codigoCargo, 30),
+        estado: p.estado,
+        etapa: p.etapa ?? null,
+        eeBaja: p.eeBaja ?? null,
+        eeConcurso: p.eeConcurso ?? null,
+        idSialRolBaja: p.idSialRolBaja ?? null,
+        codigoCargoMapeo: p.codigoCargoMapeo ?? null,
+        // sesionId queda null: no pertenece a una sesión de carga semanal
+      })
+      const h: Record<string, unknown> = {
+        concursoId: id,
+        fechaBaja: aFecha(p.fechaBaja),
+        subEstado: p.subEstado ?? null,
+        puestoSolicitado: p.puestoSolicitado ?? null,
+        ...(p.cambioEspecialidad !== null && p.cambioEspecialidad !== undefined ? { cambioEspecialidad: p.cambioEspecialidad } : {}),
+      }
+      if (origen === 'cph') h.especialidadSolicitada = p.especialidadSolicitada ?? null
+      hijos.push(h)
+    }
+    for (const lote of trozos(padres, LOTE)) await tx.dimConcurso.createMany({ data: lote })
+    const modeloHijo = origen === 'cph' ? tx.dimConcursoCph : tx.dimConcursoCeetps
+    for (const lote of trozos(hijos, LOTE)) await modeloHijo.createMany({ data: lote })
+
+    // Fase 2: updates solo con los campos de item.cambios
+    for (const it of modificados) {
+      if (!it.concursoId) throw new Error(`Ítem sin concurso (fila ${it.filaOrigen})`)
+      const { padre, hijo } = datosDeCambios(origen, (it.cambios ?? []) as CambioCampo[])
+      await tx.dimConcurso.update({ where: { id: it.concursoId }, data: { ...padre, updatedAt: new Date() } })
+      if (Object.keys(hijo).length) {
+        await modeloHijo.updateMany({ where: { concursoId: it.concursoId }, data: { ...hijo, updatedAt: new Date() } })
+      }
+    }
+    return { altas: nuevos.length, modificados: modificados.length }
+  }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
+}
+
+/** Aplica la sesión: una transacción por archivo, altas primero y luego updates. */
+export async function confirmarSesion(sesionId: string, _usuarioId?: string) {
+  const sesion = await prisma.dimActualizadorSesion.findUnique({
+    where: { id: sesionId },
+    include: { archivos: { select: { id: true, origen: true } } },
+  })
+  if (!sesion) throw AppError.notFound('Sesión no encontrada')
+  if (sesion.estado !== 'pendiente_confirmacion') {
+    throw AppError.badRequest(`La sesión no se puede confirmar (estado: ${sesion.estado})`)
+  }
+  // Reserva atómica: dos confirmaciones simultáneas no aplican dos veces.
+  const reserva = await prisma.dimActualizadorSesion.updateMany({
+    where: { id: sesionId, estado: 'pendiente_confirmacion' },
+    data: { estado: 'confirmando' },
+  })
+  if (reserva.count === 0) throw AppError.badRequest('La sesión ya se está confirmando o fue confirmada')
+
+  const informe: Record<string, any> = { ...((sesion.informe as Record<string, any> | null) ?? {}), aplicado: {} }
+  let hayError = false
+  for (const origen of ORIGENES) {
+    const archivo = (sesion as any).archivos.find((a: any) => a.origen === origen)
+    if (!archivo) continue
+    try {
+      const r = await aplicarArchivo(archivo.id, origen)
+      informe.aplicado[origen] = { ok: true, ...r }
+      await prisma.dimActualizadorArchivo.update({ where: { id: archivo.id }, data: { estado: 'aplicado' } })
+    } catch (e) {
+      hayError = true
+      informe.aplicado[origen] = { ok: false, error: e instanceof Error ? e.message : String(e) }
+      await prisma.dimActualizadorArchivo.update({ where: { id: archivo.id }, data: { estado: 'error' } })
+    }
+  }
+  await prisma.dimActualizadorSesion.update({
+    where: { id: sesionId },
+    data: {
+      estado: hayError ? 'error' : 'completado',
+      informe: aJson(informe),
+      errorMsg: hayError ? 'Algún archivo no se pudo aplicar (ver informe)' : null,
+      finalizadoAt: new Date(),
+    },
+  })
+  limpiarBuffers(sesionId)
+  return { estado: hayError ? 'error' : 'completado', informe: informe.aplicado }
+}
