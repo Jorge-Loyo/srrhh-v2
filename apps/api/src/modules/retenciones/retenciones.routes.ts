@@ -3,8 +3,6 @@ import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { registrarRetencionSchema, titularCesaSchema, renovarPeriodoSchema } from './retenciones.schema.js'
 import {
-  listValidacionRetencionesDimService,
-  listRetenidosDimService,
   registrarRetencionService,
   getCadenaRetencionService,
   getCargoConRemplazanteService,
@@ -33,17 +31,14 @@ export async function retencionesRoutes(app: FastifyInstance) {
   )
 
   // GET /validacion — personas con 2+ cargos activos sin retención/comisión formalizada
-  // B-16: por defecto se calcula desde el padrón real (dim_*); ?fuente=legacy usa las tablas viejas (comparación).
-  app.get('/validacion', { preHandler: requirePermiso(READ_PERMISO) }, async (request, reply) => {
-    const legacy = (request.query as { fuente?: string }).fuente === 'legacy'
-    const data = legacy ? await listValidacionRetencionesService() : await listValidacionRetencionesDimService()
+  app.get('/validacion', { preHandler: requirePermiso(READ_PERMISO) }, async (_request, reply) => {
+    const data = await listValidacionRetencionesService()
     return reply.send({ data })
   })
 
   // GET /retenidos — cargos ya retenidos (situacionRevista = 'retencion de cargo')
-  app.get('/retenidos', { preHandler: requirePermiso(READ_PERMISO) }, async (request, reply) => {
-    const legacy = (request.query as { fuente?: string }).fuente === 'legacy'
-    const data = legacy ? await listRetenidosService() : await listRetenidosDimService()
+  app.get('/retenidos', { preHandler: requirePermiso(READ_PERMISO) }, async (_request, reply) => {
+    const data = await listRetenidosService()
     return reply.send({ data })
   })
 

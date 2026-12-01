@@ -281,9 +281,7 @@ export function ValidacionRetencionesPage() {
                               </p>
                             </div>
                             <button
-                              className="btn-primary text-xs px-3 py-1 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                              disabled={cargo.accionable === false}
-                              title={cargo.accionable === false ? 'Este cargo figura en el padrón pero todavía no existe en el sistema de cargos: no se puede confirmar la retención desde acá.' : undefined}
+                              className="btn-primary text-xs px-3 py-1 shrink-0"
                               onClick={() => abrirModal(c.persona, cargo)}
                             >
                               Confirmar retención
