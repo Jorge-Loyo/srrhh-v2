@@ -159,10 +159,10 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 | # | Tarea | Días | Estado |
 |---|---|---|---|
-| I-A1 | `DimIncidenciasPage` — 5 pestañas (una por tipo), filtros por hospital/carrera, tabla con acciones | 2 | 📋 |
-| I-A2 | `AnalisisCargaPage` — diff visual de campos (columna anterior / columna nueva, resaltado de cambios) | 1 | 📋 |
-| I-A3 | Pestaña bloqueados — tabla con motivo, acción de gestión | 0.5 | 📋 |
-| I-A4 | Smoke test visual con datos reales | 0.5 | 📋 |
+| I-A1 | `DimIncidenciasPage` — 5 pestañas (una por tipo), filtros por hospital/carrera, tabla con acciones | 2 | ✅ |
+| I-A2 | `AnalisisCargaPage` — diff visual de campos (columna anterior / columna nueva, resaltado de cambios) | 1 | ✅ |
+| I-A3 | Pestaña bloqueados — tabla con motivo, acción de gestión | 0.5 | ✅ |
+| I-A4 | Smoke test visual con datos reales | 0.5 | 🔄 |
 
 **Archivos:** `apps/web/src/modules/dim-incidencias/pages/DimIncidenciasPage.tsx` · `AnalisisCargaPage.tsx` · `hooks/useDimIncidencias.ts`
 
@@ -174,10 +174,23 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 - Verificación con datos reales (sesión `2519e9fb`): 141 desapariciones sin baja · 47 cambios de campos · 129 bloqueados.
 - Commit: `d7e740e`
 
+### Entregado por Agustín en semana 2 (frontend)
+
+- **I-A1** `DimIncidenciasPage`: 5 pestañas por tipo — Puestos nuevos sin cargo · Bajas sin concurso (listas con panel de contexto y acciones iniciar concurso / descartar, como antes) · Desaparición sin baja SIAL · Cambios de campos · Bloqueados (tablas de solo lectura sobre los endpoints `/analisis/*`). Filtros de efector y carrera comunes, paginación, estados de carga/error/vacío y mensaje claro cuando hay menos de 2 cargas completadas para comparar. Las tarjetas de arriba usan los conteos reales por tipo.
+- **I-A2** Diff visual de campos en la pestaña Cambios de campos: valor anterior tachado en rojo → valor nuevo en verde, con la carga actual y la anterior comparadas a la vista. `AnalisisCargaPage` no se modificó.
+- **I-A3** Pestaña Bloqueados: tabla con carrera, efector, fecha y motivo del bloqueo. La "acción de gestión" quedó en un botón *Copiar id*; **falta definir qué acción corresponde** (la página de Cargos no busca por `id_sial_rol`).
+- **I-A4** Smoke test parcial en Neon laboratorio: Bajas sin concurso (2.099 pendientes), Puestos nuevos (0) y Bloqueados (50 por página) verificados con datos reales. Desaparición y Cambios de campos solo con respuestas simuladas: laboratorio tiene una sola carga completada y los endpoints comparan las dos últimas. Falta repetirlo con 2 cargas completadas.
+
+### Bug de esquema encontrado en semana 2
+
+| # | Archivo | Descripción | Resolución |
+|---|---|---|---|
+| B-11 | `schema.prisma` + migraciones | El modelo `DimIncidencia` declara `puesto VARCHAR(200)` pero ninguna migración creó la columna: `GET /dim-incidencias` daba 500 (`The column dim_incidencias.puesto does not exist`). Habría pasado igual en producción. | Migración `20261215000000_dim_incidencias_puesto` (`ADD COLUMN IF NOT EXISTS`, nullable). Aplicada en Neon laboratorio. **Pendiente en Neon producción.** |
+
 ### Criterio de éxito semana 2
 - [x] Las 5 incidencias muestran datos reales del último padrón procesado
-- [ ] El diff de campos es legible (campo, valor anterior, valor nuevo)
-- [ ] Los bloqueados tienen acciones disponibles
+- [x] El diff de campos es legible (campo, valor anterior, valor nuevo)
+- [ ] Los bloqueados tienen acciones disponibles (hoy solo *Copiar id*; definir la acción de gestión)
 - [x] Los cruces padrón anterior vs actual son correctos
 
 ---
@@ -219,6 +232,18 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 - [ ] Alta por Baja vincula el cargo correctamente
 - [ ] Retención de Cargo crea la cadena y registra vencimientos
 - [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores
+
+---
+
+## Checklist de deploy a producción (verificar en Neon prod antes del 18)
+
+`jorge-loyo/main` está atrasado respecto de `origin/main`. Migraciones que Neon producción debe tener aplicadas: **20261201 → 20261215**, en particular:
+- `20261213000000_ampliar_clave_carga_diff` (clave de diffs a VARCHAR(200))
+- `20261214000000_archivo_carga_id_en_diffs` (origen del diff por archivo)
+- `20261215000000_dim_incidencias_puesto` (columna que faltaba; sin ella el listado de incidencias da 500)
+- Verificar con `prisma migrate status` apuntando a producción **antes** de empujar a `jorge-loyo/main`; no aplicar nada sin confirmación.
+- Pendiente de rotar la clave de Neon expuesta en el historial de git.
+- Probar "aprobar y aplicar" de una carga (nunca se ejecutó contra Neon desde el frontend nuevo).
 
 ---
 
