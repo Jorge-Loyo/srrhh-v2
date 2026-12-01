@@ -306,6 +306,26 @@ Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Con
 
 **B-19 (nuevo, datos):** en laboratorio `dim_actividad_hechos.codigo_cargo` contiene el código de **carrera** ("24", "37", "23"…) en 65.252 de 65.253 filas, no un código de cargo. El puente `id_sial_rol → codigo_cargo` que usa Bajas Salud para marcar `dim_cargos` como `validacion_vacante` nunca encuentra nada. Además `dim_cargos.estado`/`sub_estado` tiene etiquetas ("Vigente", "En validación", "Ocupado", "Vacante") y el código escribe `vigente`/`validacion_vacante`/`ocupado`/`vacante`. Hace falta una corrección de datos, y antes hay que **ver qué hay en producción**.
 
+### Decisión pendiente: duplicados de incidencias de baja (B-22), anotado 2026-12-01
+
+**Qué hay:** en Neon laboratorio, `dim_incidencias` tiene 4.198 filas de tipo `baja_gestionable` para 2.099 puestos. 2.099 son las originales (sesión `fa3e1a5d…`, 26/11) y 2.099 son copias de la sesión `5f9c811a…` (01/12, creada con el usuario admin a las 18:19, aprobada a las 18:32). Esa sesión creó 2.104 en total: 2.099 repetidas más 5 genuinas. La pestaña "Bajas sin concurso" muestra 4.203.
+
+**Causa:** la carga se hizo con una API sin el arreglo de B-12 (`1b09d7e`). Con la API actual no se repite.
+
+**No se limpió** porque son datos de otra persona en un laboratorio compartido. Opciones para decidir:
+1. Que Jorge actualice su API y se borren solo las copias (las de la sesión `5f9c811a…` cuyo `id_sial_rol` ya tenía incidencia en la sesión anterior). Conserva las originales y las 5 nuevas.
+2. Borrar la sesión `5f9c811a…` completa (la cascada elimina sus incidencias, diffs y snapshot). Deshace también su carga de Cargos_salud: solo si él lo acepta.
+3. Dejarlas: en producción no pasa mientras el arreglo esté desplegado.
+
+**Cómo identificar las copias (solo lectura):**
+```sql
+SELECT count(*) FROM dim_incidencias n
+WHERE n.tipo = 'baja_gestionable' AND n.sesion_id = '5f9c811a-5841-45b6-ae19-bc39132d7a42'
+  AND EXISTS (SELECT 1 FROM dim_incidencias o
+              WHERE o.tipo = 'baja_gestionable' AND o.id_sial_rol = n.id_sial_rol AND o.sesion_id <> n.sesion_id);
+```
+Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar que ninguna tenga `concurso_id` ni estado distinto de `pendiente`.
+
 ### Temas para hablar con Jorge (con contexto de cada caso)
 
 **Decisión de fondo (B-16 y B-17): ¿qué modelo manda para Baja, Concurso y Retenciones: el legacy o `dim_*`?** Hoy conviven los dos y no se hablan. La carga semanal, las incidencias y la pestaña Concurso usan `dim_*`; la baja del asistente (`NuevaBajaPage` → `POST /bajas`) y todo el servicio de Retenciones usan las tablas viejas `bajas`, `concursos` y `cargos` (61.675 filas, ninguna de origen "R"). Consecuencia comprobada en laboratorio: la baja "Alta por Baja" con concurso se registra bien, pero el concurso **no aparece** en la pestaña Concurso (lee `dim_concurso`). Para el MVP hay que elegir: migrar esos flujos a `dim_*` o mantener el legacy y que la pestaña Concurso lea de ambos.
