@@ -1,3 +1,4 @@
+import { crearDimConcursoDesdeBaja } from '../dim-incidencias/dim-incidencias.service.js'
 import { Prisma } from '@prisma/client'
 import pino from 'pino'
 import { prisma } from '../../shared/prisma.js'
@@ -691,6 +692,28 @@ async function _aprobarAltaCargo(
       },
       resueltoPorId,
     )
+    // B-23: el concurso automático también debe existir en dim_concurso (pestaña Concurso),
+    // igual que en B-17 con las bajas. El legacy sigue creándose arriba.
+    if (tipoConcurso) {
+      const cargosNuevos = await tx.cargo.findMany({
+        where: { id: { in: cargosCreadosIds } },
+        select: { id: true, codigo: true },
+      })
+      for (const c of cargosNuevos) {
+        await crearDimConcursoDesdeBaja(tx, {
+          cargoId: c.id,
+          cargoCodigo: c.codigo,
+          codigoRegistroId: crDerivado?.id ?? solicitud.codigoRegistroId ?? null,
+          hospitalSigla: solicitud.hospital.sigla,
+          eeBaja: null,
+          fechaBaja: null,
+          especialidad: solicitud.especialidad ?? null,
+          literalPuesto: solicitud.literalPuesto,
+          observaciones: solicitud.expediente ? `Expediente de alta: ${solicitud.expediente}` : null,
+          motivoOrigen: 'nuevo_cargo',
+        })
+      }
+    }
     if (auto.sinTipo > 0) {
       logger.warn(
         { autorizacionId: aut.id, solicitudId: solicitud.id, cargos: auto.sinTipo },

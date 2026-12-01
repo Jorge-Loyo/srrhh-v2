@@ -49,6 +49,8 @@ export async function crearDimConcursoDesdeBaja(
     especialidad?: string | null
     literalPuesto?: string | null
     observaciones?: string | null
+    /** 'baja' (default) o 'nuevo_cargo' para altas aprobadas */
+    motivoOrigen?: string
   },
 ) {
   if (!datos.codigoRegistroId) return null
@@ -82,7 +84,7 @@ export async function crearDimConcursoDesdeBaja(
   const concurso = await tx.dimConcurso.create({
     data: {
       tipo,
-      motivoOrigen:   'baja',
+      motivoOrigen:   datos.motivoOrigen ?? 'baja',
       efector:        datos.hospitalSigla,
       codigoRegistro,
       tipoCargoid:    ids.tipoCargoid,

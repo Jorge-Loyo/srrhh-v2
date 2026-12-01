@@ -241,7 +241,7 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 | # | Tarea | Días | Estado |
 |---|---|---|---|
 | G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | ✅ (POF, 4 operaciones de POU, Estructura y Editar Estructura probados; ver B-20) |
-| G-A2 | Formulario de transferencia de cargo | 0.5 | 🔄 declarar/listar/eliminar verificado contra G-J1 (2026-12-01); falta "apareció en padrón" → confirmar |
+| G-A2 | Formulario de transferencia de cargo | 0.5 | ✅ declarar → detección real en padrón (carga del 01/12) → crear cargo → revertido |
 | G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
 | G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | 🔄 |
 | G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | 🔄 |
@@ -306,6 +306,10 @@ Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Con
 
 **B-19 (nuevo, datos):** en laboratorio `dim_actividad_hechos.codigo_cargo` contiene el código de **carrera** ("24", "37", "23"…) en 65.252 de 65.253 filas, no un código de cargo. El puente `id_sial_rol → codigo_cargo` que usa Bajas Salud para marcar `dim_cargos` como `validacion_vacante` nunca encuentra nada. Además `dim_cargos.estado`/`sub_estado` tiene etiquetas ("Vigente", "En validación", "Ocupado", "Vacante") y el código escribe `vigente`/`validacion_vacante`/`ocupado`/`vacante`. Hace falta una corrección de datos, y antes hay que **ver qué hay en producción**.
 
+### B-23 (nuevo): el alta aprobada tampoco creaba el concurso en `dim_concurso` — ✅ corregido y probado
+
+Mismo hueco que B-17, en el flujo de alta: `aprobarAutorizacion` (alta_cargo) creaba el cargo y el concurso en las tablas **legacy**, pero nada en `dim_concurso`, así que el concurso no aparecía en la pestaña Concurso. Ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS, `motivo_origen = 'nuevo_cargo'`) con puesto y especialidad por id. Probado aprobando un alta real de prueba (HGACA, carrera 37): cargo `CPH-POF-000001` + `dim_concurso` CPH con `tipo_cargo_id`/`especialidad_id` resueltos. Revertido.
+
 ### Decisión pendiente: duplicados de incidencias de baja (B-22), anotado 2026-12-01
 
 **Qué hay:** en Neon laboratorio, `dim_incidencias` tiene 4.198 filas de tipo `baja_gestionable` para 2.099 puestos. 2.099 son las originales (sesión `fa3e1a5d…`, 26/11) y 2.099 son copias de la sesión `5f9c811a…` (01/12, creada con el usuario admin a las 18:19, aprobada a las 18:32). Esa sesión creó 2.104 en total: 2.099 repetidas más 5 genuinas. La pestaña "Bajas sin concurso" muestra 4.203.
@@ -360,8 +364,8 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 **Para avisar (archivos compartidos):** se agregó la ruta `retenciones/retenidos` en `router.tsx`; la migración `20261215000000_dim_incidencias_puesto` (columna que el modelo declaraba y la tabla no tenía: sin ella `GET /dim-incidencias` da 500) ya está aplicada en laboratorio y **falta en producción**.
 
 ### Criterio de éxito semana 3
-- [ ] Alta de cargo POF/POU genera código correcto y persiste en BD — la solicitud persiste y queda pendiente de autorización; el código se genera al aprobar (**no verificado**). El alta sigue en el flujo legacy `solicitudes-alta`
-- [ ] Transferencia de cargo cambia efector y queda registrada — **backend ✅ (G-J1)**: se registra en `dim_transferencias_declaradas` y crea el cargo en el efector destino (`dim_cargos`); no modifica el cargo de origen. Falta probar el front (G-A2)
+- [x] Alta de cargo POF/POU genera código correcto y persiste en BD — **verificado (2026-12-01)**: se envió el alta, se aprobó desde Autorizaciones y se creó el cargo `CPH-POF-000001` (vigente/vacante) con su concurso. Revertido.
+- [x] Transferencia de cargo cambia efector y queda registrada — **verificado (2026-12-01)** de punta a punta con detección real contra la carga del 01/12 (G-J1 + G-A2).
 - [ ] Alta por Baja vincula el cargo correctamente — backend auditado (G-J4), pero registra en tablas legacy (B-17)
 - [ ] Retención de Cargo crea la cadena y registra vencimientos — backend auditado (G-J5), pero el servicio lee `cargos` legacy (B-16)
 - [ ] Cobertura de Dotación acepta carreras 37 y 23 sin errores — backend (G-J6) ✅; filtro por carrera verificado en front; falta el flujo completo
