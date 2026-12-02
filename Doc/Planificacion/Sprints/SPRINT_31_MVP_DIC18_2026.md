@@ -499,21 +499,40 @@ Eliminadas por no tener uso: **Incidencias** (`/incidencias`, módulo `modules/i
 Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; pestañas Desaparición y Cambios de campos (en pantalla); Iniciar concurso (solo por API); conteos con duplicados.
 
 **Checklist de Incidencias MSGC** (`/dim-incidencias`):
-- [ ] Las 5 pestañas cargan sin error y los conteos de las tarjetas coinciden con la base (hoy Bajas sin concurso muestra 4.203 por los duplicados B-22).
-- [ ] Filtros por efector y carrera en cada pestaña.
-- [ ] Paginación (siguiente/anterior) en Bajas y en Cambios de campos.
+- [x] Las 5 pestañas cargan sin error y los conteos coinciden con la base (2026-12-02: Bajas 4.203 = 2.104 puestos distintos, duplicados B-22; Puestos nuevos 54; Desaparición 0; Cambios de campos 13; Bloqueados 145).
+- [x] Filtros por efector y carrera en las 5 pestañas (2026-12-02).
+- [x] Paginación en Bajas (1/43 → 2/43). Cambios de campos tiene 13 filas, una sola página (2026-12-02).
 - [ ] "Iniciar concurso" desde la pantalla (escribe: probar con reversión).
 - [ ] "Descartar" desde la pantalla (escribe: probar con reversión).
-- [ ] Bloqueados: detalle lateral y botón copiar id.
+- [x] Bloqueados: abre el detalle lateral y está el botón copiar id (2026-12-02; no se verificó el contenido del portapapeles). Ver sospecha de fechas abajo.
 - [ ] Mensajes cuando hay menos de 2 cargas completadas.
 
 **Checklist de Importación** (`/carga-semanal`):
 - [ ] Subir un Árbol, un POU de ocupación y un POU decreto (**reemplazan tablas completas y no se revierten con los scripts de prueba: pedir OK explícito**).
-- [ ] Botón "↓ Excel" del historial.
+- [x] Botón "↓ Excel" del historial (2026-12-02: descarga un .xlsx de 42,5 MB; tarda varios segundos).
 - [ ] Rechazar una carga (la sesión queda descartada y no aplica nada).
-- [ ] Archivo inválido o mal nombrado: mensaje de error claro.
+- [x] Archivo mal nombrado o que no es Excel: mensaje claro y "Procesar" deshabilitado (2026-12-02). *Falta: Excel bien nombrado con contenido inválido (escribe).*
 - [ ] Varios archivos juntos: la revisión muestra el origen por archivo y el orden de aplicación (Bajas → Cargos → POU → Árbol).
 - [ ] Carga con 0 diferencias.
+
+**Cambio (2026-12-02):** los tres `window.confirm` de Importación (confirmar sin revisar, aprobar y aplicar, rechazar) usan ahora el modal del sistema (`useConfirm`). `tsc` y 215 tests en verde; falta verlo en pantalla (requiere una carga pendiente). El botón de descartar del **listado** del historial no pide confirmación.
+
+**Verificación en navegador (2026-12-02, solo lectura, API sobre `ep-crimson-band`):**
+
+🔴 **BLOQUEANTE PARA LA DEMO — ningún concurso se puede abrir ni trabajar (confirmado).**
+- `concursos` (legacy) tiene **0 filas**; `dim_concurso` tiene **2.046**.
+- Concursos CPH y CEETPS (pestaña legacy) muestran "Sin resultados".
+- La pestaña "Concursos dim" lista pero las filas no tienen ninguna acción.
+- Concursos MSGC → Detalle muestra "Sin concurso legacy vinculado": solo lectura y etiquetas.
+- Gestión de Concursos (`/cargos/concurso`) → "Ver" navega a `/concursos/ceetps/<id dim>/wizard` y la API legacy responde **404**: "No se encontró el concurso."
+- Causa: el wizard usa `/api/v1/concursos-cph|ceetps` y los puentes `*LegacyId` ya no existen. Opciones: (a) adelantar parte de la FASE 6 del sprint 32 (reapuntar el wizard a `dim-concursos-*`, con la brecha de endpoints documentada allí); (b) para la demo, mostrar solo listados y detalle, sin wizard, y ocultar los botones "Ver" que fallan.
+
+🔴 **CONFIRMADO — las fechas cargadas en `dim_*` están mal (código corregido, datos sin reparar).**
+- Los Excel traen las fechas como texto `DD/MM/AAAA`; `parseFecha` (`cargos-salud.ts` y `bajas-salud.ts`) usaba `new Date(texto)`, que lee `MM/DD`: con día ≤ 12 **invertía** día y mes; con día > 12 **perdía** la fecha.
+- Evidencia en laboratorio: día ≤ 12 en 89-100 % de `padron_exist`, `pou_desde`, `bajas_exist`, `puesto_hasta`, `fecha_nacimiento`; `fecha_nacimiento` solo con valor en 21.723 de 50.737 (en el Excel el 59 % tiene día > 12).
+- **Impacto probable en bajas:** `bajas_salud` solo trata como baja las filas con `CARGO_HASTA` leído, así que las bajas con día > 12 no cerraban actividad ni generaban incidencia (no verificado con un archivo de bajas original).
+- **Corregido (2026-12-02):** `procesadores/fecha.ts` compartido (DD/MM/AAAA, centinela 01/01/4000, rechaza fechas imposibles) con pruebas; verificado contra `Cargos_salud_20260913.xlsx` (49.106 filas, 0 fechas perdidas).
+- **Pendiente (decidir con Jorge):** los datos ya cargados siguen mal en laboratorio y probablemente en producción. Opciones: volver a cargar los archivos originales desde cero, o un script de reparación (solo sirve para las invertidas; las perdidas requieren el Excel). La primera carga tras el cambio mostrará muchos "modificados" en fechas.
 
 ### 2. Auditar pantallas que leen datos legacy desactualizados
 Confirmado: *Bajas → Vinculaciones* (`baja_sial_*`, última carga 17/11) y *Presentación* (`padron_snapshots`, 15/11). **Sin auditar:** Dotación, Reportes, KPIs, Personas. Ver D12.
@@ -557,27 +576,31 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 ### Estado del repositorio
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
 
-## Migración total a `dim_*` (decisión de Agustín, 2026-12-01)
+## Migración total a `dim_*` → pasa al Sprint 32
+El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisión de Agustín, 2026-12-01) están en `SPRINT_32_BD_reestructuracion_dim.md`. **No es parte del cierre del sprint 31**: primero se cierra este sprint.
 
-**Regla:** todo lo legacy se descarta y todo debe apuntar a `dim_*`. **No se borra nada de la base por ahora** (el DROP queda en las FASES 6-7 del plan de cierre, con respaldo y OK): solo se reapunta el código. El plan de limpieza vive en `SPRINT_32_BD_reestructuracion_dim.md` y `SPRINT_32_DISENO_cierre_dim.md` (el `SPRINT_38` solo cubre las tablas `ref_*` del Dotaneitor). Decisión ya tomada allí: **las jornadas de sorteo se eliminan, sin equivalente `dim_*`**; los datos históricos legacy se descartan.
+## Estado para retomar (2026-12-02)
 
-### Inventario (2026-12-01)
-- **API, módulos con mayor uso de modelos legacy:** `padron` (164 refs, lo reemplaza la Carga Semanal), `concursos-cph` (145), `bajas` (56), `concursos-ceetps` (44), `cargos` (34), `concursos` (34), `retenciones` (27), `autorizaciones` (20), `kpis` (15), `ordenes-merito` (15), `solicitudes-alta` (15), `puestos-cargo` (12).
-- **Sin modelo `dim_*` donde escribir:** `bajas`, `retenciones` (cadena de remplazantes), `comisiones` y las listas de Vencimientos. Hay que diseñar el modelo antes de mover nada (D2 y D3 pasan a ser obligatorias).
-- **Web:** `concursos-cph` (~42 llamadas) y `concursos-ceetps` (~25) apuntan a la API legacy; también `cargos`, `bajas`, `retenciones`, `padron`, `kpis`, `reportes` y `personas`. Ya están sobre `dim_*`: `dim-incidencias`, `dim-kanban`, la pestaña MSGC de Dotación.
+**Prioridad acordada:** cerrar todo el sprint 31 antes de seguir; la migración a `dim_*` queda en el sprint 32.
 
-### Orden de trabajo
-- **Fase A — Concursos CPH/CEETPS (FASE 6 del plan de cierre).** Reapuntar wizards y listados a `/api/v1/dim-concursos-*`, sacar jornadas de sorteo.
-- **Fase B — Lecturas:** Dotación (abrir en MSGC, sacar la pestaña Legacy), KPIs, Reportes, Personas sobre `dim_actividad_hechos` y `dim_carga_kpis_periodo`.
-- **Fase C — Escrituras sin modelo `dim_*`:** bajas, retenciones, comisiones (diseño primero).
-- **Fase D — Eliminar:** módulos legacy de API y web, y recién después el DROP (con respaldo, OK y viendo Neon producción).
+**Hecho el 2026-12-02**
+- Subido lo del 1/12 (N+1 del alta B-23, borrado de la API vieja `/incidencias`, suite al día, contrato de datos).
+- Checklists verificadas en navegador, solo lectura (ver marcas más arriba).
+- Importación: los tres `window.confirm` son ahora el modal del sistema (sin ver en pantalla).
+- 🔴 Corregida la lectura de fechas de Carga Semanal (`procesadores/fecha.ts`). **Los datos ya cargados siguen mal.**
+- 🔴 Confirmado que ningún concurso se puede abrir en el wizard.
 
-### Fase A — brecha del backend `dim` frente al wizard (verificado contra `*.routes.ts`)
-| | Rutas dim | Faltan (las usa el frontend hoy) |
-|---|---|---|
-| CPH | 23 | `GET :id/om-disponibles`, `GET :id/om-compatibles`, `POST :id/om/reservar|liberar|designar|rechazar`, `GET :id/candidato-om`, `GET :id/designacion-estado`, `POST importar-csv`, `POST :id/inscriptos/importar`, `POST :id/jurado/reutilizar`, `GET jurados-vigentes`, `GET ordenes-merito-vigentes`, `POST :id/examen/despublicar`, `GET deja-gestion` |
-| CEETPS | 17 | `POST :id/asignar-designado`, `GET :id/designacion/historial`, `POST :id/designacion/no-apto`, `POST :id/inscriptos/documentacion`, `POST :id/inscriptos/importar`, `PUT :id/jurado/cantidades`, `POST|DELETE :id/jurado/miembros` |
-Las rutas dim de jurado CEETPS (`POST :id/jurado`, `DELETE :id/jurado/:miembroId`) y de orden de mérito/presentados (`orden-merito/*`, `presentados/*`) existen pero el frontend no las usa todavía. Además la respuesta de dim es `DimConcurso` con `cph`/`ceetps` anidados, distinta de la forma `ConcursoCph` que esperan los componentes (hay un adaptador `dimToCph` en `useBandejaGestionDim.ts`).
+**Pendiente, en orden**
+1. Pruebas con escritura en laboratorio (**pedir OK**, foto antes y revertir): (a) subir un Cargos_salud → ver el modal → Rechazar → borrar la sesión; (b) "Descartar" e "Iniciar concurso" sobre una incidencia. Árbol/POU no (reemplazan tablas).
+2. Con Jorge: reparar o recargar las fechas (y revisar producción); qué se muestra de concursos el 18/12 (A: solo listados/detalle; B: wizard básico sobre `dim_*`; C: migración completa, no realista).
+3. Decisiones D1-D13 (en particular D2, D4, D5, D12).
+4. Menores: el descartar del listado del historial no pide confirmación; `padron.service.ts:4621` usa `prisma.solicitudAlta` (modelo inexistente); `scripts/sync-cargos-msgc/limpieza.test.ts` (5 fallas; retirar toda la herramienta, alcance sin confirmar).
+5. Despliegue: migraciones en Neon producción, rotar clave (B-14), `jorge-loyo/main` sin tocar, demo interna.
+
+**Mensaje para Jorge (sin enviar):**
+> Las fechas de Carga Semanal se leían mal (DD/MM como MM/DD) en cargos y bajas. No cargues archivos hasta tomar el arreglo, y revisemos producción: hay que decidir si se recargan los originales o se reparan los datos. Además hoy ningún concurso se puede abrir en el wizard: `concursos` está vacía y los concursos están en `dim_concurso`. Borré la API vieja `/api/v1/incidencias`.
+
+---
 
 ## Pendiente antes del cierre (18 dic)
 
