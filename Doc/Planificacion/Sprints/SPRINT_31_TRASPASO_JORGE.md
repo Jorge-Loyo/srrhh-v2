@@ -65,6 +65,13 @@ git status                                 # ¿hay trabajo sin commitear o sin s
 
 ---
 
+**Organigrama (2/12, toca archivos de Jorge):**
+- `procesadores/arbol.ts`: el reemplazo de `dim_organigrama` era sin transacción; ahora es atómico e invalida el caché de vacantes.
+- La ocupación sale de `dim_puestos` (`organigrama/conduccion.dim.ts`, nuevo), no de `cargos`/`ocupaciones`. Vacantes en laboratorio: 840 → 288.
+- `esCargoDeConduccion` se movió a `organigrama.rango.ts`.
+
+---
+
 ## 4. Lo que queda de Jorge
 
 | Tema | Qué se necesita |

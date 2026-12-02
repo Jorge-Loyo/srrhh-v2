@@ -578,6 +578,56 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 ### Estado del repositorio
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
 
+## Revisión del módulo Organigrama (2026-12-02, solo lectura, `ep-crimson-band`)
+
+**Conclusión:** funciona en pantalla, pero solo la **estructura** (nodos) sale de `dim_*`. Las personas, los cargos y las vacantes salen de las tablas legacy.
+
+**Probado en navegador:** portada con KPI de vacantes (840), árbol de HGACA con búsqueda, descarga del Excel, Nivel Central, Atención Primaria y listado de Áreas Programáticas. Sin errores de consola en lo capturado. *No probado:* carga de archivos, alta/edición de nodos, modales de persona y de vacantes, detalle de AP/CeSAC, vista Diagrama en detalle.
+
+**Origen de los datos**
+| Dato | Tabla |
+|---|---|
+| Nodos y jerarquía, selector de siglas | `dim_organigrama` (4.309 nodos, 77 siglas, 1 padre inexistente) |
+| Titulares, retenciones, vacantes del árbol y KPI, Excel, huérfanos | `cargos`, `ocupaciones`, `personas`, `codigos_registro`, `escalafones` (legacy) |
+| Nombre de hospital en el KPI | `hospitales` (legacy) |
+| Áreas Programáticas | `areas_programaticas`, `cesacs`, `unidades_fijas_apayc` |
+
+`ocupaciones` se actualizó por última vez el 19/11; `dim_actividad_hechos` el 1/12.
+
+**Diferencia medida** (comparación aproximada: mismos criterios de conducción, sin descontar cargos ocultos; fecha de fin futura = vigente)
+- De 3.893 titulares de conducción según legacy, 619 (~16 %) no coinciden con `dim_puestos`: 583 figuran en otra repartición, 33 con otra situación de revista y 3 dados de baja.
+- 649 jefaturas con JCAT en `dim_puestos` no tienen ocupación vigente en legacy.
+- **Sin validar cuál repartición es la correcta:** `cargos.codigo_repa` se reparó a mano el 27/11 y puede diferir a propósito de `dim_puestos.cod_rep`. Ejemplo para revisar con quien conoce el dato: HGACA, Nuñez, Gabriela aparece en Dept. Urgencias (40220515) y `dim_puestos` dice 40220537.
+
+**Otros hallazgos**
+1. 🔴 `procesadores/arbol.ts` hace `TRUNCATE dim_organigrama` y reinserta por lotes **sin transacción**: si un lote falla, el organigrama queda vacío o a medias. La ruta vieja `/organigrama/upload` sí usa transacción.
+2. La carga del Árbol por Carga Semanal no re-genera los cargos de conducción ni invalida el caché de vacantes (la ruta vieja sí).
+3. La carga del Árbol pisa `dim_efectores.nombre` con la descripción normalizada del primer nodo de nivel ≤ 3 de la sigla (visto en código, sin verificar el efecto en datos).
+4. Nivel Central tardó ~28 s en cargar; Atención Primaria ~11 s.
+5. Áreas Programáticas muestra 0 cargos vinculados: ningún cargo tiene `cesac_id` ni `unidad_fija_id`.
+6. 11.147 de 61.675 cargos legacy no tienen `codigo_repa` (no pueden aparecer en el árbol).
+7. 15 siglas `DGAH*` de un nodo no están en `hospitales` ni en `dim_efectores`.
+8. La pantalla muestra el valor crudo `retencion_de_cargo`.
+
+### Organigrama: resuelto el 2026-12-02 (con permiso para tocar archivos de Jorge)
+
+La tabla y los hallazgos de arriba son la foto **anterior** al arreglo.
+
+- **La diferencia del 16 % era un error de legacy:** el archivo del padrón coincide con `dim_puestos` en los casos revisados (Nuñez, Gagliardi, Bertorello, Solares, Hernandez).
+- **Ocupación desde `dim_*`** (`organigrama/conduccion.dim.ts`): nodo, situación, JCAT y vigencia salen de `dim_puestos`; las tablas legacy solo aportan por `id_sial_rol` los ids de los enlaces, código de cargo, escalafón, nombre y contacto. Árbol, Excel y KPI de vacantes usan el mismo criterio.
+- **Fechas:** se muestran las legacy cuando existen, porque las de `dim_*` siguen mal cargadas. Volver a `dim_*` cuando se recarguen.
+- **Carga del Árbol:** `TRUNCATE` + inserción en una sola transacción e invalidación del caché de vacantes.
+- Etiqueta legible "retención de cargo"; "Ver persona" deshabilitado si la persona no tiene ficha.
+
+**Efecto medido en laboratorio:** vacantes 840 → 288; HGACA 106 → 9. Tiempos: HGACA ~9 s, Nivel Central ~14 s (antes ~28), Atención Primaria ~8 s.
+
+**Pendiente**
+- Validar con quien opera el organigrama (los cambios son grandes).
+- Sigue en legacy: código de cargo de los nodos vacantes, cargos huérfanos, Áreas Programáticas (0 cargos vinculados).
+- La carga del Árbol por Carga Semanal sigue sin re-generar cargos de conducción (escribiría en legacy) y sigue pisando `dim_efectores.nombre`.
+- Los tiempos de carga siguen altos para una demo.
+- Sin probar: carga real de un Árbol (reemplaza la tabla), alta/edición de nodos.
+
 ## Migración total a `dim_*` → pasa al Sprint 32
 El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisión de Agustín, 2026-12-01) están en `SPRINT_32_BD_reestructuracion_dim.md`. **No es parte del cierre del sprint 31**: primero se cierra este sprint.
 
