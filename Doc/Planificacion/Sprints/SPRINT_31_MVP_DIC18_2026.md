@@ -578,6 +578,60 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 ### Estado del repositorio
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
 
+## Organigrama — inventario de hallazgos (estado al 2026-12-02, cierre del día)
+
+Empezar por acá. Las subsecciones de más abajo son el detalle en orden cronológico; la primera describe el estado **anterior** a los arreglos. Todo medido en laboratorio (`ep-crimson-band`); nada en producción.
+
+### Resueltos
+
+| # | Hallazgo | Solución |
+|---|---|---|
+| O-01 | Titulares, retenciones y vacantes salían de `cargos`/`ocupaciones` (sin actualizar desde el 19/11) | Salen de `dim_puestos` (`organigrama/conduccion.dim.ts`). Vacantes 840 → 288; HGACA 106 → 9 |
+| O-02 | La carga del Árbol borraba y reinsertaba sin transacción | Una sola transacción |
+| O-03 | La carga semanal no invalidaba el caché del organigrama | Se invalida al confirmar, también si falla |
+| O-04 | Texto crudo `retencion_de_cargo` | "retención de cargo" |
+| O-05 | Lentitud (Nivel Central ~28 s) | Caché compartido de 15 min, menos columnas, consultas en paralelo |
+| O-06 | El jefe de CeSAC / unidad fija salía de las tablas legacy | Mismo origen que el árbol |
+| O-07 | El buscador no encontraba por código, co-jefes ni jefes en retención | Corregido |
+| O-08 | El Diagrama dibujaba las líneas en rulo | Las filas se ubican según la altura real |
+| O-09 | Los modales de vacantes y persona no cerraban con Escape | Corregido |
+| O-10 | Nombres en minúscula en la lista de vacantes de la portada | Capitalizados |
+
+### Abiertos — necesitan a quien conozca los datos
+
+| # | Hallazgo | Detalle |
+|---|---|---|
+| O-11 | **Validar las cifras nuevas** antes del 18/12 | El cambio es grande (840 → 288). Revisar 2 o 3 hospitales |
+| O-12 | 19 jefaturas activas no se ven: su repartición no está en el árbol | 17 reparticiones, tabla más abajo |
+| O-13 | 114 personas encabezan dos o más nodos | Ej.: HGACA, el director figura además con un segundo puesto de director en la Subdirección Médica |
+| O-14 | 246 nodos con dos o más conductores activos | Máximos: Sardá 9, Fernández 6, SAME 6 |
+| O-15 | Jefaturas en retención colgando de la raíz del hospital | Ej.: HGACA, cuatro jefes de unidad. Así vienen en `dim_puestos` |
+| O-16 | El CeSAC N° 9 (AP Argerich) quedó sin jefe con el origen nuevo | Confirmar si es correcto |
+
+### Abiertos — datos o modelo
+
+| # | Hallazgo | Detalle |
+|---|---|---|
+| O-17 | Áreas Programáticas muestra 0 cargos | Ningún cargo tiene `cesac_id` ni `unidad_fija_id` |
+| O-18 | 257 de las 288 vacantes no tienen código de cargo | La carga del Árbol por Carga Semanal no genera los cargos de jefatura (hacerlo escribiría en legacy) |
+| O-19 | 72 jefaturas sin ficha de persona y 235 sin cargo en legacy | No tienen enlace; las fechas salen de `dim_*`, que están mal cargadas |
+| O-20 | Las fechas se muestran desde legacy cuando existen | Volver a `dim_*` cuando se recarguen o reparen |
+| O-21 | Un nodo con padre inexistente; 15 siglas `DGAH*` fuera de `hospitales` y `dim_efectores` | |
+| O-22 | Código de cargo de vacantes, cargos huérfanos, fichas y enlaces siguen en legacy | Sprint 32 |
+
+### Abiertos — técnicos (hablar con Jorge)
+
+| # | Hallazgo | Detalle |
+|---|---|---|
+| O-23 | La carga del Árbol pisa `dim_efectores.nombre` con la descripción normalizada del primer nodo de nivel ≤ 3 | Visto en el código; efecto en datos sin verificar |
+| O-24 | Los nodos creados a mano se pierden con la siguiente carga del Árbol | Es X-6 / D8 |
+| O-25 | La ruta vieja `POST /organigrama/upload` sigue existiendo sin pantalla | |
+| O-26 | La primera apertura sigue tardando (~12 s en local) y los árboles 4-10 s | ~170 ms de ida y vuelta por consulta desde el equipo local. Sin medir en producción. Para la demo, abrir la portada unos minutos antes |
+| O-27 | El caché no se entera de lo escrito por fuera de la API (scripts, otra instancia) | Vence a los 15 min |
+
+### Sin probar
+Carga real de un Árbol (reemplaza la tabla) · alta y edición de nodos (escriben) · detalle de CeSAC y de unidad fija · permisos con un usuario que no sea admin · producción.
+
 ## Revisión del módulo Organigrama (2026-12-02, solo lectura, `ep-crimson-band`)
 
 **Conclusión:** funciona en pantalla, pero solo la **estructura** (nodos) sale de `dim_*`. Las personas, los cargos y las vacantes salen de las tablas legacy.
@@ -648,6 +702,35 @@ En el servidor los árboles tardan 2-8 s. No se midió en producción.
 **Probado en pantalla:** modal de vacantes, Excel (198 filas, 189 ocupados, 9 sin cargo = KPI), vista Diagrama (carga plegada en la raíz; no se probó desplegarla), detalle de AP.
 
 **Visto y sin cambiar:** el modal de vacantes no se cierra con Escape; si la API se reinicia, la primera apertura vuelve a tardar.
+
+#### Revisión de pantallas y datos (2026-12-02, tarde)
+
+**Corregido:** el buscador del árbol encuentra por código de cargo, co-jefes y jefes en retención; Escape cierra los modales de vacantes y persona; nombres capitalizados en la lista de vacantes; en el Diagrama las líneas ya no se dibujan en rulo (las filas se ubican según la altura real).
+
+**Datos para revisar (solo lectura, no se cambió nada)**
+- 4.331 jefaturas activas. 114 personas encabezan dos o más nodos; 246 nodos tienen dos o más activos (3 con cinco o más: Sardá 9, Fernández 6, SAME 6).
+- 72 jefaturas sin ficha de persona y 235 sin cargo en las tablas legacy (sin enlace).
+- **Jefaturas que no se ven** porque su repartición no está en `dim_organigrama` (Árbol más viejo o incompleto respecto del padrón):
+
+| Repartición | Efector | Descripción en el padrón | Personas | Puestos |
+|---|---|---|---|---|
+| 20401112 | DGCOECSSP | sgo gestion de registros del sistema de salud | 1 | subgerente operativo |
+| 20570052 | SSASS | sgo mantenimiento y obras | 1 | subgerente operativo |
+| 40010042 | UAIMS | sgo soporte de auditoria | 1 | subgerente operativo |
+| 40010047 | UAIMS | sgo soporte de auditoria ii | 1 | subgerente operativo |
+| 40010076 | DGACSA | sgo gestion de inventario y distribucion | 1 | subgerente operativo |
+| 40010103 | UPECSJ | upe competencias sanitarias jurisdiccionales | 1 | nivel equivalente subsecretario |
+| 40010106 | DGCOECSSP | sgo procesos de soporte del sistema de salud | 1 | subgerente operativo |
+| 40010181 | DGCTF | sgo equipamiento  medico de imagagenes, medico quirurgico y de los cuidados criticos | 1 | subgerente operativo |
+| 40010240 | DGATP | sgo atencion integral de adicciones a drogas y alcohol | 1 | subgerente operativo |
+| 40010350 | UPETDESRHCE | sgo implementacion y capacitacion en sistemas de informacion | 1 | subgerente operativo |
+| 40015110 | DGSISAN | sgo diseno de sistemas de informacion en salud | 1 | subgerente operativo |
+| 40040220 | URO | sgo odontologica | 2 | subgerente operativo |
+| 40070210 | DGADCYP | sgo planificacion y seguimiento de gestion | 1 | subgerente operativo |
+| 40100210 | DGAYDRH | sgo administracion de concursos de las carreras de enfermeria, tecnicos de la salud y administrativa | 1 | subgerente operativo |
+| 40200000 | DGESAME | dg sistema de atencion medica de emergencia (same) | 2 | director general, director (01) |
+| 40293101 | HGNPE | div area programatica | 1 | jefe division (04) |
+| 40296806 | HNJTB | UNID Guardería | 1 | jefe unidad (05) |
 
 ## Migración total a `dim_*` → pasa al Sprint 32
 El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisión de Agustín, 2026-12-01) están en `SPRINT_32_BD_reestructuracion_dim.md`. **No es parte del cierre del sprint 31**: primero se cierra este sprint.

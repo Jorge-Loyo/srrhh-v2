@@ -72,6 +72,10 @@ git status                                 # ¿hay trabajo sin commitear o sin s
 
 ---
 
+**Inventario del organigrama:** `SPRINT_31_MVP_DIC18_2026.md`, sección "Organigrama — inventario de hallazgos" (O-01 a O-27). Para Jorge: **O-12, O-17, O-18, O-23, O-24, O-25** y probar una carga real de Árbol. O-12 y O-21 se revisan contra el archivo del Árbol.
+
+---
+
 ## 4. Lo que queda de Jorge
 
 | Tema | Qué se necesita |
@@ -104,8 +108,8 @@ git status                                 # ¿hay trabajo sin commitear o sin s
 
 ## 6. Estado de las pruebas
 
-- Frontend (2/12): `tsc` sin errores, 215 tests en verde.
-- API (última corrida documentada, 1/12): queda en rojo `scripts/sync-cargos-msgc/limpieza.test.ts` (5 tests). La herramienta no conoce las tablas `dim_*` y **borra datos**: no ejecutarla. Falta decidir si se archiva.
+- Frontend (2/12, tarde): `tsc` sin errores, 221 tests en verde.
+- API (2/12, tarde): 1.653 en verde; queda en rojo `scripts/sync-cargos-msgc/limpieza.test.ts` (5 tests). La herramienta no conoce las tablas `dim_*` y **borra datos**: no ejecutarla. Falta decidir si se archiva.
 - `padron.service.ts:4621` llama a `prisma.solicitudAlta`, modelo que ya no existe.
 - Sin probar con escritura: "Descartar" e "Iniciar concurso" desde la pantalla de incidencias, y rechazar una carga.
 
@@ -126,3 +130,6 @@ La IA de Agustín lee esta sección al retomar. Completar con Jorge; no suponer 
 | 7 | ¿Se borran las copias de B-22? | |
 | 8 | ¿Cuándo usa el laboratorio? ¿Podemos hacer pruebas con escritura y revertir? | |
 | 9 | Diferencias encontradas entre este documento y el código | |
+| 10 | Organigrama: ¿el Árbol más reciente incluye las 17 reparticiones de O-12? | |
+| 11 | Organigrama: ¿de dónde sale el vínculo cargo ↔ CeSAC / unidad fija (O-17)? | |
+| 12 | Organigrama: ¿está bien que la carga del Árbol pise el nombre de los efectores (O-23)? | |
