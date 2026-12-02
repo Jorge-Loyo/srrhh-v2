@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const codigoRegistro = { findUnique: vi.fn() }
 const dimGestionables = { findUnique: vi.fn() }
-const dimCargos = { findFirst: vi.fn(), findMany: vi.fn() }
+const dimCargos = { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() }
 const dimConcurso = { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), createManyAndReturn: vi.fn() }
 const dimConcursoCph = { create: vi.fn(), createMany: vi.fn() }
 const dimConcursoCeetps = { create: vi.fn(), createMany: vi.fn() }
@@ -37,6 +37,7 @@ beforeEach(() => {
   codigoRegistro.findUnique.mockResolvedValue({ codigo: '37' })
   dimGestionables.findUnique.mockResolvedValue({ tipoConcurso: 'CPH' })
   dimCargos.findFirst.mockResolvedValue(null)
+  dimCargos.findUnique.mockResolvedValue(null)
   dimConcurso.findFirst.mockResolvedValue(null)
   dimConcurso.create.mockResolvedValue({ id: 99 })
   dimCargos.findMany.mockResolvedValue([])
@@ -95,7 +96,7 @@ describe('crearDimConcursoDesdeBaja', () => {
     dimGestionables.findUnique.mockResolvedValue({ tipoConcurso: 'CEETPS' })
     await crearDimConcursoDesdeBaja(tx as never, datosBase)
     expect(dimConcurso.create.mock.calls[0][0].data.tipo).toBe('ceetps')
-    expect(dimConcursoCeetps.create).toHaveBeenCalledWith({ data: { concursoId: 99, fechaBaja: null } })
+    expect(dimConcursoCeetps.create).toHaveBeenCalledWith({ data: { concursoId: 99, fechaBaja: undefined } })
     expect(dimConcursoCph.create).not.toHaveBeenCalled()
   })
 
