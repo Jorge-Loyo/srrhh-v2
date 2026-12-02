@@ -1488,6 +1488,9 @@ export interface KpiBajas {
 export interface PersonaFilters {
   search?: string
   activo?: boolean
+  // Ids de catálogo dim_*: hospitalId = dim_efectores.sigla, escalafonId = nombre del
+  // escalafón (dim_carreras.escalafon), codigoRegistroId = dim_carreras.codigo_registro,
+  // puestoCargoId = dim_tipos_cargos.id, especialidadPuestoId = dim_especialidades.id.
   hospitalId?: string
   escalafonId?: string
   // S25: código de registro puntual dentro del escalafón (ej. CPH → 22 ó 37).
@@ -1950,6 +1953,9 @@ export interface PersonaDetail extends Persona {
     hospital: Pick<Hospital, 'id' | 'sigla' | 'nombre'>
     concurso: { id: string; fechaVacante: string }
   })[]
+  // Concursos CEETPS donde fue designada (dim_concurso_ceetps.designado_ref_cuil).
+  // Mismo shape que `concursosCphDesignado`; `fechaResolucion` viene null (CEETPS no la guarda).
+  concursosCeetpsDesignado?: PersonaDetail['concursosCphDesignado']
 }
 
 // Devuelto por GET /api/v1/cargos/:id — `hospital`/`escalafon`/`codigoRegistro`

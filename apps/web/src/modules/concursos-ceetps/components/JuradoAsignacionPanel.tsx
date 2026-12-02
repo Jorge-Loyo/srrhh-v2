@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { MiembroJuradoCeetpsDto } from '@srrhh/types'
-import { usePersonas } from '@/modules/personas/hooks/usePersonas'
+import { usePersonas, useCatalogoFiltrosPersonas } from '@/modules/personas/hooks/usePersonas'
 import {
-  FiltrosCatalogo,
+  FiltrosCatalogoView,
   type FiltrosCatalogoValores,
 } from '@/shared/components/filtros/FiltrosCatalogo'
 import { useDebounce } from '@/shared/hooks/useDebounce'
@@ -74,6 +74,8 @@ export function JuradoAsignacionPanel({
   // ── Paso 2: búsqueda de personas con cargo vigente ──
   const [busqueda, setBusqueda] = useState('')
   const [filtros, setFiltros] = useState<FiltrosCatalogoValores>(FILTROS_VACIOS)
+  // Los filtros de /personas usan los ids de catálogo dim_* (ver usePersonasCatalogos).
+  const catalogoFiltros = useCatalogoFiltrosPersonas(filtros)
   const busquedaDebounced = useDebounce(busqueda.trim(), 300)
   const hayCriterio = busquedaDebounced.length >= 2 || Object.values(filtros).some((v) => v !== '')
   const { data: resultados, isFetching } = usePersonas({
@@ -245,9 +247,10 @@ export function JuradoAsignacionPanel({
                 placeholder="CUIL, DNI o apellido y nombre"
                 className="input h-10 w-full"
               />
-              <FiltrosCatalogo
+              <FiltrosCatalogoView
                 valores={filtros}
                 onChange={(cambios) => setFiltros((f) => ({ ...f, ...cambios }))}
+                catalogo={catalogoFiltros}
                 mostrarModalidad={false}
               />
               {!hayCriterio ? (

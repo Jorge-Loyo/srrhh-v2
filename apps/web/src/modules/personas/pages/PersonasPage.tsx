@@ -4,7 +4,6 @@ import type { PaginatedResponse, PersonaListItem, PersonaFilters } from '@srrhh/
 import { apiClient } from '@/shared/lib/api-client'
 import { downloadExcel, fetchAllPages } from '@/shared/lib/exportExcel'
 import { useDebounce } from '@/shared/hooks/useDebounce'
-import { useHospitales, useEscalafones, useCodigosRegistro, usePuestosCargoNormalizados, useEspecialidadesDePuestoId } from '@/shared/hooks/useCatalogos'
 import type { FiltrosCatalogoValores } from '@/shared/components/filtros/FiltrosCatalogo'
 import {
   FiltrosCatalogoUniones,
@@ -13,7 +12,7 @@ import {
 } from '@/shared/components/filtros/FiltrosCatalogoUniones'
 import { escalafonLabel } from '@/shared/lib/escalafonLabel'
 import { capitalizar } from '@/shared/lib/utils'
-import { usePersonas } from '../hooks/usePersonas'
+import { usePersonas, usePersonasCatalogos, useCatalogoFiltrosPersonas } from '../hooks/usePersonas'
 
 const LIMIT = 50
 
@@ -84,20 +83,16 @@ export function PersonasPage() {
   }
 
   const { data, isLoading, isFetching, isError } = usePersonas(filters)
-  // Hooks de catálogo — el componente FiltrosCatalogo maneja los selectores;
-  // acá se leen (de la MISMA cache de TanStack Query, sin request extra) solo
-  // para resolver los labels de los chips de filtros activos.
-  const { data: hospitales } = useHospitales()
-  const { data: escalafones } = useEscalafones(true)
-  const { data: codigosRegistro } = useCodigosRegistro()
-  const { data: puestosCatalogo } = usePuestosCargoNormalizados(
-    escalafonId || undefined,
-    modalidad || undefined,
-  )
-  const puestos = puestosCatalogo ?? []
-  const puestoSeleccionado = puestos.find((p) => p.id === puestoCargoId)
-  const { data: especialidadesPuesto } = useEspecialidadesDePuestoId(puestoCargoId || undefined)
-  const especialidadesDelPuesto = especialidadesPuesto ?? []
+  // Catálogos de los filtros: salen de dim_* (GET /api/v1/personas/catalogos).
+  // FiltrosCatalogoUniones pinta la cascada con este catálogo; acá se leen (misma
+  // cache de TanStack Query) para resolver los labels de los chips de filtros activos.
+  const { data: catalogosDim } = usePersonasCatalogos()
+  const hospitales = catalogosDim?.hospitales
+  const escalafones = catalogosDim?.escalafones
+  const codigosRegistro = catalogosDim?.codigosRegistro
+  const catalogoFiltros = useCatalogoFiltrosPersonas({ escalafonId, codigoRegistroId, puestoCargoId })
+  const puestoSeleccionado = catalogoFiltros.puestos.find((p) => p.id === puestoCargoId)
+  const especialidadesDelPuesto = catalogoFiltros.especialidades
 
   // S21: sincroniza los cambios del componente FiltrosCatalogo con la URL,
   // reseteando la página. El componente ya emite el reseteo de la cascada
@@ -258,6 +253,7 @@ export function PersonasPage() {
             onAgregarUnion={agregarUnion}
             onQuitarGrupo={quitarGrupo}
             mostrarModalidad={false}
+            catalogo={catalogoFiltros}
           />
           <button
             type="button"

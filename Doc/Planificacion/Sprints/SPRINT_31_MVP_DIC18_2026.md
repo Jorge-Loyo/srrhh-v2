@@ -517,6 +517,7 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 | Reparación de datos en laboratorio (2/12) | B-12 (2.099 incidencias duplicadas), B-15 (30 cargos con vocabulario distinto), B-19 (15.832 fechas de baja); respaldos en `.agents/backups/` | `a9933c2` |
 | Limpieza del repo (1–2/12) | Borrados 120 scripts de diagnóstico y de arreglos ya ejecutados, `backups/` (1,2 GB) y los `inspect_*.py` de `Doc/Referencias` | `402b829`, `2e3b339`, `8aca4bb` |
 | Encabezado (2/12) | "Dirección General de Administración y Desarrollo de Recursos Humanos" y sigla DGAYDRH en el menú y el login | `cf6dfe4` |
+| Personas sobre `dim_*` (2/12) | `/personas` (lista, detalle, roles SIAL, bajas SIAL) lee solo `dim_personas`, `dim_puestos`, `dim_cargos` y `dim_actividad_hechos`; el id de la persona pasa a ser el **CUIL**. Mismo aspecto. Detalle y mapeo campo por campo: `.agents/tasks/personas-dim/notes.md` | — |
 
 ---
 
@@ -562,6 +563,10 @@ Decisión de Jorge (2026-12-01): Retenciones pasa entero a `dim_*` y reemplaza l
 
 La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal con Cargos_salud y el CUIL aparece en la sigla destino.
 
+### Personas sobre `dim_*` (2/12, rama `personas-dim`)
+- **Contrato:** `GET /api/v1/personas`, `/:id`, `/:id/sial-roles` y `/:id/bajas-sial` usan el **CUIL** como `id` (un id que no sea de 11 dígitos o que no exista devuelve 404). Los filtros de catálogo mandan ids dim: `hospitalId` = sigla del efector, `escalafonId` = nombre del escalafón, `codigoRegistroId` = código de registro, `puestoCargoId` = `dim_tipos_cargos.id`, `especialidadPuestoId` = `dim_especialidades.id`. Endpoint nuevo `GET /api/v1/personas/catalogos` con esos catálogos.
+- **Archivos web tocados (10 + tipos):** `personas/pages/PersonasPage.tsx`, `personas/pages/PersonaDetailPanel.tsx`, `personas/hooks/usePersonas.ts`; `shared/components/filtros/FiltrosCatalogo.tsx` (se separó `FiltrosCatalogoView`, sin hooks; el resto de los módulos sigue igual) y `FiltrosCatalogoUniones.tsx` (prop opcional `catalogo`); `cargos/pages/CargoDetailPanel.tsx` y `organigrama/components/PersonaModal.tsx` (links a `/personas/:cuil`); `concursos-ceetps/components/JuradoAsignacionPanel.tsx`, `concursos-ceetps/pages/ConcursoCeetpsWizard.tsx` y `concursos-cph/pages/ConcursoCphWizard.tsx` (tipos y filtros); `packages/types/src/index.ts` (`concursosCeetpsDesignado`).
+- **Qué se nota:** los botones de comisión del detalle se ocultan y el panel de cadena de mando no trae datos para el CUIL. Los wizards CPH/CEETPS y la asignación de jurado CEETPS siguen sin poder designar (esperan el uuid legacy de la persona).
 ### Qué te queda / qué conviene revisar
 
 - **G-A2 Transferencias:** la pantalla ya está conectada. **Verificado en laboratorio (2026-12-01):** declarar una transferencia (CUIL ficticio), verla en la tabla con "Sin padrón — esperando" y eliminarla con ×; laboratorio quedó idéntico (detector de tablas `[]`). Falta probar declarar → carga semanal con el CUIL → "apareció en padrón" → confirmar (crea cargo): necesita subir un archivo cargos-salud con una persona real y revertir la sesión. Las transferencias guardadas en `localStorage` (`srrhh_transferencias`) no se migran.

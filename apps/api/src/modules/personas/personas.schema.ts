@@ -8,14 +8,14 @@ import { z } from 'zod'
 // `grupos` abajo. Todos los campos opcionales: un grupo puede filtrar solo por
 // escalafón, o por escalafón+puesto, etc.
 export const grupoCatalogoSchema = z.object({
-  hospitalId: z.string().uuid().optional(),
-  escalafonId: z.string().uuid().optional(),
+  hospitalId: z.string().trim().min(1).optional(),
+  escalafonId: z.string().trim().min(1).optional(),
   // S25: código de registro puntual del escalafón (ej. CPH → 22 ó 37). Acota
   // dentro del escalafón ya elegido.
-  codigoRegistroId: z.string().uuid().optional(),
+  codigoRegistroId: z.string().trim().min(1).optional(),
   modalidad: z.enum(['pof', 'pou', 'ambos']).optional(),
-  puestoCargoId: z.string().uuid().optional(),
-  especialidadPuestoId: z.string().uuid().optional(),
+  puestoCargoId: z.string().trim().min(1).optional(),
+  especialidadPuestoId: z.string().trim().min(1).optional(),
 })
 
 export type GrupoCatalogo = z.infer<typeof grupoCatalogoSchema>
@@ -51,15 +51,15 @@ export const personasQuerySchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
-  hospitalId: z.string().uuid().optional(),
-  escalafonId: z.string().uuid().optional(),
+  hospitalId: z.string().trim().min(1).optional(),
+  escalafonId: z.string().trim().min(1).optional(),
   // S25: código de registro puntual del escalafón (cascada escalafón→cod. registro).
-  codigoRegistroId: z.string().uuid().optional(),
+  codigoRegistroId: z.string().trim().min(1).optional(),
   // S21: modalidad del cargo (POF/POU) — cascada escalafón→modalidad→puesto.
   modalidad: z.enum(['pof', 'pou', 'ambos']).optional(),
   // S20-7: puesto/especialidad filtran por FK real al catálogo.
-  puestoCargoId: z.string().uuid().optional(),
-  especialidadPuestoId: z.string().uuid().optional(),
+  puestoCargoId: z.string().trim().min(1).optional(),
+  especialidadPuestoId: z.string().trim().min(1).optional(),
   idSial: z.string().trim().min(1).optional(),
   // Solo jefes: personas con una ocupación vigente de jefatura. Mismo patrón
   // enum→boolean que `activo` (z.coerce.boolean no sirve para 'false').

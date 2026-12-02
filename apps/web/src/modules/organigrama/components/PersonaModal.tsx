@@ -60,6 +60,9 @@ export default function PersonaModal({ open, onClose, data }: Props) {
   const edad = calcAnios(persona.fechaNacimiento)
   const antiguedad = calcAnios(persona.antiguedadDesde)
   const idSialCorto = persona.idSialRol ? persona.idSialRol.split('-').slice(0, 2).join('-') : null
+  // Personas se identifica por CUIL (dim_personas): 11 dígitos sin guiones.
+  const cuilDigitos = String(persona.cuil ?? '').replace(/\D/g, '')
+  const cuilPersona = cuilDigitos.length === 11 ? cuilDigitos : null
   const go = (path: string) => { onClose(); navigate(path) }
 
   return (
@@ -172,9 +175,9 @@ export default function PersonaModal({ open, onClose, data }: Props) {
           {/* ── Botones ── */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
-              onClick={() => persona.personaId && go(`/personas/${persona.personaId}`)}
-              disabled={!persona.personaId}
-              title={persona.personaId ? undefined : 'La persona todavía no tiene ficha en el sistema'}
+              onClick={() => cuilPersona && go(`/personas/${cuilPersona}`)}
+              disabled={!cuilPersona}
+              title={cuilPersona ? undefined : 'La persona todavía no tiene ficha en el sistema'}
               className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <IdentificationIcon className="w-4 h-4" />

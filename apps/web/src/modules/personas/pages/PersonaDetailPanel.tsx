@@ -3,8 +3,6 @@ import { CadenaMandoPanel } from '@/modules/cadena-mando/CadenaMandoPanel'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import type { OcupacionConCargo, PersonaDetail } from '@srrhh/types'
 import { usePersona, usePersonaBajasSial } from '../hooks/usePersonas'
-import { useAuth } from '../../auth/hooks/useAuth'
-import { can } from '../../../shared/lib/can'
 import { ComisionModal } from '../../comisiones/components/ComisionModal'
 import { useFinComision } from '../../comisiones/hooks/useComisiones'
 import { capitalizarEtiqueta } from '@/shared/lib/utils'
@@ -55,8 +53,9 @@ export function PersonaDetailPanel() {
   const volverHref = fromParams ? `/personas?${fromParams}` : '/personas'
   const { data: persona, isLoading, isError } = usePersona(id)
   const { data: bajasSial = [] } = usePersonaBajasSial(id)
-  const { user } = useAuth()
-  const puedeComision = can(user, 'retenciones', 'crear')
+  // Registrar/finalizar comisión operan sobre ocupaciones legacy: con el detalle
+  // sobre dim_* (ocupación = fila de dim_actividad_hechos) no aplican en esta pantalla.
+  const puedeComision = false
   const finComision = useFinComision()
   const [comisionando, setComisionando] = useState<{ ocupacionId: string; cargo: string } | null>(null)
   const [comisionError, setComisionError] = useState('')
@@ -65,7 +64,7 @@ export function PersonaDetailPanel() {
   if (isError || !persona) return <p className="text-sm text-danger p-6">No se pudo cargar la persona.</p>
 
   const p = persona as PersonaDetail
-
+  const concursosCeetps = p.concursosCeetpsDesignado ?? []
   const edad = calcEdad(p.fechaNacimiento)
   const fechaNac = formatFecha(p.fechaNacimiento)
   const ocupacionesVisibles = filtrarDuplicados(p.ocupaciones).sort((a, b) => {
@@ -287,9 +286,11 @@ export function PersonaDetailPanel() {
                           Finalizar comisión
                         </button>
                       )}
-                      <Link to={`/cargos/${o.cargo.id}`} className="btn-outline text-xs">
-                        Ver cargo
-                      </Link>
+                      {o.cargo.codigo && (
+                        <Link to={`/cargos/${o.cargo.id}`} className="btn-outline text-xs">
+                          Ver cargo
+                        </Link>
+                      )}
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-x-6 gap-y-3 text-sm">
@@ -477,6 +478,51 @@ export function PersonaDetailPanel() {
                     <td className="px-4 py-2.5 text-xs text-gray-500">{formatFecha(cc.fechaResolucion) ?? '—'}</td>
                     <td className="px-4 py-2.5">
                       <Link to={`/concursos/cph/${cc.id}/wizard`} className="btn-outline text-xs">Ver</Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* Concursos CEETPS donde fue designada */}
+      {concursosCeetps.length > 0 && (
+        <CollapsibleSection
+          label="Concursos CEETPS"
+          title={`Concursos como persona designada (${concursosCeetps.length})`}
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-gray-500 text-left text-xs uppercase tracking-wide border-b border-gray-100">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Hospital</th>
+                  <th className="px-4 py-3 font-semibold">Cargo</th>
+                  <th className="px-4 py-3 font-semibold">Puesto</th>
+                  <th className="px-4 py-3 font-semibold">Estado</th>
+                  <th className="px-4 py-3 font-semibold">Resolución</th>
+                  <th className="px-4 py-3 font-semibold">Fecha resolución</th>
+                  <th className="px-4 py-3 font-semibold"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {concursosCeetps.map((cc) => (
+                  <tr key={cc.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-2.5 text-xs text-gray-700 font-medium">{cc.hospital.sigla}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-gray-600">{cc.cargo.codigo ?? '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-gray-600">{cc.cargo.literalPuesto ?? '—'}</td>
+                    <td className="px-4 py-2.5">
+                      <span className={`badge-${
+                        cc.estado === 'finalizado' ? 'success' :
+                        cc.estado === 'activo' ? 'info' :
+                        (cc.estado === 'suspendido' && cc.subEstado === 'q-desierto') ? 'default' : 'amber'
+                      } text-xs`}>{cc.estado}</span>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-gray-600">{cc.resolucionDesignacion ?? '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-gray-500">{formatFecha(cc.fechaResolucion) ?? '—'}</td>
+                    <td className="px-4 py-2.5">
+                      <Link to={`/concursos/ceetps/${cc.id}`} className="btn-outline text-xs">Ver</Link>
                     </td>
                   </tr>
                 ))}

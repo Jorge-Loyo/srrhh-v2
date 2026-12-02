@@ -1,4 +1,4 @@
-import type { PuestoCatalogoEspecialidad } from '@srrhh/types'
+import type { CodigoRegistro, Escalafon, Hospital, PuestoCatalogoEspecialidad } from '@srrhh/types'
 import {
   useHospitales,
   useEscalafones,
@@ -48,16 +48,8 @@ interface FiltrosCatalogoProps {
 // - Es un componente CONTROLADO: no maneja su propio estado, recibe `valores`
 //   y emite `onChange` con los cambios (la página los sincroniza con la URL).
 //   Al cambiar un nivel superior, resetea los inferiores vía `onChange`.
-export function FiltrosCatalogo({
-  valores,
-  onChange,
-  mostrarReparticion = true,
-  mostrarEspecialidad = true,
-  mostrarModalidad = true,
-  className,
-}: FiltrosCatalogoProps) {
-  const { reparticionId, escalafonId, codigoRegistroId, modalidad, puestoCargoId, especialidadPuestoId } = valores
-
+export function FiltrosCatalogo(props: FiltrosCatalogoProps) {
+  const { escalafonId, modalidad, puestoCargoId } = props.valores
   const { data: hospitales } = useHospitales()
   // paraNuevaAlta=true → escalafones del catálogo (se llenan sin padrón).
   const { data: escalafones } = useEscalafones(true)
@@ -70,13 +62,52 @@ export function FiltrosCatalogo({
     escalafonId || undefined,
     modalidad || undefined,
   )
-  const puestosLista = sinPuestoSinEspecificar(puestos ?? [])
   // Especialidades del puesto EXACTO por id (no por nombre): evita el bug de
   // puestos homónimos donde el filtro por especialidad no coincidía.
   const { data: especialidades } = useEspecialidadesDePuestoId(puestoCargoId || undefined)
-  const especialidadesLista: PuestoCatalogoEspecialidad[] = especialidades ?? []
+  return (
+    <FiltrosCatalogoView
+      {...props}
+      catalogo={{
+        hospitales: hospitales ?? [],
+        escalafones: escalafones ?? [],
+        codigosRegistro: codigosRegistro ?? [],
+        puestos: puestos ?? [],
+        especialidades: especialidades ?? [],
+      }}
+    />
+  )
+}
 
-  const escalafonesOrdenados = [...(escalafones ?? [])].sort((a, b) =>
+// Datos que pinta la cascada (ya filtrados: `puestos` por escalafón/modalidad y
+// `especialidades` por puesto). Los provee el wrapper de arriba (catálogo legacy)
+// o la pantalla de Personas (catálogo dim_*, ver usePersonasCatalogos).
+export interface CatalogoFiltros {
+  hospitales: Pick<Hospital, 'id' | 'sigla' | 'nombre'>[]
+  escalafones: Escalafon[]
+  codigosRegistro: CodigoRegistro[]
+  puestos: { id: string; nombre: string }[]
+  especialidades: PuestoCatalogoEspecialidad[]
+}
+
+// Vista presentacional de la cascada (sin hooks): mismo JSX para cualquier
+// fuente de catálogo.
+export function FiltrosCatalogoView({
+  valores,
+  onChange,
+  catalogo,
+  mostrarReparticion = true,
+  mostrarEspecialidad = true,
+  mostrarModalidad = true,
+  className,
+}: FiltrosCatalogoProps & { catalogo: CatalogoFiltros }) {
+  const { reparticionId, escalafonId, codigoRegistroId, modalidad, puestoCargoId, especialidadPuestoId } = valores
+  const hospitales = catalogo.hospitales
+  const escalafones = catalogo.escalafones
+  const codigosRegistro = catalogo.codigosRegistro
+  const puestosLista = sinPuestoSinEspecificar(catalogo.puestos)
+  const especialidadesLista = catalogo.especialidades
+  const escalafonesOrdenados = [...escalafones].sort((a, b) =>
     escalafonLabel(a.nombre).localeCompare(escalafonLabel(b.nombre), 'es'),
   )
 
@@ -85,12 +116,12 @@ export function FiltrosCatalogo({
     onChange({ escalafonId: id, codigoRegistroId: '', modalidad: '', puestoCargoId: '', especialidadPuestoId: '' })
   // La CPH se elige ya por código de registro (22 ó 37): value `cr:{id}`.
   const crDeCarrera = codigoRegistroId
-    ? (codigosRegistro ?? []).find((cr) => cr.id === codigoRegistroId && cr.escalafonId === escalafonId)
+    ? codigosRegistro.find((cr) => cr.id === codigoRegistroId && cr.escalafonId === escalafonId)
     : undefined
   const carreraSeleccionada = !escalafonId ? [] : crDeCarrera ? [`cr:${crDeCarrera.id}`] : [escalafonId]
   const elegirCarrera = (v: string) => {
     if (v.startsWith('cr:')) {
-      const cr = (codigosRegistro ?? []).find((x) => x.id === v.slice(3))
+      const cr = codigosRegistro.find((x) => x.id === v.slice(3))
       if (cr) {
         onChange({ escalafonId: cr.escalafonId, codigoRegistroId: cr.id, modalidad: '', puestoCargoId: '', especialidadPuestoId: '' })
         return
@@ -115,7 +146,7 @@ export function FiltrosCatalogo({
           className={selectCls}
         >
           <option value="">Todas las reparticiones</option>
-          {hospitales?.map((h) => (
+          {hospitales.map((h) => (
             <option key={h.id} value={h.id}>
               {hospitalLabel(h)}
             </option>
@@ -127,7 +158,7 @@ export function FiltrosCatalogo({
         <ComboBuscable
           modo="unico"
           label="" anchoAuto
-          options={opcionesCarreraConCodigosSeparados(escalafones ?? [], codigosRegistro ?? [])}
+          options={opcionesCarreraConCodigosSeparados(escalafones, codigosRegistro)}
           selected={carreraSeleccionada}
           onChange={(v) => elegirCarrera(v[0] ?? '')}
           placeholder="Todas las carreras"

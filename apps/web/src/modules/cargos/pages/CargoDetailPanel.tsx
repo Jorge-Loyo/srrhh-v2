@@ -182,7 +182,7 @@ export function CargoDetailPanel() {
                 <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${persona.activo ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600'}`}>
                   {persona.activo ? 'Activo' : 'Inactivo'}
                 </span>
-                <Link to={`/personas/${persona.id}`} className="btn-outline text-xs">
+                <Link to={`/personas/${persona.cuil}`} className="btn-outline text-xs">
                   Ver persona
                 </Link>
               </div>
@@ -298,7 +298,7 @@ export function CargoDetailPanel() {
                   <td className="px-4 py-3 text-gray-500 text-xs">{c.eeBaja ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-700">
                     {c.personaDesignada
-                      ? <Link to={`/personas/${c.personaDesignada.id}`} className="text-secondary hover:underline text-xs">{c.personaDesignada.apellidoNombre}</Link>
+                      ? <Link to={`/personas/${c.personaDesignada.cuil}`} className="text-secondary hover:underline text-xs">{c.personaDesignada.apellidoNombre}</Link>
                       : <span className="text-gray-400 text-xs">—</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{fechaCorta(c.concurso.fechaVacante)}</td>
@@ -346,7 +346,7 @@ export function CargoDetailPanel() {
                   <td className="px-4 py-3 text-gray-500 text-xs">{c.puestoSolicitado ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-700">
                     {c.personaDesignada
-                      ? <Link to={`/personas/${c.personaDesignada.id}`} className="text-secondary hover:underline text-xs">{c.personaDesignada.apellidoNombre}</Link>
+                      ? <Link to={`/personas/${c.personaDesignada.cuil}`} className="text-secondary hover:underline text-xs">{c.personaDesignada.apellidoNombre}</Link>
                       : <span className="text-gray-400 text-xs">—</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{fechaCorta(c.concurso.fechaVacante)}</td>
@@ -391,7 +391,7 @@ export function CargoDetailPanel() {
                   <td className="px-4 py-3 text-gray-500">{fechaCorta(h.hasta)}</td>
                   <td className="px-4 py-3 text-gray-500">{h.situacionRevista ?? '—'}</td>
                   <td className="px-4 py-3 text-right">
-                    <Link to={`/personas/${h.persona.id}`} className="btn-outline">
+                    <Link to={`/personas/${h.persona.cuil}`} className="btn-outline">
                       Ver
                     </Link>
                   </td>

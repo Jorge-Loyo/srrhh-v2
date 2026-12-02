@@ -1,4 +1,9 @@
-import { FiltrosCatalogo, type FiltrosCatalogoValores } from './FiltrosCatalogo'
+import {
+  FiltrosCatalogo,
+  FiltrosCatalogoView,
+  type CatalogoFiltros,
+  type FiltrosCatalogoValores,
+} from './FiltrosCatalogo'
 import { capitalizar } from '@/shared/lib/utils'
 
 // S21: un grupo de la cascada de catálogo, con los IDs que van al backend y un
@@ -73,6 +78,8 @@ interface Props {
   mostrarReparticion?: boolean
   mostrarEspecialidad?: boolean
   mostrarModalidad?: boolean
+  // Catálogo ya resuelto (ej. dim_* en Personas). Sin esto se usa el catálogo legacy.
+  catalogo?: CatalogoFiltros
 }
 
 // S21: cascada de catálogo + UNIONES (OR). Debajo de la cascada muestra un
@@ -88,19 +95,31 @@ export function FiltrosCatalogoUniones({
   mostrarReparticion = true,
   mostrarEspecialidad = true,
   mostrarModalidad = true,
+  catalogo,
 }: Props) {
   const puedeAgregar = grupoTieneFiltro(valores)
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <FiltrosCatalogo
-          valores={valores}
-          onChange={onChange}
-          mostrarReparticion={mostrarReparticion}
-          mostrarEspecialidad={mostrarEspecialidad}
-          mostrarModalidad={mostrarModalidad}
-        />
+        {catalogo ? (
+          <FiltrosCatalogoView
+            valores={valores}
+            onChange={onChange}
+            catalogo={catalogo}
+            mostrarReparticion={mostrarReparticion}
+            mostrarEspecialidad={mostrarEspecialidad}
+            mostrarModalidad={mostrarModalidad}
+          />
+        ) : (
+          <FiltrosCatalogo
+            valores={valores}
+            onChange={onChange}
+            mostrarReparticion={mostrarReparticion}
+            mostrarEspecialidad={mostrarEspecialidad}
+            mostrarModalidad={mostrarModalidad}
+          />
+        )}
         <button
           type="button"
           onClick={onAgregarUnion}

@@ -6,6 +6,7 @@ import {
   getPersonaByIdService,
   getPersonaBajasSialService,
   getPersonaSialRolesService,
+  getPersonasCatalogosService,
 } from './personas.service.js'
 
 export async function personasRoutes(app: FastifyInstance) {
@@ -15,6 +16,12 @@ export async function personasRoutes(app: FastifyInstance) {
     const query = personasQuerySchema.parse(request.query)
     const result = await listPersonasService(query)
     return reply.send(result)
+  })
+
+  // Catálogos de los filtros (dim_*). ANTES de '/:id' para que no lo capture.
+  app.get('/catalogos', async (_request, reply) => {
+    const data = await getPersonasCatalogosService()
+    return reply.send({ data })
   })
 
   app.get<{ Params: { id: string } }>('/:id', async (request, reply) => {

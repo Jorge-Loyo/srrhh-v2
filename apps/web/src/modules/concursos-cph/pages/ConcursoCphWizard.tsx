@@ -924,7 +924,7 @@ export function ConcursoCphWizard() {
           idSialRol: string
           codigoCargo: string | null
           literalPuesto: string | null
-          hospitalSigla: string
+          hospitalSigla: string | null
         }[]
       }>(`/api/v1/personas/${designarPersonaId}/sial-roles`)
       return res.data.data
@@ -985,7 +985,7 @@ export function ConcursoCphWizard() {
           idSialRol: string
           codigoCargo: string | null
           literalPuesto: string | null
-          hospitalSigla: string
+          hospitalSigla: string | null
         }[]
       }>(`/api/v1/personas/${manualMatch!.id}/sial-roles`)
       return res.data.data

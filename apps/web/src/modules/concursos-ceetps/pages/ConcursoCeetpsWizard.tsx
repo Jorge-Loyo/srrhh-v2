@@ -663,7 +663,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           idSialRol: string
           codigoCargo: string | null
           literalPuesto: string | null
-          hospitalSigla: string
+          hospitalSigla: string | null
         }[]
       }>(`/api/v1/personas/${designarPersonaId}/sial-roles`)
       return res.data.data
@@ -724,7 +724,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           idSialRol: string
           codigoCargo: string | null
           literalPuesto: string | null
-          hospitalSigla: string
+          hospitalSigla: string | null
         }[]
       }>(`/api/v1/personas/${manualMatch!.id}/sial-roles`)
       return res.data.data
