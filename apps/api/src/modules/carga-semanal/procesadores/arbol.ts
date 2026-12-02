@@ -8,6 +8,7 @@ import {
   inferirRegimenEmpleoPorTipo,
   canonizarRegimenEmpleo,
   canonUniverso,
+  invalidarCacheVacantes,
 } from '../../organigrama/organigrama.service.js'
 
 const require = createRequire(import.meta.url)
@@ -276,10 +277,17 @@ export async function aplicarCambiosArbol(
   // Deduplicar por codigoReparticion por si el archivo tiene repetidos tras el filtro de AREA
   const insertDedup = [...new Map(insertData.map((r) => [r.codigoReparticion, r])).values()]
 
-  await prisma.$executeRaw`TRUNCATE TABLE dim_organigrama`
-  for (let i = 0; i < insertDedup.length; i += LOTE) {
-    await prisma.dimOrganigrama.createMany({ data: insertDedup.slice(i, i + LOTE) })
-  }
+  // Reemplazo atómico: si un lote falla, el rollback deja el árbol anterior.
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`TRUNCATE TABLE dim_organigrama`
+      for (let i = 0; i < insertDedup.length; i += LOTE) {
+        await tx.dimOrganigrama.createMany({ data: insertDedup.slice(i, i + LOTE) })
+      }
+    },
+    { timeout: 120_000 },
+  )
+  invalidarCacheVacantes()
 
   // Sync dim_efectores para siglas cuyo desc_rep cambió
   const siglasPorActualizar = [...new Set(
