@@ -96,12 +96,13 @@ describe('clasificarCargo', () => {
     expect(clasificarCargo(facts({ concursoActivo: true, enBajaSial: true }))).toBe('en_concurso')
   })
 
-  it('validacion_vacante sin concurso ni evidencia es baja_sin_concurso', () => {
-    expect(clasificarCargo(facts({ estado: 'validacion_vacante' }))).toBe('baja_sin_concurso')
+  it('validacion_vacante sin concurso es sin_clasificar ("en validación"), aun estando en la baja SIAL', () => {
+    expect(clasificarCargo(facts({ estado: 'validacion_vacante' }))).toBe('sin_clasificar')
+    expect(clasificarCargo(facts({ estado: 'validacion_vacante', enBajaSial: true }))).toBe('sin_clasificar')
   })
 
-  it('vigente sin ocupante ausente del padrón y sin concurso es baja_sin_concurso', () => {
-    expect(clasificarCargo(facts({ ausenteUltimoPadron: true }))).toBe('baja_sin_concurso')
+  it('vigente sin ocupante ausente del padrón pero SIN baja SIAL es sin_clasificar (la señal es la baja SIAL)', () => {
+    expect(clasificarCargo(facts({ ausenteUltimoPadron: true }))).toBe('sin_clasificar')
   })
 
   it('vigente sin ocupante en baja SIAL es baja_sin_concurso', () => {

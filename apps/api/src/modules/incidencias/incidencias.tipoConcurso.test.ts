@@ -33,8 +33,10 @@ describe('tipoConcursoDeCargo (núcleo único CPH/CEETPS por código de registro
   }
 
   it("el '83' Anexo II es CEETPS con mayúsculas/acentos (se normaliza igual que derivarRegimen)", () => {
-    expect(tipoConcursoDeCargo({ codigoRegistro: '83', literalPuesto: 'Capellán' })).toBe('ceetps')
+    expect(tipoConcursoDeCargo({ codigoRegistro: '83', literalPuesto: 'Chofer de Ambulancia' })).toBe('ceetps')
     expect(tipoConcursoDeCargo({ codigoRegistro: '83', literalPuesto: 'Morguero' })).toBe('ceetps')
+    // Capellán salió del Anexo II (decisión de Jorge): sin concurso.
+    expect(tipoConcursoDeCargo({ codigoRegistro: '83', literalPuesto: 'Capellán' })).toBeNull()
   })
 
   it('los 9 literales reales del Anexo II con el 83 dan todos ceetps', () => {
