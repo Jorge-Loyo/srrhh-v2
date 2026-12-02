@@ -13,6 +13,7 @@ import type { OrganigramaNodo } from '../hooks/useOrganigrama'
 import type { PersonaSeleccionada } from './OrganigramaTreeNode'
 import type { SearchMatch } from '../lib/organigramaHelpers'
 import { capitalizar } from '@/shared/lib/utils'
+import { posicionesDeFilas } from '../lib/filasDiagrama'
 
 const EXPORT_SCALE = 2
 const EXPORT_MAX_DIM = 8000
@@ -135,13 +136,14 @@ function buildGraph(
   if (!nav.focusPath.length) visibleIds.add(root._id)
 
   // Calcular posiciones
-  const rowY: number[] = []
-  let accY = 0
-  const totalLevels = nav.focusPath.length + (nav.activeGroup ? 2 : 1)
-  for (let d = 0; d < totalLevels; d++) {
-    rowY[d] = accY
-    accY += NODE_H_MIN + V_GAP
-  }
+  const rowY = posicionesDeFilas(
+    [
+      ...pathNodes.map((n) => estimateNodeHeight(n.nombre, n.persona, n.tipo)),
+      ...(nav.activeGroup ? [NODE_H_MIN] : []),
+    ],
+    V_GAP,
+  )
+  const accY = rowY[rowY.length - 1]!
 
   // Renderizar el camino activo (un nodo por fila, centrado)
   let prevId: string | null = null

@@ -144,8 +144,14 @@ export function searchOrgTree(root: OrganigramaNodo, query: string): SearchMatch
 
   const results: SearchMatch[] = []
   function visit(node: OrganigramaNodo, path: string[]) {
+    const secundarios = [...(node.otrosTitulares ?? []), ...(node.titularEnRetencion ? [node.titularEnRetencion] : [])]
     const haystack = normalizeText(
-      [node.nombre, node.tipo, node.id, node.persona?.nombre, node.persona?.cargo]
+      [
+        node.nombre, node.tipo, node.id,
+        node.persona?.nombre, node.persona?.cargo, node.persona?.codigoCargo,
+        node.cargoVacante?.codigoCargo,
+        ...secundarios.flatMap((s) => [s.nombre, s.codigoCargo]),
+      ]
         .filter((v): v is string => !!v)
         .join(' ')
     )

@@ -1,3 +1,4 @@
+import { useCerrarConEscape } from '../lib/useCerrarConEscape'
 import { UserCircleIcon, XMarkIcon, BriefcaseIcon, IdentificationIcon, EnvelopeIcon, PhoneIcon, BuildingOffice2Icon } from '@heroicons/react/24/outline'
 import { useNavigate } from 'react-router-dom'
 import { tipoColor, stripRedundantPrefix } from '../lib/organigramaHelpers'
@@ -51,6 +52,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
 export default function PersonaModal({ open, onClose, data }: Props) {
   const navigate = useNavigate()
   const { data: cadena } = useCadenaRetencion(data?.persona.cargoId ?? undefined, open)
+  useCerrarConEscape(open, onClose)
   if (!open || !data) return null
   const { persona, nodeName, nodeTitle } = data
 

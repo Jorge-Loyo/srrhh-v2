@@ -1,3 +1,4 @@
+import { useCerrarConEscape } from '../lib/useCerrarConEscape'
 import { ExclamationTriangleIcon, XMarkIcon, BriefcaseIcon } from '@heroicons/react/24/outline'
 import { useNavigate } from 'react-router-dom'
 import { tipoColor } from '../lib/organigramaHelpers'
@@ -26,6 +27,7 @@ interface Props {
 // para dar contexto.
 export default function VacantesModal({ open, onClose, vacantes, sigla, onSelect }: Props) {
   const navigate = useNavigate()
+  useCerrarConEscape(open, onClose)
   if (!open) return null
 
   const handleSelect = (v: Vacante) => {
