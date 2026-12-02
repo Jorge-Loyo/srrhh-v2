@@ -430,6 +430,16 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 
 > Rama `jorge` a partir de `e9086e6`. Leer esto antes de mergear o de tocar los archivos de abajo.
 
+### Cambio de contrato de Retenciones (B-16, rama `jorge-bugs-x5-reconcile`)
+
+Decisión de Jorge (2026-12-01): Retenciones pasa entero a `dim_*` y reemplaza la opción 1 ("ajustemo para que no use legacy. quedarnos con la version nuestra.").
+
+- **Rutas por `codigoCargo`** en lugar de `:cargoId`: `GET /retenciones/cadena/:codigoCargo`, `GET /retenciones/cargo/:codigoCargo`, `POST /retenciones/:codigoCargo/renovar`. Registrar, titular cesa y vencimientos también usan `dim_cargos` y `dim_actividad_hechos`.
+- **Eliminado:** `listValidacionRetencionesDimService`, `listRetenidosDimService`, el parámetro `?fuente=legacy` y el campo `accionable`.
+- **`packages/types/src/index.ts`:** los tipos de Retenciones se identifican por `codigoCargo`; se quitó `accionable`.
+- **Archivos web tocados (10):** `retenciones/components/CadenaRetencionPanel.tsx`, `CadenaRetencionTree.tsx`, `RenovarPeriodoModal.tsx`; `retenciones/hooks/useCadenaRetencion.ts`, `useVencimientos.ts`; `retenciones/pages/RetencionesListaPage.tsx`, `ValidacionRetencionesPage.tsx`, `VencimientosPage.tsx`; `cargos/pages/CargoDetailPanel.tsx`; `organigrama/components/PersonaModal.tsx`.
+- **Migración `20261218000300_dim_retencion_cadena`** (columnas de cadena en `dim_cargos` y `dim_actividad_hechos`): escrita, **sin aplicar**. Hay que aplicarla antes de desplegar este código; sin ella las rutas de Retenciones fallan.
+
 ### Archivos compartidos o tuyos que tocó Jorge
 
 | Archivo | Qué cambió |
