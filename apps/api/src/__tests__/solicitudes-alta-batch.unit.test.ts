@@ -25,7 +25,7 @@ const solicitudAlta  = { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() }
 const etiqueta           = { findUnique: vi.fn(), create: vi.fn() }
 const etiquetaSolicitudAlta = { create: vi.fn() }
 
-const tx = { solicitudAlta, etiqueta, etiquetaSolicitudAlta }
+const tx = { dimSolicitudAlta: solicitudAlta, etiqueta, dimEtiquetaSolicitudAlta: etiquetaSolicitudAlta }
 
 const $transaction = vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx))
 

@@ -29,7 +29,13 @@ describe('trocear', () => {
 })
 
 describe('SQL del sync: ningun parametro array', () => {
-  const fuentes = readdirSync(DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+  // Solo los módulos del sync (con su .test.ts) y los que arman SQL sin test propio; el directorio también aloja
+  // scripts de un solo uso (cerrar-ocupaciones-duplicadas.ts, etc.) que no pasan por repoPrisma.
+  const todos = readdirSync(DIR)
+  const fuentes = todos.filter(
+    (f) => f.endsWith('.ts') && !f.endsWith('.test.ts') &&
+      (['dry-run.ts', 'repoPrisma.ts', 'probar-sql-local.ts'].includes(f) || todos.includes(f.replace(/\.ts$/, '.test.ts'))),
+  )
   it('hay fuentes que revisar', () => expect(fuentes).toContain('repoPrisma.ts'))
   it('ninguna sentencia usa $N::tipo[] ni unnest($N)', () => {
     for (const f of fuentes) {

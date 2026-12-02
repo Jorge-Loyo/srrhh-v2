@@ -76,11 +76,14 @@ describe('cargarSnapshot', () => {
 
 describe('el directorio no tiene código de escritura', () => {
   const dir = path.dirname(fileURLToPath(import.meta.url))
-  const fuentes = fs
-    .readdirSync(dir)
+  const todos = fs.readdirSync(dir)
+  const fuentes = todos
     // limpieza.ts, kpisDotacion.ts (lo usa solo repoPrisma.ts) y repoPrisma.ts son los UNICOS modulos con SQL de escritura
     // (locales y con guardaBase); el dry-run no puede usarlos. probar-sql-local.ts los ejercita siempre con ROLLBACK (solo base local).
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !['limpieza.ts', 'kpisDotacion.ts', 'repoPrisma.ts', 'probar-sql-local.ts'].includes(f))
+    // Solo los módulos del sync (tienen su .test.ts) y dry-run.ts. El directorio también aloja scripts de un
+    // solo uso (_*.ts, normalizar-estados.ts, etc.) que escriben a propósito y no son parte del dry-run.
+    .filter((f) => f === 'dry-run.ts' || todos.includes(f.replace(/\.ts$/, '.test.ts')))
 
   /** Quita comentarios de bloque y de línea (aproximación suficiente para este chequeo). */
   const sinComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')

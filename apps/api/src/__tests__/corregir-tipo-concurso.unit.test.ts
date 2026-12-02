@@ -21,7 +21,7 @@ const usuario = mk()
 const role = mk()
 const solicitudAlta = mk()
 const tx = {
-  concursoCph, concursoCeetps, concurso, autorizacion, cargo, codigoRegistro, notificacion,
+  concursoCph, concursoCeetps, concurso, dimAutorizacion: autorizacion, cargo, codigoRegistro, notificacion,
   tareaPendiente, auditLog, usuario, role, solicitudAlta,
   $queryRaw: vi.fn(),
 }
@@ -29,7 +29,7 @@ const $transaction = vi.fn(async (fn: (t: unknown) => unknown, _opts?: unknown) 
   return fn(tx)
 })
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { $transaction, usuario, role, solicitudAlta },
+  prisma: { $transaction, usuario, role, dimSolicitudAlta: solicitudAlta },
 }))
 const usuarioPuedeResolverSgrasv = vi.fn()
 const autoAprobarConcurso = vi.fn()
@@ -178,7 +178,7 @@ describe('validaciones', () => {
 })
 
 describe('CPH -> CEETPS', () => {
-  it('crea el destino con createConcursoTx, copia la Etapa 1, borra el origen y audita', async () => {
+  it('crea el destino con createConcursoTx, copia la Etapa 1, borra el origen (sin auditoría: audit_logs fue eliminada)', async () => {
     const r = await corregirTipoConcursoService('cph', 'cph1', BODY_A_CEETPS, 'u-aut')
     expect(r).toMatchObject({ tipoOrigen: 'cph', tipoDestino: 'ceetps', concursoId: 'c2', detalleId: 'ce2', autorizado: true, autorizacionId: 'aut-ok', codigoRegistroElegido: '85' })
     const [, body, usuarioReg, , opts] = createConcursoTx.mock.calls[0]!
@@ -194,12 +194,7 @@ describe('CPH -> CEETPS', () => {
     expect(concurso.update).toHaveBeenCalledWith({ where: { id: 'c2' }, data: { createdAt: new Date('2026-05-01T10:00:00Z') } })
     expect(autoAprobarConcurso).toHaveBeenCalledTimes(1)
     expect(recalcularSubEstadoCargo).toHaveBeenCalledWith(tx, 'cg1')
-    const audit = auditLog.create.mock.calls[0]![0].data
-    expect(audit).toMatchObject({ usuarioId: 'u-aut', accion: 'corregir_tipo', entidad: 'concurso_tipo', entidadId: 'ce2' })
-    expect(audit.cambios).toMatchObject({
-      tipoOrigen: 'cph', tipoDestino: 'ceetps', motivo: 'Mal elegido', detalleIdAnterior: 'cph1', detalleIdNuevo: 'ce2',
-      camposSinEquivalente: { especialidadSolicitada: 'Clínica' },
-    })
+    expect(auditLog.create).not.toHaveBeenCalled()
   })
   it('autoriza en el acto con la lógica de 2b (observación explicativa, tipo destino, mismo usuario)', async () => {
     const r = await corregirTipoConcursoService('cph', 'cph1', BODY_A_CEETPS, 'u-aut')
@@ -222,7 +217,6 @@ describe('CPH -> CEETPS', () => {
     expect(r).toMatchObject({ autorizado: false, motivoNoAutorizado: 'Falta expediente', autorizacionId: null })
     expect(autoAprobarConcurso).not.toHaveBeenCalled()
     expect(recalcularCalcCeetps).toHaveBeenCalledWith(tx, 'ce2', 'sin_solicitar')
-    expect(auditLog.create.mock.calls[0]![0].data.cambios).toMatchObject({ autorizado: false, autorizacionId: null })
   })
   it('si falla la autorización se propaga el error (rollback) sin auditoría ni avisos', async () => {
     autoAprobarConcurso.mockRejectedValue(new Error('fallo aut'))
@@ -241,16 +235,13 @@ describe('CPH -> CEETPS', () => {
     }
     expect($transaction).not.toHaveBeenCalled()
   })
-  it('CR 87: se guarda en el cargo, se audita y el concurso usa el escalafón del CR', async () => {
+  it('CR 87: se guarda en el cargo y el concurso usa el escalafón del CR', async () => {
     codigoRegistro.findUnique.mockResolvedValue({ id: 'cr87', codigo: '87', escalafonId: 'esc-87' })
     const r = await corregirTipoConcursoService('cph', 'cph1', { ...BODY_A_CEETPS, codigoRegistro: '87' }, 'u-aut')
     expect(r).toMatchObject({ codigoRegistroElegido: '87', codigoRegistroActualizado: true })
     expect(codigoRegistro.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { codigo: '87' } }))
     expect(cargo.update).toHaveBeenCalledWith({ where: { id: 'cg1' }, data: { codigoRegistroId: 'cr87' } })
     expect(createConcursoTx.mock.calls[0]![1]).toMatchObject({ escalafonId: 'esc-87' })
-    expect(auditLog.create.mock.calls[0]![0].data.cambios).toMatchObject({
-      codigoRegistroElegido: '87', autorizado: true, autorizacionId: 'aut-ok', codigoRegistroNuevo: '87',
-    })
   })
   it('actualiza el CR del cargo: 37 -> 85 por defecto y escalafón del CR', async () => {
     const r = await corregirTipoConcursoService('cph', 'cph1', BODY_A_CEETPS, 'u-aut')
@@ -298,7 +289,6 @@ describe('CEETPS -> CPH', () => {
     expect(concursoCeetps.delete).toHaveBeenCalledWith({ where: { id: 'ce1' } })
     expect(cargo.update).toHaveBeenCalledWith({ where: { id: 'cg1' }, data: { codigoRegistroId: 'cr37' } })
     expect(autoAprobarConcurso).toHaveBeenCalledWith(tx, expect.objectContaining({ tipo: 'concurso_cph', referenciaId: 'cph2', concursoId: 'c2', usuarioId: 'u-aut' }))
-    expect(auditLog.create.mock.calls[0]![0].data.cambios.camposSinEquivalente).toMatchObject({ cargaHoraria: 35 })
   })
 })
 

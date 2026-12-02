@@ -13,7 +13,7 @@ import {
 //      padron_historico NO tiene unique (snapshot_id, id_sial_rol).
 
 // Literal real del Anexo II (ya normalizado) para los '83' que ENTRAN.
-const LITERAL_ANEXO_II = 'capellan'
+const LITERAL_ANEXO_II = 'camillero'
 
 function ocup(idSialRol: string, codigo: string | null, literalPuesto: string | null): OcupacionHistorico {
   return {
@@ -38,8 +38,12 @@ describe('filtrarGestionablesVivas — reusa esCargoGestionable sobre la rama de
   })
 
   it('normaliza el literal del 83 igual que el pipeline (acentos/mayúsculas/espacios)', () => {
-    const entrada = [ocup('r-83-cap', '83', '  Capellán  ')]
-    expect(filtrarGestionablesVivas(entrada).map((o) => o.idSialRol)).toEqual(['r-83-cap'])
+    const entrada = [ocup('r-83-chofer', '83', '  Chofer de Ambulancia  '), ocup('r-83-radio', '83', 'RADIO OPERADOR')]
+    expect(filtrarGestionablesVivas(entrada).map((o) => o.idSialRol)).toEqual(['r-83-chofer', 'r-83-radio'])
+  })
+
+  it('Capellán ya NO es Anexo II (Jorge lo sacó de la lista): queda fuera', () => {
+    expect(filtrarGestionablesVivas([ocup('r-83-cap', '83', '  Capellán  ')])).toEqual([])
   })
 })
 

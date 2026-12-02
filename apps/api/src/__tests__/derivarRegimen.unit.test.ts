@@ -151,8 +151,13 @@ describe('derivarRegimenId — wrapper: normaliza literal y traduce nombre→id'
   })
 
   it('literal crudo del 83 (con mayúsculas/acentos) matchea el Anexo II tras normalizar', () => {
-    const r = derivarRegimenId('83', 'Capellán', { regimenPorNombre })
+    const r = derivarRegimenId('83', 'Chofer de Ambulancia', { regimenPorNombre })
     expect(r.regimenId).toBe('reg-anexo2')
+  })
+
+  it('Capellán ya NO es Anexo II (Jorge lo sacó de la lista) → Carrera Administrativa', () => {
+    const r = derivarRegimenId('83', 'Capellán', { regimenPorNombre })
+    expect(r.regimenId).toBe('reg-adm')
   })
 
   it('CR no derivable → regimenId null + revisión propagada', () => {

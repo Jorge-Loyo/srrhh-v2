@@ -52,15 +52,15 @@ beforeEach(() => {
 
 describe('aprobarAutorizacionService — gobernanza admin', () => {
   it('admin resuelve el paso dirigido a director (concurso_cph) y encadena a sgrasv', async () => {
-    autorizacion.findUnique.mockResolvedValue({
+    dimAutorizacion.findUnique.mockResolvedValue({
       id: 'a1', tipo: 'concurso_cph', estado: 'pendiente',
       referenciaId: 'cph1', resolverPorRolSlug: 'director', solicitadoPorId: null,
     })
     concursoCph.findUnique.mockResolvedValue({ id: 'cph1', aprobadoDirector: false })
     // resolverSlugPorPermiso: un único rol con el permiso resolver_sgrasv
     role.findMany.mockResolvedValue([{ slug: 'sgrasv_5ac494e' }])
-    autorizacion.update.mockResolvedValue({ id: 'a1', estado: 'aprobada' })
-    autorizacion.create.mockResolvedValue({ id: 'a2' })
+    dimAutorizacion.update.mockResolvedValue({ id: 'a1', estado: 'aprobada' })
+    dimAutorizacion.create.mockResolvedValue({ id: 'a2' })
 
     await aprobarAutorizacionService('a1', 'uAdmin', 'admin')
 
@@ -68,18 +68,18 @@ describe('aprobarAutorizacionService — gobernanza admin', () => {
     expect(concursoCph.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ aprobadoDirector: true }) }),
     )
-    expect(autorizacion.create).toHaveBeenCalledWith(
+    expect(dimAutorizacion.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ resolverPorRolSlug: 'sgrasv_5ac494e' }) }),
     )
   })
 
   it('admin resuelve el 2º paso (dirigido a sgrasv) y cierra el flujo', async () => {
-    autorizacion.findUnique.mockResolvedValue({
+    dimAutorizacion.findUnique.mockResolvedValue({
       id: 'a2', tipo: 'concurso_cph', estado: 'pendiente',
       referenciaId: 'cph1', resolverPorRolSlug: 'sgrasv_5ac494e', solicitadoPorId: null,
     })
     concursoCph.findUnique.mockResolvedValue({ id: 'cph1', aprobadoDirector: true })
-    autorizacion.update.mockResolvedValue({ id: 'a2', estado: 'aprobada' })
+    dimAutorizacion.update.mockResolvedValue({ id: 'a2', estado: 'aprobada' })
 
     await aprobarAutorizacionService('a2', 'uAdmin', 'admin')
 
@@ -87,11 +87,11 @@ describe('aprobarAutorizacionService — gobernanza admin', () => {
     expect(concursoCph.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ pendienteAutorizacion: false }) }),
     )
-    expect(autorizacion.create).not.toHaveBeenCalled()
+    expect(dimAutorizacion.create).not.toHaveBeenCalled()
   })
 
   it('un NO-admin NO puede resolver una autorización dirigida a otro rol → forbidden 403', async () => {
-    autorizacion.findUnique.mockResolvedValue({
+    dimAutorizacion.findUnique.mockResolvedValue({
       id: 'a3', tipo: 'concurso_cph', estado: 'pendiente',
       referenciaId: 'cph1', resolverPorRolSlug: 'director', solicitadoPorId: null,
     })
@@ -99,7 +99,7 @@ describe('aprobarAutorizacionService — gobernanza admin', () => {
     // El usuario es sgrasv, la autorización es para director → rechazo
     await expect(aprobarAutorizacionService('a3', 'uX', 'sgrasv_5ac494e'))
       .rejects.toMatchObject({ statusCode: 403 })
-    expect(autorizacion.update).not.toHaveBeenCalled()
+    expect(dimAutorizacion.update).not.toHaveBeenCalled()
     void AppError
   })
 })
