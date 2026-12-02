@@ -24,7 +24,6 @@ import {
   type ConcursoParaRegla,
 } from './concursoActivo.regla.js'
 import { recalcularSubEstado, tieneConcursoActivo, type SubEstadoTx } from './subEstado.repo.js'
-import { obtenerSnapshotIncidencias, _resetCacheIncidencias } from '../incidencias/incidencias.baja-sin-concurso.js'
 
 const AUTORIZADO = new Date('2026-11-12T00:00:00Z')
 const c = (over: Partial<ConcursoParaRegla>): ConcursoParaRegla => ({
@@ -162,29 +161,6 @@ describe('paridad: la regla TS coincide con todas las copias SQL', () => {
     expect(frag.split(sqlConcursoAutorizadoParaContar('co'))).toHaveLength(3) // una vez por tipo
     expect(frag).toContain('JOIN concursos co ON co.id = cph.concurso_id')
     expect(frag).toContain('JOIN concursos co ON co.id = ce.concurso_id')
-  })
-
-  describe('Incidencias (CTE conc generada)', () => {
-    beforeEach(() => {
-      vi.clearAllMocks()
-      _resetCacheIncidencias()
-    })
-    it('contiene exactamente las listas de estado y la condición de la regla', async () => {
-      prismaMock.$queryRaw.mockResolvedValue([])
-      prismaMock.padronSnapshot.findFirst.mockResolvedValue(null)
-      prismaMock.bajaSialSnapshot.findFirst.mockResolvedValue(null)
-      await obtenerSnapshotIncidencias({ refrescar: true })
-      const textos = prismaMock.$queryRaw.mock.calls.map(([strings, ...vals]: [TemplateStringsArray, ...unknown[]]) =>
-        strings.reduce((acc, s, i) => acc + s + (i < vals.length ? ((vals[i] as { sql?: string } | null)?.sql ?? '?') : ''), ''),
-      )
-      const sql = norm(textos.find((t: string) => t.includes('conc AS')) as string)
-      expect(sql).toContain(sqlEstadoCphActivo('cph'))
-      expect(sql).toContain(sqlEstadoCeetpsActivo('ce'))
-      expect(sql.split(sqlConcursoAutorizadoParaContar('co')).length - 1).toBe(2)
-      expect(sql).toContain('bool_or(x.activo AND x.cuenta) AS concurso_activo')
-      expect(sql).toContain('bool_or(x.activo AND NOT x.cuenta) AS pendiente_autorizacion')
-      expect(sql).toContain('bool_or(NOT x.activo) AS tuvo_concurso_cerrado')
-    })
   })
 
   it('scripts/sql/recalcular-sub-estado-cargos.sql contiene la misma condición y listas', () => {

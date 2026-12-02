@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { CheckCircleIcon, XCircleIcon, ArrowLeftIcon } from '@heroicons/react/24/outline'
 import { getApiErrorMessage } from '@/shared/lib/utils'
+import { useConfirm } from '@/shared/components/ui/useConfirm'
 import {
   useCargaSesion,
   useCargaDiffs,
@@ -503,6 +504,7 @@ export function CargaSesionRevisionPage() {
   const informeTipo = tipoVisible ? resolverInformeTipo(informeCompleto, tipoVisible) : null
 
   const [errorAccion, setErrorAccion] = useState('')
+  const { confirm, ConfirmUI } = useConfirm()
   const ocupado = confirmar.isPending || descartar.isPending
 
   // Decisiones del usuario que se apartan del valor por defecto (aplicar nuevo / cerrar actividad)
@@ -530,7 +532,8 @@ export function CargaSesionRevisionPage() {
       `• Puestos modificados: ${clavesModificadas.size - modMantener} se aplican, ${modMantener} se mantienen como están.\n` +
       `• Puestos bajados del padrón: ${clavesEliminadas.size - delMantener} se cierran, ${delMantener} se mantienen.\n\n` +
       `Esta acción no se puede deshacer. ¿Confirmás?`
-    if (!window.confirm(resumen)) return
+    const ok = await confirm({ titulo: 'Aprobar y aplicar', mensaje: resumen, confirmLabel: 'Aprobar y aplicar' })
+    if (!ok) return
     setErrorAccion('')
     try {
       await confirmar.mutateAsync({ sesionId: sesionId!, resoluciones: { modificados: modResol, eliminados: delResol } })
@@ -541,7 +544,13 @@ export function CargaSesionRevisionPage() {
   }
 
   async function handleDescartar() {
-    if (!window.confirm('¿Descartar esta carga? Se pierde el análisis y habrá que volver a subir los archivos.')) return
+    const ok = await confirm({
+      titulo: 'Rechazar carga',
+      mensaje: '¿Descartar esta carga? Se pierde el análisis y habrá que volver a subir los archivos.',
+      confirmLabel: 'Descartar',
+      peligro: true,
+    })
+    if (!ok) return
     setErrorAccion('')
     try {
       await descartar.mutateAsync(sesionId!)
@@ -554,6 +563,7 @@ export function CargaSesionRevisionPage() {
 
   return (
     <div className="space-y-6">
+      {ConfirmUI}
       {/* Cabecera */}
       <div className="flex items-center gap-3">
         <button

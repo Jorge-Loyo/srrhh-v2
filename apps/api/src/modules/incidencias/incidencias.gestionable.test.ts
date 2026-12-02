@@ -19,8 +19,10 @@ describe('esCargoGestionable (núcleo puro)', () => {
   it("el '83' es gestionable solo si el literal del puesto ∈ ANEXO_II_83", () => {
     expect(esCargoGestionable({ codigoRegistro: '83', literalPuesto: LITERAL_ANEXO_II })).toBe(true)
     // mismo literal con mayúsculas/acentos → se normaliza igual y sigue dando true.
-    expect(esCargoGestionable({ codigoRegistro: '83', literalPuesto: 'Capellán' })).toBe(true)
+    expect(esCargoGestionable({ codigoRegistro: '83', literalPuesto: '  Chofer de Ambulancia ' })).toBe(true)
     expect(esCargoGestionable({ codigoRegistro: '83', literalPuesto: 'Morguero' })).toBe(true)
+    // Capellán salió del Anexo II (decisión de Jorge).
+    expect(esCargoGestionable({ codigoRegistro: '83', literalPuesto: 'Capellán' })).toBe(false)
   })
 
   it("el '83' fuera del Anexo II NO es gestionable", () => {

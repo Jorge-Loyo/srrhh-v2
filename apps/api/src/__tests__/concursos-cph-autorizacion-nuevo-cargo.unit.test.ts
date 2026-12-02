@@ -17,11 +17,11 @@ import {
 // escribe TODO a través de la tx (atomicidad) y no con el cliente global.
 const txMock = vi.hoisted(() => ({
   concursoCph: { findUnique: vi.fn(), update: vi.fn() },
-  autorizacion: { findFirst: vi.fn(async () => null) },
+  dimAutorizacion: { findFirst: vi.fn(async () => null) },
 }))
 const prismaMock = vi.hoisted(() => ({
   concursoCph: { findUnique: vi.fn(), update: vi.fn() },
-  autorizacion: { findFirst: vi.fn(async () => null) },
+  dimAutorizacion: { findFirst: vi.fn(async () => null) },
   $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(txMock)),
 }))
 const authMock = vi.hoisted(() => ({

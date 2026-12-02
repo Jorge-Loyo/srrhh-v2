@@ -4,6 +4,8 @@
 > Última actualización: 2026-10 — Cerrada la reescritura puesto/especialidad (Sprints 20/21/22 ✅). S21-5 eliminó la columna `personas.especialidad_principal` (ahora derivada en runtime). Base previa (2026-09-22): sincronizado contra `prisma/schema.prisma` — tablas de Árbol/Organigrama (`organigramas`, `organigrama_uploads`), POU (`pou`), KPI de dotación (`kpis_dotacion_snapshot`), Autorizaciones (`autorizaciones`), Solicitudes de alta (`solicitudes_alta`), Jerarquía de roles (`role_jerarquias`), Notificaciones (`notificaciones`), Jornadas de sorteo (`jornadas_sorteo`), Inscriptos a concurso (`inscriptos_concurso`), Postulantes (`postulantes`, `postulantes_concurso`) y campos faltantes de `cargos` (retención/cadena), `personas` (`especialidad_cph`), `concursos_cph` (validación padrón + INSAL), `bajas` (vínculo padrón) y `audit_logs` (método/ruta). Corregidos 2 desfases: `cantidad_cargos` no existe en `concursos_cph`/`concursos_ceetps` y `desierto` no pertenece al enum de estado de CPH.
 > Última actualización: 2026-11 — Tablas `dim_*` de carga semanal documentadas: `dim_organigrama`, `dim_efectores`, `dim_puestos`, `dim_actividad_hechos`, `dim_pou_ocupacion`, `dim_carga_sesiones`, `dim_incidencias`. Tabla `organigramas` y `pou` marcadas como reemplazadas.
 >
+> Última actualización: 2026-12-01 — Sprint 31: documentadas `dim_cargos` y `dim_transferencias_declaradas`; `dim_incidencias` y `dim_concurso` al día con el esquema (puesto/especialidad por id, `codigo_cargo`, `resolucion`); reescrito el flujo incidencia → concurso. **Los puentes `concursoLegacyId` / `concursoCphLegacyId` / `concursoCeetpsLegacyId` ya no existen en el esquema ni en la API** (el frontend todavía los lee: ver "Navegación" en el flujo incidencia → concurso). La Carga Semanal y las pantallas MSGC escriben solo en `dim_*`; las tablas legacy (`cargos`, `ocupaciones`, `padron_*`, `concursos*`) no reciben datos de la Carga Semanal y quedan solo para las pantallas legacy (ver sprint 31, D12).
+>
 > ✅ **Reescritura puesto/especialidad cerrada (Sprints 20/21/22):** el catálogo `puestos_cargo`/`especialidades_puesto` y la resolución contra catálogo del Dotaneitor v2 ya están implementados y mergeados. La **normalización a minúscula/sin tilde** quedó resuelta vía búsqueda `spanish_unaccent` (sin reescribir los datos crudos). Las especialidades se resuelven con el patrón `especialidadSolicitada ?? especialidadPuesto.nombre ?? especialidad_legacy`. Ver `Doc/Referencias/DOTANEITOR_DECISIONES.md`, `Doc/Referencias/AUDITORIA_ESPECIALIDAD.md` y `Doc/Planificacion/Sprints/SPRINT_22_dotaneitor_catalogo.md`.
 
 ---
@@ -1187,11 +1189,76 @@ Incidencias detectadas automáticamente al confirmar una carga semanal. Origen d
 | `codigo_registro` | VARCHAR(10) | Carrera del puesto |
 | `efector` | VARCHAR(20) | FK → `dim_efectores.sigla` |
 | `literal_puesto` | VARCHAR(200) | |
-| `especialidad` | VARCHAR(200)? | |
+| `puesto` | VARCHAR(200)? | |
+| `especialidad` | VARCHAR(200)? | Se toma de `dim_puestos` (el archivo de bajas no la trae) |
 | `cuil` | VARCHAR(11)? | CUIL del ocupante (si aplica) |
+| `codigo_cargo` | VARCHAR(30)? | Código del cargo en `dim_cargos`. **Solo si existe allí**: `dim_actividad_hechos.codigo_cargo` puede traer el código de carrera ("37") en lugar de un código de cargo y ese valor se descarta (B-15) |
 | `concurso_id` | UUID? UNIQUE | FK → `dim_concurso` (si se inició concurso) |
+| `resolucion` | VARCHAR(500)? | Motivo al descartar |
 | `created_at` | TIMESTAMPTZ | |
 | `updated_at` | TIMESTAMPTZ | |
+
+**Índices:** `(sesion_id)`, `(tipo, estado)`, `(efector, codigo_registro)`, `(id_sial_rol)`
+
+**Sin restricción única por puesto/tipo:** nada impide dos incidencias de baja para el mismo `id_sial_rol`. La unicidad la garantiza el procesador `bajas_salud`, que saltea los puestos que ya tienen una incidencia `baja_gestionable` en cualquier estado (B-12). Re-aprobar el mismo archivo no duplica.
+
+---
+
+### `dim_cargos`
+
+Catálogo de cargos del mundo `dim_*`. Un cargo es un lugar de trabajo con código propio; el puesto del padrón (`dim_puestos.id_sial_rol`) es la ocupación semanal de ese lugar.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `codigo_cargo` | VARCHAR(30) PK | Código MSGC (ej. `CPH-G-0001`). En cargos creados por transferencia = `id_sial_rol` |
+| `codigo_registro` | VARCHAR(10)? | FK → `dim_carreras.codigo_registro` |
+| `tipo_cargo_id` | INT? | FK → `dim_tipos_cargos.id` (fuente de verdad del puesto) |
+| `especialidad_id` | INT? | FK → `dim_especialidades.id` |
+| `efector` | VARCHAR(20)? | FK → `dim_efectores.sigla` |
+| `modalidad` | VARCHAR(10)? | |
+| `estado` | VARCHAR(30)? | `vigente` \| `validacion_vacante` \| `no_vigente` \| … (**ver B-19**: hoy mezcla etiquetas con códigos; corrección de datos pendiente) |
+| `sub_estado` | VARCHAR(30)? | `vacante` \| … (lo recalcula el backend, nunca el cliente) |
+| `dia_pou` | VARCHAR(20)? | |
+| `cargo_id_sistema` | UUID? | Id del cargo gemelo en la tabla legacy `cargos`. **Es el único cruce con el mundo legacy** (lo usan Retenciones y el alta de concursos); sin FK de base |
+| `jornada_enfermeria` | VARCHAR(3)? | Solo CR 87 / 85 con puesto de enfermería |
+| `literal_puesto`, `especialidad_cargo` | texto? | **Legacy**, reemplazados por las FKs. Se mantienen hasta producción |
+
+**Índices:** `cargo_id_sistema`, `codigo_registro`, `efector`, `tipo_cargo_id`, `especialidad_id`, `modalidad`, `sub_estado`
+
+**Quién escribe:** la Carga Semanal (`cargos_salud` crea cargos desde puestos nuevos; `bajas_salud` pasa los cargos con baja a `estado = validacion_vacante`, `sub_estado = vacante`) y la confirmación de transferencias.
+
+---
+
+### `dim_transferencias_declaradas`
+
+Transferencias de personas entre efectores declaradas por el operador **antes** de que aparezcan en el padrón. Reemplaza el almacenamiento en `localStorage` (`srrhh_transferencias`), que no se migró. Sprint 31 / G-A2.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID PK | |
+| `apellido`, `nombre` | VARCHAR(120) | |
+| `cuil` | VARCHAR(11) | |
+| `sigla_origen` | VARCHAR(20) | Efector de origen (debe existir en `dim_efectores`) |
+| `sigla_destino` | VARCHAR(20) | Efector de destino (debe existir en `dim_efectores`) |
+| `estado` | VARCHAR(20) | `declarada` \| `en_padron` \| `confirmada` (default `declarada`) |
+| `declarada_por_id` | UUID? | Usuario que la declaró |
+| `aparecio_en_padron_at` | TIMESTAMPTZ? | Cuándo la carga semanal trajo el CUIL en la sigla destino |
+| `aparecio_sesion_id` | UUID? | Sesión de `dim_carga_sesiones` que la detectó |
+| `id_sial_rol_padron` | VARCHAR(12)? | Puesto del padrón donde apareció |
+| `codigo_cargo` | VARCHAR(30)? | Cargo creado/vinculado al confirmar (`dim_cargos.codigo_cargo`) |
+| `confirmada_por_id` | UUID? | |
+| `confirmada_at` | TIMESTAMPTZ? | |
+| `created_at`, `updated_at` | TIMESTAMPTZ | |
+
+**Índices:** `cuil`, `estado`, `sigla_destino`
+
+**Ciclo de vida:** `declarada` → (la carga semanal `cargos_salud` trae el CUIL en un puesto de la sigla destino) `en_padron` → (el operador confirma) `confirmada`, que crea o vincula el cargo en `dim_cargos` con `codigo_cargo = id_sial_rol` (decisión X-5, pendiente de revisión por Jorge).
+
+**Reglas:**
+- No se puede declarar otra transferencia pendiente (`declarada` o `en_padron`) para el mismo CUIL hacia la misma sigla destino.
+- No se puede confirmar si todavía no está `en_padron`, ni si el puesto ya no figura en la sigla destino, ni si el cargo ya existe en otro efector.
+- No se puede eliminar una transferencia `confirmada`.
+- Endpoints: `GET /api/v1/transferencias`, `POST /`, `POST /:id/confirmar`, `DELETE /:id` (permisos `solicitudes-alta:ver` / `crear`).
 
 ---
 
@@ -1203,25 +1270,26 @@ Tabla central del mundo dim_*. Contiene los datos transversales a CPH y CEETPS.
 |---|---|---|
 | `id` | UUID PK | |
 | `tipo` | ENUM `TipoConcurso` | `cph` \| `ceetps` |
-| `motivo_origen` | VARCHAR(30) | `alta_por_baja` \| `nuevo_cargo` \| etc. |
+| `motivo_origen` | VARCHAR(30) | `baja` \| `baja_gestionable` \| `puesto_nuevo_gestionable` \| `nuevo_cargo` \| `retencion_de_cargo` (según quién lo crea; ver flujo) |
 | `efector` | VARCHAR(20) | FK → `dim_efectores.sigla` |
-| `codigo_registro` | VARCHAR(10) | Carrera |
-| `literal_puesto` | VARCHAR(200) | |
-| `especialidad` | VARCHAR(200)? | |
-| `codigo_cargo` | VARCHAR(30)? | |
-| `estado` | VARCHAR(20) | `no_iniciado` \| `activo` \| `finalizado` \| `suspendido` |
+| `codigo_registro` | VARCHAR(10) | Carrera. El CR 22 se guarda como 37 (duplicado CPH) |
+| `tipo_cargo_id` | INT? | FK → `dim_tipos_cargos` (puesto). Reemplaza al texto `literal_puesto` |
+| `especialidad_id` | INT? | FK → `dim_especialidades`. Reemplaza al texto `especialidad` |
+| `codigo_cargo` | VARCHAR(30)? | `dim_cargos.codigo_cargo` (sin FK de base) |
+| `estado` | ENUM `DimEstadoConcurso` | `no_iniciado` \| `autorizado` \| `activo` \| `finalizado` \| `suspendido` |
 | `etapa` | SMALLINT? | 1..5 |
 | `ee_baja` | VARCHAR(150)? | Expediente de baja |
 | `ee_creacion` | VARCHAR(150)? | Expediente de creación |
 | `ee_concurso` | VARCHAR(150)? | Expediente del concurso |
-| `fecha_ee_concurso` | DATE? | |
 | `fecha_inicio` | DATE? | |
 | `observaciones` | TEXT? | |
-| `sesion_id` | UUID? | FK → `dim_carga_sesiones` |
+| `sesion_id` | UUID? | FK → `dim_carga_sesiones` (SET NULL) |
 | `created_at` | TIMESTAMPTZ | |
 | `updated_at` | TIMESTAMPTZ | |
 
 **Índices:** `(tipo, estado)`, `(efector, codigo_registro)`, `(sesion_id)`, `(etapa)`
+
+**Concurso abierto de un cargo:** para evitar duplicados, un cargo tiene un concurso abierto si existe un `dim_concurso` con su `codigo_cargo` y `estado ∈ {no_iniciado, activo, suspendido}` (los flujos de baja y de alta no crean otro). Ningún flujo crea un segundo concurso abierto para el mismo cargo.
 
 ---
 
@@ -1370,56 +1438,73 @@ Inscriptos a concurso. FK → `dim_concurso` CASCADE.
 
 ---
 
-## Flujo incidencia → concurso → legacy (Fases 8 y 9)
+## Flujo incidencia → concurso (mundo dim_*)
+
+> Reescrito 2026-12-01. Antes el flujo terminaba en un "puente" a las tablas legacy (`concursoLegacyId`, `concursoCphLegacyId`, `concursoCeetpsLegacyId`). **Esos campos no existen más**: el concurso creado desde una incidencia vive solo en `dim_concurso` y su hijo.
 
 ### Origen: carga semanal
 
-Al confirmar una carga semanal de `cargos_salud` o `bajas_salud`, el procesador detecta automáticamente puestos gestionables y crea `DimIncidencia` con estado `pendiente`:
+Al confirmar una carga semanal de `cargos_salud` o `bajas_salud`, el procesador detecta puestos gestionables y crea `DimIncidencia` con estado `pendiente`:
 
-- **`baja_gestionable`:** puesto que desapareció del padrón y pertenece a una carrera gestionable (CR 22, 23, 37, 83, 85, 87). El `dim_cargos` correspondiente pasa a `validacion_vacante`.
+- **`baja_gestionable`:** puesto con baja (`CARGO_HASTA`) en una carrera gestionable (CR 22, 23, 37, 83 solo Anexo II, 85, 87). El `dim_cargos` correspondiente pasa a `validacion_vacante` / `vacante`. No se duplica si el puesto ya tiene una incidencia de baja (B-12).
 - **`puesto_nuevo_gestionable`:** puesto nuevo en el padrón de una carrera gestionable.
 
-La tabla `dim_gestionables` es la fuente de verdad de qué carreras son gestionables y qué tipo de concurso generan (CPH o CEETPS). Sin hardcodeo en los procesadores.
+La tabla `dim_gestionables` define qué carreras son gestionables y qué tipo de concurso generan (CPH o CEETPS). El Anexo II del CR 83 (`ANEXO_II_83`, hoy sin Capellán ni Chofer de funcionario) se resuelve en código por el literal del puesto.
 
 ### Acción del operador
 
-Desde `DimIncidenciasPage` el operador puede:
+Desde `DimIncidenciasPage` (`/dim-incidencias`):
 
 1. **Iniciar concurso** → `POST /api/v1/dim-incidencias/:id/iniciar-concurso`
-2. **Descartar** → `POST /api/v1/dim-incidencias/:id/descartar` (con motivo opcional)
+2. **Descartar** → `POST /api/v1/dim-incidencias/:id/descartar` (motivo opcional, se guarda en `resolucion`)
+
+Solo se opera sobre incidencias en estado `pendiente`.
 
 ### Transacción de inicio de concurso
 
-`iniciarConcursoService` ejecuta todo en una sola transacción Prisma:
+`iniciarConcursoService`, en una sola transacción Prisma:
 
 ```
-1. Crear DimConcurso { tipo, motivoOrigen, efector, codigoRegistro, literalPuesto, ... }
-2. Crear hijo: DimConcursoCph o DimConcursoCeetps
-3. Buscar cargo legacy: DimCargos.cargoIdSistema → Cargo
-4. Si existe Cargo legacy:
-   a. createConcursoTx(tx, { cargoId, hospitalId, motivoConcurso: 'alta_por_baja', tipoConcurso, escalafonId })
-   b. DimConcurso.update { concursoLegacyId = concurso.id }
-   c. DimConcursoCph.update { concursoCphLegacyId = concursoCph.id }  -- o CEETPS
-5. DimIncidencia.update { estado: 'resuelta', concursoId: dimConcurso.id }
+1. Resolver el tipo desde dim_gestionables (CPH o CEETPS); sin tipo → 400
+2. Resolver puesto y especialidad por nombre dentro de la carrera → tipo_cargo_id / especialidad_id
+3. Crear DimConcurso { tipo, motivoOrigen = incidencia.tipo, efector, codigoRegistro, tipoCargoid,
+                       especialidadId, codigoCargo, observaciones, estado = no_iniciado }
+4. Crear el hijo DimConcursoCph o DimConcursoCeetps (solo con concurso_id)
+5. DimIncidencia.update { estado = resuelta, concursoId = dimConcurso.id }
 ```
 
-Si no existe cargo legacy (puesto sin `cargoIdSistema`), los campos de puente quedan en `null` y el `DimConcurso` existe solo en el mundo dim_*.
+No toca ninguna tabla legacy.
 
-### Navegación en frontend
+### Otros caminos que crean `dim_concurso`
 
-`DimConcursosPage` muestra todos los `DimConcurso`. La función `linkLegacy` resuelve la URL del wizard legacy:
+El concurso no nace solo de una incidencia. Hay dos caminos más, ambos dentro de la transacción del flujo que los dispara:
 
-| Condición | Destino |
-|---|---|
-| `tipo = cph` y `cph.concursoCphLegacyId` existe | `/concursos/cph/:concursoCphLegacyId/wizard` |
-| `tipo = ceetps` y `ceetps.concursoCeetpsLegacyId` existe | `/concursos/ceetps/:concursoCeetpsLegacyId` |
-| Sin puente | Modal de detalle dim_* |
+| Camino | Función | `motivo_origen` | Notas |
+|---|---|---|---|
+| Registrar una baja que genera concurso (B-17) | `crearDimConcursoDesdeBaja` | `baja` o `retencion_de_cargo` | Usa el código vigente del cargo (puede haberse recodificado, ej. `CPH-G-0001` → `CPH-G-R-0000N`) |
+| Aprobar un alta de cargos (B-23) | `crearDimConcursosParaCargosTx` (por lote) | `nuevo_cargo` | Consultas constantes sin importar la cantidad de cargos |
+
+En ambos: se resuelve la carrera efectiva (CR 22 → 37) y el tipo desde `dim_gestionables`; si la carrera no es gestionable **no se crea nada**; si el cargo ya tiene un concurso abierto **no se crea otro**; el puesto y la especialidad salen del cargo gemelo en `dim_cargos` si existe, o por nombre dentro de la carrera.
+
+### Navegación y mundos paralelos (a verificar)
+
+Hay **dos conjuntos de concursos** sin puente entre ellos:
+
+- **`dim_concurso*`**: lo crean incidencias, bajas y altas. Lo sirve `/api/v1/dim-concursos-cph` y `/dim-concursos-ceetps` y lo muestran `DimConcursosPage` y la bandeja de gestión.
+- **`concursos` / `concursos_cph` / `concursos_ceetps` (legacy)**: los crean también las bajas y altas en paralelo. Los sirve `/api/v1/concursos-cph` y `/concursos-ceetps`, y es lo que lee el **wizard** (`/concursos/cph/:id/wizard`, `/concursos/ceetps/:id/...`).
+
+El frontend aún busca `cph.concursoCphLegacyId` / `ceetps.concursoCeetpsLegacyId` para saltar del concurso `dim_*` al wizard legacy ([DimConcursosPage.tsx](../../apps/web/src/modules/dim-incidencias/pages/DimConcursosPage.tsx), [useBandejaGestionDim.ts](../../apps/web/src/modules/cargos/hooks/useBandejaGestionDim.ts)). La API ya no devuelve esos campos, así que `linkLegacy` da `null` (se abre el modal de detalle) y la bandeja cae en `c.id`, que es el id de `dim_concurso` y **no existe en las tablas legacy**. **Sin verificar en el navegador**: abrir un concurso `dim_*` en el wizard probablemente falla (404). Pendiente en el sprint 31.
+
+### Qué sigue en legacy
+
+La tabla legacy `cargos` y sus concursos siguen existiendo y se escriben desde la creación de bajas y altas (flujo legacy en paralelo). Cruce con el mundo dim_*: `dim_cargos.cargo_id_sistema` ↔ `cargos.id`, y `cargos.id_sial` ↔ `dim_puestos.id_sial_rol`. Retenciones lista desde `dim_*` y ejecuta sus acciones (confirmar, renovar) sobre `cargos` (decisión D3 pendiente).
 
 ### Invariantes
 
-- Un `DimConcurso` se crea únicamente por acción explícita del operador desde una `DimIncidencia`.
-- Una `DimIncidencia` tiene a lo sumo un `DimConcurso` (relación 1:1 via `concurso_id UNIQUE`).
-- Los campos de puente no tienen FK de BD — son UUIDs que el código resuelve cuando necesita cruzar mundos.
+- Un `DimConcurso` se crea por acción explícita del operador (desde una `DimIncidencia`, al registrar una baja o al aprobar un alta); nunca automáticamente por la carga semanal.
+- Una `DimIncidencia` tiene a lo sumo un `DimConcurso` (`concurso_id UNIQUE`).
+- Un cargo no tiene dos concursos abiertos a la vez.
+- Los cruces entre mundos (`cargo_id_sistema`, `codigo_cargo`, `id_sial_rol`) no tienen FK de base: son valores que el código resuelve.
 - `createConcursoTx` acepta `usuarioId: string | null` para el caso de creación automática.
 
 ---

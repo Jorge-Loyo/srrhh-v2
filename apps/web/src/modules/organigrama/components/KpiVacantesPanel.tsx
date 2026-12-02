@@ -1,3 +1,4 @@
+import { stripRedundantPrefix } from '../lib/organigramaHelpers'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BriefcaseIcon, ArrowRightIcon, ExclamationTriangleIcon, ChevronDownIcon } from '@heroicons/react/24/outline'
@@ -136,7 +137,7 @@ export default function KpiVacantesPanel() {
                 >
                   <span className="font-mono text-[11px] font-bold text-amber-700 w-28 flex-shrink-0 truncate">{v.codigo ?? v.codigoRepa}</span>
                   <span className="font-mono text-[10px] text-gray-400 w-12 flex-shrink-0">{v.hospitalSigla}</span>
-                  <span className="text-xs text-gray-700 flex-1 truncate">{v.descripcionRepa ?? v.codigoRepa}</span>
+                  <span className="text-xs text-gray-700 flex-1 truncate">{v.descripcionRepa ? stripRedundantPrefix(v.descripcionRepa) : v.codigoRepa}</span>
                   {!v.codigo && <span className="text-[9px] text-amber-600 italic flex-shrink-0">sin cargo</span>}
                 </button>
               ))}
@@ -163,7 +164,7 @@ export default function KpiVacantesPanel() {
                 >
                   <span className="font-mono text-[11px] font-bold text-amber-700 w-28 flex-shrink-0 truncate">{v.codigo ?? v.codigoRepa}</span>
                   <span className="font-mono text-[10px] text-gray-400 w-12 flex-shrink-0">{v.hospitalSigla}</span>
-                  <span className="text-xs text-gray-700 flex-1 truncate">{v.descripcionRepa ?? v.codigoRepa}</span>
+                  <span className="text-xs text-gray-700 flex-1 truncate">{v.descripcionRepa ? stripRedundantPrefix(v.descripcionRepa) : v.codigoRepa}</span>
                   <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0 ${NIVEL_COLOR[v.nivel] ?? 'bg-gray-100 text-gray-600'}`}>{v.nivel}</span>
                 </button>
               ))}

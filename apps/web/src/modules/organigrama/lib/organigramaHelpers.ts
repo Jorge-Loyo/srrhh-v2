@@ -144,8 +144,14 @@ export function searchOrgTree(root: OrganigramaNodo, query: string): SearchMatch
 
   const results: SearchMatch[] = []
   function visit(node: OrganigramaNodo, path: string[]) {
+    const secundarios = [...(node.otrosTitulares ?? []), ...(node.titularEnRetencion ? [node.titularEnRetencion] : [])]
     const haystack = normalizeText(
-      [node.nombre, node.tipo, node.id, node.persona?.nombre, node.persona?.cargo]
+      [
+        node.nombre, node.tipo, node.id,
+        node.persona?.nombre, node.persona?.cargo, node.persona?.codigoCargo,
+        node.cargoVacante?.codigoCargo,
+        ...secundarios.flatMap((s) => [s.nombre, s.codigoCargo]),
+      ]
         .filter((v): v is string => !!v)
         .join(' ')
     )
@@ -179,4 +185,15 @@ export function collectVacantes(node: OrganigramaNodo, path: string[] = [], idPa
   const childIdPath = [...idPath, node.id]
   node.hijos.forEach((child) => result.push(...collectVacantes(child, childPath, childIdPath)))
   return result
+}
+
+const SITUACIONES: Record<string, string> = {
+  'retencion de cargo': 'retención de cargo',
+  comision: 'comisión',
+}
+
+// El dato llega con distintas formas ('retencion_de_cargo', 'Retencion de Cargo').
+export function etiquetaSituacion(situacion: string): string {
+  const clave = situacion.trim().toLowerCase().replace(/_/g, ' ')
+  return SITUACIONES[clave] ?? clave
 }

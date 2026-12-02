@@ -92,7 +92,8 @@ describe('fallback por código de escalafón (Neon)', () => {
   })
   it('resolver: 83 sin CR propios, Anexo II => CEETPS; otro puesto => null', async () => {
     expect(await resolverCrPorCarrera(fakeDb('83', []), 'e', 'Administrativo')).toBeNull()
-    expect(await resolverCrPorCarrera(fakeDb('83', []), 'e', 'Radioperador')).toMatchObject({ tipo: 'ceetps', codigo: '83' })
+    expect(await resolverCrPorCarrera(fakeDb('83', []), 'e', 'Radio operador')).toMatchObject({ tipo: 'ceetps', codigo: '83' })
+    expect(await resolverCrPorCarrera(fakeDb('83', []), 'e', 'Capellán')).toBeNull() // salió del Anexo II
   })
   it('resolver: carrera no gestionada sin CR => null; con CR propios clasificables gana el propio; con propios no clasificables cae al código de escalafón', async () => {
     expect(await resolverCrPorCarrera(fakeDb('24', []), 'e', 'X')).toBeNull()

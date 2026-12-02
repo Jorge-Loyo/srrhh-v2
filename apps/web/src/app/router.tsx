@@ -36,9 +36,7 @@ const PouDetallePage = lazy(() => import('../modules/pou/pages/PouDetallePage').
 const PouComparativaPage = lazy(() => import('../modules/pou/pages/PouComparativaPage').then((m) => ({ default: m.PouComparativaPage })))
 const PouTriangulacionPage = lazy(() => import('../modules/pou/pages/PouTriangulacionPage').then((m) => ({ default: m.PouTriangulacionPage })))
 const InicioPage = lazy(() => import('../modules/inicio/pages/InicioPage').then((m) => ({ default: m.InicioPage })))
-const PadronDiffPage = lazy(() => import('../modules/padron/pages/PadronDiffPage').then((m) => ({ default: m.PadronDiffPage })))
 const PersonasPage = lazy(() => import('../modules/personas/pages/PersonasPage').then((m) => ({ default: m.PersonasPage })))
-const IncidenciasPage = lazy(() => import('../modules/incidencias/pages/IncidenciasPage').then((m) => ({ default: m.IncidenciasPage })))
 const DotacionPage = lazy(() => import('../modules/dotacion/pages/DotacionPage').then((m) => ({ default: m.DotacionPage })))
 const ReportesPage = lazy(() => import('../modules/reportes/pages/ReportesPage').then((m) => ({ default: m.ReportesPage })))
 const TokensPage = lazy(() => import('../modules/tokens/pages/TokensPage').then((m) => ({ default: m.TokensPage })))
@@ -60,7 +58,6 @@ const ConcursoCeetpsWizard = lazy(() => import('../modules/concursos-ceetps/page
 const ConcursoCeetpsDetail = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsDetail').then((m) => ({ default: m.ConcursoCeetpsDetail })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
 const BajasPage = lazy(() => import('../modules/bajas/pages/BajasPage').then((m) => ({ default: m.BajasPage })))
-const BajasSialDiffPage = lazy(() => import('../modules/bajas/pages/BajasSialDiffPage').then((m) => ({ default: m.BajasSialDiffPage })))
 // FASE 6: /bajas/validacion (ValidacionBajasPage) jubilada de la navegación —
 // su función la cubren las pestañas nuevas de Incidencias (cayó del padrón /
 // baja sin concurso / validación). Ya no se importa ni se enruta; queda un
@@ -117,7 +114,9 @@ export const router = createBrowserRouter([
               {
                 element: <RequirePermiso permiso={{ modulo: 'carga_semanal', accion: 'ver' }} />,
                 children: [
-                { path: 'carga-semanal', element: <CargaSemanalPage /> },
+                // La pantalla vieja de Incidencias (reconciliación de padrón legacy) se eliminó: la reemplaza Incidencias MSGC.
+          { path: 'incidencias', element: <Navigate to="/dim-incidencias" replace /> },
+          { path: 'carga-semanal', element: <CargaSemanalPage /> },
                 { path: 'carga-semanal/:sesionId', element: <CargaSesionRevisionPage /> },
               ],
               },
@@ -134,9 +133,7 @@ export const router = createBrowserRouter([
             element: <RequirePermiso permiso={{ modulo: 'reportes', accion: 'ver' }} />,
             children: [{ path: 'reportes', element: <ReportesPage /> }],
           },
-          { path: 'padron/:snapshotId', element: <PadronDiffPage /> },
           { path: 'personas', element: <PersonasPage /> },
-          { path: 'incidencias', element: <IncidenciasPage /> },
           {
             element: <RequirePermiso permiso={{ modulo: 'dim_incidencias', accion: 'ver' }} />,
             children: [
@@ -291,7 +288,6 @@ export const router = createBrowserRouter([
             children: [{ path: 'tareas/kanban-supervisor', element: <KanbanSupervisorPage /> }],
           },
           // Detalle de bajas consolidadas (fuera del layout de Importación).
-          { path: 'bajas-consolidadas/:snapshotId', element: <BajasSialDiffPage /> },
           { path: 'kpis', element: <KpisPage /> },
           // Ruta vieja (pre-RBAC dinámico) — redirect por si alguien la tiene
           // guardada en favoritos; el destino real ya vive bajo /configuracion.

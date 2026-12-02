@@ -6,7 +6,7 @@ import { documentoOrigenDeConcurso } from '@srrhh/types'
 const prismaMock = vi.hoisted(() => ({
   concursoCph: { findUnique: vi.fn() },
   concursoCeetps: { findUnique: vi.fn() },
-  autorizacion: { findFirst: vi.fn() },
+  dimAutorizacion: { findFirst: vi.fn() },
   auditLog: { findFirst: vi.fn() },
   ordenMeritoIntegrante: { findUnique: vi.fn() },
 }))
@@ -39,7 +39,7 @@ const filaCph = (motivo: string, over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  prismaMock.autorizacion.findFirst.mockResolvedValue(null)
+  prismaMock.dimAutorizacion.findFirst.mockResolvedValue(null)
 })
 
 describe('GET concurso CPH: documentoOrigen', () => {

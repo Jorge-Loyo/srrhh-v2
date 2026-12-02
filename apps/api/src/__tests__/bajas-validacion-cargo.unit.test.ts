@@ -16,8 +16,8 @@ const createConcursoTx = vi.fn()
 const recalcularSubEstadoCargo = vi.fn()
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/concursos/concursos.service.js', () => ({ createConcursoTx }))
-// B-17/B-24 (main): la baja con concurso también crea el dim_concurso; acá solo se verifica que se invoque.
-const crearDimConcursoDesdeBaja = vi.fn()
+// B-17/B-24: la baja con concurso también crea el dim_concurso; acá solo se verifica que se invoque.
+const crearDimConcursoDesdeBaja = vi.fn(async () => null)
 vi.mock('../modules/dim-incidencias/dim-incidencias.service.js', () => ({ crearDimConcursoDesdeBaja }))
 vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn(), recalcularSubEstadoCargo }))
 
@@ -33,7 +33,7 @@ const bodyBase = { cargoId: 'c1', hospitalId: 'h1', generaConcurso: true, motivo
 // tx mínimo: create/update/findUnique de baja y update de cargo.
 const tx = {
   baja: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
-  cargo: { update: vi.fn(), findUnique: vi.fn() },
+  cargo: { update: vi.fn(), findUnique: vi.fn(async () => ({ codigo: 'MED-001' })) },
 }
 
 beforeEach(() => {

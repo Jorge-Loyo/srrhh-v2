@@ -3,8 +3,8 @@ import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
-import { parseFechaExcel } from '../../../shared/parseFechaExcel.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
+import { parseFecha } from './fecha.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -48,10 +48,6 @@ export interface ResumenBajasSalud {
 }
 
 // ─── Parser ───────────────────────────────────────────────────────────────────
-
-function parseFecha(v: unknown): Date | null {
-  return parseFechaExcel(v)
-}
 
 function str(v: unknown): string | null {
   if (v === null || v === undefined) return null

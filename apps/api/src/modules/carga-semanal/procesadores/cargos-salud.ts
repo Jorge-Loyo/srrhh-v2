@@ -3,8 +3,8 @@ import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
-import { parseFechaExcel } from '../../../shared/parseFechaExcel.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
+import { parseFecha } from './fecha.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
 const require = createRequire(import.meta.url)
@@ -76,12 +76,6 @@ export interface AdvertenciaFila {
 }
 
 // ─── Parser ────────────────────────────────���──────────────────────────────────
-
-function parseFecha(v: unknown): Date | null {
-  const d = parseFechaExcel(v)
-  // 01/01/4000 es el centinela de "sin fecha" del padrón
-  return d && d.getUTCFullYear() >= 4000 ? null : d
-}
 
 function str(v: unknown): string | null {
   if (v === null || v === undefined) return null

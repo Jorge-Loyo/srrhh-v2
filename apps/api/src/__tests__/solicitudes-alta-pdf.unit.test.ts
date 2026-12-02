@@ -17,7 +17,7 @@ const solicitudAlta = { findMany: vi.fn() }
 const cargo = { findMany: vi.fn() }
 
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { solicitudAlta, cargo },
+  prisma: { dimSolicitudAlta: solicitudAlta, cargo, dimPouOcupacion: { findMany: vi.fn(async () => []) } },
 }))
 
 const { generarPdfGrupoSolicitudesAltaService, getGrupoSolicitudesAltaService } =
@@ -32,7 +32,7 @@ function solicitud(over: Record<string, unknown> = {}) {
   return {
     id:               'sa1',
     expediente:       'EX-2026-32260736-GCABA-DGAYDRH',
-    literalPuesto:    'Médico de guardia (Cirugía)',
+    literalPuesto:    'Médico de planta (Cirugía)',
     especialidad:     'Cardiología',
     cantidad:         2,
     estado:           'pendiente',

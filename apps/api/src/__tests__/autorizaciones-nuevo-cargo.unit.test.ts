@@ -13,11 +13,11 @@ const ocupacion = { count: vi.fn() }
 const usuario = { findUnique: vi.fn() }
 const role = { findMany: vi.fn() }
 const solicitudAlta = { update: vi.fn() }
-const tx = { autorizacion, concursoCph, concurso, cargo, ocupacion, usuario, role, solicitudAlta, rolePermiso,
+const tx = { dimAutorizacion: autorizacion, concursoCph, concurso, cargo, ocupacion, usuario, role, dimSolicitudAlta: solicitudAlta, rolePermiso,
   concursoCeetps: { count: vi.fn(async () => 0) } }
 vi.mock('../shared/prisma.js', () => ({
   prisma: {
-    autorizacion, concursoCph, usuario, role,
+    dimAutorizacion: autorizacion, concursoCph, usuario, role,
     $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
   },
 }))

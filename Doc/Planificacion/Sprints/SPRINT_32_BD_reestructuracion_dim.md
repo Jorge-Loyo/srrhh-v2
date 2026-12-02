@@ -183,3 +183,27 @@ dim_orden_merito_ceetps · dim_orden_merito_integrante_ceetps
 | `bajas.service.ts` | Integrar con `dim-incidencias` |
 | `ordenes-merito.service.ts` | Reescribir sobre `dim_orden_merito_cph` |
 | `autorizaciones.service.ts` | Actualizar tipos |
+
+---
+
+## Migración total a `dim_*` (decisión de Agustín, 2026-12-01)
+
+**Regla:** todo lo legacy se descarta y todo debe apuntar a `dim_*`. **No se borra nada de la base por ahora** (el DROP queda en las FASES 6-7 del plan de cierre, con respaldo y OK): solo se reapunta el código. El plan de limpieza vive en `SPRINT_32_BD_reestructuracion_dim.md` y `SPRINT_32_DISENO_cierre_dim.md` (el `SPRINT_38` solo cubre las tablas `ref_*` del Dotaneitor). Decisión ya tomada allí: **las jornadas de sorteo se eliminan, sin equivalente `dim_*`**; los datos históricos legacy se descartan.
+
+### Inventario (2026-12-01)
+- **API, módulos con mayor uso de modelos legacy:** `padron` (164 refs, lo reemplaza la Carga Semanal), `concursos-cph` (145), `bajas` (56), `concursos-ceetps` (44), `cargos` (34), `concursos` (34), `retenciones` (27), `autorizaciones` (20), `kpis` (15), `ordenes-merito` (15), `solicitudes-alta` (15), `puestos-cargo` (12).
+- **Sin modelo `dim_*` donde escribir:** `bajas`, `retenciones` (cadena de remplazantes), `comisiones` y las listas de Vencimientos. Hay que diseñar el modelo antes de mover nada (D2 y D3 pasan a ser obligatorias).
+- **Web:** `concursos-cph` (~42 llamadas) y `concursos-ceetps` (~25) apuntan a la API legacy; también `cargos`, `bajas`, `retenciones`, `padron`, `kpis`, `reportes` y `personas`. Ya están sobre `dim_*`: `dim-incidencias`, `dim-kanban`, la pestaña MSGC de Dotación.
+
+### Orden de trabajo
+- **Fase A — Concursos CPH/CEETPS (FASE 6 del plan de cierre).** Reapuntar wizards y listados a `/api/v1/dim-concursos-*`, sacar jornadas de sorteo.
+- **Fase B — Lecturas:** Dotación (abrir en MSGC, sacar la pestaña Legacy), KPIs, Reportes, Personas sobre `dim_actividad_hechos` y `dim_carga_kpis_periodo`.
+- **Fase C — Escrituras sin modelo `dim_*`:** bajas, retenciones, comisiones (diseño primero).
+- **Fase D — Eliminar:** módulos legacy de API y web, y recién después el DROP (con respaldo, OK y viendo Neon producción).
+
+### Fase A — brecha del backend `dim` frente al wizard (verificado contra `*.routes.ts`)
+| | Rutas dim | Faltan (las usa el frontend hoy) |
+|---|---|---|
+| CPH | 23 | `GET :id/om-disponibles`, `GET :id/om-compatibles`, `POST :id/om/reservar|liberar|designar|rechazar`, `GET :id/candidato-om`, `GET :id/designacion-estado`, `POST importar-csv`, `POST :id/inscriptos/importar`, `POST :id/jurado/reutilizar`, `GET jurados-vigentes`, `GET ordenes-merito-vigentes`, `POST :id/examen/despublicar`, `GET deja-gestion` |
+| CEETPS | 17 | `POST :id/asignar-designado`, `GET :id/designacion/historial`, `POST :id/designacion/no-apto`, `POST :id/inscriptos/documentacion`, `POST :id/inscriptos/importar`, `PUT :id/jurado/cantidades`, `POST|DELETE :id/jurado/miembros` |
+Las rutas dim de jurado CEETPS (`POST :id/jurado`, `DELETE :id/jurado/:miembroId`) y de orden de mérito/presentados (`orden-merito/*`, `presentados/*`) existen pero el frontend no las usa todavía. Además la respuesta de dim es `DimConcurso` con `cph`/`ceetps` anidados, distinta de la forma `ConcursoCph` que esperan los componentes (hay un adaptador `dimToCph` en `useBandejaGestionDim.ts`).

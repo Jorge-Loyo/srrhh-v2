@@ -120,7 +120,7 @@ beforeEach(() => {
 const designar = (motivo?: string) => designarDesdeOmService('cph1', 'i1', { usuarioId: 'u1', motivo })
 
 describe('designarDesdeOmService', () => {
-  it('feliz con persona del padrón: una tx larga, salto, persona, sub-estado y auditoría', async () => {
+  it('feliz con persona del padrón: una tx larga, salto, persona y sub-estado (sin auditoría)', async () => {
     const r = await designar('porque sí')
     expect(r).toEqual({ id: 'cph1', leidoDeNuevo: true })
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1)
@@ -145,30 +145,8 @@ describe('designarDesdeOmService', () => {
       expect(data).not.toHaveProperty(k)
     }
     expect(subEstadoMock.recalcularSubEstadoCargo).toHaveBeenCalledWith(txMock, 'c1')
-    const audit = txMock.auditLog.create.mock.calls[0][0].data
-    expect(audit).toMatchObject({
-      usuarioId: 'u1',
-      accion: 'designar_desde_om',
-      entidad: 'concurso_cph_om',
-      entidadId: 'cph1',
-      metodo: 'POST',
-    })
-    expect(audit.cambios).toMatchObject({
-      ordenMeritoId: 'om1',
-      concursoOrigenId: 'origen',
-      concursoOrigenCodigo: 'CPH-9',
-      integranteId: 'i1',
-      posicion: 1,
-      cuil: '20111111112',
-      apellidoNombre: 'Perez, Juan',
-      tipoGestionOrigen: 'centralizado',
-      tipoGestionDestino: 'centralizado',
-      advertencias: [],
-      pasosResueltos: ['jurado', 'inscripcion', 'examen', 'orden_merito'],
-      motivo: 'porque sí',
-      subEstadoAnterior: 'b-sorteo jur',
-      subEstadoNuevo: 'f-ifacs',
-    })
+    // Sin auditoría: audit_logs fue eliminada (omSalto.service.ts, paso 10).
+    expect(txMock.auditLog.create).not.toHaveBeenCalled()
     expect(notifMock.crearNotificacion).toHaveBeenCalledWith(
       expect.objectContaining({ rolSlug: 'concursales_cph', origenKey: 'designacion_om:cph1:i1' }),
     )
@@ -237,11 +215,9 @@ describe('designarDesdeOmService', () => {
     await expect(designar()).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('tipo de gestión') })
   })
 
-  it('tipoGestion distinto al del origen: permite y deja la advertencia en la auditoría', async () => {
+  it('tipoGestion distinto al del origen: permite (la advertencia ya no se audita: audit_logs fue eliminada)', async () => {
     destino = destinoBase({ tipoGestion: 'descentralizado' })
-    await designar()
-    const audit = txMock.auditLog.create.mock.calls[0][0].data
-    expect(audit.cambios.advertencias).toHaveLength(1)
+    await expect(designar()).resolves.toEqual({ id: 'cph1', leidoDeNuevo: true })
   })
 
   it('concurso sin especialidad: 409', async () => {
@@ -295,7 +271,6 @@ describe('designarDesdeOmService', () => {
   it('una notificación que lanza no revierte ni propaga', async () => {
     notifMock.crearNotificacion.mockRejectedValueOnce(new Error('sin aviso'))
     await expect(designar()).resolves.toEqual({ id: 'cph1', leidoDeNuevo: true })
-    expect(txMock.auditLog.create).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -436,7 +411,6 @@ describe('reverso del salto al liberar / rechazar', () => {
     const data = txMock.concursoCph.update.mock.calls[0][0].data
     expect(data).toMatchObject({ saltoOmAt: null, saltoOmIntegranteId: null, personaDesignadaId: null, subEstado: 'b-sorteo jur' })
     expect(subEstadoMock.recalcularSubEstadoCargo).toHaveBeenCalledWith(txMock, 'c1')
-    expect(txMock.auditLog.create.mock.calls[0][0].data).toMatchObject({ accion: 'revertir_salto_om', entidad: 'concurso_cph_om', entidadId: 'cph1', usuarioId: 'u1' })
   })
 
   it('rechazar con salto: también revierte y devuelve disponiblesRestantes', async () => {
@@ -445,7 +419,6 @@ describe('reverso del salto al liberar / rechazar', () => {
     expect(r).toEqual({ ok: true, disponiblesRestantes: 2 })
     expect(prismaMock.$transaction.mock.calls[0][1]).toBe(TX_OPTS_LARGA)
     expect(txMock.concursoCph.update.mock.calls[0][0].data).toMatchObject({ saltoOmAt: null, subEstado: 'b-sorteo jur' })
-    expect(txMock.auditLog.create).toHaveBeenCalledTimes(1)
   })
 
   it('sin salto (reserva común): no cambia el comportamiento ni audita', async () => {

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // esTransferencia llega como string desde la URL: 'false' no debe coercionar a
 // true (bug z.coerce.boolean) y el listado debe filtrar con el valor correcto.
 const solicitudAlta = { count: vi.fn(), findMany: vi.fn() }
-vi.mock('../shared/prisma.js', () => ({ prisma: { solicitudAlta } }))
+vi.mock('../shared/prisma.js', () => ({ prisma: { dimSolicitudAlta: solicitudAlta } }))
 
 const { solicitudesAltaQuerySchema } = await import('../modules/solicitudes-alta/solicitudes-alta.schema.js')
 const { listSolicitudesAltaService } = await import('../modules/solicitudes-alta/solicitudes-alta.service.js')

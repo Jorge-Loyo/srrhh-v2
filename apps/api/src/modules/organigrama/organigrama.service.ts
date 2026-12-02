@@ -7,7 +7,8 @@ import { SECCION_UNIVERSOS, type OrganigramaQuery } from './organigrama.schema.j
 import { PREFIJOS_CONDUCCION, esConduccionPorPrefijo } from '../../shared/codigoCargo.js'
 import { cargoIdsOcultosPorRolRedundante } from '../../shared/cargosOcultos.js'
 import { derivarCargosConduccionService } from '../../shared/derivarCargosConduccion.js'
-import { rangoConduccion } from './organigrama.rango.js'
+import { rangoConduccion, esCargoDeConduccion } from './organigrama.rango.js'
+import { listarConductoresDim, cuilsConPuestoActivo, invalidarCacheConductores, type ConductorDim } from './conduccion.dim.js'
 
 // xlsx es CJS — mismo patrón que bajas-sial.service.ts (createRequire porque
 // este proyecto es ESM).
@@ -40,7 +41,8 @@ const XLSX = require('xlsx') as {
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface PersonaNodo {
-  personaId: string
+  // null: la persona todavía no existe en las tablas legacy (sin ficha a la que ir).
+  personaId: string | null
   cargoId: string | null
   idSialRol: string | null
   codigoCargo: string | null
@@ -64,7 +66,7 @@ interface PersonaNodo {
 // mismo nivel (co-jefatura) o de un nivel inferior en la misma repartición, o el
 // titular de una jefatura que está en "retención de cargo".
 interface TitularSecundario {
-  personaId: string
+  personaId: string | null
   nombre: string
   cargoId: string | null
   codigoCargo: string | null
@@ -111,64 +113,6 @@ interface OrganigramaNodo {
 // decenas de cargos por árbol (los que matchean codigoRepa de esta jerarquía
 // puntual), no vale la pena un where anidado con 4 ramas de OR distintas.
 //
-// ── Identificación de jefatura por JCAT ────────────────────────────────────
-// El pipeline v2 del Dotaneitor (Sprint 22) usa JCAT para identificar jefaturas.
-// El JCAT (`ocupaciones.codigo_jefaturas`) es el identificador real de la
-// jefatura, mapeado a `cargo_jefatura` vía `jcat_cargo_jefatura`. Familias:
-//   P = Carrera Profesional de la Salud (cod_reg 37)
-//   G = Régimen Gerencial sobre carrera profesional (cod_reg 37)
-//   Z = Jefaturas operativas: enfermería/administrativo/técnicos (cod_reg 83/85/87)
-// Dentro de cada familia el segundo dígito es el nivel (00/01 dirección,
-// 02 depto, 03 subdir, 04 división, 05 unidad, 06 sección). Un JCAT con valor
-// (distinto de '0'/vacío) ya implica que el cargo encabeza una unidad.
-const CODIGOS_JEFATURAS_OPERATIVAS = new Set(['83', '85', '87'])
-
-function tieneJcatDeJefatura(codigoJefaturas: string | null): boolean {
-  if (!codigoJefaturas) return false
-  const j = codigoJefaturas.trim().toUpperCase()
-  if (j === '' || j === '0') return false
-  // Familias de jefatura conocidas (coinciden con la tabla jcat_cargo_jefatura).
-  return /^[PGZ]\d{2}$/.test(j)
-}
-
-function esCargoDeConduccion(
-  codigoRegistro: string | undefined,
-  codigoJefaturas: string | null,
-  escalafon: string | null,
-  codigoCargo?: string | null,
-): boolean {
-  // El CÓDIGO del cargo manda cuando ya es un prefijo de conducción (CPH-D,
-  // CPH-J-*, CPH-SD, TEC-J, EG-J/D/G, RG-CG, AS). El padrón a veces trae a un
-  // jefe en un cargo de jefatura (código CPH-J-*) pero SIN JCAT en la ocupación
-  // (dato incompleto del SIAL) — ese cargo es jefatura igual, lo dice su código.
-  // (Caso testigo: Martínez Montes, CPH-J-POF-001577 sin JCAT en 40221196, única
-  // jefa del nodo — sin esto el nodo salía Vacante pese a estar ocupado.) Esta
-  // vía es coherente con el filtro "Solo jefes" de cargos.service.ts.
-  if (esConduccionPorPrefijo(codigoCargo)) return true
-
-  // Carrera Gerencial: gerentes/subgerentes operativos. NO traen código de
-  // registro ni JCAT (verificado: cod_reg y jcat vacíos), pero son conducción
-  // por definición — ocupan los nodos GO/SGO del organigrama. Se identifican
-  // por escalafón. (Sin esto, p. ej. "GO Planificación y Control de RRHH"
-  // salía Vacante aunque tuviera un Gerente Operativo asignado.)
-  if (escalafon && escalafon.toLowerCase().includes('gerencial')) return true
-
-  if (!codigoRegistro) return false
-
-  // Autoridades Superiores (25) y Gerencias (60) son conducción por definición
-  // y NO usan JCAT (verificado: 0 de sus ocupaciones vigentes lo traen).
-  if (codigoRegistro === '25') return true
-  if (codigoRegistro === '60') return true
-
-  // Carrera Profesional de la Salud (37) y jefaturas operativas (83/85/87):
-  // son conducción cuando la ocupación vigente trae un JCAT de jefatura.
-  if (codigoRegistro === '37' || CODIGOS_JEFATURAS_OPERATIVAS.has(codigoRegistro)) {
-    return tieneJcatDeJefatura(codigoJefaturas)
-  }
-  return false
-}
-
-
 // ── Orden jerárquico por tipo de unidad — puerto literal de `ordenTipos` ────
 const ORDEN_TIPOS: Record<string, number> = {
   Ministerio: 0,
@@ -277,247 +221,92 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   }
 
   // === 2. Personas asignadas HOY a los nodos de este árbol ===
+  // Quién está en cada nodo y en qué situación sale de dim_* (conduccion.dim.ts).
   const codigosReparticion = rows.map((r) => r.codigoReparticion)
 
-  // S24: cargos de conducción con rol redundante del SIAL (sin JCAT pero con
-  // gemelo-con-JCAT de la misma persona en el mismo codigo_repa). Se ocultan
-  // del organigrama para que un nodo no muestre a la persona por su cargo
-  // redundante en vez de por el que tiene la jefatura real (JCAT). Filtrado
-  // dinámico — ver shared/cargosOcultos.ts y SPRINT_24_S2_analisis.md §5.
-  const idsOcultos = await cargoIdsOcultosPorRolRedundante(prisma)
-
-  const cargosCandidatos = await prisma.cargo.findMany({
-    where: {
-      codigoRepa: { in: codigosReparticion },
-      ...(idsOcultos.length > 0 && { id: { notIn: idsOcultos } }),
-      // Candidatos a conducción: por código de registro (25/60/37/83/85/87) o
-      // por escalafón Carrera Gerencial (gerente/subgerente operativo, que no
-      // traen código de registro). El filtro fino lo hace esCargoDeConduccion.
-      OR: [
-        { codigoRegistro: { codigo: { in: ['25', '60', '37', '83', '85', '87'] } } },
-        { escalafon: { nombre: { contains: 'erencial', mode: 'insensitive' } } },
-      ],
-      // situacion de revista 'activo' case-insensitive: la BD tiene el valor
-      // mezclado (padrones viejos 'Activo' / nuevos 'activo' por la
-      // normalización en curso), así que un literal exacto se perdería la mitad.
-      ocupaciones: { some: { hasta: null, situacionRevista: { equals: 'activo', mode: 'insensitive' } } },
-    },
-    select: {
-      codigoRepa: true,
-      id: true,
-      codigo: true,
-      literalPuesto: true,
-      especialidadLegacy: true,
-      especialidadPuesto: { select: { nombre: true } },
-      escalafon: { select: { nombre: true } },
-      hospital: { select: { nombre: true } },
-      codigoRegistro: { select: { codigo: true } },
-      ocupaciones: {
-        where: { hasta: null },
-        take: 1,
-        select: {
-          codigoJefaturas: true,
-          idSialRol: true,
-          cargoDesdeFecha: true,
-          cargoHastaFecha: true,
-          persona: {
-            select: {
-              id: true,
-              apellidoNombre: true,
-              cuil: true,
-              sexo: true,
-              mailLaboral: true,
-              telefono: true,
-              fechaNacimiento: true,
-              antiguedadDesde: true,
-            },
-          },
-        },
-      },
-    },
-    // Orden: codigoRepa primero para que cargos de la misma repartición
-    // queden juntos; literalPuesto como desempate secundario.
-    orderBy: [{ codigoRepa: 'asc' }, { literalPuesto: 'asc' }],
-  })
-
-  // Ordenar por rango jerárquico de conducción: cuando una repartición tiene
-  // varios cargos de conducción, el primero en el loop (que gana el nodo) debe
-  // ser el de mayor jerarquía (ej. Subsecretario sobre Jefe de División).
-  const candidatosOrdenados = [...cargosCandidatos].sort((a, b) => {
-    const ra = rangoConduccion(
-      a.codigoRegistro?.codigo,
-      a.ocupaciones[0]?.codigoJefaturas ?? null,
-      a.escalafon?.nombre ?? null,
-      a.codigo,
-    )
-    const rb = rangoConduccion(
-      b.codigoRegistro?.codigo,
-      b.ocupaciones[0]?.codigoJefaturas ?? null,
-      b.escalafon?.nombre ?? null,
-      b.codigo,
-    )
-    return ra - rb
+  // Consultas independientes entre sí: en paralelo para no sumar idas y vueltas.
+  //  - idsOcultos: cargos legacy de rol redundante (no se ofrecen como código de un vacante).
+  //  - areasReales: nombre real de las Áreas Programáticas (ver 3c).
+  const [idsOcultos, conductores, areasReales] = await Promise.all([
+    cargoIdsOcultosPorRolRedundante(prisma),
+    listarConductoresDim(codigosReparticion),
+    prisma.areaProgramatica.findMany({
+      where: { codigoReparticion: { not: null } },
+      select: { codigoReparticion: true, hospital: { select: { nombre: true } } },
+    }),
+  ])
+  const situacion = (c: ConductorDim) => (c.situacionRevista ?? '').trim().toLowerCase()
+  const rango = (c: ConductorDim) =>
+    rangoConduccion(c.codigoRegistro ?? undefined, c.jcat, c.escalafon, c.codigoCargo)
+  // Mayor jerarquía primero (gana el nodo); a igual rango, por puesto.
+  const ordenados = [...conductores].sort(
+    (a, b) => rango(a) - rango(b) || (a.literalPuesto ?? '').localeCompare(b.literalPuesto ?? ''),
+  )
+  const secundario = (c: ConductorDim, situacionRevista: string | null): TitularSecundario => ({
+    personaId: c.personaId,
+    nombre: c.nombre,
+    cargoId: c.cargoId,
+    codigoCargo: c.codigoCargo,
+    cargo: c.literalPuesto,
+    jcat: c.jcat,
+    situacionRevista,
   })
 
   const personasMap = new Map<string, PersonaNodo>()
   const otrosTitularesMap = new Map<string, TitularSecundario[]>()
-  for (const cargo of candidatosOrdenados) {
-    if (!cargo.codigoRepa) continue
-    const ocup = cargo.ocupaciones[0]
-    if (!ocup) continue
-    if (
-      !esCargoDeConduccion(
-        cargo.codigoRegistro?.codigo,
-        ocup.codigoJefaturas,
-        cargo.escalafon?.nombre ?? null,
-        cargo.codigo,
-      )
-    )
-      continue
+  const agregarOtro = (repa: string, otro: TitularSecundario) =>
+    otrosTitularesMap.set(repa, [...(otrosTitularesMap.get(repa) ?? []), otro])
+  const cuilTitular = new Map<string, string>()
 
+  for (const c of ordenados.filter((c) => situacion(c) === 'activo')) {
     // Ya hay titular en este nodo: este cargo de conducción no se descarta en
     // silencio, se informa como titular secundario (co-jefe o jefatura inferior).
-    const titular = personasMap.get(cargo.codigoRepa)
-    if (titular) {
-      if (titular.personaId !== ocup.persona.id) {
-        const lista = otrosTitularesMap.get(cargo.codigoRepa) ?? []
-        lista.push({
-          personaId: ocup.persona.id,
-          nombre: ocup.persona.apellidoNombre,
-          cargoId: cargo.id,
-          codigoCargo: cargo.codigo ?? null,
-          cargo: cargo.literalPuesto,
-          jcat: ocup.codigoJefaturas?.trim().toUpperCase() || null,
-          situacionRevista: 'activo',
-        })
-        otrosTitularesMap.set(cargo.codigoRepa, lista)
-      }
+    if (cuilTitular.has(c.codRep)) {
+      if (cuilTitular.get(c.codRep) !== c.cuil) agregarOtro(c.codRep, secundario(c, 'activo'))
       continue
     }
-
-    personasMap.set(cargo.codigoRepa, {
-      personaId: ocup.persona.id,
-      cargoId: cargo.id,
-      idSialRol: ocup.idSialRol ?? null,
-      codigoCargo: cargo.codigo ?? null,
-      nombre: ocup.persona.apellidoNombre,
-      cargo: cargo.literalPuesto,
-      cuil: ocup.persona.cuil,
-      sexo: ocup.persona.sexo ?? null,
-      // S21-5: la especialidad "de la persona" se deriva del cargo vigente
-      // (catálogo especialidad_puesto, con fallback al snapshot
-      // especialidad_legacy) en vez de la columna especialidad_principal
-      // eliminada, que quedaba stale.
-      especialidadPersona: cargo.especialidadPuesto?.nombre ?? cargo.especialidadLegacy ?? null,
-      mailLaboral: ocup.persona.mailLaboral ?? null,
-      telefono: ocup.persona.telefono ?? null,
-      fechaNacimiento: ocup.persona.fechaNacimiento?.toISOString() ?? null,
-      antiguedadDesde: ocup.persona.antiguedadDesde?.toISOString() ?? null,
-      cargoDesde: ocup.cargoDesdeFecha?.toISOString() ?? null,
-      cargoHasta: ocup.cargoHastaFecha?.toISOString() ?? null,
-      especialidadCargo: cargo.especialidadLegacy ?? null,
-      escalafon: cargo.escalafon?.nombre ?? null,
-      hospital: cargo.hospital?.nombre ?? null,
+    cuilTitular.set(c.codRep, c.cuil)
+    personasMap.set(c.codRep, {
+      personaId: c.personaId,
+      cargoId: c.cargoId,
+      idSialRol: c.idSialRol,
+      codigoCargo: c.codigoCargo,
+      nombre: c.nombre,
+      cargo: c.literalPuesto,
+      cuil: c.cuil,
+      sexo: c.sexo,
+      especialidadPersona: c.especialidad,
+      mailLaboral: c.mailLaboral,
+      telefono: c.telefono,
+      fechaNacimiento: c.fechaNacimiento?.toISOString() ?? null,
+      antiguedadDesde: c.antiguedadDesde?.toISOString() ?? null,
+      cargoDesde: c.cargoDesde?.toISOString() ?? null,
+      cargoHasta: c.cargoHasta?.toISOString() ?? null,
+      especialidadCargo: c.especialidad,
+      escalafon: c.escalafon,
+      hospital: c.hospital,
     })
   }
 
   // === 3. Cargos vacantes (nodos sin persona pero con cargo vigente sin ocupar) ===
   const nodosOcupados = new Set(personasMap.keys())
   const nodosLibres = codigosReparticion.filter((c) => !nodosOcupados.has(c))
+  const cargosConTitular = conductores
+    .filter((c) => situacion(c) === 'activo' && c.cargoId)
+    .map((c) => c.cargoId!)
 
-  // Titulares en "retención de cargo": la ocupación vigente de la jefatura existe
-  // pero su situación de revista no es 'activo', así que el filtro de candidatos
-  // la deja afuera y el nodo salía "Vacante" sin más. Se informa quién es y si
-  // ejerce en otro cargo (se fue) o no (podría seguir al frente). NO se muestra
-  // como titular: si cuenta o no como cubierto es decisión de RRHH. Si el nodo YA
-  // tiene titular activo, el jefe en retención se suma a `otrosTitulares` (antes
-  // quedaba invisible).
+  // Titulares en "retención de cargo": no se muestran como titular (si cuentan o
+  // no como cubierto es decisión de RRHH), pero se informa quién es y si ejerce
+  // en otro cargo. Si el nodo ya tiene titular, va a `otrosTitulares`.
   const titularesRetencionMap = new Map<string, TitularSecundario>()
-  if (codigosReparticion.length > 0) {
-    const filtroRetencion = {
-      hasta: null,
-      situacionRevista: { startsWith: 'retencion', mode: 'insensitive' as const },
-    }
-    const cargosRetencion = await prisma.cargo.findMany({
-      where: {
-        codigoRepa: { in: codigosReparticion },
-        deletedAt: null,
-        ...(idsOcultos.length > 0 && { id: { notIn: idsOcultos } }),
-        ocupaciones: { some: filtroRetencion },
-      },
-      select: {
-        id: true,
-        codigoRepa: true,
-        codigo: true,
-        literalPuesto: true,
-        escalafon: { select: { nombre: true } },
-        codigoRegistro: { select: { codigo: true } },
-        ocupaciones: {
-          where: filtroRetencion,
-          take: 1,
-          select: {
-            codigoJefaturas: true,
-            situacionRevista: true,
-            persona: { select: { id: true, apellidoNombre: true } },
-          },
-        },
-      },
-    })
-    const rangoRetencion = (c: (typeof cargosRetencion)[number]) =>
-      rangoConduccion(
-        c.codigoRegistro?.codigo,
-        c.ocupaciones[0]?.codigoJefaturas ?? null,
-        c.escalafon?.nombre ?? null,
-        c.codigo,
-      )
-    const retencionOrdenada = cargosRetencion
-      .filter((c) => {
-        const o = c.ocupaciones[0]
-        return (
-          !!c.codigoRepa &&
-          !!o &&
-          esCargoDeConduccion(c.codigoRegistro?.codigo, o.codigoJefaturas, c.escalafon?.nombre ?? null, c.codigo)
-        )
-      })
-      .sort((a, b) => rangoRetencion(a) - rangoRetencion(b))
-    const personasRetencion = [...new Set(retencionOrdenada.map((c) => c.ocupaciones[0]!.persona.id))]
-    const conOtroCargoActivo = new Set(
-      personasRetencion.length === 0
-        ? []
-        : (
-            await prisma.ocupacion.findMany({
-              where: {
-                personaId: { in: personasRetencion },
-                hasta: null,
-                situacionRevista: { equals: 'activo', mode: 'insensitive' },
-              },
-              select: { personaId: true },
-            })
-          ).map((o) => o.personaId),
-    )
-    for (const c of retencionOrdenada) {
-      const o = c.ocupaciones[0]!
-      const sec: TitularSecundario = {
-        personaId: o.persona.id,
-        nombre: o.persona.apellidoNombre,
-        cargoId: c.id,
-        codigoCargo: c.codigo ?? null,
-        cargo: c.literalPuesto,
-        jcat: o.codigoJefaturas?.trim().toUpperCase() || null,
-        situacionRevista: o.situacionRevista ?? null,
-        tieneOtroCargoActivo: conOtroCargoActivo.has(o.persona.id),
-      }
-      const repa = c.codigoRepa!
-      const titular = personasMap.get(repa)
-      if (titular) {
-        // Nodo cubierto por alguien activo: el jefe en retención se informa aparte.
-        if (titular.personaId === sec.personaId) continue
-        const lista = otrosTitularesMap.get(repa) ?? []
-        lista.push(sec)
-        otrosTitularesMap.set(repa, lista)
-      } else if (!titularesRetencionMap.has(repa)) {
-        titularesRetencionMap.set(repa, sec)
-      }
+  const enRetencion = ordenados.filter((c) => situacion(c).startsWith('retencion'))
+  const conOtroCargoActivo = await cuilsConPuestoActivo([...new Set(enRetencion.map((c) => c.cuil))])
+  for (const c of enRetencion) {
+    const sec = { ...secundario(c, c.situacionRevista), tieneOtroCargoActivo: conOtroCargoActivo.has(c.cuil) }
+    if (personasMap.has(c.codRep)) {
+      if (cuilTitular.get(c.codRep) !== c.cuil) agregarOtro(c.codRep, sec)
+    } else if (!titularesRetencionMap.has(c.codRep)) {
+      titularesRetencionMap.set(c.codRep, sec)
     }
   }
   // Cargo de conducción VACANTE: cargo vigente sin ocupante en un nodo libre.
@@ -533,7 +322,8 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   const cargosVacantesRaw = await prisma.cargo.findMany({
     where: {
       codigoRepa: { in: nodosLibres },
-      ...(idsOcultos.length > 0 && { id: { notIn: idsOcultos } }),
+      // Ni los ocultos ni el cargo de quien ya figura en otro nodo.
+      id: { notIn: [...idsOcultos, ...cargosConTitular] },
       deletedAt: null,
       // Un nodo vacante muestra el código del cargo que espera ocupante. Ese
       // cargo puede estar 'vigente' sin ocupante O en 'validacion_vacante'
@@ -599,39 +389,22 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   }
 
   // === 3b. Clasificar nodos sin cargo de conducción (para mostrar razón en UI) ===
-  // Query liviana: solo los nodos que no tienen persona ni cargo vacante mapeado.
-  // Detecta si tienen cargos de guardia/residencia/docente (códigos 23/24/07),
-  // que no son de conducción, para distinguirlos de un nodo realmente sin cargo.
+  // Distingue un nodo con puestos de guardia/residencia/docente (códigos
+  // 23/24/07), que no son de conducción, de uno realmente sin cargo.
   const nodosSinMapeo = nodosLibres.filter((c) => !cargosVacantesMap.has(c))
   const razonSinCargoMap = new Map<string, RazonSinCargo>()
   if (nodosSinMapeo.length > 0) {
-    const cargosClasif = await prisma.cargo.findMany({
-      where: { codigoRepa: { in: nodosSinMapeo }, deletedAt: null },
-      select: {
-        codigoRepa: true,
-        codigoRegistro: { select: { codigo: true } },
+    const puestos = await prisma.dimPuestos.findMany({
+      where: {
+        codRep: { in: nodosSinMapeo },
+        codigoRegistro: { in: ['23', '24', '07'] },
+        OR: [{ puestoHasta: null }, { puestoHasta: { gt: new Date() } }],
       },
+      select: { codRep: true, codigoRegistro: true },
     })
-    // Agrupar por codigoRepa para clasificar
-    const porRepa = new Map<string, { codigos: Set<string> }>()
-    for (const c of cargosClasif) {
-      if (!c.codigoRepa) continue
-      if (!porRepa.has(c.codigoRepa)) porRepa.set(c.codigoRepa, { codigos: new Set() })
-      const entry = porRepa.get(c.codigoRepa)!
-      if (c.codigoRegistro?.codigo) entry.codigos.add(c.codigoRegistro.codigo)
-    }
+    const conGuardia = new Set(puestos.map((p) => p.codRep))
     for (const cod of nodosSinMapeo) {
-      const entry = porRepa.get(cod)
-      if (!entry) {
-        razonSinCargoMap.set(cod, 'sin_cargo')
-        continue
-      }
-      const { codigos } = entry
-      if (codigos.has('23') || codigos.has('24') || codigos.has('07')) {
-        razonSinCargoMap.set(cod, 'guardia_residencia_docente')
-      } else {
-        razonSinCargoMap.set(cod, 'sin_cargo')
-      }
+      razonSinCargoMap.set(cod, conGuardia.has(cod) ? 'guardia_residencia_docente' : 'sin_cargo')
     }
   }
 
@@ -642,10 +415,6 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   // (AreaProgramatica.codigoReparticion, cargado en S23-2/S23-3), sin tocar
   // el dato crudo importado. Ej.: "DEPT Área Programática de Salud" (40220613)
   // -> "Área Programática (Durand)".
-  const areasReales = await prisma.areaProgramatica.findMany({
-    where: { codigoReparticion: { not: null } },
-    select: { codigoReparticion: true, hospital: { select: { nombre: true } } },
-  })
   const nombreApPorCodigo = new Map(
     areasReales
       .filter((a): a is typeof a & { codigoReparticion: string } => !!a.codigoReparticion)
@@ -1483,6 +1252,7 @@ const VACANTES_TTL_MS = 5 * 60_000
 
 export function invalidarCacheVacantes() {
   vacantesCache = null
+  invalidarCacheConductores()
 }
 
 async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
@@ -1493,25 +1263,15 @@ async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
   // sentinela que no colisiona con ningún uuid real.
   const ocultosArr = idsOcultos.length > 0 ? idsOcultos : ['00000000-0000-0000-0000-000000000000']
 
+  // Nodos ocupados y cargos con titular: el mismo criterio que usa el árbol.
+  const activos = (await listarConductoresDim()).filter(
+    (c) => (c.situacionRevista ?? '').trim().toLowerCase() === 'activo',
+  )
+  const nodosOcupados = [...new Set(activos.map((c) => c.codRep))]
+  const cargosConTitular = [...new Set(activos.flatMap((c) => (c.cargoId ? [c.cargoId] : [])))]
+
   const rows = await prisma.$queryRaw<VacanteRow[]>`
-    WITH nodo_ocupado AS (
-      -- codigo_repa que tiene al menos un jefe de conducción ACTIVO (nodo ocupado)
-      SELECT DISTINCT c.codigo_repa
-      FROM cargos c
-      JOIN ocupaciones o ON o.cargo_id = c.id AND o.hasta IS NULL
-        AND lower(unaccent(o.situacion_revista)) = 'activo'
-      LEFT JOIN codigos_registro cr ON cr.id = c.codigo_registro_id
-      JOIN escalafones e ON e.id = c.escalafon_id
-      WHERE c.deleted_at IS NULL
-        AND c.codigo_repa IS NOT NULL
-        AND c.id <> ALL(${ocultosArr}::uuid[])
-        AND (
-          c.codigo ~ '^(R-|TTR-)?(AS|CPH-D|CPH-SD|CPH-J|RG-CG|GER|EG-D|EG-G|EG-J|ENF-J|TEC-J)'
-          OR cr.codigo IN ('25','60')
-          OR (cr.codigo IN ('37','83','85','87') AND o.codigo_jefaturas ~ '^[PGZ][0-9]{2}$')
-          OR lower(e.nombre) LIKE '%gerencial%'
-        )
-    ),
+    WITH
     cargo_vacante AS (
       -- Para cada codigo_repa, un cargo de conducción vigente/validacion sin
       -- ocupante activo (el código que el nodo mostraría). Se elige el de mayor
@@ -1527,10 +1287,7 @@ async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
         AND c.codigo_repa IS NOT NULL
         AND c.id <> ALL(${ocultosArr}::uuid[])
         AND (c.origen = 'organigrama' OR c.codigo ~ '^(R-|TTR-)?(AS|CPH-D|CPH-SD|CPH-J|RG-CG|GER|EG-D|EG-G|EG-J|ENF-J|TEC-J)')
-        AND NOT EXISTS (
-          SELECT 1 FROM ocupaciones o WHERE o.cargo_id = c.id AND o.hasta IS NULL
-            AND lower(unaccent(o.situacion_revista)) = 'activo'
-        )
+        AND c.id <> ALL(${cargosConTitular}::uuid[])
       ORDER BY c.codigo_repa,
         CASE
           WHEN c.codigo LIKE 'AS-%' THEN 0
@@ -1546,10 +1303,10 @@ async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
            cv.cargo_id, cv.cargo_codigo, cv.escalafon_nombre,
            (cv.cargo_id IS NULL) AS es_frio
     FROM dim_organigrama og
-    LEFT JOIN hospitales h ON h.sigla = og.sigla
+    LEFT JOIN dim_efectores h ON h.sigla = og.sigla
     LEFT JOIN cargo_vacante cv ON cv.codigo_repa = og.codigo_reparticion
     WHERE og.tipo <> 'REGIMEN'
-      AND og.codigo_reparticion NOT IN (SELECT codigo_repa FROM nodo_ocupado)
+      AND og.codigo_reparticion <> ALL(${nodosOcupados}::text[])
     ORDER BY og.sigla, og.codigo_reparticion
   `
 

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
 
 export interface OrganigramaPersona {
-  personaId: string
+  /** null: la persona todavía no tiene ficha en el sistema. */
+  personaId: string | null
   cargoId: string | null
   idSialRol: string | null
   codigoCargo: string | null
@@ -32,7 +33,8 @@ export interface OrganigramaCargoVacante {
 // Persona de conducción de un nodo que no es el titular mostrado (co-jefe o
 // jefatura inferior) o titular de una jefatura en "retención de cargo".
 export interface OrganigramaTitularSecundario {
-  personaId: string
+  /** null: la persona todavía no tiene ficha en el sistema. */
+  personaId: string | null
   nombre: string
   cargoId: string | null
   codigoCargo: string | null

@@ -1,4 +1,4 @@
-import { crearDimConcursoDesdeBaja } from '../dim-incidencias/dim-incidencias.service.js'
+import { crearDimConcursosParaCargosTx } from '../dim-incidencias/dim-incidencias.service.js'
 import { Prisma } from '@prisma/client'
 import pino from 'pino'
 import { prisma } from '../../shared/prisma.js'
@@ -727,10 +727,11 @@ async function _aprobarAltaCargo(
         where: { id: { in: cargosCreadosIds } },
         select: { id: true, codigo: true },
       })
-      for (const c of cargosNuevos) {
-        await crearDimConcursoDesdeBaja(tx, {
-          cargoId: c.id,
-          cargoCodigo: c.codigo,
+      // Por lote (no uno por cargo): evita ~8 consultas por cargo dentro de la transacción.
+      await crearDimConcursosParaCargosTx(
+        tx,
+        cargosNuevos.map((c) => ({ cargoId: c.id, cargoCodigo: c.codigo })),
+        {
           codigoRegistroId: crDerivado?.id ?? solicitud.codigoRegistroId ?? null,
           hospitalSigla: solicitud.hospital.sigla,
           eeBaja: null,
@@ -739,8 +740,8 @@ async function _aprobarAltaCargo(
           literalPuesto: solicitud.literalPuesto,
           observaciones: solicitud.expediente ? `Expediente de alta: ${solicitud.expediente}` : null,
           motivoOrigen: 'nuevo_cargo',
-        })
-      }
+        },
+      )
     }
     if (auto.sinTipo > 0) {
       logger.warn(

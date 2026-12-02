@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // GET / y GET /:id suman `cargosCreados` con UNA sola consulta de cargos (sin N+1).
 const solicitudAlta = { count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() }
 const cargo = { findMany: vi.fn() }
-vi.mock('../shared/prisma.js', () => ({ prisma: { solicitudAlta, cargo } }))
+vi.mock('../shared/prisma.js', () => ({ prisma: { dimSolicitudAlta: solicitudAlta, cargo } }))
 
 const { adjuntarCargosCreados, listSolicitudesAltaService, getSolicitudAltaService } =
   await import('../modules/solicitudes-alta/solicitudes-alta.service.js')

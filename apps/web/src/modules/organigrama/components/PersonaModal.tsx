@@ -1,3 +1,4 @@
+import { useCerrarConEscape } from '../lib/useCerrarConEscape'
 import { UserCircleIcon, XMarkIcon, BriefcaseIcon, IdentificationIcon, EnvelopeIcon, PhoneIcon, BuildingOffice2Icon } from '@heroicons/react/24/outline'
 import { useNavigate } from 'react-router-dom'
 import { tipoColor, stripRedundantPrefix } from '../lib/organigramaHelpers'
@@ -50,7 +51,9 @@ function Row({ label, value }: { label: string; value: string | null }) {
 
 export default function PersonaModal({ open, onClose, data }: Props) {
   const navigate = useNavigate()
+  // B-16: la cadena de retención se consulta por código de cargo (dim_*).
   const { data: cadena } = useCadenaRetencion(data?.persona.codigoCargo ?? undefined, open)
+  useCerrarConEscape(open, onClose)
   if (!open || !data) return null
   const { persona, nodeName, nodeTitle } = data
 
@@ -169,8 +172,10 @@ export default function PersonaModal({ open, onClose, data }: Props) {
           {/* ── Botones ── */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
-              onClick={() => go(`/personas/${persona.personaId}`)}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-sm font-semibold transition-colors shadow-sm"
+              onClick={() => persona.personaId && go(`/personas/${persona.personaId}`)}
+              disabled={!persona.personaId}
+              title={persona.personaId ? undefined : 'La persona todavía no tiene ficha en el sistema'}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <IdentificationIcon className="w-4 h-4" />
               Ver persona
