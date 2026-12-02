@@ -594,6 +594,22 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 ### Estado del repositorio
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
 
+## Merge del trabajo de Jorge (2026-12-02, `316a342`)
+
+Fast-forward de 30 commits, sin conflictos. API local reconstruida (el cliente Prisma estaba viejo).
+
+**Pruebas:** frontend 221 en verde y `tsc` limpio; API 1.770 en verde y las 5 de siempre (`sync-cargos-msgc`). Una prueba de Agustín (`dim-incidencias-concurso-desde-baja`) quedó con el simulador viejo tras unificar `crearConcursoDimTx`; se actualizó la prueba, no el servicio.
+
+**Estado de `ep-crimson-band` (solo lectura)**
+- Las migraciones `20261217*` y `20261218*` **ya están aplicadas** (la sección "Para Agustín" todavía dice que no). Producción sin verificar.
+- B-22: duplicados de incidencias de baja limpios (2.104 filas = 2.104 puestos).
+- B-19: `dim_actividad_hechos.codigo_cargo` ahora trae códigos de cargo (46.402 de 48.597 abiertas cruzan con `dim_cargos`).
+- **Fechas: siguen sin reparar** (11 % de `puesto_desde` con día > 12; en el Excel ronda el 59 %).
+- En pantalla cargan Validación (28), Retenidos (1.578), Vencimientos (0) y Actualizadores. No se probó ninguna acción que escriba.
+
+**🔴 Hallazgo (O-28): la cadena de retención no funciona desde la ficha del organigrama**
+`PersonaModal` pide `/retenciones/cadena/:codigoCargo` con el código **legacy** que muestra el organigrama, y el servicio busca en `dim_cargos`, que usa otra codificación: `404` (visto con `CPH-D-000007`). De 3.767 códigos legacy de jefaturas, ninguno existe en `dim_cargos`. Propuesta: que el organigrama tome el código de `dim_actividad_hechos.codigo_cargo` (posible ahora que B-19 está corregido); cambian los códigos visibles. Revisar también `CargoDetailPanel` (pantalla de cargo legacy), sin verificar.
+
 ## Organigrama — inventario de hallazgos (estado al 2026-12-02, cierre del día)
 
 Empezar por acá. Las subsecciones de más abajo son el detalle en orden cronológico; la primera describe el estado **anterior** a los arreglos. Todo medido en laboratorio (`ep-crimson-band`); nada en producción.
