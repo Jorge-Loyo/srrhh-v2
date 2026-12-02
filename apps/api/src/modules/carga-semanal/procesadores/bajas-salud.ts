@@ -223,7 +223,7 @@ export async function aplicarCambiosBajasSalud(
       INSERT INTO dim_puestos (id_sial_rol, puesto_hasta, motivo_baja, doc_resp_baja, bajas_exist)
       VALUES ${Prisma.join(values)}
       ON CONFLICT (id_sial_rol) DO UPDATE SET
-        puesto_hasta = EXCLUDED.puesto_hasta,
+        puesto_hasta = COALESCE(EXCLUDED.puesto_hasta, dim_puestos.puesto_hasta),
         motivo_baja  = EXCLUDED.motivo_baja,
         doc_resp_baja = EXCLUDED.doc_resp_baja,
         bajas_exist  = EXCLUDED.bajas_exist
