@@ -175,6 +175,7 @@ describe('confirmarTransferenciaService', () => {
   it('carrera declarada 37 y literal Médico crea CPH-P con el siguiente número (X-5)', async () => {
     prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue({ ...enPadron, codigoRegistro: '37' })
     prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimCargos.findUnique.mockResolvedValue(null)
     tx.$queryRaw.mockResolvedValue([{ max_seq: 10975 }])
     const r = await svc.confirmarTransferenciaService('t1', 'u1')
     expect(tx.dimCargos.create.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'CPH-P-10976', codigoRegistro: '37', efector: 'HGATA' })
@@ -183,6 +184,7 @@ describe('confirmarTransferenciaService', () => {
   it('carrera declarada 87 da prefijo ENF (X-5)', async () => {
     prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue({ ...enPadron, codigoRegistro: '87' })
     prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimCargos.findUnique.mockResolvedValue(null)
     tx.$queryRaw.mockResolvedValue([{ max_seq: null }])
     await svc.confirmarTransferenciaService('t1')
     expect(tx.dimCargos.create.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'ENF-00001', codigoRegistro: '87' })
@@ -195,9 +197,19 @@ describe('confirmarTransferenciaService', () => {
     expect(tx.dimCargos.create.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'R1', codigoRegistro: '24' })
     expect(tx.$queryRaw).not.toHaveBeenCalled()
   })
+  it('puesto con cargo existente en el destino no crea un segundo cargo aunque haya prefijo (X-5)', async () => {
+    prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue({ ...enPadron, codigoRegistro: '37' })
+    prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimCargos.findUnique.mockResolvedValue({ efector: 'HGATA' })
+    await svc.confirmarTransferenciaService('t1', 'u1')
+    expect(tx.dimCargos.create).not.toHaveBeenCalled()
+    expect(tx.$queryRaw).not.toHaveBeenCalled()
+    expect(tx.dimTransferenciaDeclarada.updateMany.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'R1' })
+  })
   it('sin carrera declarada usa la carrera del puesto (X-5)', async () => {
     prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue(enPadron)
     prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimCargos.findUnique.mockResolvedValue(null)
     tx.$queryRaw.mockResolvedValue([{ max_seq: 4 }])
     await svc.confirmarTransferenciaService('t1')
     expect(tx.dimCargos.create.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'CPH-P-00005', codigoRegistro: '37' })

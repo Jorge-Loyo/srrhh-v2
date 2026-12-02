@@ -177,9 +177,9 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
   const ahora = new Date()
   return prisma.$transaction(async (tx) => {
     let codigoCargo = puesto.idSialRol
-    let existente: { efector: string | null } | null = null
-    if (prefijo) codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
-    else existente = await tx.dimCargos.findUnique({ where: { codigoCargo }, select: { efector: true } })
+    // Cargo ≠ puesto: si el puesto ya tiene cargo (auto-creado de un no gestionable), se reutiliza.
+    const existente = await tx.dimCargos.findUnique({ where: { codigoCargo }, select: { efector: true } })
+    if (!existente && prefijo) codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
     if (!existente) {
       await tx.dimCargos.create({
         data: {
