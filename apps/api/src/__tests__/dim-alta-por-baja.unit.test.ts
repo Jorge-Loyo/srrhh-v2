@@ -12,7 +12,7 @@ const dim = {
   dimConcursoCph: { create: vi.fn() },
   dimConcursoCeetps: { create: vi.fn() },
 }
-const LEGACY = ['baja', 'cargo', 'concurso', 'concursoCph', 'ocupacion', 'persona', 'hospital']
+const LEGACY = ['baja', 'cargo', 'concurso', 'concursoCph', 'ocupacion', 'persona', 'hospital', 'codigoRegistro']
 const prismaMock: Record<string, unknown> = new Proxy(dim as Record<string, unknown>, {
   get(target, prop: string) {
     if (LEGACY.includes(prop)) throw new Error(`acceso a modelo legacy: ${prop}`)
@@ -50,6 +50,13 @@ beforeEach(() => {
 })
 
 describe('altaPorBajaService (B-17)', () => {
+  it('crea el dim_concurso por UN solo camino: una fila, sin pasar por crearDimConcursoDesdeBaja ni createBajaService', async () => {
+    await altaPorBajaService(body)
+    expect(dim.dimConcurso.create).toHaveBeenCalledTimes(1)
+    expect(dim.dimConcursoCph.create).toHaveBeenCalledTimes(1)
+    // crearDimConcursoDesdeBaja lee tx.codigoRegistro y createBajaService lee baja/cargo/concurso:
+    // el mock lanza si se accede a cualquiera de ellos (LEGACY), asi que llegar aca prueba que no se uso.
+  })
   it('crea dimConcurso + dimConcursoCph para una carrera CPH, con fecha_baja y ee_baja', async () => {
     const r = await altaPorBajaService(body)
     expect(r).toMatchObject({ id: 'c1' })

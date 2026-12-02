@@ -64,7 +64,6 @@ export async function crearDimConcursoDesdeBaja(
 
   const gestionable = await tx.dimGestionables.findUnique({ where: { codigoRegistro } })
   if (!gestionable?.tipoConcurso) return null
-  const tipo = gestionable.tipoConcurso.toLowerCase() as TipoConcurso
 
   // Cargo gemelo en dim_cargos (puente por cargo_id_sistema o por código)
   const gemelo = await tx.dimCargos.findFirst({
