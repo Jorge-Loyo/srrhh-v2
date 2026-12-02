@@ -521,8 +521,29 @@ Confirmado: *Bajas → Vinculaciones* (`baja_sial_*`, última carga 17/11) y *Pr
 ### 3. Pruebas automáticas faltantes
 Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConcursoDesdeBaja`), `parsearNodoEstructura`, y las listas de Retenciones desde `dim_*`.
 
+**Hecho (2026-12-01):** `dim-incidencias-concurso-desde-baja` (B-17/B-23/B-24 + `parsearNodoEstructura`), `retenciones-listados-dim` (B-16) y `bajas-salud-incidencias-dedupe` (B-12/B-15): 38 pruebas, todas pasan.
+
+### 3b. Suite del API en rojo — EN CURSO (agregado 2026-12-01)
+`vitest run` en `apps/api` daba 25 archivos / 167 tests fallando. **Queda 1 archivo / 5 tests** (`limpieza.test.ts`); el resto de la suite está en verde.
+
+**Corregido (2026-12-01):**
+- Mocks que usaban los modelos renombrados (`autorizacion` → `dimAutorizacion`, `solicitudAlta` → `dimSolicitudAlta`, `etiquetaSolicitudAlta`, `pouOcupacion` → `dimPouOcupacion`) en 10 archivos.
+- Pruebas que exigían auditoría (`corregir-tipo-concurso`, `concursos-cph-om-salto`): `audit_logs` fue eliminada, la corrección de tipo y la designación desde OM **ya no dejan registro de auditoría** (decisión previa, ahora documentada en los tests).
+- Capellán salió del Anexo II (decisión de Jorge, ya en `acronimoMsgc.ts` y `derivarRegimen.ts`): actualizados `derivarRegimen`, `crPorCarrera` y `padron.historico.helpers`.
+- `solicitudes-alta-pdf`: el literal "guardia" activa el PDF de norma POU; el fixture usaba un puesto de guardia.
+- `sync-cargos-msgc/sistemaReadonly` y `jsonLote`: revisaban todos los `.ts` del directorio, que acumula ~100 scripts de un solo uso que escriben a propósito. Ahora solo revisan los módulos del sync.
+- **Regresión real corregida:** el alta aprobada (B-23) llamaba `crearDimConcursoDesdeBaja` una vez por cargo (~8 consultas por cargo dentro de la transacción: el N+1 que ya causó "Transaction not found" contra Neon). Nueva `crearDimConcursosParaCargosTx`: consultas constantes sin importar la cantidad de cargos (2 escrituras). Lo detectó la prueba de presupuesto de consultas de `alta-concursos-automaticos`.
+
+**D13 ejecutada (2026-12-01, decisión de Agustín):** se eliminó la API vieja de incidencias: `incidencias.routes/service/schema/tipos/baja-sin-concurso/bloqueados/persistidas` con sus tests, y su registro en `app.ts` (`/api/v1/incidencias`). **Se conservan** `incidencias.gestionable.ts` (`tipoConcursoDeCargo`, regla viva CPH/CEETPS que importan 8 módulos), `incidencias.clasificacion.ts` y `incidencias.paso12.ts` (lo usa `padron.service`); sus tests se actualizaron a la regla vigente (Capellán fuera del Anexo II; `baja_sin_concurso` solo para vigentes en la baja SIAL). Quedan `/padron` y `/bajas-sial` de la D13.
+
+**Pendiente (5 tests):**
+- `scripts/sync-cargos-msgc/limpieza.test.ts`: la clasificación de tablas de la herramienta de limpieza (que BORRA) no conoce ~50 tablas `dim_*` y lista 16 que ya no existen. `limpieza.ts` lo importan `dry-run`, `repoPrisma`, `sistemaReadonly`, `sincronizar` y `reporteCsv`: retirarla implica retirar toda la herramienta `sync-cargos-msgc` (15 archivos de test, ~130 scripts). Decisión de Agustín: retirar; **falta confirmar el alcance** (mover todo el directorio a un archivo fuera de la suite).
+- Hallazgo: `padron.service.ts:4621` (`marcarTransferenciaService`) llama `prisma.solicitudAlta.create`, un modelo que ya no existe; falla en ejecución si esa ruta del padrón legacy se usa (sin pantalla desde el 1/12; entra en D13 `/padron`).
+- `tsc` tiene errores de tipos previos en `dim-concursos-*`, `dim-kanban`, `dim-incidencias.service` (línea ~419), `notificaciones.service` y `padron.service`; ninguno introducido por esta tanda.
+
 ### 4. Documentación
-- Actualizar `Doc/Contratos/Contrato_Datos.md`: describe los puentes `concursoLegacyId`/`concursoCphLegacyId`, que ya no existen en el esquema, y no refleja `dim_cargos` ni `dim_transferencias_declaradas`.
+- ✅ `Doc/Contratos/Contrato_Datos.md` actualizado (2026-12-01): `dim_cargos` y `dim_transferencias_declaradas` documentadas, `dim_incidencias` y `dim_concurso` al día con el esquema, flujo incidencia → concurso reescrito sin los puentes `*LegacyId`.
+- **Hallazgo al documentar (a verificar en el navegador):** el wizard sigue usando la API legacy de concursos (`concursos_cph`) y no hay puente con `dim_concurso`. El frontend lee `concursoCphLegacyId` / `concursoCeetpsLegacyId` (`DimConcursosPage.tsx:46`, `useBandejaGestionDim.ts:23`), que la API ya no devuelve: el link al wizard desde un concurso `dim_*` queda en `null` y la bandeja navega con el id de `dim_concurso`, que no existe en las tablas legacy. Decidir: (a) wizard sobre `dim_*` (el módulo `dim-concursos-cph` ya tiene jurado, inscriptos y orden de mérito), o (b) restituir un puente. Probar primero abriendo desde `/dim-incidencias` y desde la bandeja un concurso creado por baja.
 - Eliminar los endpoints viejos `/incidencias`, `/padron`, `/bajas-sial` (D13) cuando se decida.
 
 ### 5. Despliegue y cierre del 18/12
@@ -535,6 +556,28 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 
 ### Estado del repositorio
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
+
+## Migración total a `dim_*` (decisión de Agustín, 2026-12-01)
+
+**Regla:** todo lo legacy se descarta y todo debe apuntar a `dim_*`. **No se borra nada de la base por ahora** (el DROP queda en las FASES 6-7 del plan de cierre, con respaldo y OK): solo se reapunta el código. El plan de limpieza vive en `SPRINT_32_BD_reestructuracion_dim.md` y `SPRINT_32_DISENO_cierre_dim.md` (el `SPRINT_38` solo cubre las tablas `ref_*` del Dotaneitor). Decisión ya tomada allí: **las jornadas de sorteo se eliminan, sin equivalente `dim_*`**; los datos históricos legacy se descartan.
+
+### Inventario (2026-12-01)
+- **API, módulos con mayor uso de modelos legacy:** `padron` (164 refs, lo reemplaza la Carga Semanal), `concursos-cph` (145), `bajas` (56), `concursos-ceetps` (44), `cargos` (34), `concursos` (34), `retenciones` (27), `autorizaciones` (20), `kpis` (15), `ordenes-merito` (15), `solicitudes-alta` (15), `puestos-cargo` (12).
+- **Sin modelo `dim_*` donde escribir:** `bajas`, `retenciones` (cadena de remplazantes), `comisiones` y las listas de Vencimientos. Hay que diseñar el modelo antes de mover nada (D2 y D3 pasan a ser obligatorias).
+- **Web:** `concursos-cph` (~42 llamadas) y `concursos-ceetps` (~25) apuntan a la API legacy; también `cargos`, `bajas`, `retenciones`, `padron`, `kpis`, `reportes` y `personas`. Ya están sobre `dim_*`: `dim-incidencias`, `dim-kanban`, la pestaña MSGC de Dotación.
+
+### Orden de trabajo
+- **Fase A — Concursos CPH/CEETPS (FASE 6 del plan de cierre).** Reapuntar wizards y listados a `/api/v1/dim-concursos-*`, sacar jornadas de sorteo.
+- **Fase B — Lecturas:** Dotación (abrir en MSGC, sacar la pestaña Legacy), KPIs, Reportes, Personas sobre `dim_actividad_hechos` y `dim_carga_kpis_periodo`.
+- **Fase C — Escrituras sin modelo `dim_*`:** bajas, retenciones, comisiones (diseño primero).
+- **Fase D — Eliminar:** módulos legacy de API y web, y recién después el DROP (con respaldo, OK y viendo Neon producción).
+
+### Fase A — brecha del backend `dim` frente al wizard (verificado contra `*.routes.ts`)
+| | Rutas dim | Faltan (las usa el frontend hoy) |
+|---|---|---|
+| CPH | 23 | `GET :id/om-disponibles`, `GET :id/om-compatibles`, `POST :id/om/reservar|liberar|designar|rechazar`, `GET :id/candidato-om`, `GET :id/designacion-estado`, `POST importar-csv`, `POST :id/inscriptos/importar`, `POST :id/jurado/reutilizar`, `GET jurados-vigentes`, `GET ordenes-merito-vigentes`, `POST :id/examen/despublicar`, `GET deja-gestion` |
+| CEETPS | 17 | `POST :id/asignar-designado`, `GET :id/designacion/historial`, `POST :id/designacion/no-apto`, `POST :id/inscriptos/documentacion`, `POST :id/inscriptos/importar`, `PUT :id/jurado/cantidades`, `POST|DELETE :id/jurado/miembros` |
+Las rutas dim de jurado CEETPS (`POST :id/jurado`, `DELETE :id/jurado/:miembroId`) y de orden de mérito/presentados (`orden-merito/*`, `presentados/*`) existen pero el frontend no las usa todavía. Además la respuesta de dim es `DimConcurso` con `cph`/`ceetps` anidados, distinta de la forma `ConcursoCph` que esperan los componentes (hay un adaptador `dimToCph` en `useBandejaGestionDim.ts`).
 
 ## Pendiente antes del cierre (18 dic)
 
