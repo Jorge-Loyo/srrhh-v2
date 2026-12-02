@@ -7,12 +7,12 @@ import {
   BuildingOfficeIcon,
 } from '@heroicons/react/24/outline'
 import { useNavigate } from 'react-router-dom'
-import {
-  tipoColor,
+import { tipoColor,
   stripRedundantPrefix,
   agruparDept,
   esDireccionAdjuntaGestion,
   UMBRAL_DEPT,
+  etiquetaSituacion,
 } from '../lib/organigramaHelpers'
 import type { OrganigramaNodo, OrganigramaPersona } from '../hooks/useOrganigrama'
 import type { GrupoDept } from '../lib/organigramaHelpers'
@@ -295,14 +295,14 @@ export const TreeNode = memo(function TreeNode({
           {node.persona && node.otrosTitulares && node.otrosTitulares.length > 0 && (
             <ul className="mt-0.5 space-y-0.5" title="Otros cargos de conducción activos en esta repartición">
               {node.otrosTitulares.map((o) => (
-                <li key={o.cargoId ?? o.personaId} className="text-[11px] text-gray-500 flex items-center gap-1">
+                <li key={`${o.cargoId ?? o.personaId ?? o.nombre}-${o.jcat ?? ''}`} className="text-[11px] text-gray-500 flex items-center gap-1">
                   <UserIcon className="w-3 h-3 flex-shrink-0 opacity-60" />
                   {capitalizar(o.nombre)}
                   {o.cargo && <span className="ml-1">· {capitalizarEtiqueta(o.cargo)}</span>}
                   {o.jcat && <span className="font-mono text-[10px] ml-1">{o.jcat}</span>}
                   {o.situacionRevista && o.situacionRevista.toLowerCase() !== 'activo' && (
                     <span className="italic ml-1">
-                      ({o.situacionRevista}
+                      ({etiquetaSituacion(o.situacionRevista)}
                       {o.tieneOtroCargoActivo ? ', ejerce en otro cargo' : ''})
                     </span>
                   )}

@@ -180,3 +180,14 @@ export function collectVacantes(node: OrganigramaNodo, path: string[] = [], idPa
   node.hijos.forEach((child) => result.push(...collectVacantes(child, childPath, childIdPath)))
   return result
 }
+
+const SITUACIONES: Record<string, string> = {
+  'retencion de cargo': 'retención de cargo',
+  comision: 'comisión',
+}
+
+// El dato llega con distintas formas ('retencion_de_cargo', 'Retencion de Cargo').
+export function etiquetaSituacion(situacion: string): string {
+  const clave = situacion.trim().toLowerCase().replace(/_/g, ' ')
+  return SITUACIONES[clave] ?? clave
+}

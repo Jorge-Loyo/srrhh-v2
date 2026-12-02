@@ -169,8 +169,10 @@ export default function PersonaModal({ open, onClose, data }: Props) {
           {/* ── Botones ── */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
-              onClick={() => go(`/personas/${persona.personaId}`)}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-sm font-semibold transition-colors shadow-sm"
+              onClick={() => persona.personaId && go(`/personas/${persona.personaId}`)}
+              disabled={!persona.personaId}
+              title={persona.personaId ? undefined : 'La persona todavía no tiene ficha en el sistema'}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <IdentificationIcon className="w-4 h-4" />
               Ver persona
