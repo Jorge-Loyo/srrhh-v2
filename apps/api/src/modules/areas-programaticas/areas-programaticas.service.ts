@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
+import { listarConductoresDim, type ConductorDim } from '../organigrama/conduccion.dim.js'
+import { rangoConduccion } from '../organigrama/organigrama.rango.js'
 import { AppError } from '../../shared/errors/AppError.js'
 
 // "Vigente" — mismo criterio que BASE_FROM en dotacion.service.ts: ocupación
@@ -36,39 +38,17 @@ export interface Jefe {
 }
 
 // S23-10: jefe de un CeSAC/unidad fija — resuelto en runtime (no es dato del
-// decreto), reutilizando el MISMO patrón ya existente en
-// cadena-mando.service.ts (LEFT JOIN LATERAL contra cargos/ocupaciones por
-// codigo_repa, priorizando escalafón de conducción (25/60) y si no cargo con
-// codigo_jefaturas activo) en vez de reimplementarlo. Requiere que el
-// CeSAC/unidad tenga su propio codigoReparticion (null en algún caso — ver
-// seed S23-3 — devuelve null, no es un error).
+// decreto): el conductor activo de mayor jerarquía de su repartición, el mismo
+// origen y criterio que el árbol del organigrama. Un CeSAC/unidad sin
+// codigoReparticion propio (ver seed S23-3) no tiene jefe: no es un error.
 async function getJefeService(codigoRepa: string | null): Promise<Jefe | null> {
   if (!codigoRepa) return null
-  const rows = await prisma.$queryRaw<Jefe[]>(Prisma.sql`
-    SELECT p.apellido_nombre AS nombre, p.cuil, c2.literal_puesto AS cargo
-    FROM cargos c2
-    JOIN codigos_registro cr ON cr.id = c2.codigo_registro_id
-      AND cr.codigo IN ('25','60','37','83','85','87')
-    JOIN ocupaciones o2 ON o2.cargo_id = c2.id
-      AND o2.hasta IS NULL
-      -- Mismo criterio que cadena-mando.service.ts: la BD tiene situacion_revista
-      -- con casing mezclado ('Activo' en el 99% del padrón real, 'activo' en los
-      -- registros nuevos del Dotaneitor v2), así que se compara case-insensitive.
-      AND lower(o2.situacion_revista) = 'activo'
-      AND (
-        -- 25/60: escalafón de conducción puro, es jefe por el solo cargo.
-        cr.codigo IN ('25','60')
-        -- 37/83/85/87: solo cuenta como jefe si además tiene codigo_jefaturas.
-        OR (cr.codigo IN ('37','83','85','87')
-            AND o2.codigo_jefaturas IS NOT NULL AND o2.codigo_jefaturas != '' AND o2.codigo_jefaturas != '0')
-      )
-    JOIN personas p ON p.id = o2.persona_id
-    WHERE c2.codigo_repa = ${codigoRepa}
-      AND c2.deleted_at IS NULL
-    ORDER BY cr.codigo ASC
-    LIMIT 1
-  `)
-  return rows[0] ?? null
+  const rango = (c: ConductorDim) =>
+    rangoConduccion(c.codigoRegistro ?? undefined, c.jcat, c.escalafon, c.codigoCargo)
+  const [jefe] = (await listarConductoresDim([codigoRepa]))
+    .filter((c) => (c.situacionRevista ?? '').trim().toLowerCase() === 'activo')
+    .sort((a, b) => rango(a) - rango(b))
+  return jefe ? { nombre: jefe.nombre, cuil: jefe.cuil, cargo: jefe.literalPuesto } : null
 }
 
 // ─────────────────────────────────────────────────────────────────────────
