@@ -3,6 +3,7 @@ import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
+import { parseFecha } from './fecha.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
 const require = createRequire(import.meta.url)
@@ -74,15 +75,6 @@ export interface AdvertenciaFila {
 }
 
 // ─── Parser ────────────────────────────────���──────────────────────────────────
-
-function parseFecha(v: unknown): Date | null {
-  if (!v) return null
-  if (v instanceof Date) return isNaN(v.getTime()) ? null : v
-  const s = String(v).trim()
-  if (!s || s === '01/01/4000 0:00:00' || s === '1/1/4000 0:00:00') return null
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? null : d
-}
 
 function str(v: unknown): string | null {
   if (v === null || v === undefined) return null

@@ -3,6 +3,7 @@ import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
+import { parseFecha } from './fecha.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -46,15 +47,6 @@ export interface ResumenBajasSalud {
 }
 
 // ─── Parser ───────────────────────────────────────────────────────────────────
-
-function parseFecha(v: unknown): Date | null {
-  if (!v) return null
-  if (v instanceof Date) return isNaN(v.getTime()) ? null : v
-  const s = String(v).trim()
-  if (!s) return null
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? null : d
-}
 
 function str(v: unknown): string | null {
   if (v === null || v === undefined) return null
