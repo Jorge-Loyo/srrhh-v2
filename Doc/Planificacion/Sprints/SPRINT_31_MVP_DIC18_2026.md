@@ -628,6 +628,27 @@ La tabla y los hallazgos de arriba son la foto **anterior** al arreglo.
 - Los tiempos de carga siguen altos para una demo.
 - Sin probar: carga real de un Árbol (reemplaza la tabla), alta/edición de nodos.
 
+#### Velocidad y verificación de lo que faltaba (2026-12-02, tarde)
+
+**Causa de la lentitud:** consultas en serie (~170 ms de ida y vuelta cada una desde el equipo local), columnas de más en las consultas de personas y la lista de jefaturas recalculada en cada pantalla (5-6 s).
+
+**Cambios:** la lista de jefaturas se calcula una vez y la comparten árboles, KPI, Excel y jefes de CeSAC (caché de 15 min, se descarta al confirmar una carga semanal); solo se piden las columnas usadas; consultas independientes en paralelo.
+
+| Pantalla (navegador, local) | Antes de hoy | Ahora |
+|---|---|---|
+| Argerich | ~9 s | ~6 s |
+| Nivel Central | ~28 s | ~10 s |
+| Atención Primaria | ~11 s | ~7 s |
+| Portada, primera vez | sin medir | ~12 s |
+
+En el servidor los árboles tardan 2-8 s. No se midió en producción.
+
+**Además:** el jefe de cada CeSAC/unidad fija salía de las tablas legacy; ahora usa el mismo origen que el árbol.
+
+**Probado en pantalla:** modal de vacantes, Excel (198 filas, 189 ocupados, 9 sin cargo = KPI), vista Diagrama (carga plegada en la raíz; no se probó desplegarla), detalle de AP.
+
+**Visto y sin cambiar:** el modal de vacantes no se cierra con Escape; si la API se reinicia, la primera apertura vuelve a tardar.
+
 ## Migración total a `dim_*` → pasa al Sprint 32
 El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisión de Agustín, 2026-12-01) están en `SPRINT_32_BD_reestructuracion_dim.md`. **No es parte del cierre del sprint 31**: primero se cierra este sprint.
 
