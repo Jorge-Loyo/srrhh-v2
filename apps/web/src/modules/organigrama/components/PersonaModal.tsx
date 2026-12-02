@@ -51,8 +51,9 @@ function Row({ label, value }: { label: string; value: string | null }) {
 
 export default function PersonaModal({ open, onClose, data }: Props) {
   const navigate = useNavigate()
-  // B-16: la cadena de retención se consulta por código de cargo (dim_*).
-  const { data: cadena } = useCadenaRetencion(data?.persona.codigoCargo ?? undefined, open)
+  // B-16: la cadena de retención se consulta por el código del cargo en dim_*,
+  // que no es el que se muestra. Sin ese código no se consulta.
+  const { data: cadena } = useCadenaRetencion(data?.persona.codigoCargoDim ?? undefined, open)
   useCerrarConEscape(open, onClose)
   if (!open || !data) return null
   const { persona, nodeName, nodeTitle } = data

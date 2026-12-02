@@ -37,7 +37,7 @@ const conductor = (idSialRol: string, codRep: string, extra: Record<string, unkn
   literalPuesto: 'jefe departamento', especialidad: null, hospital: 'Hospital Z',
   cuil: `cuil-${idSialRol}`, nombre: `Persona ${idSialRol}`, sexo: null, mailLaboral: null, telefono: null,
   fechaNacimiento: null, antiguedadDesde: null, cargoDesde: null, cargoHasta: null,
-  personaId: null, cargoId: null, codigoCargo: null, escalafon: null, ...extra,
+  personaId: null, cargoId: null, codigoCargo: null, codigoCargoDim: null, escalafon: null, ...extra,
 })
 
 beforeEach(() => {
@@ -70,6 +70,12 @@ describe('getOrganigramaService — ocupación desde dim_*', () => {
     expect(a.persona).toMatchObject({ idSialRol: 'depto', nombre: 'Persona depto', personaId: null })
     expect(a.otrosTitulares.map((o) => o.nombre)).toEqual(['Persona seccion'])
     expect(b.persona).toBeNull()
+  })
+
+  it('pasa a la ficha el código dim, que es el que entiende Retenciones', async () => {
+    listarConductoresDim.mockResolvedValue([conductor('d', 'A', { codigoCargo: 'CPH-D-000007', codigoCargoDim: 'CPH-D-00007' })])
+    const { a } = await arbol()
+    expect(a.persona).toMatchObject({ codigoCargo: 'CPH-D-000007', codigoCargoDim: 'CPH-D-00007' })
   })
 
   it('informa al jefe en retención de cargo sin darlo por titular', async () => {

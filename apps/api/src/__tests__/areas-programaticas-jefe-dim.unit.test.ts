@@ -14,7 +14,7 @@ const { getCesacByIdService } = await import('../modules/areas-programaticas/are
 
 const conductor = (nombre: string, extra: Record<string, unknown> = {}) => ({
   nombre, cuil: `cuil-${nombre}`, literalPuesto: 'jefe', situacionRevista: 'activo',
-  codigoRegistro: '37', jcat: 'P65', escalafon: null, codigoCargo: null, ...extra,
+  codigoRegistro: '37', jcat: 'P65', escalafon: null, codigoCargo: null, codigoCargoDim: null, ...extra,
 })
 
 const pedir = async () => (await getCesacByIdService('c1')).jefe
