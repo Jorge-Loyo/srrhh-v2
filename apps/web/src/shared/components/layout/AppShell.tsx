@@ -376,9 +376,12 @@ export function AppShell() {
       {/* ── CONTENIDO PRINCIPAL ─────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col overflow-hidden">
         <header className="h-header bg-navy flex items-center justify-between shrink-0">
-          <h1 className="font-primary font-bold text-white text-lg px-6 truncate min-w-0" title="Dirección General de Administración y Desarrollo de Recursos Humanos">
-            Dirección General de Administración y Desarrollo de Recursos Humanos
-          </h1>
+          <div className="px-6 min-w-0 leading-tight" title="Dirección General de Administración y Desarrollo de Recursos Humanos — Ministerio de Salud">
+            <h1 className="font-primary font-bold text-white text-lg truncate">
+              Dirección General de Administración y Desarrollo de Recursos Humanos
+            </h1>
+            <p className="font-primary text-white/80 text-xs truncate">Ministerio de Salud</p>
+          </div>
           <div className="flex items-center h-full">
             {haySnapshotPendiente && (
               <Link to="/carga-semanal" className="badge-warning hover:opacity-80 transition-opacity mr-4">
