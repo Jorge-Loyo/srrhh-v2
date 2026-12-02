@@ -1,5 +1,7 @@
 # Sprint 31 — MVP Entrega 18 de Diciembre 2026
 
+> **Jorge (y su IA): empezar por [`SPRINT_31_TRASPASO_JORGE.md`](./SPRINT_31_TRASPASO_JORGE.md)** (2/12): lo urgente, lo ya corregido y las preguntas a responder.
+
 > **Deadline:** 18 de diciembre de 2026
 > **Equipo:** Jorge (Backend) + Agustín (Frontend)
 > **Capacidad:** ~6h/día por dev = 12h/día equipo
@@ -582,6 +584,11 @@ El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisi�
 ## Estado para retomar (2026-12-02)
 
 **Prioridad acordada:** cerrar todo el sprint 31 antes de seguir; la migración a `dim_*` queda en el sprint 32.
+
+**Retomado (2026-12-02):** `git fetch` de `origin` y `jorge-loyo`: no hay commits de Jorge que falten en `origin/main` (`89bf789`). `jorge-loyo/main` (producción) está 92 commits atrás. No se escribió en ninguna base.
+
+- Importación: el "Descartar" del listado del historial ahora pide confirmación con el modal del sistema (`CargaSemanalPage.tsx`). `tsc` del frontend sin errores y 215 tests en verde; falta verlo en pantalla (requiere una carga pendiente).
+- **En espera de Jorge** (decisión de Agustín): está trabajando en los bugs. Segundo `git fetch` del 2026-12-02: nada para mergear; su último push es `dbf8952` (1/12 14:23, rama `jorge`), ya incluido en `main`. Quedan sin decidir: qué mostrar de concursos, bloqueo de las operaciones sobre cargos (D2), Validación vs. regla R-01 (D5) y qué hacer con `sync-cargos-msgc`.
 
 **Hecho el 2026-12-02**
 - Subido lo del 1/12 (N+1 del alta B-23, borrado de la API vieja `/incidencias`, suite al día, contrato de datos).
