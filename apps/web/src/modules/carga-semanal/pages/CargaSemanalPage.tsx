@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DocumentArrowUpIcon } from '@heroicons/react/24/outline'
 import { getApiErrorMessage } from '@/shared/lib/utils'
+import { useConfirm } from '@/shared/components/ui/useConfirm'
 import {
   useSubirCargaSemanal,
   useCargaSesiones,
@@ -59,6 +60,7 @@ function CardConciliacion({ informe }: { informe: Record<string, unknown> | null
 
 export function CargaSemanalPage() {
   const navigate  = useNavigate()
+  const { confirm, ConfirmUI } = useConfirm()
   const inputRef  = useRef<HTMLInputElement>(null)
   const [expandido, setExpandido] = useState<Record<string, boolean>>({})
   const [archivosSeleccionados, setArchivosSeleccionados] = useState<File[]>([])
@@ -88,9 +90,12 @@ export function CargaSemanalPage() {
   // El backend pasa la sesión a "procesando" antes de responder, así que el
   // refetchInterval de useCargaSesiones se encarga de seguir el avance.
   async function handleConfirmar(sesionId: string) {
-    const ok = window.confirm(
-      'Vas a confirmar sin revisar las diferencias: los registros modificados y eliminados se resuelven con los valores por defecto.\n\n¿Querés continuar? Para elegir caso por caso, usá "Revisar".',
-    )
+    const ok = await confirm({
+      titulo: 'Confirmar sin revisar',
+      mensaje:
+        'Vas a confirmar sin revisar las diferencias: los registros modificados y eliminados se resuelven con los valores por defecto.\n\n¿Querés continuar? Para elegir caso por caso, usá "Revisar".',
+      confirmLabel: 'Confirmar sin revisar',
+    })
     if (!ok) return
     setError('')
     try {
@@ -143,6 +148,7 @@ export function CargaSemanalPage() {
 
   return (
     <div className="space-y-6">
+      {ConfirmUI}
       <div>
         <h1 className="font-primary text-2xl font-bold text-gray-900">Carga semanal de archivos</h1>
         <p className="text-sm text-gray-500 mt-1">
