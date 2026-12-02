@@ -113,7 +113,14 @@ export function CargaSemanalPage() {
     })
   }
 
-  function handleDescartar(sesionId: string) {
+  async function handleDescartar(sesionId: string) {
+    const ok = await confirm({
+      titulo: 'Descartar carga',
+      mensaje:
+        'La sesión queda descartada y no se aplica ningún cambio. Para volver a procesarla hay que subir los archivos de nuevo.\n\n¿Querés descartarla?',
+      confirmLabel: 'Descartar',
+    })
+    if (!ok) return
     setError('')
     descartar.mutate(sesionId, { onError: (err) => setError(getApiErrorMessage(err)) })
   }
