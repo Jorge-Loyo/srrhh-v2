@@ -1,6 +1,6 @@
 # Sprint 31 — MVP Entrega 18 de Diciembre 2026
 
-> **Jorge (y su IA): empezar por [`SPRINT_31_TRASPASO_JORGE.md`](./SPRINT_31_TRASPASO_JORGE.md)** (2/12): lo urgente, lo ya corregido y las preguntas a responder.
+> **Empezar por la sección [Traspaso Jorge ↔ Agustín (2 dic)](#traspaso-jorge--agustín-2-dic)**: lo urgente, lo ya corregido, lo que queda y las preguntas abiertas. Reemplaza al antiguo `SPRINT_31_TRASPASO_JORGE.md`, que se integró acá.
 
 > **Deadline:** 18 de diciembre de 2026
 > **Equipo:** Jorge (Backend) + Agustín (Frontend)
@@ -12,12 +12,12 @@
 
 ## Alcance
 
-| Módulo | Funcionalidades |
-|---|---|
-| Procesamiento | Carga cargos semanales · bajas semanales · POU ocupación · norma POU · árbol salud |
-| Incidencias | Nuevos puestos sin cargo · nuevas bajas sin concurso · desaparición sin baja SIAL · cambios de campos · bloqueados |
-| Creación/Modificación de Cargo | Ejecución POF/POU · POU · estructura · transferencias |
-| Gestión de Cargos | Alta por Baja · Retención de Cargo · Cobertura de Dotación |
+| Módulo                         | Funcionalidades                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Procesamiento                  | Carga cargos semanales · bajas semanales · POU ocupación · norma POU · árbol salud                                 |
+| Incidencias                    | Nuevos puestos sin cargo · nuevas bajas sin concurso · desaparición sin baja SIAL · cambios de campos · bloqueados |
+| Creación/Modificación de Cargo | Ejecución POF/POU · POU · estructura · transferencias                                                              |
+| Gestión de Cargos              | Alta por Baja · Retención de Cargo · Cobertura de Dotación                                                         |
 
 **Post-MVP (no entra):** flujo concursos CPH/CEETPS · designación SIAL · KPIs informativos
 
@@ -25,16 +25,93 @@
 
 ## Estado actual
 
-Actualizado 2026-12-01 (tarde): semanas 1 y 2 cerradas; semana 3 casi cerrada (ver "Pendiente de cierre de semana 3").
+Actualizado 2026-12-02 (noche): semanas 1 y 2 cerradas; semana 3 cerrada en código, con decisiones abiertas. `origin/main` = `origin/jorge` = `316a342`.
 
 | Módulo | Backend | Frontend | Qué falta |
 |---|---|---|---|
-| Carga semanal (5 procesadores) | ✅ completo. B-12 corregido (`1b09d7e`); B-15: falta corregir datos (B-19) | ✅ revisión, aprobar/rechazar, errores y origen por archivo | Limpiar las incidencias duplicadas de la carga del 01/12 (B-22, decisión pendiente) |
-| Incidencias dim | ✅ endpoints. B-13 corregido y probado con dos padrones reales | ✅ 5 pestañas + detalle de bloqueados | Migración `puesto` (20261215) en producción |
-| Creación de cargos | ✅ G-J1 a G-J3 | ✅ G-A1 cerrado (POF, 4 operaciones de POU, Estructura, Editar Estructura); G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; las operaciones sobre cargos existentes no se ejecutan al aprobar (ver "G-J3 — qué se hizo") |
-| Alta por Baja | ✅ crea también `dim_concurso` (B-17 corregido) | ✅ asistente probado | Nada propio del sprint |
-| Retención de Cargo | 🔄 Validación y Retenidos ya leen el padrón real (`dim_*`); acciones y Vencimientos siguen en legacy | ✅ G-A4 verificado | Decidir el modelo de retenciones en `dim_*` (acciones que escriben) |
+| Carga semanal (5 procesadores) | ✅ completo. Fechas `DD/MM/AAAA` y número de serie Excel en una sola función (`procesadores/fecha.ts`). B-12: índice único + 2.099 duplicadas borradas en laboratorio. B-19: fechas de baja reparadas en laboratorio | ✅ revisión, aprobar/rechazar, errores y origen por archivo; export Excel del padrón | Revisar los datos de producción antes del deploy (ver checklist) |
+| Incidencias dim | ✅ endpoints. B-13 corregido y probado con dos padrones reales | ✅ 5 pestañas + detalle de bloqueados | Migraciones en producción |
+| Creación de cargos | ✅ G-J1 a G-J3. X-5: el código de cargo de una transferencia sigue el formato de su carrera y reutiliza el cargo si el puesto ya lo tiene | ✅ G-A1 cerrado; G-A2 verificado salvo la detección con una carga real | Aprobar una solicitud de alta no se probó; operaciones sobre cargos existentes (D2) |
+| Alta por Baja | ✅ crea `dim_concurso` por un solo camino (B-17); buscador sobre `dim_cargos` (por ID SIAL ROL, expediente de baja, DNI/CUIL) | ✅ asistente probado | "Baja sin concurso" y borradores siguen con el buscador legacy (deuda) |
+| Retención de Cargo | ✅ todo en `dim_*` (B-16, decisión de Jorge): listados y acciones por `codigoCargo`; migración `20261218000300` aplicada | ✅ G-A4 verificado con la versión anterior | Re-verificar en pantalla con el contrato nuevo (ver "Cambio de contrato de Retenciones") |
 | Cobertura de Dotación | ✅ | ✅ probada con carrera 23 | Origen "Retención de Cargo" del asistente (G-A5) |
+| Actualizadores (nuevo) | ✅ Concursos CPH/CEETPS: diff + aplicar, validación de baja SIAL, mapeo MSGC cargado (52.555 filas) | ✅ pestaña en Importación (solo admin) | Subir los dos Excel y confirmar con las bajas ya reparadas; revisar 19.420 diferencias de códigos MSGC |
+
+---
+
+## Traspaso Jorge ↔ Agustín (2 dic)
+
+> Integra el antiguo `SPRINT_31_TRASPASO_JORGE.md` (de Agustín, 2/12) con lo que hizo Jorge el 2/12. Lo que escribe en una base, borra datos o va a producción se hace solo con OK de Jorge. Si algo de acá no coincide con el código, vale el código.
+
+### 1. Antes de empezar
+- `git fetch origin`. Hoy `origin/main` = `origin/jorge` = `316a342`: no hay nada pendiente de mergear entre las dos ramas.
+- Levantar la API **reconstruyendo y regenerando Prisma** (hay columnas nuevas): `docker compose up -d --build api` o, sin Docker, `pnpm --filter @srrhh/api dev` desde WSL.
+- No empujar a `Jorge-Loyo/main` (producción) sin cumplir el checklist de deploy.
+- Correr `vitest` y `tsc` de a uno y desde el checkout principal: en los worktrees sobre `/mnt/c` se cuelgan (I/O de WSL sobre `C:\` + antivirus).
+
+### 2. Urgente
+**2.1 Fechas de Carga Semanal — ✅ resuelto en código y en laboratorio.**
+- Código: `procesadores/fecha.ts` (Agustín, `eed7c3f`) es la única función de fechas de los procesadores; Jorge le sumó el número de serie de Excel (B-19). `bajas-salud` y `cargos-salud` ya no pisan una `puesto_hasta` existente (COALESCE).
+- Datos de laboratorio reparados el 2/12 con `apps/api/scripts/corregir_fechas_bajas_salud.ts` y el archivo `Bajas_salud_20261122.xlsx`: 15.832 `dim_puestos.puesto_hasta`, 15.832 en el snapshot de la sesión `fa3e1a5d…`, 2 actividades con fecha invertida y 29 llevadas a la fecha exacta. Re-dry-run: todo en 0. Respaldo: `.agents/backups/2026-12-02_B19_*.csv`.
+- `dim_actividad_hechos` ya tenía la fecha exacta en 16.032 de las 16.104 bajas; 72 solo tienen actividades posteriores a la baja y no se tocaron.
+- **Producción: sin revisar.** Antes del deploy, correr el script en modo dry-run contra producción con su archivo de bajas.
+
+**2.2 Concursos en el wizard — ⏳ decisión pendiente.** `concursos` (legacy) tiene 0 filas y `dim_concurso` 2.046; el wizard usa `/api/v1/concursos-cph|ceetps` (legacy), así que "Ver" en Gestión de Concursos da "No se encontró el concurso". Opciones para el 18/12: (a) solo listados y detalle, ocultando "Ver"; (b) wizard básico sobre `dim_*`; (c) esperar al Sprint 32.
+
+### 3. Resuelto
+| Bug | Qué era | Commit |
+|---|---|---|
+| B-12 | Incidencias de baja duplicadas | `1b09d7e` (Agustín) + índice único `20261218000000` (Jorge). En laboratorio se borraron las 2.099 copias (ninguna con concurso); respaldo `.agents/backups/2026-12-02_dim_incidencias_antes_B12.csv` |
+| B-13 | Desaparición daba 500 y comparaba cargas de distinto tipo | `1b09d7e` |
+| B-15 | Incidencias sin especialidad/código; `dim_cargos.estado` con dos vocabularios | `1b09d7e` + vocabulario único (`shared/dimCargoEstados.ts`); 30 filas normalizadas con `apps/api/scripts/normalizar_estados_dim_cargos.sql`. Hoy: `Vigente`/`En validación` + `Ocupado`/`Vacante` |
+| B-16 | Retenciones sobre legacy | Primero listados (`c9cf260`, `87e32e1`); luego todo en `dim_*` por decisión de Jorge (FEAT-004, migración `20261218000300`). Se borró `retenciones-listados-dim.unit.test.ts`, que probaba los servicios reemplazados |
+| B-17 | La baja con concurso no creaba `dim_concurso` | `74050da` + buscador y wizard dim (Jorge, migración `20261218000200`) |
+| B-18 | Concursos dim sin puesto ni especialidad | `1b09d7e` |
+| B-19 | Fechas de baja mal guardadas | Ver 2.1 |
+| B-20, B-21, B-23, B-24 | POU a POF/Modificar/Editar; Iniciar concurso; alta aprobada sin `dim_concurso`; código viejo en retención | `2023e3e`, `74050da`, `bfe521a` + `08131e0`, `5f83c0e` |
+| B-22 | Copias de incidencias de la carga del 01/12 | Borradas junto con B-12 |
+| G-J3 (parte) | El cargo de una Estructura queda en el `codigo_repa` del nodo | `0cb31ec` |
+| X-5 | Código de cargo de una transferencia | La carrera declarada define el formato (`20261218000100`); si el puesto ya tiene cargo se reutiliza (cargo ≠ puesto) |
+
+**También cambió:** se eliminó la API `/api/v1/incidencias` y las pantallas viejas (`2fb68da`, `effb671`); Importación usa el modal del sistema; Organigrama: reemplazo atómico de `dim_organigrama`, ocupación desde `dim_puestos` (vacantes en laboratorio 840 → 288). Inventario O-01 a O-27 en "Organigrama — inventario de hallazgos".
+
+### 4. Lo que queda
+| Tema | Estado / qué se necesita | Quién |
+|---|---|---|
+| B-14 / X-2 | Rotar la clave de Neon. **Pospuesto por Jorge** para desarrollo; obligatorio antes de producción | Jorge |
+| D2 | Pasar POU a POF, Eliminar, Modificar cargo POU y Editar Estructura crean un cargo de más al aprobar. Definir la regla; mientras tanto, bloquearlas o no demostrarlas | Jorge + Agustín + Negocio |
+| D6 | `dim_actividad_hechos.codigo_cargo`: medido el 2/12, **49.019 filas tienen código de cargo real, 16.233 tienen el código de carrera** ("24", "37", "23"… sobre todo residentes/suplentes) y 56 nulas. Decidir si se completa con el código real | Jorge |
+| X-6 / D8 | Los nodos del organigrama creados a mano se pierden con el TRUNCATE de la carga del Árbol | Jorge |
+| X-7 / D9 | La validación POU (G-J2) solo aplica a transferencias, no al alta | Jorge |
+| D11 | `normalizarSituacionRevista` no convierte `_` en espacio (1.391 `retencion_de_cargo`) | Jorge |
+| D10 | Quién usa el laboratorio y cuándo | Jorge + Agustín |
+| Transferencias | Probar declarar → carga con el CUIL → "apareció en padrón" → confirmar | Jorge + Agustín |
+| Árbol y POU | Probar su carga (reemplazan tablas completas: coordinar antes) | Jorge + Agustín |
+| Organigrama | O-12, O-17, O-18, O-23, O-24, O-25 | Jorge |
+| Retenciones | Re-verificar G-A4 en pantalla con las rutas por `codigoCargo` | Agustín |
+| Actualizadores | Confirmar la carga de concursos y decidir las 19.420 diferencias de códigos MSGC | Jorge |
+| Herramientas viejas | `scripts/sync-cargos-msgc` (5 tests en rojo; no conoce `dim_*` y borra datos: no ejecutar) y `padron.service.ts:4621` (`prisma.solicitudAlta`, modelo inexistente): archivar con la limpieza de legacy | Jorge |
+
+### 5. Estado de las pruebas (2/12 noche, `316a342`)
+- Áreas tocadas (transferencias, bajas, retenciones, alta por baja, POU, organigrama, carga semanal, dim-incidencias, fechas): 20 archivos, 212 tests en verde.
+- `tsc`: API 98 errores preexistentes (antes 128), ninguno en archivos del merge; web 0.
+- Sin probar con escritura: "Descartar" e "Iniciar concurso" desde Incidencias, y rechazar una carga.
+
+### 6. Preguntas de Agustín — respuestas
+| # | Pregunta | Respuesta |
+|---|---|---|
+| 1 | ¿En qué bugs trabaja Jorge? ¿Algo sin subir? | B-12..B-19, X-5 y B-16/B-17 reconciliados con lo de `main` y subidos (`316a342`). Nada sin subir |
+| 2 | ¿Se cargaron archivos en producción? | ⏳ Pendiente de Jorge |
+| 3 | Fechas: ¿recargar o reparar? | Reparar: script B-19 aplicado en laboratorio. Producción pendiente (dry-run primero) |
+| 4 | Concursos el 18/12: ¿a, b o c? | ⏳ Pendiente de Jorge |
+| 5 | ¿Bloqueamos las cuatro operaciones de D2? | ⏳ Pendiente de Jorge |
+| 6 | ¿Se rotó la clave de Neon? | No. Pospuesto para desarrollo; se rota antes de producción |
+| 7 | ¿Se borran las copias de B-22? | Sí: 2.099 borradas el 2/12 con respaldo |
+| 8 | ¿Cuándo usa el laboratorio? ¿Pruebas con escritura y revertir? | ⏳ Pendiente de Jorge |
+| 9 | Diferencias entre el traspaso y el código | (a) `dim_actividad_hechos.codigo_cargo` no tiene la carrera en casi todas las filas: solo en 16.233 de 65.308 (ver D6). (b) Retenciones ya no usa id legacy para las acciones (B-16 completo en `dim_*`). (c) Las fechas se leen con una sola función (`fecha.ts`) |
+| 10 | ¿El Árbol más reciente incluye las 17 reparticiones de O-12? | ⏳ Pendiente de Jorge |
+| 11 | ¿De dónde sale el vínculo cargo ↔ CeSAC / unidad fija (O-17)? | ⏳ Pendiente de Jorge |
+| 12 | ¿Está bien que la carga del Árbol pise el nombre de los efectores (O-23)? | ⏳ Pendiente de Jorge |
 
 ---
 
@@ -67,37 +144,37 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Jorge — Backend
 
-| # | Tarea | Días | Estado |
-|---|---|---|---|
-| P-J1 | Auditar y corregir `cargos-salud.ts` — validaciones, errores, edge cases | 1 | ✅ |
-| P-J2 | Auditar y corregir `bajas-salud.ts` | 0.5 | ✅ |
-| P-J3 | Auditar y corregir `ocupacion-pou.ts` | 0.5 | ✅ |
-| P-J4 | Auditar y corregir `pou-decreto.ts` | 0.5 | ✅ |
-| P-J5 | Auditar y corregir `arbol.ts` | 0.5 | ✅ |
-| P-J6 | Verificación end-to-end con archivos reales de los 5 tipos | 1 | ✅ |
+| #    | Tarea                                                                    | Días | Estado |
+| ---- | ------------------------------------------------------------------------ | ---- | ------ |
+| P-J1 | Auditar y corregir `cargos-salud.ts` — validaciones, errores, edge cases | 1    | ✅     |
+| P-J2 | Auditar y corregir `bajas-salud.ts`                                      | 0.5  | ✅     |
+| P-J3 | Auditar y corregir `ocupacion-pou.ts`                                    | 0.5  | ✅     |
+| P-J4 | Auditar y corregir `pou-decreto.ts`                                      | 0.5  | ✅     |
+| P-J5 | Auditar y corregir `arbol.ts`                                            | 0.5  | ✅     |
+| P-J6 | Verificación end-to-end con archivos reales de los 5 tipos               | 1    | ✅     |
 
 **Archivos:** `apps/api/src/modules/carga-semanal/procesadores/` (todos) · `carga-semanal.service.ts` · `carga-semanal.routes.ts`
 
 ### Agustín — Frontend
 
-| # | Tarea | Días | Estado |
-|---|---|---|---|
-| P-A1 | `CargaSemanalPage` — estados de error por tipo, loading, feedback claro al usuario | 1 | ✅ |
-| P-A2 | `CargaSesionRevisionPage` — tabla de diferencias por procesador, acciones aprobar/rechazar | 2 | ✅ |
-| P-A3 | Smoke test visual con sesión real (subir archivo → ver diff → aprobar) | 1 | ✅ |
+| #    | Tarea                                                                                      | Días | Estado |
+| ---- | ------------------------------------------------------------------------------------------ | ---- | ------ |
+| P-A1 | `CargaSemanalPage` — estados de error por tipo, loading, feedback claro al usuario         | 1    | ✅     |
+| P-A2 | `CargaSesionRevisionPage` — tabla de diferencias por procesador, acciones aprobar/rechazar | 2    | ✅     |
+| P-A3 | Smoke test visual con sesión real (subir archivo → ver diff → aprobar)                     | 1    | ✅     |
 
 **Archivos:** `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `CargaSesionRevisionPage.tsx` · `hooks/useCargaSemanal.ts`
 
 ### Bugs encontrados y corregidos en Semana 1
 
-| Commit | Archivo | Bug | Fix |
-|---|---|---|---|
-| `a5907b7` | `CargaSesionRevisionPage.tsx` | `extraerResumen` leía `informe.nuevos` en lugar de `informe.organigramas.nuevos` / `informe.pou.nuevos` | Corregidas las rutas de lectura del informe |
-| `efd09b4` | `ocupacion-pou.ts` | No calculaba totales de dotación/activos/vacantes | Agregado `totales` al resumen sumando todas las filas |
-| `d73b74d` | `CargaSemanalPage.tsx` | Columnas `Filas` y `Usuario` sobraban en historial | Eliminadas |
-| `d9f225e` | `bajas-salud.ts` | `dim_personas.activo = false` en bulk sin verificar otros puestos activos | Cruzar contra `dim_actividad_hechos.fechaHasta = null` excluyendo puestos del archivo actual |
-| `51a459d` | `pou-decreto.ts` | Clave compuesta `sigla\|perfil\|especialidad` superaba `VarChar(50)` de `dim_carga_diffs` | `.slice(0, 50)` al construir la clave del diff |
-| `bfea144` | `procesadores/index.ts` | Al confirmar, `marcarSesionCompletada` sobreescribía el informe del preview perdiendo el resumen por tipo | Merge del informe previo antes de marcar completado |
+| Commit    | Archivo                       | Bug                                                                                                       | Fix                                                                                          |
+| --------- | ----------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `a5907b7` | `CargaSesionRevisionPage.tsx` | `extraerResumen` leía `informe.nuevos` en lugar de `informe.organigramas.nuevos` / `informe.pou.nuevos`   | Corregidas las rutas de lectura del informe                                                  |
+| `efd09b4` | `ocupacion-pou.ts`            | No calculaba totales de dotación/activos/vacantes                                                         | Agregado `totales` al resumen sumando todas las filas                                        |
+| `d73b74d` | `CargaSemanalPage.tsx`        | Columnas `Filas` y `Usuario` sobraban en historial                                                        | Eliminadas                                                                                   |
+| `d9f225e` | `bajas-salud.ts`              | `dim_personas.activo = false` en bulk sin verificar otros puestos activos                                 | Cruzar contra `dim_actividad_hechos.fechaHasta = null` excluyendo puestos del archivo actual |
+| `51a459d` | `pou-decreto.ts`              | Clave compuesta `sigla\|perfil\|especialidad` superaba `VarChar(50)` de `dim_carga_diffs`                 | `.slice(0, 50)` al construir la clave del diff                                               |
+| `bfea144` | `procesadores/index.ts`       | Al confirmar, `marcarSesionCompletada` sobreescribía el informe del preview perdiendo el resumen por tipo | Merge del informe previo antes de marcar completado                                          |
 
 ### Entregado por Agustín en semana 1 (frontend)
 
@@ -108,30 +185,31 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Bugs encontrados por Agustín (smoke test semana 1) — pendientes backend
 
-| # | Caso | Archivo | Descripción | Decisión |
-|---|---|---|---|---|
-| B-1 | Diffs sin origen | `schema.prisma` + procesadores | `dim_carga_diffs` no tiene columna de origen → pestaña Bajas y Cargos muestran los mismos contadores | Agregar `archivo_carga_id` (FK a `dim_carga_archivos`, nullable) en `dim_carga_diffs`. Migración + pasar `archivoId` al crear diffs en cada procesador. Agustín filtra por esa FK. |
-| B-2 | Tarjeta aCerrar inflada | `bajas-salud.ts` | `aCerrar` cuenta todas las filas con `cargoHasta`, no solo las que tienen actividad abierta → 2.598 vs 1.387 real | Cambiar a `aCerrar = idsConActividadAbierta.size` en el resumen |
-| B-2b | Tarjeta modificados inflada | `cargos-salud.ts` | El informe cuenta filas de diff (N por campo), el front cuenta claves únicas → 688 vs 626 | El informe ya usa `.length` sobre diffs individuales; Agustín debe contar claves únicas en el front |
-| B-3 | 3.380 diffs dim_personas | `cargos-salud.ts` | Son ruido (teléfono/mail/nombre con formato variable). No deben mostrarse en revisión | No mostrar `dim_personas` en el panel de revisión. Agustín los oculta o colapsa como "datos de contacto: N actualizados" |
-| B-4 | Orden paginación no único | `carga-semanal.service.ts` | `orderBy` sin `id` como último criterio → filas pueden saltearse en bordes de página | Agregar `{ id: 'asc' }` al `orderBy` de `listDiffsService` |
-| B-5 | Historial tipo/archivo no coinciden | `carga-semanal.service.ts` | `sesion.tipo` = primer tipo con preview; `archivos[0]` puede ser otro archivo | Documentado. Agustín muestra todos los archivos de la sesión, no solo `archivos[0]` |
-| B-6 | bajas ignora resoluciones | `bajas-salud.ts` | Intencional: bajas solo escriben `puesto_hasta`/`motivo_baja`, no hay conflicto nuevo/actual | Confirmar a Agustín: dejar selectores desactivados en pestaña Bajas |
-| B-7 | Preview falla → sesión procesando | `procesadores/index.ts` | `despacharPreview` ya llama `marcarSesionError` antes de relanzar → **no es bug real** | Sin acción |
-| B-8 | Buffer solo en memoria | `carga-semanal.routes.ts` | Ya resuelto: persiste en `tmpdir()`. 410 con mensaje claro si no está | Sin acción |
-| B-9 | Endpoints rotos | `autorizaciones`, `auth` | `/mis-pendientes` 500 · `/refresh` 404 | Deuda técnica, fuera del sprint |
-| B-10 | Clave Neon en git | `docker-compose.laboratorio.yml` | La clave de Neon está commiteada | Rotar clave Neon + agregar archivo a `.gitignore` |
+| #    | Caso                                | Archivo                          | Descripción                                                                                                       | Decisión                                                                                                                                                                           |
+| ---- | ----------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B-1  | Diffs sin origen                    | `schema.prisma` + procesadores   | `dim_carga_diffs` no tiene columna de origen → pestaña Bajas y Cargos muestran los mismos contadores              | Agregar `archivo_carga_id` (FK a `dim_carga_archivos`, nullable) en `dim_carga_diffs`. Migración + pasar `archivoId` al crear diffs en cada procesador. Agustín filtra por esa FK. |
+| B-2  | Tarjeta aCerrar inflada             | `bajas-salud.ts`                 | `aCerrar` cuenta todas las filas con `cargoHasta`, no solo las que tienen actividad abierta → 2.598 vs 1.387 real | Cambiar a `aCerrar = idsConActividadAbierta.size` en el resumen                                                                                                                    |
+| B-2b | Tarjeta modificados inflada         | `cargos-salud.ts`                | El informe cuenta filas de diff (N por campo), el front cuenta claves únicas → 688 vs 626                         | El informe ya usa `.length` sobre diffs individuales; Agustín debe contar claves únicas en el front                                                                                |
+| B-3  | 3.380 diffs dim_personas            | `cargos-salud.ts`                | Son ruido (teléfono/mail/nombre con formato variable). No deben mostrarse en revisión                             | No mostrar `dim_personas` en el panel de revisión. Agustín los oculta o colapsa como "datos de contacto: N actualizados"                                                           |
+| B-4  | Orden paginación no único           | `carga-semanal.service.ts`       | `orderBy` sin `id` como último criterio → filas pueden saltearse en bordes de página                              | Agregar `{ id: 'asc' }` al `orderBy` de `listDiffsService`                                                                                                                         |
+| B-5  | Historial tipo/archivo no coinciden | `carga-semanal.service.ts`       | `sesion.tipo` = primer tipo con preview; `archivos[0]` puede ser otro archivo                                     | Documentado. Agustín muestra todos los archivos de la sesión, no solo `archivos[0]`                                                                                                |
+| B-6  | bajas ignora resoluciones           | `bajas-salud.ts`                 | Intencional: bajas solo escriben `puesto_hasta`/`motivo_baja`, no hay conflicto nuevo/actual                      | Confirmar a Agustín: dejar selectores desactivados en pestaña Bajas                                                                                                                |
+| B-7  | Preview falla → sesión procesando   | `procesadores/index.ts`          | `despacharPreview` ya llama `marcarSesionError` antes de relanzar → **no es bug real**                            | Sin acción                                                                                                                                                                         |
+| B-8  | Buffer solo en memoria              | `carga-semanal.routes.ts`        | Ya resuelto: persiste en `tmpdir()`. 410 con mensaje claro si no está                                             | Sin acción                                                                                                                                                                         |
+| B-9  | Endpoints rotos                     | `autorizaciones`, `auth`         | `/mis-pendientes` 500 · `/refresh` 404                                                                            | Deuda técnica, fuera del sprint                                                                                                                                                    |
+| B-10 | Clave Neon en git                   | `docker-compose.laboratorio.yml` | La clave de Neon está commiteada                                                                                  | Rotar clave Neon + agregar archivo a `.gitignore`                                                                                                                                  |
 
 ### Tareas backend pendientes de semana 1 (surgidas del smoke test)
 
-| # | Tarea | Archivo | Días | Estado |
-|---|---|---|---|---|
-| P-J7 | Agregar `archivo_carga_id` a `dim_carga_diffs` — migración + schema + pasar id en procesadores | `schema.prisma` + procesadores | 1 | ✅ |
-| P-J8 | Fix `aCerrar` en `bajas-salud.ts` — usar `idsConActividadAbierta.size` | `bajas-salud.ts` | 0.25 | ✅ |
-| P-J9 | Fix orden paginación diffs — agregar `{ id: 'asc' }` | `carga-semanal.service.ts` | 0.1 | ✅ |
-| P-J10 | Rotar clave Neon + sacar `docker-compose.laboratorio.yml` de git | `.gitignore` + Neon console | 0.25 | ✅ |
+| #     | Tarea                                                                                          | Archivo                        | Días | Estado |
+| ----- | ---------------------------------------------------------------------------------------------- | ------------------------------ | ---- | ------ |
+| P-J7  | Agregar `archivo_carga_id` a `dim_carga_diffs` — migración + schema + pasar id en procesadores | `schema.prisma` + procesadores | 1    | ✅     |
+| P-J8  | Fix `aCerrar` en `bajas-salud.ts` — usar `idsConActividadAbierta.size`                         | `bajas-salud.ts`               | 0.25 | ✅     |
+| P-J9  | Fix orden paginación diffs — agregar `{ id: 'asc' }`                                           | `carga-semanal.service.ts`     | 0.1  | ✅     |
+| P-J10 | Rotar clave Neon + sacar `docker-compose.laboratorio.yml` de git                               | `.gitignore` + Neon console    | 0.25 | ✅     |
 
 ### Criterio de éxito semana 1
+
 - [x] Los 5 tipos de archivo se procesan sin errores con datos reales
 - [x] La UI muestra diferencias y permite aprobar/rechazar por sesión (rechazar y aprobar probados con sesiones reales en laboratorio)
 - [x] Los errores de procesamiento muestran mensaje claro (no 500 genérico)
@@ -148,24 +226,24 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Jorge — Backend
 
-| # | Tarea | Días | Estado |
-|---|---|---|---|
-| I-J1 | Completar/corregir endpoint "nuevos puestos sin cargo" (idsialrol sin match en dim_cargos) | 0.5 | ✅ |
-| I-J2 | Completar/corregir endpoint "nuevas bajas sin concurso" | 0.5 | ✅ |
-| I-J3 | Nuevo endpoint "desaparición del padrón sin baja SIAL" — cruce padrón anterior vs actual usando `padron_historico` denso | 1 | ✅ |
-| I-J4 | Nuevo endpoint "cambios en campos del padrón" — diff de situación de revista, hospital, puesto entre snapshots | 1 | ✅ |
-| I-J5 | Nuevo endpoint "listado de bloqueados" — `estado_persona = 'Bloqueado'` con motivo | 0.5 | ✅ |
-| I-J6 | Verificación con padrón real — confirmar que los cruces son correctos | 0.5 | ✅ |
-**Archivos:** `apps/api/src/modules/dim-incidencias/dim-incidencias.service.ts` · `dim-incidencias.routes.ts` · `dim-incidencias.schema.ts`
+| #                                                                                                                                           | Tarea                                                                                                                    | Días | Estado |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---- | ------ |
+| I-J1                                                                                                                                        | Completar/corregir endpoint "nuevos puestos sin cargo" (idsialrol sin match en dim_cargos)                               | 0.5  | ✅     |
+| I-J2                                                                                                                                        | Completar/corregir endpoint "nuevas bajas sin concurso"                                                                  | 0.5  | ✅     |
+| I-J3                                                                                                                                        | Nuevo endpoint "desaparición del padrón sin baja SIAL" — cruce padrón anterior vs actual usando `padron_historico` denso | 1    | ✅     |
+| I-J4                                                                                                                                        | Nuevo endpoint "cambios en campos del padrón" — diff de situación de revista, hospital, puesto entre snapshots           | 1    | ✅     |
+| I-J5                                                                                                                                        | Nuevo endpoint "listado de bloqueados" — `estado_persona = 'Bloqueado'` con motivo                                       | 0.5  | ✅     |
+| I-J6                                                                                                                                        | Verificación con padrón real — confirmar que los cruces son correctos                                                    | 0.5  | ✅     |
+| **Archivos:** `apps/api/src/modules/dim-incidencias/dim-incidencias.service.ts` · `dim-incidencias.routes.ts` · `dim-incidencias.schema.ts` |
 
 ### Agustín — Frontend
 
-| # | Tarea | Días | Estado |
-|---|---|---|---|
-| I-A1 | `DimIncidenciasPage` — 5 pestañas (una por tipo), filtros por hospital/carrera, tabla con acciones | 2 | ✅ |
-| I-A2 | `AnalisisCargaPage` — diff visual de campos (columna anterior / columna nueva, resaltado de cambios) | 1 | ✅ |
-| I-A3 | Pestaña bloqueados — tabla con motivo, acción de gestión | 0.5 | ✅ |
-| I-A4 | Smoke test visual con datos reales | 0.5 | ✅ |
+| #    | Tarea                                                                                                | Días | Estado |
+| ---- | ---------------------------------------------------------------------------------------------------- | ---- | ------ |
+| I-A1 | `DimIncidenciasPage` — 5 pestañas (una por tipo), filtros por hospital/carrera, tabla con acciones   | 2    | ✅     |
+| I-A2 | `AnalisisCargaPage` — diff visual de campos (columna anterior / columna nueva, resaltado de cambios) | 1    | ✅     |
+| I-A3 | Pestaña bloqueados — tabla con motivo, acción de gestión                                             | 0.5  | ✅     |
+| I-A4 | Smoke test visual con datos reales                                                                   | 0.5  | ✅     |
 
 **Archivos:** `apps/web/src/modules/dim-incidencias/pages/DimIncidenciasPage.tsx` · `AnalisisCargaPage.tsx` · `hooks/useDimIncidencias.ts`
 
@@ -181,26 +259,28 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 - **I-A1** `DimIncidenciasPage`: 5 pestañas por tipo — Puestos nuevos sin cargo · Bajas sin concurso (listas con panel de contexto y acciones iniciar concurso / descartar, como antes) · Desaparición sin baja SIAL · Cambios de campos · Bloqueados (tablas de solo lectura sobre los endpoints `/analisis/*`). Filtros de efector y carrera comunes, paginación, estados de carga/error/vacío y mensaje claro cuando hay menos de 2 cargas completadas para comparar. Las tarjetas de arriba usan los conteos reales por tipo.
 - **I-A2** Diff visual de campos en la pestaña Cambios de campos: valor anterior tachado en rojo → valor nuevo en verde, con la carga actual y la anterior comparadas a la vista. `AnalisisCargaPage` no se modificó.
-- **I-A3** Pestaña Bloqueados: tabla con carrera, efector, fecha y motivo del bloqueo; al tocar una fila se abre el **detalle del puesto** (datos completos, repartición, doc. de alta) con *Copiar id*. Sin endpoint nuevo: usa los campos que ya devuelve `/analisis/bloqueados`. Si más adelante se define una acción de negocio (desbloquear, iniciar trámite) requerirá backend.
+- **I-A3** Pestaña Bloqueados: tabla con carrera, efector, fecha y motivo del bloqueo; al tocar una fila se abre el **detalle del puesto** (datos completos, repartición, doc. de alta) con _Copiar id_. Sin endpoint nuevo: usa los campos que ya devuelve `/analisis/bloqueados`. Si más adelante se define una acción de negocio (desbloquear, iniciar trámite) requerirá backend.
 - **I-A4** Smoke test en Neon laboratorio con datos reales: Bajas sin concurso (2.099 pendientes), Puestos nuevos (0), Bloqueados (50 por página + detalle). Con una segunda carga completada (Bajas, luego revertida): Cambios de campos compara 01/12 contra 26/11 y no hay diferencias (correcto); Desaparición falla con 500 por un bug del backend (B-13). El diff rojo/verde con filas reales quedó verificado solo con respuestas simuladas porque no hay cambios de campos en los datos disponibles.
 - **Limpieza:** `tsc` del frontend en 0 errores; "EE Baja"/"EE Concurso" se leían de `cph`/`ceetps` y no del concurso (se veían siempre vacíos).
 
 ### Bug de esquema encontrado en semana 2
 
-| # | Archivo | Descripción | Resolución |
-|---|---|---|---|
-| B-11 | `schema.prisma` + migraciones | El modelo `DimIncidencia` declara `puesto VARCHAR(200)` pero ninguna migración creó la columna: `GET /dim-incidencias` daba 500 (`The column dim_incidencias.puesto does not exist`). Habría pasado igual en producción. | Migración `20261215000000_dim_incidencias_puesto` (`ADD COLUMN IF NOT EXISTS`, nullable). Aplicada en Neon laboratorio. **Pendiente en Neon producción.** |
-| B-12 | `procesadores/bajas-salud.ts` + `schema.prisma` | `dim_incidencias` no tiene restricción única por puesto/tipo, así que el `skipDuplicates` del `createMany` no evita nada: **cada vez que se aprueba una carga de Bajas se crean de nuevo todas las incidencias `baja_gestionable`** (laboratorio pasó de 2.099 a 4.062 con una sola aprobación). En producción se duplicarían semana a semana. | **Pendiente (Jorge).** Opciones: índice único parcial `(tipo, id_sial_rol)` donde `estado = 'pendiente'`, o filtrar contra las existentes antes de insertar. |
-| B-13 | `dim-incidencias.service.ts` (`getDesaparicionSinBajaService`) | Con muchos puestos desaparecidos (>~32.000) `dimPuestos.findMany({ idSialRol: { in: ids }, puestoHasta: { not: null } })` falla con Prisma `P2029` y el endpoint da 500. Además compara las **dos últimas sesiones completadas sin mirar el tipo**: una carga solo de Bajas (15 mil filas) contra el padrón completo (65 mil) genera ~50 mil "desapariciones" falsas. | **Pendiente (Jorge).** Comparar solo sesiones que incluyan Cargos, y partir la consulta en lotes. |
-| B-14 | Neon / `docker-compose.laboratorio.yml` | P-J10 figura como ✅ (rotar clave), pero al 2026-12-01 la clave anterior seguía funcionando (la API conectó con ella y se aplicaron migraciones). | **Confirmar con Jorge** que la clave se rotó de verdad. |
+| #    | Archivo                                                        | Descripción                                                                                                                                                                                                                                                                                                                                                           | Resolución                                                                                                                                                   |
+| ---- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B-11 | `schema.prisma` + migraciones                                  | El modelo `DimIncidencia` declara `puesto VARCHAR(200)` pero ninguna migración creó la columna: `GET /dim-incidencias` daba 500 (`The column dim_incidencias.puesto does not exist`). Habría pasado igual en producción.                                                                                                                                              | Migración `20261215000000_dim_incidencias_puesto` (`ADD COLUMN IF NOT EXISTS`, nullable). Aplicada en Neon laboratorio. **Pendiente en Neon producción.**    |
+| B-12 | `procesadores/bajas-salud.ts` + `schema.prisma`                | `dim_incidencias` no tiene restricción única por puesto/tipo, así que el `skipDuplicates` del `createMany` no evita nada: **cada vez que se aprueba una carga de Bajas se crean de nuevo todas las incidencias `baja_gestionable`** (laboratorio pasó de 2.099 a 4.062 con una sola aprobación). En producción se duplicarían semana a semana.                        | **Pendiente (Jorge).** Opciones: índice único parcial `(tipo, id_sial_rol)` donde `estado = 'pendiente'`, o filtrar contra las existentes antes de insertar. |
+| B-13 | `dim-incidencias.service.ts` (`getDesaparicionSinBajaService`) | Con muchos puestos desaparecidos (>~32.000) `dimPuestos.findMany({ idSialRol: { in: ids }, puestoHasta: { not: null } })` falla con Prisma `P2029` y el endpoint da 500. Además compara las **dos últimas sesiones completadas sin mirar el tipo**: una carga solo de Bajas (15 mil filas) contra el padrón completo (65 mil) genera ~50 mil "desapariciones" falsas. | **Pendiente (Jorge).** Comparar solo sesiones que incluyan Cargos, y partir la consulta en lotes.                                                            |
+| B-14 | Neon / `docker-compose.laboratorio.yml`                        | P-J10 figura como ✅ (rotar clave), pero al 2026-12-01 la clave anterior seguía funcionando (la API conectó con ella y se aplicaron migraciones).                                                                                                                                                                                                                     | **Confirmar con Jorge** que la clave se rotó de verdad.                                                                                                      |
 
 ### Criterio de éxito semana 2
+
 - [x] Las 5 incidencias muestran datos reales del último padrón procesado
 - [x] El diff de campos es legible (campo, valor anterior, valor nuevo)
 - [x] Los bloqueados tienen acciones disponibles (detalle del puesto y copiar id)
 - [x] Los cruces padrón anterior vs actual son correctos
 
 ### Notas backend semana 2
+
 - Todos los endpoints I-J1 a I-J5 ya estaban implementados antes del inicio formal de semana 2.
 - `GET /analisis/desaparicion-sin-baja`: cruza snapshots de las últimas 2 sesiones completadas, filtra los que tienen `puestoHasta != null` (baja formal registrada).
 - `GET /analisis/campos-cambiados`: compara `situacionRevista`, `codigoRegistro`, `litCodReg`, `codRep` entre snapshots consecutivos.
@@ -217,16 +297,17 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Jorge — Backend
 
-| # | Tarea | Días | Estado |
-|---|---|---|---|
-| G-J1 | Endpoint transferencia de cargo — cambio de efector/hospital con acto administrativo | 1 | ⚠️ |
-| G-J2 | Validaciones POU — verificar que cargo existe en POU vigente antes de alta | 0.5 | ⚠️ |
-| G-J3 | Endpoint creación/modificación de estructura | 0.5 | ✅ |
-| G-J4 | Auditar flujo Alta por Baja — estados consistentes, cargo vinculado correctamente | 0.5 | ✅ |
-| G-J5 | Auditar flujo Retención de Cargo — cadena, vencimientos | 0.5 | ✅ |
-| G-J6 | Auditar flujo Cobertura de Dotación — carreras 37/23, validaciones | 0.5 | ✅ |
+| #    | Tarea                                                                                | Días | Estado |
+| ---- | ------------------------------------------------------------------------------------ | ---- | ------ |
+| G-J1 | Endpoint transferencia de cargo — cambio de efector/hospital con acto administrativo | 1    | ⚠️     |
+| G-J2 | Validaciones POU — verificar que cargo existe en POU vigente antes de alta           | 0.5  | ⚠️     |
+| G-J3 | Endpoint creación/modificación de estructura                                         | 0.5  | ✅     |
+| G-J4 | Auditar flujo Alta por Baja — estados consistentes, cargo vinculado correctamente    | 0.5  | ✅     |
+| G-J5 | Auditar flujo Retención de Cargo — cadena, vencimientos                              | 0.5  | ✅     |
+| G-J6 | Auditar flujo Cobertura de Dotación — carreras 37/23, validaciones                   | 0.5  | ✅     |
 
 ### Notas backend semana 3
+
 - G-J1 ⚠️: `GET/POST /api/v1/transferencias`, `POST /:id/confirmar`, `DELETE /:id` sobre la tabla nueva `dim_transferencias_declaradas` (estados declarada → en_padron → confirmada). La carga semanal `cargos-salud` marca `en_padron` cuando el CUIL aparece en la sigla destino; confirmar crea/vincula el cargo en `dim_cargos` (código = `id_sial_rol`). Migración aplicada en `ep-crimson-band`. No cambia el efector de un cargo existente en origen.
 - G-J2 ⚠️: `GET /api/v1/pou/validar-cargo` y `asegurarCargoEnPou` (422) contra `dim_pou_ocupacion`. Solo se aplica al confirmar transferencias; el alta legacy (`solicitudes-alta`) no lo usa (decisión de producto pendiente).
 - G-J3 ✅: `POST /api/v1/organigrama/nodos` y `PATCH /nodos/:codigoReparticion` (recalcula `lvl`, `path` y subárbol, rechaza ciclos). Un nodo editado se pierde si el próximo Árbol Salud no lo incluye (la carga hace TRUNCATE).
@@ -240,13 +321,13 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 ### Agustín — Frontend
 
-| # | Tarea | Días | Estado |
-|---|---|---|---|
-| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1 | ✅ (POF, 4 operaciones de POU, Estructura y Editar Estructura probados; ver B-20) |
-| G-A2 | Formulario de transferencia de cargo | 0.5 | ✅ declarar → detección real en padrón (carga del 01/12) → crear cargo → revertido |
-| G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error | 0.5 | ✅ |
-| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos | 0.5 | ✅ Confirmar retención (conducción) → remplazante `CPH-J-POF-R-000001` → aparece en Vencimientos (365 d) → Renovar (+4 años) → revertido |
-| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación | 0.5 | ✅ Cobertura de Dotación (carrera 23) y Retención de Cargo (carrera 37) probadas de punta a punta y revertidas |
+| #    | Tarea                                                                                          | Días | Estado                                                                                                                                   |
+| ---- | ---------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| G-A1 | `AltaCargosPage` — completar flujo ejecución POF/POU con validaciones reales (POU, estructura) | 1    | ✅ (POF, 4 operaciones de POU, Estructura y Editar Estructura probados; ver B-20)                                                        |
+| G-A2 | Formulario de transferencia de cargo                                                           | 0.5  | ✅ declarar → detección real en padrón (carga del 01/12) → crear cargo → revertido                                                       |
+| G-A3 | `AltaPorBajaPage` — correcciones UX, estados, mensajes de error                                | 0.5  | ✅                                                                                                                                       |
+| G-A4 | `RetencionesPage` — verificar flujo completo, renovación, vencimientos                         | 0.5  | ✅ Confirmar retención (conducción) → remplazante `CPH-J-POF-R-000001` → aparece en Vencimientos (365 d) → Renovar (+4 años) → revertido |
+| G-A5 | Cobertura de Dotación — verificar filtros y flujo de asignación                                | 0.5  | ✅ Cobertura de Dotación (carrera 23) y Retención de Cargo (carrera 37) probadas de punta a punta y revertidas                           |
 
 **Archivos:** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` · `AltaPorBajaPage.tsx` · `retenciones/pages/RetencionesPage.tsx`
 
@@ -254,39 +335,41 @@ Sem 3    15 dic     16 dic     17 dic     18 dic
 
 Se adelantó la semana 3 porque 1 y 2 quedaron cerradas. Se recorrieron las páginas con datos reales (sin escribir nada):
 
-| Tarea | Estado hoy | Hallazgos |
-|---|---|---|
-| **G-A1** `AltaCargosPage` (3.172 líneas) | Alta de Ejecución POF verificada de punta a punta (ver abajo). Carga sin errores de API. Los 4 formularios abren (Ejecución POF, Modificación POU, Estructura, Editar Estructura) con expediente/decreto, repartición, carrera, desde, cantidad y etiqueta. Muchas reglas de carrera ya implementadas (enfermería 87, especialidades). | "Validaciones reales de POU y estructura" depende de **G-J2/G-J3** (backend). No se probó el envío (escribe en `solicitudes_alta`). |
-| **G-A2** Transferencia | Ya existe `FormTransferencia`/`TabTransferencias` dentro de `AltaCargosPage`, pero **las transferencias declaradas se guardan solo en el navegador** (localStorage) y se consulta el padrón por CUIL cada minuto. | Persistir y registrar el acto administrativo requiere el endpoint **G-J1** (no existe). Sin él, G-A2 no se puede cerrar. |
-| **G-A3** `AltaPorBajaPage` (Cobertura de vacantes) | Lista las 2.099 bajas reales. **Corregido:** el buscador solo filtraba las 50 filas de la página; ahora hay filtros de servidor por efector y carrera, y se muestra el total. | **Código Cargo** y **Especialidad** salen en "—" en todas las filas: el procesador de Bajas crea las incidencias sin `codigo_cargo` ni `especialidad` (aunque ya resuelve `codigoCargo` por actividad). Ver B-15. |
-| **G-A4** Retenciones | Validación (30 filas) y Retenciones (30 filas) con datos; Vencimientos vacío. **Corregido:** las pestañas ahora cambian la URL (`/retenciones/validacion\|retenidos\|vencimientos`) como Cargos y Bajas; se agregó la ruta `retenciones/retenidos` en `router.tsx`. | Todo el servicio de retenciones sigue leyendo la tabla **vieja `cargos`** (61.675 filas; 0 de origen "R"), no `dim_cargos` (53.572). Vencimientos vacío es coherente con los datos, pero la cadena de retención no está migrada al modelo dim (B-16). |
-| **G-A5** Cobertura de Dotación | Se abre desde "Gestión de Cargos" en Cobertura de vacantes (elige origen Alta por Baja / Retención / Cobertura Dotación y va a `NuevaBajaPage`). | Carreras 37/23: el filtro por carrera funciona (probado con CR 85). Falta recorrer `NuevaBajaPage` de punta a punta (escribe datos). |
+| Tarea                                              | Estado hoy                                                                                                                                                                                                                                                                                                                             | Hallazgos                                                                                                                                                                                                                                             |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **G-A1** `AltaCargosPage` (3.172 líneas)           | Alta de Ejecución POF verificada de punta a punta (ver abajo). Carga sin errores de API. Los 4 formularios abren (Ejecución POF, Modificación POU, Estructura, Editar Estructura) con expediente/decreto, repartición, carrera, desde, cantidad y etiqueta. Muchas reglas de carrera ya implementadas (enfermería 87, especialidades). | "Validaciones reales de POU y estructura" depende de **G-J2/G-J3** (backend). No se probó el envío (escribe en `solicitudes_alta`).                                                                                                                   |
+| **G-A2** Transferencia                             | Ya existe `FormTransferencia`/`TabTransferencias` dentro de `AltaCargosPage`, pero **las transferencias declaradas se guardan solo en el navegador** (localStorage) y se consulta el padrón por CUIL cada minuto.                                                                                                                      | Persistir y registrar el acto administrativo requiere el endpoint **G-J1** (no existe). Sin él, G-A2 no se puede cerrar.                                                                                                                              |
+| **G-A3** `AltaPorBajaPage` (Cobertura de vacantes) | Lista las 2.099 bajas reales. **Corregido:** el buscador solo filtraba las 50 filas de la página; ahora hay filtros de servidor por efector y carrera, y se muestra el total.                                                                                                                                                          | **Código Cargo** y **Especialidad** salen en "—" en todas las filas: el procesador de Bajas crea las incidencias sin `codigo_cargo` ni `especialidad` (aunque ya resuelve `codigoCargo` por actividad). Ver B-15.                                     |
+| **G-A4** Retenciones                               | Validación (30 filas) y Retenciones (30 filas) con datos; Vencimientos vacío. **Corregido:** las pestañas ahora cambian la URL (`/retenciones/validacion\|retenidos\|vencimientos`) como Cargos y Bajas; se agregó la ruta `retenciones/retenidos` en `router.tsx`.                                                                    | Todo el servicio de retenciones sigue leyendo la tabla **vieja `cargos`** (61.675 filas; 0 de origen "R"), no `dim_cargos` (53.572). Vencimientos vacío es coherente con los datos, pero la cadena de retención no está migrada al modelo dim (B-16). |
+| **G-A5** Cobertura de Dotación                     | Se abre desde "Gestión de Cargos" en Cobertura de vacantes (elige origen Alta por Baja / Retención / Cobertura Dotación y va a `NuevaBajaPage`).                                                                                                                                                                                       | Carreras 37/23: el filtro por carrera funciona (probado con CR 85). Falta recorrer `NuevaBajaPage` de punta a punta (escribe datos).                                                                                                                  |
 
 **Pruebas con escritura en laboratorio (con foto previa de las 101 tablas y reversión; el detector final dio 0 diferencias):**
-- **G-A1 alta de Ejecución POF** (HGACA, carrera 37, Antropólogo): `POST /solicitudes-alta/batch` → 201. Tocó solo `dim_solicitudes_alta` (+1), `dim_autorizaciones` (+1, pendiente del director) y `notificaciones` (+1). Aparece como *Pendiente* en Cargos Históricos y el modal de confirmación permite descargar el PDF. Validaciones del formulario correctas (especialidad obligatoria, expediente primero).
+
+- **G-A1 alta de Ejecución POF** (HGACA, carrera 37, Antropólogo): `POST /solicitudes-alta/batch` → 201. Tocó solo `dim_solicitudes_alta` (+1), `dim_autorizaciones` (+1, pendiente del director) y `notificaciones` (+1). Aparece como _Pendiente_ en Cargos Históricos y el modal de confirmación permite descargar el PDF. Validaciones del formulario correctas (especialidad obligatoria, expediente primero).
 - **G-A5/G-A3 baja "Alta por Baja" con concurso** (cargo `CPH-P-000346`): asistente de 3 pasos, avisa los datos pendientes (doc respaldatoria / pase). Tocó `bajas` (+1), `concursos` (+1) y 1 fila de `cargos`; ver B-17.
 - **Bug corregido (frontend):** la pestaña **Concurso** estaba entera en error ("No se pudo cargar el listado"): `puestoReal()` llamaba `.toLowerCase()` sobre `literalPuesto`, que el listado dim ya no envía. Ahora carga (2.046 concursos); "Puesto" queda vacío hasta resolver B-18.
 
 Bugs nuevos para Jorge:
 
-| # | Archivo | Descripción |
-|---|---|---|
-| B-15 | `bajas-salud.ts` | Las `dim_incidencias` `baja_gestionable` se crean sin `codigo_cargo` ni `especialidad`: la pantalla de Cobertura de vacantes muestra "—" en ambas columnas. Además `dim_cargos.estado` se escribe como `'validacion_vacante'` (+ `sub_estado 'vacante'`), pero la tabla usa los valores "Vigente" / "En validación": el estado nuevo no coincide con el vocabulario de `dim_cargos`. |
-| B-16 | `retenciones.service.ts` | El servicio entero lee `prisma.cargo` (modelo legacy) y no `dim_cargos`/`dim_actividad_hechos`. Decidir si G-J5 migra Retenciones al modelo dim o se mantiene el legacy para el MVP. |
-| B-17 | `bajas.service.ts` + `NuevaBajaPage` | La baja "Alta por Baja" (con concurso) escribe en las tablas **legacy** `bajas`, `concursos` y `cargos` (`estado_desde`), no en `dim_*`. El concurso creado **no aparece** en la pestaña Concurso, que lee `dim_concurso` por `/dim-incidencias/concursos`. Hay dos modelos de concurso en paralelo. |
-| B-18 | `dim-incidencias.service.ts` (`listDimConcursosService`) | El listado de concursos dim no trae el nombre del puesto ni la especialidad (guarda `tipo_cargo_id`/`especialidad_id`, pero el `include` no los resuelve): la columna "Puesto" de la bandeja sale en "—". |
+| #    | Archivo                                                  | Descripción                                                                                                                                                                                                                                                                                                                                                                          |
+| ---- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B-15 | `bajas-salud.ts`                                         | Las `dim_incidencias` `baja_gestionable` se crean sin `codigo_cargo` ni `especialidad`: la pantalla de Cobertura de vacantes muestra "—" en ambas columnas. Además `dim_cargos.estado` se escribe como `'validacion_vacante'` (+ `sub_estado 'vacante'`), pero la tabla usa los valores "Vigente" / "En validación": el estado nuevo no coincide con el vocabulario de `dim_cargos`. |
+| B-16 | `retenciones.service.ts`                                 | El servicio entero lee `prisma.cargo` (modelo legacy) y no `dim_cargos`/`dim_actividad_hechos`. Decidir si G-J5 migra Retenciones al modelo dim o se mantiene el legacy para el MVP.                                                                                                                                                                                                 |
+| B-17 | `bajas.service.ts` + `NuevaBajaPage`                     | La baja "Alta por Baja" (con concurso) escribe en las tablas **legacy** `bajas`, `concursos` y `cargos` (`estado_desde`), no en `dim_*`. El concurso creado **no aparece** en la pestaña Concurso, que lee `dim_concurso` por `/dim-incidencias/concursos`. Hay dos modelos de concurso en paralelo.                                                                                 |
+| B-18 | `dim-incidencias.service.ts` (`listDimConcursosService`) | El listado de concursos dim no trae el nombre del puesto ni la especialidad (guarda `tipo_cargo_id`/`especialidad_id`, pero el `include` no los resuelve): la columna "Puesto" de la bandeja sale en "—".                                                                                                                                                                            |
 
 ### Pendiente de cierre de semana 3 (2026-12-01)
 
 Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `origin/jorge` y `origin/agustin` están alineados. Producción (`jorge-loyo/main`) sigue sin tocarse. G-A2 quedó verificada y se avanzó en G-A1 (ver abajo).
 
 **De Agustín, sin depender de Jorge** (cada uno escribe datos en laboratorio: se hacen con OK previo, foto de tablas y reversión):
-- G-A1: ✅ **cerrado** (2026-12-01). Probados con envío real y revertidos (laboratorio idéntico): *Ejecución POF*, *Modificación de la POU* (Agregar, Pasar POU a POF, Eliminar y Modificar cargo), *Estructura* y *Editar Estructura*. Todos hacen `POST /solicitudes-alta/batch` y tocan solo `dim_solicitudes_alta`, `dim_autorizaciones` y `notificaciones`.
-- **Bug corregido (B-20):** *Pasar POU a POF*, *Editar Estructura* y *Modificar* daban **404** ("Puesto no encontrado en el catálogo para ese escalafón") porque en 22.358 de 61.675 cargos legacy el `puesto_cargo_id` apunta a un puesto de **otra carrera**. `createSolicitudesAltaBatchService` ahora busca en la carrera del cargo el puesto de igual nombre. Es un parche del síntoma: el dato legacy sigue desalineado (ver B-19).
+
+- G-A1: ✅ **cerrado** (2026-12-01). Probados con envío real y revertidos (laboratorio idéntico): _Ejecución POF_, _Modificación de la POU_ (Agregar, Pasar POU a POF, Eliminar y Modificar cargo), _Estructura_ y _Editar Estructura_. Todos hacen `POST /solicitudes-alta/batch` y tocan solo `dim_solicitudes_alta`, `dim_autorizaciones` y `notificaciones`.
+- **Bug corregido (B-20):** _Pasar POU a POF_, _Editar Estructura_ y _Modificar_ daban **404** ("Puesto no encontrado en el catálogo para ese escalafón") porque en 22.358 de 61.675 cargos legacy el `puesto_cargo_id` apunta a un puesto de **otra carrera**. `createSolicitudesAltaBatchService` ahora busca en la carrera del cargo el puesto de igual nombre. Es un parche del síntoma: el dato legacy sigue desalineado (ver B-19).
 - **Hallazgo G-A1/G-J3 (resuelto en parte, ver "G-J3 — qué se hizo"):** al aprobar una solicitud de Estructura el cargo se creaba sin el vínculo al nodo elegido, y las operaciones sobre cargos existentes no se ejecutan al aprobar.
-- G-A5: 🔄 **Cobertura de Dotación con carrera 23 probada** (2026-12-01): cargo SG-000727 de HGACG, asistente de 3 pasos, `POST /bajas` → 201, redirige a la pestaña Concurso. Escribió solo en `bajas` (+1), `concursos` (+1) y 1 fila de `cargos` (`estado_desde`); revertido. **Confirma B-17**: el concurso creado no aparece en la pestaña Concurso (modelo dim). Falta el origen *Retención de Cargo*.
+- G-A5: 🔄 **Cobertura de Dotación con carrera 23 probada** (2026-12-01): cargo SG-000727 de HGACG, asistente de 3 pasos, `POST /bajas` → 201, redirige a la pestaña Concurso. Escribió solo en `bajas` (+1), `concursos` (+1) y 1 fila de `cargos` (`estado_desde`); revertido. **Confirma B-17**: el concurso creado no aparece en la pestaña Concurso (modelo dim). Falta el origen _Retención de Cargo_.
 - **Aviso (laboratorio compartido):** durante la prueba alguien aprobó una carga `cargos_salud` (sesión `5f9c811a…`, 18:19–18:32, usuario admin) en la misma base. No se tocó. Conviene coordinar con Jorge quién usa el laboratorio y cuándo, para que las pruebas con reversión no se mezclen.
-- G-A4: probar *Confirmar retención* y la renovación de período (depende de B-16).
+- G-A4: probar _Confirmar retención_ y la renovación de período (depende de B-16).
 
 **Bloqueado por Jorge:** G-A2 (transferencia, necesita G-J1) · G-J2/G-J3 (validaciones POU y estructura) · G-J4/G-J5/G-J6 (auditorías de los flujos) · verificación de migraciones 20261201–20261216 en Neon producción · confirmar rotación de la clave de Neon (B-14).
 
@@ -294,36 +377,36 @@ Estado (2026-12-01, tarde): Jorge ya hizo el merge (`dbf8952`); `origin/main`, `
 
 Commit `1b09d7e`. Después de leer `ESTRUCTURA_BD.md`, `Contrato_Datos.md`, `Contrato_Padron.md` y `Contrato_Logica_Cargo.md`:
 
-| Bug | Estado | Qué se hizo / qué falta |
-|---|---|---|
-| B-12 | ✅ corregido y probado | `bajas-salud.ts` saltea los puestos que ya tienen incidencia `baja_gestionable`. Prueba en laboratorio (borrando 50 incidencias y aprobando `Bajas Salud.xlsx`): total 2.049 → 2.102 (50 recreadas + 3 nuevas), antes duplicaba todo. Revertido, detector `[]`. |
-| B-13 | ✅ corregido y probado con dos padrones reales (2026-12-01) | Desaparición y Cambios de campos comparan solo cargas con Cargos_salud y consultan por lotes de 10.000 (límite P2029). Prueba de solo lectura con las dos sesiones que hoy tienen Cargos_salud (26/11 y 01/12): Desaparición → 200, 0 filas, 5,6 s; Cambios de campos → 200, 13 puestos con cambio de `situacionRevista`, 12,9 s. **Rendimiento:** Cambios de campos tarda ~13 s con 65 mil puestos; aceptable para el MVP, mejorable comparando en SQL. |
-| B-15 | 🔄 parcial | Especialidad se completa desde `dim_puestos`. `codigo_cargo` solo se copia si existe en `dim_cargos`. **Ver B-19**: el puente no existe en los datos. El vocabulario de estado **no es un bug del código**: el contrato documenta `validacion_vacante`; lo que está mal son los datos (ver B-19). |
-| B-16 | 🔄 listados migrados a `dim_*` (2026-12-01); acciones y Vencimientos siguen en legacy | Ver "B-16 — qué se hizo" abajo. Falta decidir el modelo de retenciones en `dim_*` para las acciones que escriben. |
-| B-17 | ✅ corregido y probado (2026-12-01) | `createBajaService` ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS según `dim_gestionables`) en la misma transacción, con el puesto y la especialidad resueltos por id. Prueba por la UI (Cobertura de Dotación, cargo SG-000727, carrera 23): el concurso aparece primero en la pestaña Concurso. Revertido por id. **Nota:** el contrato (`Contrato_Datos.md`) todavía describe los campos de puente `concursoLegacyId`/`concursoCphLegacyId`, que **ya no existen en el esquema**: no hay vínculo entre el concurso legacy y el dim; el legacy sigue creándose por los tabs viejos de Concursos. |
-| B-21 (nuevo) | ✅ corregido y probado | `iniciarConcursoService` (Iniciar concurso desde una incidencia) escribía `literalPuesto`/`puesto`/`especialidad` como texto, campos que `dim_concurso` ya no tiene: el endpoint fallaba. Ahora resuelve `tipoCargoid`/`especialidadId`. Probado por la API (201) y revertido. |
-| B-22 (nuevo) | ⚠️ visto en vivo | Una carga con Bajas Salud hecha con una API **sin** el arreglo de B-12 duplicó 2.099 incidencias (sesión `5f9c811a…`): hay 4.198 filas para 2.099 puestos. Hace falta que Jorge actualice su API y limpiar los duplicados (borrar los de la sesión más nueva que ya existían). |
-| B-18 | ✅ corregido | El listado y el detalle de concursos dim resuelven `tipoCargo` y `especialidad`. Además se corrigieron los filtros `search`, `especialidad` y `puesto`, que usaban campos que ya no existen en `DimConcurso`. |
-| B-14 | ⏸ no es código | Hay que rotar la clave en la consola de Neon. |
+| Bug          | Estado                                                                                | Qué se hizo / qué falta                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B-12         | ✅ corregido y probado                                                                | `bajas-salud.ts` saltea los puestos que ya tienen incidencia `baja_gestionable`. Prueba en laboratorio (borrando 50 incidencias y aprobando `Bajas Salud.xlsx`): total 2.049 → 2.102 (50 recreadas + 3 nuevas), antes duplicaba todo. Revertido, detector `[]`.                                                                                                                                                                                                                                                                                                                                              |
+| B-13         | ✅ corregido y probado con dos padrones reales (2026-12-01)                           | Desaparición y Cambios de campos comparan solo cargas con Cargos_salud y consultan por lotes de 10.000 (límite P2029). Prueba de solo lectura con las dos sesiones que hoy tienen Cargos_salud (26/11 y 01/12): Desaparición → 200, 0 filas, 5,6 s; Cambios de campos → 200, 13 puestos con cambio de `situacionRevista`, 12,9 s. **Rendimiento:** Cambios de campos tarda ~13 s con 65 mil puestos; aceptable para el MVP, mejorable comparando en SQL.                                                                                                                                                     |
+| B-15         | 🔄 parcial                                                                            | Especialidad se completa desde `dim_puestos`. `codigo_cargo` solo se copia si existe en `dim_cargos`. **Ver B-19**: el puente no existe en los datos. El vocabulario de estado **no es un bug del código**: el contrato documenta `validacion_vacante`; lo que está mal son los datos (ver B-19).                                                                                                                                                                                                                                                                                                            |
+| B-16         | 🔄 listados migrados a `dim_*` (2026-12-01); acciones y Vencimientos siguen en legacy | Ver "B-16 — qué se hizo" abajo. Falta decidir el modelo de retenciones en `dim_*` para las acciones que escriben.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| B-17         | ✅ corregido y probado (2026-12-01)                                                   | `createBajaService` ahora crea también el `dim_concurso` (+ hijo CPH/CEETPS según `dim_gestionables`) en la misma transacción, con el puesto y la especialidad resueltos por id. Prueba por la UI (Cobertura de Dotación, cargo SG-000727, carrera 23): el concurso aparece primero en la pestaña Concurso. Revertido por id. **Nota:** el contrato (`Contrato_Datos.md`) todavía describe los campos de puente `concursoLegacyId`/`concursoCphLegacyId`, que **ya no existen en el esquema**: no hay vínculo entre el concurso legacy y el dim; el legacy sigue creándose por los tabs viejos de Concursos. |
+| B-21 (nuevo) | ✅ corregido y probado                                                                | `iniciarConcursoService` (Iniciar concurso desde una incidencia) escribía `literalPuesto`/`puesto`/`especialidad` como texto, campos que `dim_concurso` ya no tiene: el endpoint fallaba. Ahora resuelve `tipoCargoid`/`especialidadId`. Probado por la API (201) y revertido.                                                                                                                                                                                                                                                                                                                               |
+| B-22 (nuevo) | ⚠️ visto en vivo                                                                      | Una carga con Bajas Salud hecha con una API **sin** el arreglo de B-12 duplicó 2.099 incidencias (sesión `5f9c811a…`): hay 4.198 filas para 2.099 puestos. Hace falta que Jorge actualice su API y limpiar los duplicados (borrar los de la sesión más nueva que ya existían).                                                                                                                                                                                                                                                                                                                               |
+| B-18         | ✅ corregido                                                                          | El listado y el detalle de concursos dim resuelven `tipoCargo` y `especialidad`. Además se corrigieron los filtros `search`, `especialidad` y `puesto`, que usaban campos que ya no existen en `DimConcurso`.                                                                                                                                                                                                                                                                                                                                                                                                |
+| B-14         | ⏸ no es código                                                                        | Hay que rotar la clave en la consola de Neon.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 **B-19 (nuevo, datos):** en laboratorio `dim_actividad_hechos.codigo_cargo` contiene el código de **carrera** ("24", "37", "23"…) en 65.252 de 65.253 filas, no un código de cargo. El puente `id_sial_rol → codigo_cargo` que usa Bajas Salud para marcar `dim_cargos` como `validacion_vacante` nunca encuentra nada. Además `dim_cargos.estado`/`sub_estado` tiene etiquetas ("Vigente", "En validación", "Ocupado", "Vacante") y el código escribe `vigente`/`validacion_vacante`/`ocupado`/`vacante`. Hace falta una corrección de datos, y antes hay que **ver qué hay en producción**.
 
 ### G-J3 — qué se hizo y qué queda (2026-12-01)
 
-**El diagnóstico cambió.** Una solicitud de *Estructura* **no crea un nodo** del organigrama: ubica un **cargo** en un nodo existente (el contrato lo define así: el árbol es estático y se le cruza quién ocupa cada nodo por `cargos.codigo_repa` = `dim_organigrama.codigo_reparticion`). Los endpoints `POST/PATCH /organigrama/nodos` de Jorge sirven para otra cosa y no hay que llamarlos al aprobar.
+**El diagnóstico cambió.** Una solicitud de _Estructura_ **no crea un nodo** del organigrama: ubica un **cargo** en un nodo existente (el contrato lo define así: el árbol es estático y se le cruza quién ocupa cada nodo por `cargos.codigo_repa` = `dim_organigrama.codigo_reparticion`). Los endpoints `POST/PATCH /organigrama/nodos` de Jorge sirven para otra cosa y no hay que llamarlos al aprobar.
 
 **Corregido y probado:** al aprobar un alta cuya `observaciones` trae `nodo:<sigla>|<codigoReparticion>|…`, el cargo creado ahora guarda `codigo_repa` con ese código. Prueba real (HGACA, nodo "div recupero de gastos", carrera 87): cargo `ENF-011538` con `codigo_repa = 40220872`, el código exacto del nodo. De paso se confirmó que B-23 (creación del `dim_concurso`) funciona también para CEETPS. Revertido, detector `[]`.
 
 **Hallazgo grande, sin resolver:** la aprobación **nunca lee las `observaciones`** de la solicitud, así que las operaciones que apuntan a un cargo **existente** no se ejecutan; solo se crean cargos nuevos:
 
-| Operación del formulario | Qué debería pasar | Qué pasa hoy al aprobar |
-|---|---|---|
-| Pasar POU a POF (`pou_a_pof:<cargoId>`) | El cargo POU pasa a POF (ocupado conserva a la persona; vacante va a concurso) | Se crea un cargo **nuevo**; el POU queda igual |
-| Eliminar cargo POU (`pou_eliminar:<cargoId>`) | Se da de baja el cargo POU vacante | Se crea un cargo **nuevo** |
-| Modificar cargo POU (`pou_modificar:<cargoId>`) | Cambia puesto/especialidad del cargo vacante | Se crea un cargo **nuevo**; el original no cambia |
-| Editar Estructura (`…|origen:<cargoId>`) | Baja del cargo de origen y alta en el nodo destino; la persona pasa al nuevo | Solo se crea el cargo nuevo en el nodo (ya con `codigo_repa`); el origen sigue vigente |
+| Operación del formulario                        | Qué debería pasar                                                              | Qué pasa hoy al aprobar                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Pasar POU a POF (`pou_a_pof:<cargoId>`)         | El cargo POU pasa a POF (ocupado conserva a la persona; vacante va a concurso) | Se crea un cargo **nuevo**; el POU queda igual                               |
+| Eliminar cargo POU (`pou_eliminar:<cargoId>`)   | Se da de baja el cargo POU vacante                                             | Se crea un cargo **nuevo**                                                   |
+| Modificar cargo POU (`pou_modificar:<cargoId>`) | Cambia puesto/especialidad del cargo vacante                                   | Se crea un cargo **nuevo**; el original no cambia                            |
+| Editar Estructura (`…                           | origen:<cargoId>`)                                                             | Baja del cargo de origen y alta en el nodo destino; la persona pasa al nuevo | Solo se crea el cargo nuevo en el nodo (ya con `codigo_repa`); el origen sigue vigente |
 
-Solo *Ejecución POF* y *Estructura* (alta nueva) hacen hoy lo que dice el formulario. **Hace falta definir con Jorge/negocio** la regla de cada una antes de implementarlas (qué estado/código toma el cargo, qué pasa con la ocupación, si genera concurso y si requiere validar contra el POU: G-J2). Mientras tanto, aprobar una de estas operaciones **crea un cargo de más sin tocar el original**; conviene no demostrarlas el 18/12 o bloquearlas.
+Solo _Ejecución POF_ y _Estructura_ (alta nueva) hacen hoy lo que dice el formulario. **Hace falta definir con Jorge/negocio** la regla de cada una antes de implementarlas (qué estado/código toma el cargo, qué pasa con la ocupación, si genera concurso y si requiere validar contra el POU: G-J2). Mientras tanto, aprobar una de estas operaciones **crea un cargo de más sin tocar el original**; conviene no demostrarlas el 18/12 o bloquearlas.
 
 ### B-23 (nuevo): el alta aprobada tampoco creaba el concurso en `dim_concurso` — ✅ corregido y probado
 
@@ -331,7 +414,7 @@ Mismo hueco que B-17, en el flujo de alta: `aprobarAutorizacion` (alta_cargo) cr
 
 ### B-24 (nuevo): el `dim_concurso` de una retención quedaba con el código viejo — ✅ corregido y probado
 
-Al registrar una baja con origen *Retención de Cargo*, `createConcursoTx` recodifica el cargo en el legacy (`CPH-G-004614` → `CPH-G-R-000002`), pero el `dim_concurso` se creaba con el código anterior y con motivo `baja`. Ahora `createBajaService` lee el código **después** de crear el concurso y usa el motivo `retencion_de_cargo`. Probado dos veces (antes y después del arreglo) y revertido.
+Al registrar una baja con origen _Retención de Cargo_, `createConcursoTx` recodifica el cargo en el legacy (`CPH-G-004614` → `CPH-G-R-000002`), pero el `dim_concurso` se creaba con el código anterior y con motivo `baja`. Ahora `createBajaService` lee el código **después** de crear el concurso y usa el motivo `retencion_de_cargo`. Probado dos veces (antes y después del arreglo) y revertido.
 
 ### Decisión pendiente: duplicados de incidencias de baja (B-22), anotado 2026-12-01
 
@@ -340,17 +423,20 @@ Al registrar una baja con origen *Retención de Cargo*, `createConcursoTx` recod
 **Causa:** la carga se hizo con una API sin el arreglo de B-12 (`1b09d7e`). Con la API actual no se repite.
 
 **No se limpió** porque son datos de otra persona en un laboratorio compartido. Opciones para decidir:
+
 1. Que Jorge actualice su API y se borren solo las copias (las de la sesión `5f9c811a…` cuyo `id_sial_rol` ya tenía incidencia en la sesión anterior). Conserva las originales y las 5 nuevas.
 2. Borrar la sesión `5f9c811a…` completa (la cascada elimina sus incidencias, diffs y snapshot). Deshace también su carga de Cargos_salud: solo si él lo acepta.
 3. Dejarlas: en producción no pasa mientras el arreglo esté desplegado.
 
 **Cómo identificar las copias (solo lectura):**
+
 ```sql
 SELECT count(*) FROM dim_incidencias n
 WHERE n.tipo = 'baja_gestionable' AND n.sesion_id = '5f9c811a-5841-45b6-ae19-bc39132d7a42'
   AND EXISTS (SELECT 1 FROM dim_incidencias o
               WHERE o.tipo = 'baja_gestionable' AND o.id_sial_rol = n.id_sial_rol AND o.sesion_id <> n.sesion_id);
 ```
+
 Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar que ninguna tenga `concurso_id` ni estado distinto de `pendiente`.
 
 ### B-16 — qué se hizo (2026-12-01)
@@ -359,10 +445,10 @@ Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar qu
 
 **Lo que mostró la comparación** (laboratorio, carga del 01/12):
 
-| Pantalla | Antes (legacy) | Ahora (`dim_*`) | Por qué |
-|---|---|---|---|
-| Validación (personas por validar) | 1.490 | **71** (143 cargos; 132 con acción) | 1.233 de las filas viejas eran personas **ya retenidas**: legacy guarda `retencion_de_cargo` (guion bajo) en 1.391 ocupaciones y el helper `esSituacionRetencion` solo reconoce `retencion de cargo`. Otras 198 estaban desactualizadas (ya retenidas en el padrón nuevo, legacy decía `activo`). |
-| Retenidos | 256 personas | **1.756** (1.770 cargos) | Mismo problema: ignoraba los 1.391 con guion bajo. Los 256 de antes están todos incluidos. |
+| Pantalla                          | Antes (legacy) | Ahora (`dim_*`)                     | Por qué                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | -------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Validación (personas por validar) | 1.490          | **71** (143 cargos; 132 con acción) | 1.233 de las filas viejas eran personas **ya retenidas**: legacy guarda `retencion_de_cargo` (guion bajo) en 1.391 ocupaciones y el helper `esSituacionRetencion` solo reconoce `retencion de cargo`. Otras 198 estaban desactualizadas (ya retenidas en el padrón nuevo, legacy decía `activo`). |
+| Retenidos                         | 256 personas   | **1.756** (1.770 cargos)            | Mismo problema: ignoraba los 1.391 con guion bajo. Los 256 de antes están todos incluidos.                                                                                                                                                                                                        |
 
 **Para Jorge:** el helper `normalizarSituacionRevista` debería convertir `_` en espacio; mientras Retenciones lea legacy, ese bug sigue ahí. Los datos de `dim_*` ya traen el formato con espacios.
 
@@ -374,16 +460,17 @@ Debe dar 2.099. **Antes de borrar:** hacer respaldo de esas filas y confirmar qu
 
 Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan**: la Carga Semanal es la única vía de carga y solo escribe en `dim_*`.
 
-| Medición (Neon laboratorio) | Legacy | `dim_*` |
-|---|---|---|
-| Última actualización de ocupaciones / actividad | 19/11/2026 | 01/12/2026 (última carga) |
-| Retenidos vigentes | 1.647 | 1.770 (**+123**) |
-| Ocupaciones abiertas | 49.357 | ~48.600 |
-| Casing de `situacion_revista` | mezcla: `activo`, `Activo`, `retencion_de_cargo`, `Retencion de Cargo`, `Comisión` | mezcla parecida: `activo`, `Activo`, `retencion de cargo`, `comision`, `Comisión` |
+| Medición (Neon laboratorio)                     | Legacy                                                                             | `dim_*`                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Última actualización de ocupaciones / actividad | 19/11/2026                                                                         | 01/12/2026 (última carga)                                                         |
+| Retenidos vigentes                              | 1.647                                                                              | 1.770 (**+123**)                                                                  |
+| Ocupaciones abiertas                            | 49.357                                                                             | ~48.600                                                                           |
+| Casing de `situacion_revista`                   | mezcla: `activo`, `Activo`, `retencion_de_cargo`, `Retencion de Cargo`, `Comisión` | mezcla parecida: `activo`, `Activo`, `retencion de cargo`, `comision`, `Comisión` |
 
 **Consecuencia:** hoy la pantalla Retenciones (Validación, Retenidos y Vencimientos) muestra una foto del 19/11 y cada semana se aleja más del padrón real. Los listados de solo lectura se podrían servir desde `dim_actividad_hechos` + `dim_puestos` sin tocar el modelo; las acciones que escriben (confirmar retención, renovar período) necesitan una tabla propia en `dim_*` que hoy no existe.
 
 **Opciones:**
+
 1. **Migrar solo los listados a `dim_*`** y dejar las acciones de escritura sobre legacy hasta diseñar el modelo. Menor esfuerzo; las acciones operarían sobre datos viejos.
 2. **Sincronizar legacy desde la Carga Semanal** (un paso que actualice `ocupaciones`/`cargos`). Mantiene Retenciones como está, duplica lógica y contradice el contrato (la carga dim "no modifica cargos, ocupaciones ni personas").
 3. **Diseñar el modelo de retenciones en `dim_*`** (tabla de retenciones con titular, reemplazante, período y vencimiento) y migrar todo. Es lo correcto a mediano plazo y lo más grande.
@@ -392,38 +479,44 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 
 **Decisión de fondo (B-16 y B-17): ¿qué modelo manda para Baja, Concurso y Retenciones: el legacy o `dim_*`?** Hoy conviven los dos y no se hablan. La carga semanal, las incidencias y la pestaña Concurso usan `dim_*`; la baja del asistente (`NuevaBajaPage` → `POST /bajas`) y todo el servicio de Retenciones usan las tablas viejas `bajas`, `concursos` y `cargos` (61.675 filas, ninguna de origen "R"). Consecuencia comprobada en laboratorio: la baja "Alta por Baja" con concurso se registra bien, pero el concurso **no aparece** en la pestaña Concurso (lee `dim_concurso`). Para el MVP hay que elegir: migrar esos flujos a `dim_*` o mantener el legacy y que la pestaña Concurso lea de ambos.
 
-| # | Qué pasa | Cómo se reproduce | Dónde mirar | Pregunta / propuesta |
-|---|---|---|---|---|
-| B-12 | Aprobar una carga de Bajas **duplica** las incidencias `baja_gestionable`. | Aprobar `Bajas Salud.xlsx` dos veces: laboratorio pasó de 2.099 a 4.062. `skipDuplicates` no actúa porque no hay restricción única por puesto. | `procesadores/bajas-salud.ts` (`createMany` de incidencias), `schema.prisma` `DimIncidencia` | Índice único parcial `(tipo, id_sial_rol)` donde `estado = 'pendiente'`, o filtrar contra las existentes antes de insertar. **Es el más importante:** en producción se duplicaría cada semana. |
-| B-13 | Desaparición sin baja SIAL da 500 y compara sesiones de distinto tipo. | Con una segunda carga solo de Bajas (15 mil filas) contra el padrón (65 mil): ~50 mil "desaparecidos" y Prisma `P2029` (límite de parámetros). | `dim-incidencias.service.ts` `getDesaparicionSinBajaService` | Comparar solo sesiones que incluyan Cargos y partir las consultas en lotes. |
-| B-14 | La clave de Neon vieja seguía funcionando aunque P-J10 figura ✅. | Se levantó la API con el `docker-compose.laboratorio.yml` anterior al commit de P-J10 y conectó. | Neon console | Confirmar que se rotó y que producción ya usa la nueva. |
-| B-15 | Las incidencias de baja se crean sin `codigo_cargo` ni `especialidad`; además `dim_cargos.estado` se escribe como `validacion_vacante`. | Cobertura de vacantes muestra "—" en esas dos columnas en las 2.099 filas. `dim_cargos` usa "Vigente" / "En validación". | `bajas-salud.ts` (`incidenciasNuevas` y `dimCargos.updateMany`) | Pasar `codigoCargo` (ya se resuelve por actividad) y unificar el vocabulario de `estado`. |
-| B-17 | La baja escribe en tablas legacy y su concurso no se ve en la pestaña Concurso. | Registrar una baja "Alta por Baja" con concurso: tocó `bajas`, `concursos` y `cargos.estado_desde`. | `bajas.service.ts` `createBajaService` | Ver la decisión de fondo de arriba. |
-| B-18 | El listado de concursos dim no trae el nombre del puesto. | La columna "Puesto" de la bandeja de Concurso sale en "—" (2.046 concursos). | `listDimConcursosService` (el `include` no resuelve `tipoCargo`/`especialidad`) | Incluir ambas relaciones en el `include`. |
+| #    | Qué pasa                                                                                                                                | Cómo se reproduce                                                                                                                              | Dónde mirar                                                                                  | Pregunta / propuesta                                                                                                                                                                           |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B-12 | Aprobar una carga de Bajas **duplica** las incidencias `baja_gestionable`.                                                              | Aprobar `Bajas Salud.xlsx` dos veces: laboratorio pasó de 2.099 a 4.062. `skipDuplicates` no actúa porque no hay restricción única por puesto. | `procesadores/bajas-salud.ts` (`createMany` de incidencias), `schema.prisma` `DimIncidencia` | Índice único parcial `(tipo, id_sial_rol)` donde `estado = 'pendiente'`, o filtrar contra las existentes antes de insertar. **Es el más importante:** en producción se duplicaría cada semana. |
+| B-13 | Desaparición sin baja SIAL da 500 y compara sesiones de distinto tipo.                                                                  | Con una segunda carga solo de Bajas (15 mil filas) contra el padrón (65 mil): ~50 mil "desaparecidos" y Prisma `P2029` (límite de parámetros). | `dim-incidencias.service.ts` `getDesaparicionSinBajaService`                                 | Comparar solo sesiones que incluyan Cargos y partir las consultas en lotes.                                                                                                                    |
+| B-14 | La clave de Neon vieja seguía funcionando aunque P-J10 figura ✅.                                                                       | Se levantó la API con el `docker-compose.laboratorio.yml` anterior al commit de P-J10 y conectó.                                               | Neon console                                                                                 | Confirmar que se rotó y que producción ya usa la nueva.                                                                                                                                        |
+| B-15 | Las incidencias de baja se crean sin `codigo_cargo` ni `especialidad`; además `dim_cargos.estado` se escribe como `validacion_vacante`. | Cobertura de vacantes muestra "—" en esas dos columnas en las 2.099 filas. `dim_cargos` usa "Vigente" / "En validación".                       | `bajas-salud.ts` (`incidenciasNuevas` y `dimCargos.updateMany`)                              | Pasar `codigoCargo` (ya se resuelve por actividad) y unificar el vocabulario de `estado`.                                                                                                      |
+| B-17 | La baja escribe en tablas legacy y su concurso no se ve en la pestaña Concurso.                                                         | Registrar una baja "Alta por Baja" con concurso: tocó `bajas`, `concursos` y `cargos.estado_desde`.                                            | `bajas.service.ts` `createBajaService`                                                       | Ver la decisión de fondo de arriba.                                                                                                                                                            |
+| B-18 | El listado de concursos dim no trae el nombre del puesto.                                                                               | La columna "Puesto" de la bandeja de Concurso sale en "—" (2.046 concursos).                                                                   | `listDimConcursosService` (el `include` no resuelve `tipoCargo`/`especialidad`)              | Incluir ambas relaciones en el `include`.                                                                                                                                                      |
 
 **B-17 (Jorge, rama `jorge-bugs-x5`):** "Alta por Baja" y "Cobertura Dotación" con concurso ahora buscan el cargo en `dim_cargos` (`GET /dim-incidencias/cargos`) y crean el concurso en `dim_concurso` + `dim_concurso_cph`/`ceetps` (`POST /dim-incidencias/alta-por-baja`). En ese flujo no hay "No, solo registrar la baja" ni "Guardar borrador". **Deuda:** "Baja de Cargos" (`?sinConcurso=1`), la edición de borradores y el origen "Retención de Cargo" siguen con el buscador y `/bajas` legacy hasta decidir el destino de la tabla `bajas` y cerrar B-16. Migración `20261218000200_dim_concurso_baja_campos` escrita, sin aplicar.
 
 **Para avisar (archivos compartidos):** se agregó la ruta `retenciones/retenidos` en `router.tsx`; la migración `20261215000000_dim_incidencias_puesto` (columna que el modelo declaraba y la tabla no tenía: sin ella `GET /dim-incidencias` da 500) ya está aplicada en laboratorio y **falta en producción**.
 
 ### Criterio de éxito semana 3
+
 - [x] Alta de cargo POF/POU genera código correcto y persiste en BD — **verificado (2026-12-01)**: se envió el alta, se aprobó desde Autorizaciones y se creó el cargo `CPH-POF-000001` (vigente/vacante) con su concurso. Revertido.
 - [x] Transferencia de cargo cambia efector y queda registrada — **verificado (2026-12-01)** de punta a punta con detección real contra la carga del 01/12 (G-J1 + G-A2).
 - [x] Alta por Baja vincula el cargo correctamente — **verificado**: la baja crea el concurso legacy y ahora también el `dim_concurso` (B-17), visible en la pestaña Concurso.
 - [x] Retención de Cargo crea la cadena y registra vencimientos — **verificado**: remplazante con período, aparece en Vencimientos y se renueva. **Salvedad:** sigue leyendo tablas legacy desactualizadas (B-16, decisión pendiente).
 - [x] Cobertura de Dotación acepta carreras 37 y 23 sin errores — **verificado** (23 por el asistente completo; 37 con el origen Retención).
+
 ---
 
-## Cambios fuera de plan (1 dic, Jorge)
+## Cambios fuera de plan (1 y 2 dic, Jorge)
 
-| Cambio | Detalle | Commit |
-|---|---|---|
-| Credenciales fuera del repo | 38 scripts y `crear-tablas-msgc-dev.ts` leen `DATABASE_URL` del entorno. Se eliminó `docker-compose.neonbd.yml`. **La clave de Neon sigue en el historial de git: hay que rotarla** | `90e294a` |
-| Base única de desarrollo | Todo apunta a Neon `ep-crimson-band`. `ep-damp-river`, `ep-little-river` y `ep-rough-pond` ya no se usan | `90e294a` |
-| Importación = solo Carga Semanal | Se quitaron las pestañas Padrón Semanal, Bajas Consolidadas, Árbol Organigrama y Carga POU (y sus páginas). Las rutas viejas redirigen a `/carga-semanal`. Solo `admin` tiene `carga_semanal:ver` | `68f97aa` |
-| Export Excel del padrón | `GET /api/v1/carga-semanal/sesiones/:id/exportar` + botón "↓ Excel" en el historial (cargas confirmadas con Cargos o Bajas) | `68f97aa` |
-| Badge del header | "Carga semanal pendiente de revisión" → `/carga-semanal` (antes miraba el padrón legacy) | `68f97aa` |
-| Docker de desarrollo | `docker-compose.yml` levanta solo la API. Se retiraron el Dotaneitor (deprecado) y los Postgres locales; se borró `docker-compose.localdb.yml` | `0f03d5d` |
-| Regla de datos | **No se usa más nada legacy.** Código nuevo o corregido lee/escribe solo `dim_*`. `padron_historico` y `padron_diff` quedan como históricos (se renombran después). Diseño: `SPRINT_32_DISENO_cierre_dim.md` | — |
+| Cambio                           | Detalle                                                                                                                                                                                                      | Commit    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| Credenciales fuera del repo      | 38 scripts y `crear-tablas-msgc-dev.ts` leen `DATABASE_URL` del entorno. Se eliminó `docker-compose.neonbd.yml`. **La clave de Neon sigue en el historial de git: hay que rotarla**                          | `90e294a` |
+| Base única de desarrollo         | Todo apunta a Neon `ep-crimson-band`. `ep-damp-river`, `ep-little-river` y `ep-rough-pond` ya no se usan                                                                                                     | `90e294a` |
+| Importación = solo Carga Semanal | Se quitaron las pestañas Padrón Semanal, Bajas Consolidadas, Árbol Organigrama y Carga POU (y sus páginas). Las rutas viejas redirigen a `/carga-semanal`. Solo `admin` tiene `carga_semanal:ver`            | `68f97aa` |
+| Export Excel del padrón          | `GET /api/v1/carga-semanal/sesiones/:id/exportar` + botón "↓ Excel" en el historial (cargas confirmadas con Cargos o Bajas)                                                                                  | `68f97aa` |
+| Badge del header                 | "Carga semanal pendiente de revisión" → `/carga-semanal` (antes miraba el padrón legacy)                                                                                                                     | `68f97aa` |
+| Docker de desarrollo             | `docker-compose.yml` levanta solo la API. Se retiraron el Dotaneitor (deprecado) y los Postgres locales; se borró `docker-compose.localdb.yml`                                                               | `0f03d5d` |
+| Regla de datos                   | **No se usa más nada legacy.** Código nuevo o corregido lee/escribe solo `dim_*`. `padron_historico` y `padron_diff` quedan como históricos (se renombran después). Diseño: `SPRINT_32_DISENO_cierre_dim.md` | —         |
+| Actualizadores (2/12) | Nueva pestaña en Importación (solo admin): actualizador de concursos CPH/CEETPS desde los Excel de seguimiento, con vista de diferencias, validación de la baja SIAL y pantalla de no actualizados; mapeo MSGC como tabla de referencia `dim_mapeo_cargo` | `dd3dcb8`, `2525b7b` |
+| Reparación de datos en laboratorio (2/12) | B-12 (2.099 incidencias duplicadas), B-15 (30 cargos con vocabulario distinto), B-19 (15.832 fechas de baja); respaldos en `.agents/backups/` | `a9933c2` |
+| Limpieza del repo (1–2/12) | Borrados 120 scripts de diagnóstico y de arreglos ya ejecutados, `backups/` (1,2 GB) y los `inspect_*.py` de `Doc/Referencias` | `402b829`, `2e3b339`, `8aca4bb` |
+| Encabezado (2/12) | "Dirección General de Administración y Desarrollo de Recursos Humanos" y sigla DGAYDRH en el menú y el login | `cf6dfe4` |
 
 ---
 
@@ -443,29 +536,29 @@ Decisión de Jorge (2026-12-01): Retenciones pasa entero a `dim_*` y reemplaza l
 
 ### Archivos compartidos o tuyos que tocó Jorge
 
-| Archivo | Qué cambió |
-|---|---|
-| `prisma/schema.prisma` | Modelo nuevo `DimTransferenciaDeclarada` (`dim_transferencias_declaradas`). Migración `prisma/migrations/20261216000000_dim_transferencias_declaradas` **aplicada en `ep-crimson-band`** (se renombró desde `20261215000000_…` para no chocar con `20261215000000_dim_incidencias_puesto`, que vino de `main`) |
-| `apps/api/src/app.ts` | Registro de `/api/v1/transferencias` |
-| `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` | Pestaña **Transferencias**: deja `localStorage` y usa los endpoints nuevos. Se quitó el bloque "Cargo destino" (hospital/carrera/puesto): el cargo sale del puesto del padrón. Los 5 campos del formulario no cambiaron |
-| `apps/web/src/modules/cargos/hooks/useTransferencias.ts` | Hook nuevo |
-| `apps/web/src/app/router.tsx` | Fuera las rutas de las 4 pestañas viejas; ahora redirigen a `/carga-semanal` |
-| `apps/web/src/shared/components/layout/AppShell.tsx` | Menú Importación solo con Carga Semanal; badge del header sobre sesiones `pendiente_confirmacion` |
-| `apps/web/src/modules/importacion/components/ImportacionLayout.tsx` | Una sola pestaña |
-| `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `hooks/useCargaSemanal.ts` | Botón "↓ Excel"; `useCargaSesiones` acepta `{ enabled }` |
-| Borrados | `PadronPage.tsx`, `BajasConsolidasPage.tsx`, `OrganigramaArbolPage.tsx`, `PouCargaPage.tsx` |
+| Archivo                                                                                      | Qué cambió                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                                                                       | Modelo nuevo `DimTransferenciaDeclarada` (`dim_transferencias_declaradas`). Migración `prisma/migrations/20261216000000_dim_transferencias_declaradas` **aplicada en `ep-crimson-band`** (se renombró desde `20261215000000_…` para no chocar con `20261215000000_dim_incidencias_puesto`, que vino de `main`) |
+| `apps/api/src/app.ts`                                                                        | Registro de `/api/v1/transferencias`                                                                                                                                                                                                                                                                           |
+| `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx`                                       | Pestaña **Transferencias**: deja `localStorage` y usa los endpoints nuevos. Se quitó el bloque "Cargo destino" (hospital/carrera/puesto): el cargo sale del puesto del padrón. Los 5 campos del formulario no cambiaron                                                                                        |
+| `apps/web/src/modules/cargos/hooks/useTransferencias.ts`                                     | Hook nuevo                                                                                                                                                                                                                                                                                                     |
+| `apps/web/src/app/router.tsx`                                                                | Fuera las rutas de las 4 pestañas viejas; ahora redirigen a `/carga-semanal`                                                                                                                                                                                                                                   |
+| `apps/web/src/shared/components/layout/AppShell.tsx`                                         | Menú Importación solo con Carga Semanal; badge del header sobre sesiones `pendiente_confirmacion`                                                                                                                                                                                                              |
+| `apps/web/src/modules/importacion/components/ImportacionLayout.tsx`                          | Una sola pestaña                                                                                                                                                                                                                                                                                               |
+| `apps/web/src/modules/carga-semanal/pages/CargaSemanalPage.tsx` · `hooks/useCargaSemanal.ts` | Botón "↓ Excel"; `useCargaSesiones` acepta `{ enabled }`                                                                                                                                                                                                                                                       |
+| Borrados                                                                                     | `PadronPage.tsx`, `BajasConsolidasPage.tsx`, `OrganigramaArbolPage.tsx`, `PouCargaPage.tsx`                                                                                                                                                                                                                    |
 
 ### Endpoints nuevos
 
-| Endpoint | Uso |
-|---|---|
-| `GET /api/v1/transferencias?estado&siglaDestino` | Lista. Estados: `declarada` → `en_padron` → `confirmada` |
-| `POST /api/v1/transferencias` | Declarar (apellido, nombre, CUIL, sigla origen, sigla destino) |
-| `POST /api/v1/transferencias/:id/confirmar` | Crea/vincula el cargo en `dim_cargos` (`codigo_cargo = id_sial_rol`). 409 si el cargo está en otro efector, 422 si no pasa la validación POU |
-| `DELETE /api/v1/transferencias/:id` | Borra una no confirmada |
-| `GET /api/v1/pou/validar-cargo?sigla&literalPuesto&especialidad` | Validación POU (solo guardia y jefes de unidad/sección; para el resto `aplica:false`) |
-| `POST /api/v1/organigrama/nodos` · `PATCH /api/v1/organigrama/nodos/:codigoReparticion` | Alta/edición de nodos de `dim_organigrama` |
-| `GET /api/v1/carga-semanal/sesiones/:id/exportar` | Excel del padrón procesado |
+| Endpoint                                                                                | Uso                                                                                                                                          |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/transferencias?estado&siglaDestino`                                        | Lista. Estados: `declarada` → `en_padron` → `confirmada`                                                                                     |
+| `POST /api/v1/transferencias`                                                           | Declarar (apellido, nombre, CUIL, sigla origen, sigla destino)                                                                               |
+| `POST /api/v1/transferencias/:id/confirmar`                                             | Crea/vincula el cargo en `dim_cargos` (`codigo_cargo = id_sial_rol`). 409 si el cargo está en otro efector, 422 si no pasa la validación POU |
+| `DELETE /api/v1/transferencias/:id`                                                     | Borra una no confirmada                                                                                                                      |
+| `GET /api/v1/pou/validar-cargo?sigla&literalPuesto&especialidad`                        | Validación POU (solo guardia y jefes de unidad/sección; para el resto `aplica:false`)                                                        |
+| `POST /api/v1/organigrama/nodos` · `PATCH /api/v1/organigrama/nodos/:codigoReparticion` | Alta/edición de nodos de `dim_organigrama`                                                                                                   |
+| `GET /api/v1/carga-semanal/sesiones/:id/exportar`                                       | Excel del padrón procesado                                                                                                                   |
 
 La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal con Cargos_salud y el CUIL aparece en la sigla destino.
 
@@ -486,27 +579,27 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 
 Cada una tiene su detalle más arriba. Ninguna se ejecutó sin decidirse.
 
-| # | Decisión | Quién | Opciones / recomendación |
-|---|---|---|---|
-| D1 | **Duplicados de incidencias de baja (B-22)**: 2.099 filas repetidas en laboratorio | Agustín + Jorge | (a) Jorge actualiza su API y se borran solo las copias; (b) borrar la sesión `5f9c811a…` completa; (c) dejarlas. Recomendado (a). Consulta de verificación en "Decisión pendiente: duplicados…" |
-| D2 | **Operaciones sobre cargos existentes**: Pasar POU a POF, Eliminar, Modificar cargo POU y Editar Estructura crean un cargo nuevo y no tocan el original | Negocio + Jorge | Definir la regla de cada una (estado, código, qué pasa con la persona, concurso, validación POU). **Mientras tanto: bloquearlas o no demostrarlas el 18/12.** Ver "G-J3 — qué se hizo" |
-| D3 | **Retenciones (B-16)**: modelo para las acciones que escriben (confirmar, renovar) y Vencimientos | Agustín + Jorge | Hoy: listados en `dim_*`, acciones y Vencimientos en legacy. Opciones 1/2/3 en "Dato para decidir B-16". Recomendado: dejar así para el MVP y diseñar el modelo `dim_*` después |
-| D4 | **Cifras de Validación**: pasó de 1.490 a 71 personas | Quien opera Retenciones | Confirmar que 71 es lo esperado antes de desplegar |
-| D5 | **Regla R-01** en Validación: se ofrecen pares que la regla rechaza con 409 | Agustín | Esconder el botón en esos casos o dejar el mensaje del 409 |
-| D6 | **Datos de `dim_*` (B-19)**: `dim_actividad_hechos.codigo_cargo` guarda la carrera y `dim_cargos.estado` mezcla etiquetas con códigos | Jorge | Corrección de datos, **después de ver Neon producción** (no tocar sin tu OK) |
-| D7 | **X-5**: formato del código de cargo en transferencias (`id_sial_rol` hoy) | Jorge | — |
-| D8 | **X-6**: nodos creados a mano vs. TRUNCATE de `dim_organigrama` en la carga del Árbol | Jorge | — |
-| D9 | **X-7**: la validación POU (G-J2) solo aplica a transferencias; el alta legacy no la usa | Jorge | — |
-| D10 | **Laboratorio compartido**: dos personas escribiendo en la misma Neon | Agustín + Jorge | Acordar quién la usa y cuándo; usar `dim_carga_sesiones` para ver actividad ajena |
-| D11 | **Helper `normalizarSituacionRevista`**: no convierte `_` en espacio (1.391 `retencion_de_cargo`) | Jorge | Corregir mientras algo lea legacy |
-| D12 | **Pantallas que leen datos legacy sin actualizar** (ver abajo) | Agustín | Decidir cuáles se mantienen, migran o eliminan |
-| D13 | **API vieja** (`/incidencias`, `/padron`, `/bajas-sial`) sin pantalla que la use | Agustín + Jorge | Eliminar en un cambio aparte, con revisión |
+| #   | Decisión                                                                                                                                                | Quién                   | Opciones / recomendación                                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | **Duplicados de incidencias de baja (B-22)**: 2.099 filas repetidas en laboratorio                                                                      | Agustín + Jorge         | (a) Jorge actualiza su API y se borran solo las copias; (b) borrar la sesión `5f9c811a…` completa; (c) dejarlas. Recomendado (a). Consulta de verificación en "Decisión pendiente: duplicados…" |
+| D2  | **Operaciones sobre cargos existentes**: Pasar POU a POF, Eliminar, Modificar cargo POU y Editar Estructura crean un cargo nuevo y no tocan el original | Negocio + Jorge         | Definir la regla de cada una (estado, código, qué pasa con la persona, concurso, validación POU). **Mientras tanto: bloquearlas o no demostrarlas el 18/12.** Ver "G-J3 — qué se hizo"          |
+| D3  | **Retenciones (B-16)**: modelo para las acciones que escriben (confirmar, renovar) y Vencimientos                                                       | Agustín + Jorge         | Hoy: listados en `dim_*`, acciones y Vencimientos en legacy. Opciones 1/2/3 en "Dato para decidir B-16". Recomendado: dejar así para el MVP y diseñar el modelo `dim_*` después                 |
+| D4  | **Cifras de Validación**: pasó de 1.490 a 71 personas                                                                                                   | Quien opera Retenciones | Confirmar que 71 es lo esperado antes de desplegar                                                                                                                                              |
+| D5  | **Regla R-01** en Validación: se ofrecen pares que la regla rechaza con 409                                                                             | Agustín                 | Esconder el botón en esos casos o dejar el mensaje del 409                                                                                                                                      |
+| D6  | **Datos de `dim_*` (B-19)**: `dim_actividad_hechos.codigo_cargo` guarda la carrera y `dim_cargos.estado` mezcla etiquetas con códigos                   | Jorge                   | Corrección de datos, **después de ver Neon producción** (no tocar sin tu OK)                                                                                                                    |
+| D7  | **X-5**: formato del código de cargo en transferencias (`id_sial_rol` hoy)                                                                              | Jorge                   | —                                                                                                                                                                                               |
+| D8  | **X-6**: nodos creados a mano vs. TRUNCATE de `dim_organigrama` en la carga del Árbol                                                                   | Jorge                   | —                                                                                                                                                                                               |
+| D9  | **X-7**: la validación POU (G-J2) solo aplica a transferencias; el alta legacy no la usa                                                                | Jorge                   | —                                                                                                                                                                                               |
+| D10 | **Laboratorio compartido**: dos personas escribiendo en la misma Neon                                                                                   | Agustín + Jorge         | Acordar quién la usa y cuándo; usar `dim_carga_sesiones` para ver actividad ajena                                                                                                               |
+| D11 | **Helper `normalizarSituacionRevista`**: no convierte `_` en espacio (1.391 `retencion_de_cargo`)                                                       | Jorge                   | Corregir mientras algo lea legacy                                                                                                                                                               |
+| D12 | **Pantallas que leen datos legacy sin actualizar** (ver abajo)                                                                                          | Agustín                 | Decidir cuáles se mantienen, migran o eliminan                                                                                                                                                  |
+| D13 | **API vieja** (`/incidencias`, `/padron`, `/bajas-sial`) sin pantalla que la use                                                                        | Agustín + Jorge         | Eliminar en un cambio aparte, con revisión                                                                                                                                                      |
 
 ### Limpieza de pantallas (2026-12-01)
 
 Eliminadas por no tener uso: **Incidencias** (`/incidencias`, módulo `modules/incidencias`: la reemplaza Incidencias MSGC; `/incidencias` redirige a `/dim-incidencias`), **PadronDiffPage** (`/padron/:id`) y **BajasSialDiffPage** (`/bajas-consolidadas/:id`): ninguna pantalla viva enlazaba a las dos últimas desde que Jorge dejó la Carga Semanal como única vía. Se conservaron los hooks que otras pantallas siguen usando (`usePadron` → Presentación; `useBajasSial` → Bajas). Typecheck limpio y 215 pruebas pasan.
 
-**A revisar (D12):** *Bajas → Vinculaciones* lee `baja_sial_*` (última carga 17/11); *Presentación* usa los snapshots del padrón legacy (`padron_snapshots`, último 15/11); *Dotación*, *Reportes*, *KPIs* y *Personas* no se auditaron todavía: hay que confirmar de qué tablas leen.
+**A revisar (D12):** _Bajas → Vinculaciones_ lee `baja_sial_*` (última carga 17/11); _Presentación_ usa los snapshots del padrón legacy (`padron_snapshots`, último 15/11); _Dotación_, _Reportes_, _KPIs_ y _Personas_ no se auditaron todavía: hay que confirmar de qué tablas leen.
 
 ## Qué queda por hacer (aparte de las decisiones), 2026-12-01
 
@@ -517,6 +610,7 @@ Eliminadas por no tener uso: **Incidencias** (`/incidencias`, módulo `modules/i
 Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; pestañas Desaparición y Cambios de campos (en pantalla); Iniciar concurso (solo por API); conteos con duplicados.
 
 **Checklist de Incidencias MSGC** (`/dim-incidencias`):
+
 - [x] Las 5 pestañas cargan sin error y los conteos coinciden con la base (2026-12-02: Bajas 4.203 = 2.104 puestos distintos, duplicados B-22; Puestos nuevos 54; Desaparición 0; Cambios de campos 13; Bloqueados 145).
 - [x] Filtros por efector y carrera en las 5 pestañas (2026-12-02).
 - [x] Paginación en Bajas (1/43 → 2/43). Cambios de campos tiene 13 filas, una sola página (2026-12-02).
@@ -526,10 +620,11 @@ Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; p
 - [ ] Mensajes cuando hay menos de 2 cargas completadas.
 
 **Checklist de Importación** (`/carga-semanal`):
+
 - [ ] Subir un Árbol, un POU de ocupación y un POU decreto (**reemplazan tablas completas y no se revierten con los scripts de prueba: pedir OK explícito**).
 - [x] Botón "↓ Excel" del historial (2026-12-02: descarga un .xlsx de 42,5 MB; tarda varios segundos).
 - [ ] Rechazar una carga (la sesión queda descartada y no aplica nada).
-- [x] Archivo mal nombrado o que no es Excel: mensaje claro y "Procesar" deshabilitado (2026-12-02). *Falta: Excel bien nombrado con contenido inválido (escribe).*
+- [x] Archivo mal nombrado o que no es Excel: mensaje claro y "Procesar" deshabilitado (2026-12-02). _Falta: Excel bien nombrado con contenido inválido (escribe)._
 - [ ] Varios archivos juntos: la revisión muestra el origen por archivo y el orden de aplicación (Bajas → Cargos → POU → Árbol).
 - [ ] Carga con 0 diferencias.
 
@@ -538,6 +633,7 @@ Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; p
 **Verificación en navegador (2026-12-02, solo lectura, API sobre `ep-crimson-band`):**
 
 🔴 **BLOQUEANTE PARA LA DEMO — ningún concurso se puede abrir ni trabajar (confirmado).**
+
 - `concursos` (legacy) tiene **0 filas**; `dim_concurso` tiene **2.046**.
 - Concursos CPH y CEETPS (pestaña legacy) muestran "Sin resultados".
 - La pestaña "Concursos dim" lista pero las filas no tienen ninguna acción.
@@ -546,6 +642,7 @@ Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; p
 - Causa: el wizard usa `/api/v1/concursos-cph|ceetps` y los puentes `*LegacyId` ya no existen. Opciones: (a) adelantar parte de la FASE 6 del sprint 32 (reapuntar el wizard a `dim-concursos-*`, con la brecha de endpoints documentada allí); (b) para la demo, mostrar solo listados y detalle, sin wizard, y ocultar los botones "Ver" que fallan.
 
 🔴 **CONFIRMADO — las fechas cargadas en `dim_*` están mal (código corregido, datos sin reparar).**
+
 - Los Excel traen las fechas como texto `DD/MM/AAAA`; `parseFecha` (`cargos-salud.ts` y `bajas-salud.ts`) usaba `new Date(texto)`, que lee `MM/DD`: con día ≤ 12 **invertía** día y mes; con día > 12 **perdía** la fecha.
 - Evidencia en laboratorio: día ≤ 12 en 89-100 % de `padron_exist`, `pou_desde`, `bajas_exist`, `puesto_hasta`, `fecha_nacimiento`; `fecha_nacimiento` solo con valor en 21.723 de 50.737 (en el Excel el 59 % tiene día > 12).
 - **Impacto probable en bajas:** `bajas_salud` solo trata como baja las filas con `CARGO_HASTA` leído, así que las bajas con día > 12 no cerraban actividad ni generaban incidencia (no verificado con un archivo de bajas original).
@@ -553,17 +650,21 @@ Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; p
 - **Pendiente (decidir con Jorge):** los datos ya cargados siguen mal en laboratorio y probablemente en producción. Opciones: volver a cargar los archivos originales desde cero, o un script de reparación (solo sirve para las invertidas; las perdidas requieren el Excel). La primera carga tras el cambio mostrará muchos "modificados" en fechas.
 
 ### 2. Auditar pantallas que leen datos legacy desactualizados
-Confirmado: *Bajas → Vinculaciones* (`baja_sial_*`, última carga 17/11) y *Presentación* (`padron_snapshots`, 15/11). **Sin auditar:** Dotación, Reportes, KPIs, Personas. Ver D12.
+
+Confirmado: _Bajas → Vinculaciones_ (`baja_sial_*`, última carga 17/11) y _Presentación_ (`padron_snapshots`, 15/11). **Sin auditar:** Dotación, Reportes, KPIs, Personas. Ver D12.
 
 ### 3. Pruebas automáticas faltantes
+
 Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConcursoDesdeBaja`), `parsearNodoEstructura`, y las listas de Retenciones desde `dim_*`.
 
 **Hecho (2026-12-01):** `dim-incidencias-concurso-desde-baja` (B-17/B-23/B-24 + `parsearNodoEstructura`), `retenciones-listados-dim` (B-16) y `bajas-salud-incidencias-dedupe` (B-12/B-15): 38 pruebas, todas pasan.
 
 ### 3b. Suite del API en rojo — EN CURSO (agregado 2026-12-01)
+
 `vitest run` en `apps/api` daba 25 archivos / 167 tests fallando. **Queda 1 archivo / 5 tests** (`limpieza.test.ts`); el resto de la suite está en verde.
 
 **Corregido (2026-12-01):**
+
 - Mocks que usaban los modelos renombrados (`autorizacion` → `dimAutorizacion`, `solicitudAlta` → `dimSolicitudAlta`, `etiquetaSolicitudAlta`, `pouOcupacion` → `dimPouOcupacion`) en 10 archivos.
 - Pruebas que exigían auditoría (`corregir-tipo-concurso`, `concursos-cph-om-salto`): `audit_logs` fue eliminada, la corrección de tipo y la designación desde OM **ya no dejan registro de auditoría** (decisión previa, ahora documentada en los tests).
 - Capellán salió del Anexo II (decisión de Jorge, ya en `acronimoMsgc.ts` y `derivarRegimen.ts`): actualizados `derivarRegimen`, `crPorCarrera` y `padron.historico.helpers`.
@@ -574,16 +675,19 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 **D13 ejecutada (2026-12-01, decisión de Agustín):** se eliminó la API vieja de incidencias: `incidencias.routes/service/schema/tipos/baja-sin-concurso/bloqueados/persistidas` con sus tests, y su registro en `app.ts` (`/api/v1/incidencias`). **Se conservan** `incidencias.gestionable.ts` (`tipoConcursoDeCargo`, regla viva CPH/CEETPS que importan 8 módulos), `incidencias.clasificacion.ts` y `incidencias.paso12.ts` (lo usa `padron.service`); sus tests se actualizaron a la regla vigente (Capellán fuera del Anexo II; `baja_sin_concurso` solo para vigentes en la baja SIAL). Quedan `/padron` y `/bajas-sial` de la D13.
 
 **Pendiente (5 tests):**
+
 - `scripts/sync-cargos-msgc/limpieza.test.ts`: la clasificación de tablas de la herramienta de limpieza (que BORRA) no conoce ~50 tablas `dim_*` y lista 16 que ya no existen. `limpieza.ts` lo importan `dry-run`, `repoPrisma`, `sistemaReadonly`, `sincronizar` y `reporteCsv`: retirarla implica retirar toda la herramienta `sync-cargos-msgc` (15 archivos de test, ~130 scripts). Decisión de Agustín: retirar; **falta confirmar el alcance** (mover todo el directorio a un archivo fuera de la suite).
 - Hallazgo: `padron.service.ts:4621` (`marcarTransferenciaService`) llama `prisma.solicitudAlta.create`, un modelo que ya no existe; falla en ejecución si esa ruta del padrón legacy se usa (sin pantalla desde el 1/12; entra en D13 `/padron`).
 - `tsc` tiene errores de tipos previos en `dim-concursos-*`, `dim-kanban`, `dim-incidencias.service` (línea ~419), `notificaciones.service` y `padron.service`; ninguno introducido por esta tanda.
 
 ### 4. Documentación
+
 - ✅ `Doc/Contratos/Contrato_Datos.md` actualizado (2026-12-01): `dim_cargos` y `dim_transferencias_declaradas` documentadas, `dim_incidencias` y `dim_concurso` al día con el esquema, flujo incidencia → concurso reescrito sin los puentes `*LegacyId`.
 - **Hallazgo al documentar (a verificar en el navegador):** el wizard sigue usando la API legacy de concursos (`concursos_cph`) y no hay puente con `dim_concurso`. El frontend lee `concursoCphLegacyId` / `concursoCeetpsLegacyId` (`DimConcursosPage.tsx:46`, `useBandejaGestionDim.ts:23`), que la API ya no devuelve: el link al wizard desde un concurso `dim_*` queda en `null` y la bandeja navega con el id de `dim_concurso`, que no existe en las tablas legacy. Decidir: (a) wizard sobre `dim_*` (el módulo `dim-concursos-cph` ya tiene jurado, inscriptos y orden de mérito), o (b) restituir un puente. Probar primero abriendo desde `/dim-incidencias` y desde la bandeja un concurso creado por baja.
 - Eliminar los endpoints viejos `/incidencias`, `/padron`, `/bajas-sial` (D13) cuando se decida.
 
 ### 5. Despliegue y cierre del 18/12
+
 - [ ] Verificar con `prisma migrate status` que Neon **producción** tenga las migraciones 20261201 → 20261216 (sin aplicar nada sin confirmación explícita).
 - [ ] Que Jorge traiga mis arreglos a su API (B-12 en particular) y se limpien los duplicados (D1).
 - [ ] Rotar la clave de Neon (B-14; Jorge).
@@ -592,6 +696,7 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 - [ ] Demo interna.
 
 ### Estado del repositorio
+
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
 
 ## Organigrama — inventario de hallazgos (estado al 2026-12-02, cierre del día)
@@ -600,76 +705,80 @@ Empezar por acá. Las subsecciones de más abajo son el detalle en orden cronol�
 
 ### Resueltos
 
-| # | Hallazgo | Solución |
-|---|---|---|
+| #    | Hallazgo                                                                                           | Solución                                                                                    |
+| ---- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | O-01 | Titulares, retenciones y vacantes salían de `cargos`/`ocupaciones` (sin actualizar desde el 19/11) | Salen de `dim_puestos` (`organigrama/conduccion.dim.ts`). Vacantes 840 → 288; HGACA 106 → 9 |
-| O-02 | La carga del Árbol borraba y reinsertaba sin transacción | Una sola transacción |
-| O-03 | La carga semanal no invalidaba el caché del organigrama | Se invalida al confirmar, también si falla |
-| O-04 | Texto crudo `retencion_de_cargo` | "retención de cargo" |
-| O-05 | Lentitud (Nivel Central ~28 s) | Caché compartido de 15 min, menos columnas, consultas en paralelo |
-| O-06 | El jefe de CeSAC / unidad fija salía de las tablas legacy | Mismo origen que el árbol |
-| O-07 | El buscador no encontraba por código, co-jefes ni jefes en retención | Corregido |
-| O-08 | El Diagrama dibujaba las líneas en rulo | Las filas se ubican según la altura real |
-| O-09 | Los modales de vacantes y persona no cerraban con Escape | Corregido |
-| O-10 | Nombres en minúscula en la lista de vacantes de la portada | Capitalizados |
+| O-02 | La carga del Árbol borraba y reinsertaba sin transacción                                           | Una sola transacción                                                                        |
+| O-03 | La carga semanal no invalidaba el caché del organigrama                                            | Se invalida al confirmar, también si falla                                                  |
+| O-04 | Texto crudo `retencion_de_cargo`                                                                   | "retención de cargo"                                                                        |
+| O-05 | Lentitud (Nivel Central ~28 s)                                                                     | Caché compartido de 15 min, menos columnas, consultas en paralelo                           |
+| O-06 | El jefe de CeSAC / unidad fija salía de las tablas legacy                                          | Mismo origen que el árbol                                                                   |
+| O-07 | El buscador no encontraba por código, co-jefes ni jefes en retención                               | Corregido                                                                                   |
+| O-08 | El Diagrama dibujaba las líneas en rulo                                                            | Las filas se ubican según la altura real                                                    |
+| O-09 | Los modales de vacantes y persona no cerraban con Escape                                           | Corregido                                                                                   |
+| O-10 | Nombres en minúscula en la lista de vacantes de la portada                                         | Capitalizados                                                                               |
 
 ### Abiertos — necesitan a quien conozca los datos
 
-| # | Hallazgo | Detalle |
-|---|---|---|
-| O-11 | **Validar las cifras nuevas** antes del 18/12 | El cambio es grande (840 → 288). Revisar 2 o 3 hospitales |
-| O-12 | 19 jefaturas activas no se ven: su repartición no está en el árbol | 17 reparticiones, tabla más abajo |
-| O-13 | 114 personas encabezan dos o más nodos | Ej.: HGACA, el director figura además con un segundo puesto de director en la Subdirección Médica |
-| O-14 | 246 nodos con dos o más conductores activos | Máximos: Sardá 9, Fernández 6, SAME 6 |
-| O-15 | Jefaturas en retención colgando de la raíz del hospital | Ej.: HGACA, cuatro jefes de unidad. Así vienen en `dim_puestos` |
-| O-16 | El CeSAC N° 9 (AP Argerich) quedó sin jefe con el origen nuevo | Confirmar si es correcto |
+| #    | Hallazgo                                                           | Detalle                                                                                           |
+| ---- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| O-11 | **Validar las cifras nuevas** antes del 18/12                      | El cambio es grande (840 → 288). Revisar 2 o 3 hospitales                                         |
+| O-12 | 19 jefaturas activas no se ven: su repartición no está en el árbol | 17 reparticiones, tabla más abajo                                                                 |
+| O-13 | 114 personas encabezan dos o más nodos                             | Ej.: HGACA, el director figura además con un segundo puesto de director en la Subdirección Médica |
+| O-14 | 246 nodos con dos o más conductores activos                        | Máximos: Sardá 9, Fernández 6, SAME 6                                                             |
+| O-15 | Jefaturas en retención colgando de la raíz del hospital            | Ej.: HGACA, cuatro jefes de unidad. Así vienen en `dim_puestos`                                   |
+| O-16 | El CeSAC N° 9 (AP Argerich) quedó sin jefe con el origen nuevo     | Confirmar si es correcto                                                                          |
 
 ### Abiertos — datos o modelo
 
-| # | Hallazgo | Detalle |
-|---|---|---|
-| O-17 | Áreas Programáticas muestra 0 cargos | Ningún cargo tiene `cesac_id` ni `unidad_fija_id` |
-| O-18 | 257 de las 288 vacantes no tienen código de cargo | La carga del Árbol por Carga Semanal no genera los cargos de jefatura (hacerlo escribiría en legacy) |
-| O-19 | 72 jefaturas sin ficha de persona y 235 sin cargo en legacy | No tienen enlace; las fechas salen de `dim_*`, que están mal cargadas |
-| O-20 | Las fechas se muestran desde legacy cuando existen | Volver a `dim_*` cuando se recarguen o reparen |
-| O-21 | Un nodo con padre inexistente; 15 siglas `DGAH*` fuera de `hospitales` y `dim_efectores` | |
-| O-22 | Código de cargo de vacantes, cargos huérfanos, fichas y enlaces siguen en legacy | Sprint 32 |
+| #    | Hallazgo                                                                                 | Detalle                                                                                              |
+| ---- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| O-17 | Áreas Programáticas muestra 0 cargos                                                     | Ningún cargo tiene `cesac_id` ni `unidad_fija_id`                                                    |
+| O-18 | 257 de las 288 vacantes no tienen código de cargo                                        | La carga del Árbol por Carga Semanal no genera los cargos de jefatura (hacerlo escribiría en legacy) |
+| O-19 | 72 jefaturas sin ficha de persona y 235 sin cargo en legacy                              | No tienen enlace; las fechas salen de `dim_*`, que están mal cargadas                                |
+| O-20 | Las fechas se muestran desde legacy cuando existen                                       | Volver a `dim_*` cuando se recarguen o reparen                                                       |
+| O-21 | Un nodo con padre inexistente; 15 siglas `DGAH*` fuera de `hospitales` y `dim_efectores` |                                                                                                      |
+| O-22 | Código de cargo de vacantes, cargos huérfanos, fichas y enlaces siguen en legacy         | Sprint 32                                                                                            |
 
 ### Abiertos — técnicos (hablar con Jorge)
 
-| # | Hallazgo | Detalle |
-|---|---|---|
-| O-23 | La carga del Árbol pisa `dim_efectores.nombre` con la descripción normalizada del primer nodo de nivel ≤ 3 | Visto en el código; efecto en datos sin verificar |
-| O-24 | Los nodos creados a mano se pierden con la siguiente carga del Árbol | Es X-6 / D8 |
-| O-25 | La ruta vieja `POST /organigrama/upload` sigue existiendo sin pantalla | |
-| O-26 | La primera apertura sigue tardando (~12 s en local) y los árboles 4-10 s | ~170 ms de ida y vuelta por consulta desde el equipo local. Sin medir en producción. Para la demo, abrir la portada unos minutos antes |
-| O-27 | El caché no se entera de lo escrito por fuera de la API (scripts, otra instancia) | Vence a los 15 min |
+| #    | Hallazgo                                                                                                   | Detalle                                                                                                                                |
+| ---- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| O-23 | La carga del Árbol pisa `dim_efectores.nombre` con la descripción normalizada del primer nodo de nivel ≤ 3 | Visto en el código; efecto en datos sin verificar                                                                                      |
+| O-24 | Los nodos creados a mano se pierden con la siguiente carga del Árbol                                       | Es X-6 / D8                                                                                                                            |
+| O-25 | La ruta vieja `POST /organigrama/upload` sigue existiendo sin pantalla                                     |                                                                                                                                        |
+| O-26 | La primera apertura sigue tardando (~12 s en local) y los árboles 4-10 s                                   | ~170 ms de ida y vuelta por consulta desde el equipo local. Sin medir en producción. Para la demo, abrir la portada unos minutos antes |
+| O-27 | El caché no se entera de lo escrito por fuera de la API (scripts, otra instancia)                          | Vence a los 15 min                                                                                                                     |
 
 ### Sin probar
+
 Carga real de un Árbol (reemplaza la tabla) · alta y edición de nodos (escriben) · detalle de CeSAC y de unidad fija · permisos con un usuario que no sea admin · producción.
 
 ## Revisión del módulo Organigrama (2026-12-02, solo lectura, `ep-crimson-band`)
 
 **Conclusión:** funciona en pantalla, pero solo la **estructura** (nodos) sale de `dim_*`. Las personas, los cargos y las vacantes salen de las tablas legacy.
 
-**Probado en navegador:** portada con KPI de vacantes (840), árbol de HGACA con búsqueda, descarga del Excel, Nivel Central, Atención Primaria y listado de Áreas Programáticas. Sin errores de consola en lo capturado. *No probado:* carga de archivos, alta/edición de nodos, modales de persona y de vacantes, detalle de AP/CeSAC, vista Diagrama en detalle.
+**Probado en navegador:** portada con KPI de vacantes (840), árbol de HGACA con búsqueda, descarga del Excel, Nivel Central, Atención Primaria y listado de Áreas Programáticas. Sin errores de consola en lo capturado. _No probado:_ carga de archivos, alta/edición de nodos, modales de persona y de vacantes, detalle de AP/CeSAC, vista Diagrama en detalle.
 
 **Origen de los datos**
-| Dato | Tabla |
-|---|---|
-| Nodos y jerarquía, selector de siglas | `dim_organigrama` (4.309 nodos, 77 siglas, 1 padre inexistente) |
+
+| Dato                                                               | Tabla                                                                           |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Nodos y jerarquía, selector de siglas                              | `dim_organigrama` (4.309 nodos, 77 siglas, 1 padre inexistente)                 |
 | Titulares, retenciones, vacantes del árbol y KPI, Excel, huérfanos | `cargos`, `ocupaciones`, `personas`, `codigos_registro`, `escalafones` (legacy) |
-| Nombre de hospital en el KPI | `hospitales` (legacy) |
-| Áreas Programáticas | `areas_programaticas`, `cesacs`, `unidades_fijas_apayc` |
+| Nombre de hospital en el KPI                                       | `hospitales` (legacy)                                                           |
+| Áreas Programáticas                                                | `areas_programaticas`, `cesacs`, `unidades_fijas_apayc`                         |
 
 `ocupaciones` se actualizó por última vez el 19/11; `dim_actividad_hechos` el 1/12.
 
 **Diferencia medida** (comparación aproximada: mismos criterios de conducción, sin descontar cargos ocultos; fecha de fin futura = vigente)
+
 - De 3.893 titulares de conducción según legacy, 619 (~16 %) no coinciden con `dim_puestos`: 583 figuran en otra repartición, 33 con otra situación de revista y 3 dados de baja.
 - 649 jefaturas con JCAT en `dim_puestos` no tienen ocupación vigente en legacy.
 - **Sin validar cuál repartición es la correcta:** `cargos.codigo_repa` se reparó a mano el 27/11 y puede diferir a propósito de `dim_puestos.cod_rep`. Ejemplo para revisar con quien conoce el dato: HGACA, Nuñez, Gabriela aparece en Dept. Urgencias (40220515) y `dim_puestos` dice 40220537.
 
 **Otros hallazgos**
+
 1. 🔴 `procesadores/arbol.ts` hace `TRUNCATE dim_organigrama` y reinserta por lotes **sin transacción**: si un lote falla, el organigrama queda vacío o a medias. La ruta vieja `/organigrama/upload` sí usa transacción.
 2. La carga del Árbol por Carga Semanal no re-genera los cargos de conducción ni invalida el caché de vacantes (la ruta vieja sí).
 3. La carga del Árbol pisa `dim_efectores.nombre` con la descripción normalizada del primer nodo de nivel ≤ 3 de la sigla (visto en código, sin verificar el efecto en datos).
@@ -692,6 +801,7 @@ La tabla y los hallazgos de arriba son la foto **anterior** al arreglo.
 **Efecto medido en laboratorio:** vacantes 840 → 288; HGACA 106 → 9. Tiempos: HGACA ~9 s, Nivel Central ~14 s (antes ~28), Atención Primaria ~8 s.
 
 **Pendiente**
+
 - Validar con quien opera el organigrama (los cambios son grandes).
 - Sigue en legacy: código de cargo de los nodos vacantes, cargos huérfanos, Áreas Programáticas (0 cargos vinculados).
 - La carga del Árbol por Carga Semanal sigue sin re-generar cargos de conducción (escribiría en legacy) y sigue pisando `dim_efectores.nombre`.
@@ -705,11 +815,11 @@ La tabla y los hallazgos de arriba son la foto **anterior** al arreglo.
 **Cambios:** la lista de jefaturas se calcula una vez y la comparten árboles, KPI, Excel y jefes de CeSAC (caché de 15 min, se descarta al confirmar una carga semanal); solo se piden las columnas usadas; consultas independientes en paralelo.
 
 | Pantalla (navegador, local) | Antes de hoy | Ahora |
-|---|---|---|
-| Argerich | ~9 s | ~6 s |
-| Nivel Central | ~28 s | ~10 s |
-| Atención Primaria | ~11 s | ~7 s |
-| Portada, primera vez | sin medir | ~12 s |
+| --------------------------- | ------------ | ----- |
+| Argerich                    | ~9 s         | ~6 s  |
+| Nivel Central               | ~28 s        | ~10 s |
+| Atención Primaria           | ~11 s        | ~7 s  |
+| Portada, primera vez        | sin medir    | ~12 s |
 
 En el servidor los árboles tardan 2-8 s. No se midió en producción.
 
@@ -724,34 +834,38 @@ En el servidor los árboles tardan 2-8 s. No se midió en producción.
 **Corregido:** el buscador del árbol encuentra por código de cargo, co-jefes y jefes en retención; Escape cierra los modales de vacantes y persona; nombres capitalizados en la lista de vacantes; en el Diagrama las líneas ya no se dibujan en rulo (las filas se ubican según la altura real).
 
 **Datos para revisar (solo lectura, no se cambió nada)**
+
 - 4.331 jefaturas activas. 114 personas encabezan dos o más nodos; 246 nodos tienen dos o más activos (3 con cinco o más: Sardá 9, Fernández 6, SAME 6).
 - 72 jefaturas sin ficha de persona y 235 sin cargo en las tablas legacy (sin enlace).
 - **Jefaturas que no se ven** porque su repartición no está en `dim_organigrama` (Árbol más viejo o incompleto respecto del padrón):
 
-| Repartición | Efector | Descripción en el padrón | Personas | Puestos |
-|---|---|---|---|---|
-| 20401112 | DGCOECSSP | sgo gestion de registros del sistema de salud | 1 | subgerente operativo |
-| 20570052 | SSASS | sgo mantenimiento y obras | 1 | subgerente operativo |
-| 40010042 | UAIMS | sgo soporte de auditoria | 1 | subgerente operativo |
-| 40010047 | UAIMS | sgo soporte de auditoria ii | 1 | subgerente operativo |
-| 40010076 | DGACSA | sgo gestion de inventario y distribucion | 1 | subgerente operativo |
-| 40010103 | UPECSJ | upe competencias sanitarias jurisdiccionales | 1 | nivel equivalente subsecretario |
-| 40010106 | DGCOECSSP | sgo procesos de soporte del sistema de salud | 1 | subgerente operativo |
-| 40010181 | DGCTF | sgo equipamiento  medico de imagagenes, medico quirurgico y de los cuidados criticos | 1 | subgerente operativo |
-| 40010240 | DGATP | sgo atencion integral de adicciones a drogas y alcohol | 1 | subgerente operativo |
-| 40010350 | UPETDESRHCE | sgo implementacion y capacitacion en sistemas de informacion | 1 | subgerente operativo |
-| 40015110 | DGSISAN | sgo diseno de sistemas de informacion en salud | 1 | subgerente operativo |
-| 40040220 | URO | sgo odontologica | 2 | subgerente operativo |
-| 40070210 | DGADCYP | sgo planificacion y seguimiento de gestion | 1 | subgerente operativo |
-| 40100210 | DGAYDRH | sgo administracion de concursos de las carreras de enfermeria, tecnicos de la salud y administrativa | 1 | subgerente operativo |
-| 40200000 | DGESAME | dg sistema de atencion medica de emergencia (same) | 2 | director general, director (01) |
-| 40293101 | HGNPE | div area programatica | 1 | jefe division (04) |
-| 40296806 | HNJTB | UNID Guardería | 1 | jefe unidad (05) |
+| Repartición | Efector     | Descripción en el padrón                                                                             | Personas | Puestos                         |
+| ----------- | ----------- | ---------------------------------------------------------------------------------------------------- | -------- | ------------------------------- |
+| 20401112    | DGCOECSSP   | sgo gestion de registros del sistema de salud                                                        | 1        | subgerente operativo            |
+| 20570052    | SSASS       | sgo mantenimiento y obras                                                                            | 1        | subgerente operativo            |
+| 40010042    | UAIMS       | sgo soporte de auditoria                                                                             | 1        | subgerente operativo            |
+| 40010047    | UAIMS       | sgo soporte de auditoria ii                                                                          | 1        | subgerente operativo            |
+| 40010076    | DGACSA      | sgo gestion de inventario y distribucion                                                             | 1        | subgerente operativo            |
+| 40010103    | UPECSJ      | upe competencias sanitarias jurisdiccionales                                                         | 1        | nivel equivalente subsecretario |
+| 40010106    | DGCOECSSP   | sgo procesos de soporte del sistema de salud                                                         | 1        | subgerente operativo            |
+| 40010181    | DGCTF       | sgo equipamiento medico de imagagenes, medico quirurgico y de los cuidados criticos                  | 1        | subgerente operativo            |
+| 40010240    | DGATP       | sgo atencion integral de adicciones a drogas y alcohol                                               | 1        | subgerente operativo            |
+| 40010350    | UPETDESRHCE | sgo implementacion y capacitacion en sistemas de informacion                                         | 1        | subgerente operativo            |
+| 40015110    | DGSISAN     | sgo diseno de sistemas de informacion en salud                                                       | 1        | subgerente operativo            |
+| 40040220    | URO         | sgo odontologica                                                                                     | 2        | subgerente operativo            |
+| 40070210    | DGADCYP     | sgo planificacion y seguimiento de gestion                                                           | 1        | subgerente operativo            |
+| 40100210    | DGAYDRH     | sgo administracion de concursos de las carreras de enfermeria, tecnicos de la salud y administrativa | 1        | subgerente operativo            |
+| 40200000    | DGESAME     | dg sistema de atencion medica de emergencia (same)                                                   | 2        | director general, director (01) |
+| 40293101    | HGNPE       | div area programatica                                                                                | 1        | jefe division (04)              |
+| 40296806    | HNJTB       | UNID Guardería                                                                                       | 1        | jefe unidad (05)                |
 
 ## Migración total a `dim_*` → pasa al Sprint 32
+
 El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisión de Agustín, 2026-12-01) están en `SPRINT_32_BD_reestructuracion_dim.md`. **No es parte del cierre del sprint 31**: primero se cierra este sprint.
 
-## Estado para retomar (2026-12-02)
+## Estado para retomar (2026-12-02, mañana — histórico)
+
+> Superado por la sección "Traspaso Jorge ↔ Agustín (2 dic)" y por "Pendiente antes del cierre". Se conserva como registro.
 
 **Prioridad acordada:** cerrar todo el sprint 31 antes de seguir; la migración a `dim_*` queda en el sprint 32.
 
@@ -761,6 +875,7 @@ El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisi�
 - **En espera de Jorge** (decisión de Agustín): está trabajando en los bugs. Segundo `git fetch` del 2026-12-02: nada para mergear; su último push es `dbf8952` (1/12 14:23, rama `jorge`), ya incluido en `main`. Quedan sin decidir: qué mostrar de concursos, bloqueo de las operaciones sobre cargos (D2), Validación vs. regla R-01 (D5) y qué hacer con `sync-cargos-msgc`.
 
 **Hecho el 2026-12-02**
+
 - Subido lo del 1/12 (N+1 del alta B-23, borrado de la API vieja `/incidencias`, suite al día, contrato de datos).
 - Checklists verificadas en navegador, solo lectura (ver marcas más arriba).
 - Importación: los tres `window.confirm` son ahora el modal del sistema (sin ver en pantalla).
@@ -768,6 +883,7 @@ El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisi�
 - 🔴 Confirmado que ningún concurso se puede abrir en el wizard.
 
 **Pendiente, en orden**
+
 1. Pruebas con escritura en laboratorio (**pedir OK**, foto antes y revertir): (a) subir un Cargos_salud → ver el modal → Rechazar → borrar la sesión; (b) "Descartar" e "Iniciar concurso" sobre una incidencia. Árbol/POU no (reemplazan tablas).
 2. Con Jorge: reparar o recargar las fechas (y revisar producción); qué se muestra de concursos el 18/12 (A: solo listados/detalle; B: wizard básico sobre `dim_*`; C: migración completa, no realista).
 3. Decisiones D1-D13 (en particular D2, D4, D5, D12).
@@ -775,60 +891,76 @@ El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisi�
 5. Despliegue: migraciones en Neon producción, rotar clave (B-14), `jorge-loyo/main` sin tocar, demo interna.
 
 **Mensaje para Jorge (sin enviar):**
+
 > Las fechas de Carga Semanal se leían mal (DD/MM como MM/DD) en cargos y bajas. No cargues archivos hasta tomar el arreglo, y revisemos producción: hay que decidir si se recargan los originales o se reparan los datos. Además hoy ningún concurso se puede abrir en el wizard: `concursos` está vacía y los concursos están en `dim_concurso`. Borré la API vieja `/api/v1/incidencias`.
 
 ---
 
 ## Pendiente antes del cierre (18 dic)
 
-| # | Pendiente | Quién |
-|---|---|---|
-| X-1 ✅ | Migración `20261216000000_dim_transferencias_declaradas` aplicada en `ep-crimson-band` (1 dic). Prueba de API OK: declarar → detecta en padrón → borrar; export Excel OK | Jorge |
-| X-2 | Rotar la clave de Neon (está en el historial de git y se compartió por chat) | Jorge |
-| X-3 ✅ | Push de `jorge` y merge con `main` (1 dic) | Jorge |
-| X-4 | Probar en el navegador: Importación/Carga Semanal + Excel, pestaña Transferencias | Jorge + Agustín |
-| X-5 | Decidir el formato del código de cargo en transferencias: hoy `codigo_cargo = id_sial_rol` (igual que Carga Semanal) | Jorge |
-| X-6 | Decidir qué pasa con los nodos creados a mano (G-J3): la carga del Árbol Salud hace TRUNCATE de `dim_organigrama` y los pierde | Jorge |
-| X-7 | G-J2: la validación POU solo se aplica al confirmar transferencias; el alta por `solicitudes-alta` es legacy y no la usa | Jorge |
-| X-8 | Bugs de Agustín B-12 (incidencias duplicadas, el más urgente), B-13, B-15, B-16, B-17, B-18; B-14 = X-2 | Jorge |
+Actualizado 2026-12-02 (noche).
 
-**Post-MVP:** los módulos `cargos`, `retenciones`, `bajas`, `kpis`, `dotacion`, `personas` e `incidencias` todavía leen solo tablas legacy (datos congelados al 15/11). Migrarlos a `dim_*` es la fase 4 de `SPRINT_32_DISENO_cierre_dim.md`.
+| # | Pendiente | Estado | Quién |
+|---|---|---|---|
+| X-1 | Migración `20261216000000_dim_transferencias_declaradas` en `ep-crimson-band` | ✅ aplicada (1/12); prueba de API OK | Jorge |
+| X-2 | Rotar la clave de Neon (historial de git y chat) | ⏸ pospuesto para desarrollo; obligatorio antes de producción | Jorge |
+| X-3 | Push de `jorge` y merge con `main` | ✅ `316a342` en las dos ramas (2/12) | Jorge |
+| X-4 | Probar en el navegador: Importación/Carga Semanal + Excel, pestaña Transferencias, Retenciones con el contrato nuevo | ⏳ | Jorge + Agustín |
+| X-5 | Formato del código de cargo en transferencias | ✅ según la carrera declarada; reutiliza el cargo del puesto si existe | Jorge |
+| X-6 | Nodos del organigrama creados a mano se pierden con el TRUNCATE del Árbol | ⏳ decisión | Jorge |
+| X-7 | La validación POU solo aplica a transferencias | ⏳ decisión | Jorge |
+| X-8 | Bugs B-12 a B-24 | ✅ ver "Traspaso — 3. Resuelto" | Jorge + Agustín |
+| X-9 | Migraciones `20261217*` (Actualizadores) y `20261218*` (B-12, X-5, B-17, B-16) en laboratorio | ✅ aplicadas (2/12), 72 migraciones registradas | Jorge |
+| X-10 | Datos de laboratorio: B-12 duplicadas, B-15 vocabulario, B-19 fechas | ✅ corregidos con respaldo en `.agents/backups/` | Jorge |
+| X-11 | Actualizador de concursos: subir los dos Excel, revisar la vista previa y confirmar | ⏳ | Jorge |
+| X-12 | 19.420 diferencias de códigos entre el mapeo MSGC y `dim_actividad_hechos` | ⏳ decisión (no se corrige automáticamente) | Jorge |
+| X-13 | D2, D6, D10, D11, concursos en el wizard (2.2) y preguntas O-12/O-17/O-23 | ⏳ decisiones | Jorge (+ Agustín / Negocio) |
+| X-14 | API sin Docker o repo en el disco de Linux (lentitud de `/mnt/c`) | ⏳ decisión de entorno | Jorge |
+
+**Post-MVP:** migración total a `dim_*` de los módulos que todavía leen legacy (`cargos`, `bajas`, `kpis`, `dotacion`, `personas`); ver fase 4 de `SPRINT_32_DISENO_cierre_dim.md`.
 ---
 
 ## Checklist de deploy a producción (verificar en Neon prod antes del 18)
 
-`jorge-loyo/main` está atrasado respecto de `origin/main`. Migraciones que Neon producción debe tener aplicadas: **20261201 → 20261216**, en particular:
-- `20261213000000_ampliar_clave_carga_diff` (clave de diffs a VARCHAR(200))
-- `20261214000000_archivo_carga_id_en_diffs` (origen del diff por archivo)
-- `20261215000000_dim_incidencias_puesto` (columna que faltaba; sin ella el listado de incidencias da 500)
-- `20261216000000_dim_transferencias_declaradas` (tabla de transferencias de Jorge, G-J1; sin ella la pestaña Transferencia da 500)
-- Verificar con `prisma migrate status` apuntando a producción **antes** de empujar a `jorge-loyo/main`; no aplicar nada sin confirmación.
-- Pendiente de rotar la clave de Neon expuesta en el historial de git.
-- Probar "aprobar y aplicar" de una carga (nunca se ejecutó contra Neon desde el frontend nuevo).
+`Jorge-Loyo/main` (producción) está atrasado respecto de `origin/main`. Nada de esto se aplica sin confirmación de Jorge.
+
+1. **Clave de Neon rotada** (B-14 / X-2).
+2. **Migraciones:** `prisma migrate status` contra producción. Tienen que estar **20261201 → 20261218000300**, en particular:
+   - `20261215000000_dim_incidencias_puesto` (sin ella el listado de incidencias da 500)
+   - `20261216000000_dim_transferencias_declaradas` y `20261218000100_dim_transferencias_codigo_registro` (Transferencias)
+   - `20261217000000_actualizadores_concursos` y `20261217000100_permisos_actualizadores` (Actualizadores)
+   - `20261218000000_dim_incidencias_unico_pendiente` (**borra incidencias pendientes duplicadas**: respaldar `dim_incidencias` antes)
+   - `20261218000200_dim_concurso_baja_campos` (B-17) y `20261218000300_dim_retencion_cadena` (antes del código de Retenciones)
+3. **Datos de producción**, en este orden y con respaldo:
+   - `apps/api/scripts/normalizar_estados_dim_cargos.sql` (B-15)
+   - `apps/api/scripts/corregir_fechas_bajas_salud.ts` con el archivo de bajas de producción: primero dry-run, revisar conteos, después `--apply` (B-19)
+4. Decidido qué se muestra y qué se bloquea en la demo (2.2 y D2).
+5. Probar "aprobar y aplicar" de una carga contra Neon desde el frontend nuevo.
 
 ---
 
 ## Día de cierre — 18 dic
 
-| # | Tarea | Dev | Tiempo |
-|---|---|---|---|
-| C1 | Fix de bugs críticos encontrados en verificación final | Jorge + Agustín | 3h |
-| C2 | Deploy a producción / Neon laboratorio | Jorge | 1h |
-| C3 | Demo interna | Ambos | 1h |
+| #   | Tarea                                                  | Dev             | Tiempo |
+| --- | ------------------------------------------------------ | --------------- | ------ |
+| C1  | Fix de bugs críticos encontrados en verificación final | Jorge + Agustín | 3h     |
+| C2  | Deploy a producción / Neon laboratorio                 | Jorge           | 1h     |
+| C3  | Demo interna                                           | Ambos           | 1h     |
 
 ---
 
 ## Reglas de coordinación
 
-| Semana | Jorge NO toca | Agustín NO toca |
-|---|---|---|
-| Semana 1 | `CargaSemanalPage`, `CargaSesionRevisionPage` | `carga-semanal.service.ts`, procesadores |
-| Semana 2 | `DimIncidenciasPage`, `AnalisisCargaPage` | `dim-incidencias.service.ts`, `dim-incidencias.routes.ts` |
-| Semana 3 | `AltaCargosPage`, `RetencionesPage`, `AltaPorBajaPage` | `cargos.service.ts`, `retenciones.service.ts` |
+| Semana   | Jorge NO toca                                          | Agustín NO toca                                           |
+| -------- | ------------------------------------------------------ | --------------------------------------------------------- |
+| Semana 1 | `CargaSemanalPage`, `CargaSesionRevisionPage`          | `carga-semanal.service.ts`, procesadores                  |
+| Semana 2 | `DimIncidenciasPage`, `AnalisisCargaPage`              | `dim-incidencias.service.ts`, `dim-incidencias.routes.ts` |
+| Semana 3 | `AltaCargosPage`, `RetencionesPage`, `AltaPorBajaPage` | `cargos.service.ts`, `retenciones.service.ts`             |
 
 **Archivos compartidos que requieren aviso previo:** `padron.service.ts` · `app.ts` · `router.tsx` · `prisma/schema.prisma`
 
 ---
 
 ## Leyenda
+
 - 📋 Planificado · 🔄 En progreso · ✅ Completado · ⚠️ Bloqueado
