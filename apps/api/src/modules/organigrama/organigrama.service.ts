@@ -8,7 +8,7 @@ import { PREFIJOS_CONDUCCION, esConduccionPorPrefijo } from '../../shared/codigo
 import { cargoIdsOcultosPorRolRedundante } from '../../shared/cargosOcultos.js'
 import { derivarCargosConduccionService } from '../../shared/derivarCargosConduccion.js'
 import { rangoConduccion, esCargoDeConduccion } from './organigrama.rango.js'
-import { listarConductoresDim, cuilsConPuestoActivo, type ConductorDim } from './conduccion.dim.js'
+import { listarConductoresDim, cuilsConPuestoActivo, invalidarCacheConductores, type ConductorDim } from './conduccion.dim.js'
 
 // xlsx es CJS — mismo patrón que bajas-sial.service.ts (createRequire porque
 // este proyecto es ESM).
@@ -224,10 +224,17 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   // Quién está en cada nodo y en qué situación sale de dim_* (conduccion.dim.ts).
   const codigosReparticion = rows.map((r) => r.codigoReparticion)
 
-  // Cargos legacy de rol redundante: no se ofrecen como código de un nodo vacante.
-  const idsOcultos = await cargoIdsOcultosPorRolRedundante(prisma)
-
-  const conductores = await listarConductoresDim(codigosReparticion)
+  // Consultas independientes entre sí: en paralelo para no sumar idas y vueltas.
+  //  - idsOcultos: cargos legacy de rol redundante (no se ofrecen como código de un vacante).
+  //  - areasReales: nombre real de las Áreas Programáticas (ver 3c).
+  const [idsOcultos, conductores, areasReales] = await Promise.all([
+    cargoIdsOcultosPorRolRedundante(prisma),
+    listarConductoresDim(codigosReparticion),
+    prisma.areaProgramatica.findMany({
+      where: { codigoReparticion: { not: null } },
+      select: { codigoReparticion: true, hospital: { select: { nombre: true } } },
+    }),
+  ])
   const situacion = (c: ConductorDim) => (c.situacionRevista ?? '').trim().toLowerCase()
   const rango = (c: ConductorDim) =>
     rangoConduccion(c.codigoRegistro ?? undefined, c.jcat, c.escalafon, c.codigoCargo)
@@ -408,10 +415,6 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   // (AreaProgramatica.codigoReparticion, cargado en S23-2/S23-3), sin tocar
   // el dato crudo importado. Ej.: "DEPT Área Programática de Salud" (40220613)
   // -> "Área Programática (Durand)".
-  const areasReales = await prisma.areaProgramatica.findMany({
-    where: { codigoReparticion: { not: null } },
-    select: { codigoReparticion: true, hospital: { select: { nombre: true } } },
-  })
   const nombreApPorCodigo = new Map(
     areasReales
       .filter((a): a is typeof a & { codigoReparticion: string } => !!a.codigoReparticion)
@@ -1249,6 +1252,7 @@ const VACANTES_TTL_MS = 5 * 60_000
 
 export function invalidarCacheVacantes() {
   vacantesCache = null
+  invalidarCacheConductores()
 }
 
 async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {

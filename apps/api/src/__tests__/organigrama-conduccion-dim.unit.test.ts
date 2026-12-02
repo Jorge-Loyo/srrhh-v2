@@ -17,7 +17,7 @@ vi.mock('../shared/prisma.js', () => ({
   prisma: { dimPuestos, dimActividadHechos, dimPersonas, dimEfectores, ocupacion, persona },
 }))
 
-const { listarConductoresDim, esPuestoVigente } = await import('../modules/organigrama/conduccion.dim.js')
+const { listarConductoresDim, esPuestoVigente, invalidarCacheConductores } = await import('../modules/organigrama/conduccion.dim.js')
 
 const puesto = (id: string, extra: Record<string, unknown> = {}) => ({
   idSialRol: id, codRep: 'N1', codigoRegistro: '37', jcat: 'P65', literalPuesto: 'jefe seccion',
@@ -35,6 +35,7 @@ const legacyOcup = (id: string, codigo: string, extra: Record<string, unknown> =
 
 beforeEach(() => {
   vi.clearAllMocks()
+  invalidarCacheConductores()
   legacy = []
   ocupacion.findMany.mockImplementation(async ({ where }: { where: { idSialRol?: { in: string[] } } }) =>
     where.idSialRol ? legacy.filter((o) => where.idSialRol!.in.includes(o.idSialRol as string)) : legacy,
@@ -126,5 +127,37 @@ describe('listarConductoresDim', () => {
 
     expect(c!.cargoDesde).toEqual(new Date('2011-03-05'))
     expect(c!.fechaNacimiento).toEqual(new Date('1980-01-02'))
+  })
+})
+
+// La lista se arma una vez para todos los nodos: cada árbol y el KPI la reutilizan.
+describe('listarConductoresDim — caché', () => {
+  beforeEach(() => {
+    dimPuestos.findMany.mockResolvedValue([puesto('R1', { codRep: 'A' }), puesto('R2', { codRep: 'B' })])
+  })
+
+  it('devuelve solo los nodos pedidos sin volver a consultar la base', async () => {
+    expect((await listarConductoresDim(['A'])).map((c) => c.idSialRol)).toEqual(['R1'])
+    expect((await listarConductoresDim(['B'])).map((c) => c.idSialRol)).toEqual(['R2'])
+    expect(await listarConductoresDim()).toHaveLength(2)
+    expect(dimPuestos.findMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('dos pedidos simultáneos comparten la misma consulta', async () => {
+    await Promise.all([listarConductoresDim(['A']), listarConductoresDim()])
+    expect(dimPuestos.findMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('al invalidar (carga confirmada) vuelve a consultar', async () => {
+    await listarConductoresDim()
+    invalidarCacheConductores()
+    await listarConductoresDim()
+    expect(dimPuestos.findMany).toHaveBeenCalledTimes(2)
+  })
+
+  it('un error no queda guardado', async () => {
+    dimPuestos.findMany.mockRejectedValueOnce(new Error('sin conexión'))
+    await expect(listarConductoresDim()).rejects.toThrow('sin conexión')
+    expect(await listarConductoresDim()).toHaveLength(2)
   })
 })

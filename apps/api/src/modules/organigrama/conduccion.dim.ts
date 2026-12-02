@@ -51,6 +51,11 @@ function formatearNombre(nombre: string): string {
     .replace(/(^|[\s'-])(\p{L})/gu, (_m, sep: string, letra: string) => sep + letra.toUpperCase())
 }
 
+const CAMPOS_PERSONA = {
+  cuil: true, apellidoNombre: true, sexo: true, mailLaboral: true, telefono: true,
+  fechaNacimiento: true, antiguedadDesde: true,
+} as const
+
 async function porLotes<T>(ids: string[], consulta: (lote: string[]) => Promise<T[]>): Promise<T[]> {
   const out: T[] = []
   for (let i = 0; i < ids.length; i += LOTE) out.push(...(await consulta(ids.slice(i, i + LOTE))))
@@ -76,12 +81,37 @@ async function rolesDeJefaturaPorCargo(): Promise<string[]> {
   return filas.map((f) => f.idSialRol)
 }
 
+// La lista completa se arma una vez y la comparten los árboles y el KPI de
+// vacantes (calcularla cuesta varios segundos). Cambia al confirmar una carga
+// semanal, que la invalida; el TTL cubre lo que se escriba por fuera de esta API. Se guarda la promesa para que
+// dos pedidos simultáneos no dupliquen las consultas.
+const TTL_MS = 15 * 60_000
+let cache: { datos: Promise<ConductorDim[]>; expira: number } | null = null
+
+export function invalidarCacheConductores() {
+  cache = null
+}
+
 /** Conductores vigentes (cualquier situación de revista) de los nodos pedidos; sin argumento, de todos. */
 export async function listarConductoresDim(codigos?: string[]): Promise<ConductorDim[]> {
+  if (!cache || cache.expira <= Date.now()) {
+    const entrada = { datos: consultarConductores(), expira: Date.now() + TTL_MS }
+    cache = entrada
+    entrada.datos.catch(() => {
+      if (cache === entrada) cache = null
+    })
+  }
+  const todos = await cache.datos
+  if (!codigos) return todos
+  const pedidos = new Set(codigos)
+  return todos.filter((c) => pedidos.has(c.codRep))
+}
+
+async function consultarConductores(): Promise<ConductorDim[]> {
   const porCargo = await rolesDeJefaturaPorCargo()
   const candidatos = await prisma.dimPuestos.findMany({
     where: {
-      codRep: codigos ? { in: codigos } : { not: null },
+      codRep: { not: null },
       AND: [
         { OR: [{ puestoHasta: null }, { puestoHasta: { gt: new Date() } }] },
         {
@@ -135,8 +165,12 @@ export async function listarConductoresDim(codigos?: string[]): Promise<Conducto
   }
   const cuils = [...new Set(cuilPorRol.values())]
   const [personas, personasLegacy, efectores] = await Promise.all([
-    porLotes(cuils, (lote) => prisma.dimPersonas.findMany({ where: { cuil: { in: lote } } })),
-    porLotes(cuils, (lote) => prisma.persona.findMany({ where: { cuil: { in: lote } } })),
+    porLotes(cuils, (lote) =>
+      prisma.dimPersonas.findMany({ where: { cuil: { in: lote } }, select: { ...CAMPOS_PERSONA, especialidad: true } }),
+    ),
+    porLotes(cuils, (lote) =>
+      prisma.persona.findMany({ where: { cuil: { in: lote } }, select: { ...CAMPOS_PERSONA, id: true } }),
+    ),
     prisma.dimEfectores.findMany({ select: { sigla: true, nombre: true } }),
   ])
   const personaPorCuil = new Map(personas.map((p) => [p.cuil, p]))

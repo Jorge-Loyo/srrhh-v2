@@ -147,5 +147,10 @@ export async function despacharConfirmar(
     console.error(`[carga-semanal] confirmar falló sesión ${sesionId}:`, msg, err instanceof Error ? err.stack : '')
     await marcarSesionError(sesionId, msg)
     throw err
+  } finally {
+    // El organigrama cachea quién ocupa cada nodo: la carga lo cambió (aunque
+    // haya fallado a mitad). Import diferido, como los procesadores.
+    const { invalidarCacheVacantes } = await import('../../organigrama/organigrama.service.js')
+    invalidarCacheVacantes()
   }
 }

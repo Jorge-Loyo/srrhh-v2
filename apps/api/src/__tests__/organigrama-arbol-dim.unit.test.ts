@@ -17,7 +17,11 @@ vi.mock('../shared/prisma.js', () => ({
   prisma: { dimOrganigrama, dimPuestos, cargo, areaProgramatica, $queryRaw: queryRaw },
 }))
 vi.mock('../shared/cargosOcultos.js', () => ({ cargoIdsOcultosPorRolRedundante: vi.fn(async () => []) }))
-vi.mock('../modules/organigrama/conduccion.dim.js', () => ({ listarConductoresDim, cuilsConPuestoActivo }))
+vi.mock('../modules/organigrama/conduccion.dim.js', () => ({
+  listarConductoresDim,
+  cuilsConPuestoActivo,
+  invalidarCacheConductores: vi.fn(),
+}))
 
 const { getOrganigramaService, getVacantesConduccionService, invalidarCacheVacantes } = await import(
   '../modules/organigrama/organigrama.service.js'
