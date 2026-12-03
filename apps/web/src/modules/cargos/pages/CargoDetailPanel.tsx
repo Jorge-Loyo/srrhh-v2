@@ -231,10 +231,8 @@ export function CargoDetailPanel() {
       {/* Cadena de mando */}
       {cargo.codigoRepa && <CadenaMandoPanel codigoRepa={cargo.codigoRepa} />}
 
-      {/* S18-7: cadena de retención (solo si es base o tiene remplazantes) */}
-      {cargo.codigo && (cargo.cargoBaseId || (cargo.remplazantes?.length ?? 0) > 0) && (
-        <CadenaRetencionPanel codigoCargo={cargo.codigo} />
-      )}
+      {/* S18-7: cadena de retención — se consulta en dim_* y solo aparece si existe */}
+      <CadenaRetencionPanel codigoCargo={cargo.codigoCargoDim} />
 
       {/* Proceso concursal activo */}
       {(concursoCphActivo || concursoCeetpsActivo) && (() => {

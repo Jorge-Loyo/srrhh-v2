@@ -279,9 +279,13 @@ export function ValidacionRetencionesPage() {
                               <p className="text-xs text-gray-500 truncate">
                                 {cargo.literalPuesto ?? '—'} · {cargo.hospital.sigla} · {cargo.escalafon.nombre}
                               </p>
+                              {cargo.motivoBloqueo && (
+                                <p className="text-xs text-amber-700 mt-0.5">{cargo.motivoBloqueo}</p>
+                              )}
                             </div>
                             <button
                               className="btn-primary text-xs px-3 py-1 shrink-0"
+                              disabled={!!cargo.motivoBloqueo}
                               onClick={() => abrirModal(c.persona, cargo)}
                             >
                               Confirmar retención

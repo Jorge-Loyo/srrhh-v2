@@ -82,6 +82,10 @@ async function puestosPorRol(tx: TxClient, roles: string[]) {
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString().slice(0, 10) : null)
 
+// R-01: cargo de ejecución distinto del que se quiere retener (el que impide retener ejecución).
+const otraEjecucion = (codigoCargo: string, otros: CargoDim[]): CargoDim | undefined =>
+  otros.find((c) => c.codigoCargo !== codigoCargo && !esCargoDeConduccion(c))
+
 // ─── S18-4: registrar retención — genera el cargo remplazante (R) ───────────
 // Núcleo reutilizable dentro de una transacción (lo usa también el alta por baja
 // con motivo retencion_de_cargo).
@@ -119,7 +123,7 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
     const codigos = otras.map((o) => o.codigoCargo).filter((c): c is string => !!c)
     if (codigos.length > 0) {
       const cargosOtros = await cargosPorCodigo(tx, codigos)
-      if (cargosOtros.some((c) => !esCargoDeConduccion(c))) {
+      if (otraEjecucion(cargo.codigoCargo, cargosOtros)) {
         throw AppError.conflict(
           'La persona ya tiene otro cargo de ejecución activo — no puede retener ejecución con ejecución, corresponde una baja',
         )
@@ -315,11 +319,17 @@ export async function listValidacionRetencionesService() {
     // 3) Caso de retención: quedan 2+ cargos retenibles únicos y ninguno ya formalizado como retención/comisión.
     const yaFormalizado = unicos.some((a) => esSituacionRetencion(a.situacionRevista) || esSituacionComision(a.situacionRevista))
     if (unicos.length < 2 || yaFormalizado) continue
+    // R-01 mira TODAS las actividades abiertas, incluidas las que este listado oculta.
+    const todos = acts.flatMap((a) => cargos.get(a.codigoCargo!) ?? [])
     resultado.push({
       persona: { id: cuil, apellidoNombre: nombres.get(cuil) ?? null, cuil },
       cargos: unicos.map((a) => {
         const c = cargos.get(a.codigoCargo!)!
+        const otro = esCargoDeConduccion(c) ? undefined : otraEjecucion(c.codigoCargo, todos)
         return {
+          motivoBloqueo: otro
+            ? `Tiene otro cargo de ejecución activo (${otro.codigoCargo}): corresponde una baja`
+            : null,
           codigoCargo: c.codigoCargo,
           codigo: c.codigoCargo,
           literalPuesto: literalDe(c),

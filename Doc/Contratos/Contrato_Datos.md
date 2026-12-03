@@ -1497,7 +1497,10 @@ El frontend aún busca `cph.concursoCphLegacyId` / `ceetps.concursoCeetpsLegacyI
 
 ### Qué sigue en legacy
 
-La tabla legacy `cargos` y sus concursos siguen existiendo y se escriben desde la creación de bajas y altas (flujo legacy en paralelo). Cruce con el mundo dim_*: `dim_cargos.cargo_id_sistema` ↔ `cargos.id`, y `cargos.id_sial` ↔ `dim_puestos.id_sial_rol`. Retenciones lista desde `dim_*` y ejecuta sus acciones (confirmar, renovar) sobre `cargos` (decisión D3 pendiente).
+La tabla legacy `cargos` y sus concursos siguen existiendo y se escriben desde la creación de bajas y altas (flujo legacy en paralelo). Cruce con el mundo dim_*: `dim_cargos.cargo_id_sistema` ↔ `cargos.id`, y `cargos.id_sial` ↔ `dim_puestos.id_sial_rol`. Retenciones lista y ejecuta sus acciones (confirmar, titular cesa, renovar) sobre `dim_*` (B-16).
+
+- `GET /api/v1/retenciones/validacion`: cada cargo trae `motivoBloqueo` (`string | null`), el motivo por el que la regla R-01 rechazaría retenerlo.
+- `GET /api/v1/cargos/:id` (legacy): trae `codigoCargoDim` (`string | null`), el código del mismo cargo en `dim_cargos`, tomado de la actividad abierta del `id_sial_rol` del ocupante. Es el que se usa para `GET /api/v1/retenciones/cadena/:codigoCargo`; sin ocupante queda en `null`.
 
 ### Invariantes
 

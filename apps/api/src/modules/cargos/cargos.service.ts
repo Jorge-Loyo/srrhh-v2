@@ -566,8 +566,21 @@ export async function getCargoByIdService(id: string) {
     }),
   ])
 
+  // O-31: la cadena de retención vive en dim_*, con otra codificación. El código equivalente
+  // es el de la actividad abierta del ocupante (mismo criterio que el organigrama, O-28).
+  const actividadDim = ocupacionActual?.idSialRol
+    ? await prisma.dimActividadHechos.findFirst({
+        where: { idSialRol: ocupacionActual.idSialRol, fechaHasta: null, codigoCargo: { not: null } },
+        select: { codigoCargo: true },
+      })
+    : null
+  const cargoDim = actividadDim?.codigoCargo
+    ? await prisma.dimCargos.findUnique({ where: { codigoCargo: actividadDim.codigoCargo }, select: { codigoCargo: true } })
+    : null
+
   return {
     ...rest,
+    codigoCargoDim: cargoDim?.codigoCargo ?? null,
     ocupacionActual,
     historial,
     cargoActivo,
