@@ -208,14 +208,15 @@ export function ActualizadorSesionPage() {
         </div>
         {(listo || sesion.estado === 'error') && (
           <div className="flex gap-2">
-            {listo && (
+            {(listo || sesion.estado === 'error') && (
               <button
                 type="button"
                 className="btn-primary disabled:opacity-40"
                 disabled={confirmar.isPending || altas + modificaciones === 0}
                 onClick={handleConfirmar}
+                title={listo ? undefined : 'Aplica solo lo que faltó: los archivos ya aplicados no se repiten'}
               >
-                {confirmar.isPending ? '⏳ Aplicando...' : 'Confirmar y aplicar'}
+                {confirmar.isPending ? '⏳ Aplicando...' : listo ? 'Confirmar y aplicar' : 'Reintentar'}
               </button>
             )}
             <button

@@ -13,6 +13,12 @@ import { guardarBuffer, leerBuffers, limpiarBuffers } from './buffers.js'
 
 const LOTE = 1000
 const TIMEOUT_TX_MS = 5 * 60 * 1000
+/** Updates por transacción al confirmar: con Neon cada update son 2 idas y vueltas; 1.000+ en una sola
+ *  transacción interactiva superaba el límite ("Transaction not found"). */
+const LOTE_UPDATES = 100
+/** Una sesión en 'confirmando' sin terminar después de este tiempo se considera huérfana (la API se
+ *  reinició a mitad de la confirmación): se puede reintentar o descartar. */
+const CONFIRMANDO_HUERFANA_MS = 15 * 60 * 1000
 const ORIGENES: OrigenArchivo[] = ['cph', 'ceetps']
 const CATEGORIAS: CategoriaItem[] = ['nuevo', 'modificado', 'sin_cambios', 'ambiguo', 'no_actualizado', 'solo_sistema']
 
@@ -264,9 +270,9 @@ export async function listarItems(
 }
 
 export async function descartarSesion(id: string): Promise<void> {
-  const sesion = await prisma.dimActualizadorSesion.findUnique({ where: { id }, select: { id: true, estado: true } })
+  const sesion = await prisma.dimActualizadorSesion.findUnique({ where: { id }, select: { id: true, estado: true, informe: true } })
   if (!sesion) throw AppError.notFound('Sesión no encontrada')
-  if (sesion.estado === 'confirmando') throw AppError.conflict('La sesión se está confirmando')
+  if (sesion.estado === 'confirmando' && !esConfirmacionHuerfana(sesion)) throw AppError.conflict('La sesión se está confirmando')
   // Items y archivos caen por ON DELETE CASCADE.
   await prisma.dimActualizadorSesion.delete({ where: { id } })
   limpiarBuffers(id)
@@ -309,87 +315,115 @@ export function datosDeCambios(origen: OrigenArchivo, cambios: CambioCampo[]): {
   return { padre, hijo }
 }
 
+/** ¿La sesión quedó en 'confirmando' sin un proceso vivo? (sin marca de inicio o con más de 15 min). */
+export function esConfirmacionHuerfana(sesion: { estado: string; informe?: unknown }, ahora = Date.now()): boolean {
+  if (sesion.estado !== 'confirmando') return false
+  const desde = (sesion.informe as { confirmandoDesde?: string } | null)?.confirmandoDesde
+  if (!desde) return true
+  return ahora - new Date(desde).getTime() > CONFIRMANDO_HUERFANA_MS
+}
+
+/**
+ * Aplica un archivo de forma reanudable: altas en una transacción y updates en tandas de LOTE_UPDATES,
+ * cada tanda en su propia transacción. Cada ítem aplicado queda con aplicar=false EN LA MISMA transacción,
+ * así un reintento solo aplica lo que faltó (sin duplicar altas).
+ */
 async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise<{ altas: number; modificados: number }> {
-  return prisma.$transaction(async (tx: any) => {
-    const items: any[] = await tx.dimActualizadorItem.findMany({
-      where: { archivoId, aplicar: true, categoria: { in: ['nuevo', 'modificado'] } },
-      orderBy: { filaOrigen: 'asc' },
-    })
-    const nuevos = items.filter((i) => i.categoria === 'nuevo')
-    const modificados = items.filter((i) => i.categoria === 'modificado')
+  const items: any[] = await prisma.dimActualizadorItem.findMany({
+    where: { archivoId, aplicar: true, categoria: { in: ['nuevo', 'modificado'] } },
+    orderBy: { filaOrigen: 'asc' },
+  })
+  const nuevos = items.filter((i) => i.categoria === 'nuevo')
+  const modificados = items.filter((i) => i.categoria === 'modificado')
 
-    // Fase 1: altas
-    const padres: any[] = []
-    const hijos: any[] = []
-    for (const it of nuevos) {
-      const p = it.payload
-      const id = randomUUID()
-      padres.push({
-        id,
-        tipo: origen,
-        motivoOrigen: p.motivoOrigen,
-        efector: String(p.sigla).toUpperCase(),
-        codigoRegistro: p.codigoRegistro,
-        tipoCargoid: p.tipoCargoId ?? null,
-        especialidadId: p.especialidadId ?? null,
-        codigoCargo: cortar(p.codigoCargo, 30),
-        estado: p.estado,
-        etapa: p.etapa ?? null,
-        eeBaja: p.eeBaja ?? null,
-        eeConcurso: p.eeConcurso ?? null,
-        idSialRolBaja: p.idSialRolBaja ?? null,
-        codigoCargoMapeo: p.codigoCargoMapeo ?? null,
-        // sesionId queda null: no pertenece a una sesión de carga semanal
-      })
-      const h: Record<string, unknown> = {
-        concursoId: id,
-        fechaBaja: aFecha(p.fechaBaja),
-        subEstado: p.subEstado ?? null,
-        puestoSolicitado: p.puestoSolicitado ?? null,
-        ...(p.cambioEspecialidad !== null && p.cambioEspecialidad !== undefined ? { cambioEspecialidad: p.cambioEspecialidad } : {}),
+  // Fase 1: altas
+  if (nuevos.length) {
+    await prisma.$transaction(async (tx: any) => {
+      const padres: any[] = []
+      const hijos: any[] = []
+      for (const it of nuevos) {
+        const p = it.payload
+        const id = randomUUID()
+        padres.push({
+          id,
+          tipo: origen,
+          motivoOrigen: p.motivoOrigen,
+          efector: String(p.sigla).toUpperCase(),
+          codigoRegistro: p.codigoRegistro,
+          tipoCargoid: p.tipoCargoId ?? null,
+          especialidadId: p.especialidadId ?? null,
+          codigoCargo: cortar(p.codigoCargo, 30),
+          estado: p.estado,
+          etapa: p.etapa ?? null,
+          eeBaja: p.eeBaja ?? null,
+          eeConcurso: p.eeConcurso ?? null,
+          idSialRolBaja: p.idSialRolBaja ?? null,
+          codigoCargoMapeo: p.codigoCargoMapeo ?? null,
+          // sesionId queda null: no pertenece a una sesión de carga semanal
+        })
+        const h: Record<string, unknown> = {
+          concursoId: id,
+          fechaBaja: aFecha(p.fechaBaja),
+          subEstado: p.subEstado ?? null,
+          puestoSolicitado: p.puestoSolicitado ?? null,
+          ...(p.cambioEspecialidad !== null && p.cambioEspecialidad !== undefined ? { cambioEspecialidad: p.cambioEspecialidad } : {}),
+        }
+        if (origen === 'cph') h.especialidadSolicitada = p.especialidadSolicitada ?? null
+        hijos.push(h)
       }
-      if (origen === 'cph') h.especialidadSolicitada = p.especialidadSolicitada ?? null
-      hijos.push(h)
-    }
-    for (const lote of trozos(padres, LOTE)) await tx.dimConcurso.createMany({ data: lote })
-    const modeloHijo = origen === 'cph' ? tx.dimConcursoCph : tx.dimConcursoCeetps
-    for (const lote of trozos(hijos, LOTE)) await modeloHijo.createMany({ data: lote })
+      for (const lote of trozos(padres, LOTE)) await tx.dimConcurso.createMany({ data: lote })
+      const modeloHijo = origen === 'cph' ? tx.dimConcursoCph : tx.dimConcursoCeetps
+      for (const lote of trozos(hijos, LOTE)) await modeloHijo.createMany({ data: lote })
+      await tx.dimActualizadorItem.updateMany({ where: { id: { in: nuevos.map((i) => i.id) } }, data: { aplicar: false } })
+    }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
+  }
 
-    // Fase 2: updates solo con los campos de item.cambios
-    for (const it of modificados) {
-      if (!it.concursoId) throw new Error(`Ítem sin concurso (fila ${it.filaOrigen})`)
-      const { padre, hijo } = datosDeCambios(origen, (it.cambios ?? []) as CambioCampo[])
-      await tx.dimConcurso.update({ where: { id: it.concursoId }, data: { ...padre, updatedAt: new Date() } })
-      if (Object.keys(hijo).length) {
-        await modeloHijo.updateMany({ where: { concursoId: it.concursoId }, data: { ...hijo, updatedAt: new Date() } })
+  // Fase 2: updates por tandas, solo con los campos de item.cambios
+  for (const tanda of trozos(modificados, LOTE_UPDATES)) {
+    await prisma.$transaction(async (tx: any) => {
+      const modeloHijo = origen === 'cph' ? tx.dimConcursoCph : tx.dimConcursoCeetps
+      for (const it of tanda) {
+        if (!it.concursoId) throw new Error(`Ítem sin concurso (fila ${it.filaOrigen})`)
+        const { padre, hijo } = datosDeCambios(origen, (it.cambios ?? []) as CambioCampo[])
+        await tx.dimConcurso.update({ where: { id: it.concursoId }, data: { ...padre, updatedAt: new Date() } })
+        if (Object.keys(hijo).length) {
+          await modeloHijo.updateMany({ where: { concursoId: it.concursoId }, data: { ...hijo, updatedAt: new Date() } })
+        }
       }
-    }
-    return { altas: nuevos.length, modificados: modificados.length }
-  }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
+      await tx.dimActualizadorItem.updateMany({ where: { id: { in: tanda.map((i) => i.id) } }, data: { aplicar: false } })
+    }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
+  }
+  return { altas: nuevos.length, modificados: modificados.length }
 }
 
 /** Aplica la sesión: una transacción por archivo, altas primero y luego updates. */
 export async function confirmarSesion(sesionId: string, _usuarioId?: string) {
   const sesion = await prisma.dimActualizadorSesion.findUnique({
     where: { id: sesionId },
-    include: { archivos: { select: { id: true, origen: true } } },
+    include: { archivos: { select: { id: true, origen: true, estado: true } } },
   })
   if (!sesion) throw AppError.notFound('Sesión no encontrada')
-  if (sesion.estado !== 'pendiente_confirmacion') {
+  // Se puede confirmar una sesión pendiente, reintentar una que terminó en error (solo aplica lo que
+  // falta) o retomar una confirmación huérfana (la API se reinició a mitad).
+  const reintentable = sesion.estado === 'pendiente_confirmacion' || sesion.estado === 'error' || esConfirmacionHuerfana(sesion)
+  if (!reintentable) {
     throw AppError.badRequest(`La sesión no se puede confirmar (estado: ${sesion.estado})`)
   }
+  const informePrevio = (sesion.informe as Record<string, any> | null) ?? {}
   // Reserva atómica: dos confirmaciones simultáneas no aplican dos veces.
   const reserva = await prisma.dimActualizadorSesion.updateMany({
-    where: { id: sesionId, estado: 'pendiente_confirmacion' },
-    data: { estado: 'confirmando' },
+    where: { id: sesionId, estado: sesion.estado },
+    data: { estado: 'confirmando', informe: aJson({ ...informePrevio, confirmandoDesde: new Date().toISOString() }) },
   })
   if (reserva.count === 0) throw AppError.badRequest('La sesión ya se está confirmando o fue confirmada')
 
-  const informe: Record<string, any> = { ...((sesion.informe as Record<string, any> | null) ?? {}), aplicado: {} }
+  const informe: Record<string, any> = { ...informePrevio, aplicado: { ...(informePrevio.aplicado ?? {}) } }
+  delete informe.confirmandoDesde
   let hayError = false
   for (const origen of ORIGENES) {
     const archivo = (sesion as any).archivos.find((a: any) => a.origen === origen)
     if (!archivo) continue
+    if (archivo.estado === 'aplicado') continue // reintento: ese archivo ya quedó aplicado
     try {
       const r = await aplicarArchivo(archivo.id, origen)
       informe.aplicado[origen] = { ok: true, ...r }

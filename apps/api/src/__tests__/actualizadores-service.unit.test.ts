@@ -12,7 +12,7 @@ const dimActualizadorSesion = {
   create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn(), count: vi.fn(), findMany: vi.fn(),
 }
 const dimActualizadorArchivo = { findMany: vi.fn(), update: vi.fn() }
-const dimActualizadorItem = { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() }
+const dimActualizadorItem = { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn(), updateMany: vi.fn() }
 const dimConcurso = { findMany: vi.fn(), create: vi.fn(), update: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), delete: vi.fn() }
 const dimConcursoCph = { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() }
 const dimConcursoCeetps = { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() }
@@ -43,7 +43,7 @@ vi.mock('../modules/actualizadores/buffers.js', () => ({
   limpiarBuffers: vi.fn(),
 }))
 
-const { generarPreview, confirmarSesion, datosDeCambios } = await import('../modules/actualizadores/actualizadores.service.js')
+const { generarPreview, confirmarSesion, datosDeCambios, esConfirmacionHuerfana } = await import('../modules/actualizadores/actualizadores.service.js')
 
 function fila(origen: 'cph' | 'ceetps', n: number, extra: Record<string, unknown> = {}) {
   return {
@@ -157,7 +157,7 @@ describe('confirmarSesion', () => {
       where.archivoId === 'a-cph' ? [itemMod, itemNuevo(1)] : [])
   })
 
-  it('usa una transacción por archivo y aplica altas antes que updates', async () => {
+  it('aplica altas antes que updates (una transacción para altas y otra por tanda de updates)', async () => {
     dimConcursoCph.createMany.mockImplementation(async () => { log.push('alta-hijo') })
     const r = await confirmarSesion('s1', 'u1')
     expect($transaction).toHaveBeenCalledTimes(2)
@@ -185,10 +185,12 @@ describe('confirmarSesion', () => {
   })
 
   it('si falla un archivo, el otro queda aplicado y la sesión termina en error', async () => {
+    dimActualizadorItem.findMany.mockImplementation(async ({ where }: any) =>
+      where.archivoId === 'a-cph' ? [itemMod, itemNuevo(1)] : [{ ...itemMod, id: 'm2', concursoId: 'c2' }])
     let n = 0
     $transaction.mockImplementation(async (fn: any) => {
       n++
-      if (n === 2) throw new Error('rollback ceetps')
+      if (n === 3) throw new Error('rollback ceetps')
       return fn(tx)
     })
     const r = await confirmarSesion('s1')
@@ -197,6 +199,53 @@ describe('confirmarSesion', () => {
     expect((r.informe as any).ceetps).toMatchObject({ ok: false, error: 'rollback ceetps' })
     const estados = dimActualizadorArchivo.update.mock.calls.map((c: any[]) => [c[0].where.id, c[0].data.estado])
     expect(estados).toEqual([['a-cph', 'aplicado'], ['a-ceetps', 'error']])
+  })
+
+  it('marca aplicar=false en la misma transacción que aplica cada ítem (reanudable)', async () => {
+    await confirmarSesion('s1')
+    const marcados = dimActualizadorItem.updateMany.mock.calls.map((c: any[]) => c[0])
+    expect(marcados).toEqual([
+      { where: { id: { in: ['n1'] } }, data: { aplicar: false } },
+      { where: { id: { in: ['m1'] } }, data: { aplicar: false } },
+    ])
+  })
+
+  it('aplica los updates en tandas de 100 (una transacción por tanda)', async () => {
+    const muchos = Array.from({ length: 250 }, (_, k) => ({ ...itemMod, id: `m${k}`, concursoId: `c${k}` }))
+    dimActualizadorItem.findMany.mockImplementation(async ({ where }: any) => (where.archivoId === 'a-cph' ? muchos : []))
+    await confirmarSesion('s1')
+    expect($transaction).toHaveBeenCalledTimes(3)
+    expect(dimConcurso.update).toHaveBeenCalledTimes(250)
+  })
+
+  it('reintenta una sesión en error salteando el archivo ya aplicado', async () => {
+    dimActualizadorSesion.findUnique.mockResolvedValue({
+      ...sesionPendiente, estado: 'error',
+      archivos: [{ id: 'a-cph', origen: 'cph', estado: 'error' }, { id: 'a-ceetps', origen: 'ceetps', estado: 'aplicado' }],
+    })
+    const r = await confirmarSesion('s1')
+    expect(r.estado).toBe('completado')
+    const leidos = dimActualizadorItem.findMany.mock.calls.map((c: any[]) => c[0].where.archivoId)
+    expect(leidos).toEqual(['a-cph'])
+  })
+
+  it('retoma una confirmación huérfana (más de 15 min en confirmando)', async () => {
+    const hace20 = new Date(Date.now() - 20 * 60 * 1000).toISOString()
+    dimActualizadorSesion.findUnique.mockResolvedValue({ ...sesionPendiente, estado: 'confirmando', informe: { confirmandoDesde: hace20 } })
+    const r = await confirmarSesion('s1')
+    expect(r.estado).toBe('completado')
+  })
+
+  it('no retoma una confirmación en curso (menos de 15 min)', async () => {
+    const hace2 = new Date(Date.now() - 2 * 60 * 1000).toISOString()
+    dimActualizadorSesion.findUnique.mockResolvedValue({ ...sesionPendiente, estado: 'confirmando', informe: { confirmandoDesde: hace2 } })
+    await expect(confirmarSesion('s1')).rejects.toMatchObject({ statusCode: 400 })
+    expect($transaction).not.toHaveBeenCalled()
+  })
+
+  it('esConfirmacionHuerfana: sin marca de inicio cuenta como huérfana', () => {
+    expect(esConfirmacionHuerfana({ estado: 'confirmando', informe: {} })).toBe(true)
+    expect(esConfirmacionHuerfana({ estado: 'pendiente_confirmacion', informe: {} })).toBe(false)
   })
 
   it('confirmar una sesión ya completada devuelve 400', async () => {
