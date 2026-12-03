@@ -3,8 +3,6 @@ import { CadenaMandoPanel } from '@/modules/cadena-mando/CadenaMandoPanel'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import type { OcupacionConCargo, PersonaDetail } from '@srrhh/types'
 import { usePersona, usePersonaBajasSial } from '../hooks/usePersonas'
-import { ComisionModal } from '../../comisiones/components/ComisionModal'
-import { useFinComision } from '../../comisiones/hooks/useComisiones'
 import { capitalizarEtiqueta } from '@/shared/lib/utils'
 
 function formatFecha(iso: string | null | undefined): string | null {
@@ -53,12 +51,6 @@ export function PersonaDetailPanel() {
   const volverHref = fromParams ? `/personas?${fromParams}` : '/personas'
   const { data: persona, isLoading, isError } = usePersona(id)
   const { data: bajasSial = [] } = usePersonaBajasSial(id)
-  // Registrar/finalizar comisión operan sobre ocupaciones legacy: con el detalle
-  // sobre dim_* (ocupación = fila de dim_actividad_hechos) no aplican en esta pantalla.
-  const puedeComision = false
-  const finComision = useFinComision()
-  const [comisionando, setComisionando] = useState<{ ocupacionId: string; cargo: string } | null>(null)
-  const [comisionError, setComisionError] = useState('')
 
   if (isLoading) return <p className="text-sm text-gray-400 p-6">Cargando persona...</p>
   if (isError || !persona) return <p className="text-sm text-danger p-6">No se pudo cargar la persona.</p>
@@ -260,32 +252,6 @@ export function PersonaDetailPanel() {
                                 ? 'Suplente de guardia'
                                 : 'Vigente'}
                       </span>
-                      {puedeComision && !esHistorico && !esBaja && !esRetencion && !esComision && (
-                        <button
-                          className="btn-outline text-xs"
-                          onClick={() => setComisionando({ ocupacionId: o.id, cargo: o.cargo.codigo ?? '—' })}
-                        >
-                          Registrar comisión
-                        </button>
-                      )}
-                      {puedeComision && esComision && !esHistorico && (
-                        <button
-                          className="btn-outline text-xs"
-                          disabled={finComision.isPending}
-                          onClick={() => {
-                            if (!window.confirm('¿Finalizar la comisión? La ocupación vuelve a Activo.')) return
-                            setComisionError('')
-                            finComision.mutate(o.id, {
-                              onError: (e: any) =>
-                                setComisionError(
-                                  e?.response?.data?.error?.message ?? e?.message ?? 'No se pudo finalizar la comisión.',
-                                ),
-                            })
-                          }}
-                        >
-                          Finalizar comisión
-                        </button>
-                      )}
                       {o.cargo.codigo && (
                         <Link to={`/cargos/${o.cargo.id}`} className="btn-outline text-xs">
                           Ver cargo
@@ -332,17 +298,6 @@ export function PersonaDetailPanel() {
         )}
       </div>
 
-      {comisionError && (
-        <p className="text-xs text-danger bg-red-50 border border-red-200 rounded-lg px-3 py-2">{comisionError}</p>
-      )}
-      {comisionando && (
-        <ComisionModal
-          ocupacionId={comisionando.ocupacionId}
-          persona={p.apellidoNombre}
-          cargo={comisionando.cargo}
-          onClose={() => setComisionando(null)}
-        />
-      )}
 
       {/* Cadena de mando */}
       <CadenaMandoPanel personaId={p.id} />

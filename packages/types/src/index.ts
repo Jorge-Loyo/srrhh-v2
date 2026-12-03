@@ -110,14 +110,9 @@ export interface Persona {
   apellidoNombre: string
   fechaNacimiento: string | null
   sexo: string | null
-  // Especialidad del cargo vigente de la persona. S21-5: ya NO es una columna
-  // de `personas` (se eliminó), la API la deriva en runtime desde el Cargo
-  // vigente (especialidad_puesto del catálogo, con fallback a especialidad_legacy).
-  // Se mantiene en el contrato de respuesta porque la consumen varias vistas.
+  // Especialidad principal de la persona: dim_personas.especialidad.
   especialidadPrincipal: string | null
   activo: boolean
-  createdAt: string
-  updatedAt: string
 }
 
 // Devuelto por GET /api/v1/personas — Persona + el puesto de su ocupación
@@ -129,7 +124,6 @@ export interface PersonaListItem extends Persona {
   // S21-5: ya no es columna de personas — el backend la deriva en runtime del
   // cargo vigente (catálogo, con fallback al snapshot legacy).
   especialidadPrincipal: string | null
-  especialidadCph: string | null
 }
 
 // Devuelto por GET /api/v1/puestos y GET /api/v1/cargos/puestos — S20-7:
@@ -2371,13 +2365,6 @@ export interface RenovarPeriodoRequest {
   docRespaldo: string // acto administrativo que respalda la renovación
 }
 
-// POST /api/v1/comisiones — registrar una comisión sobre una ocupación activa
-export interface ComisionInput {
-  ocupacionId: string
-  comision: string // motivo / descripción
-  repaComision: string // repartición / hospital de destino
-  crComentario?: string
-}
 
 // ─── Jornada de sorteos CPH ─────────────────────────────────────────────────
 

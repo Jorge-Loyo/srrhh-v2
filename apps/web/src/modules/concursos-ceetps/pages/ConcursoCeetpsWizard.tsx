@@ -629,7 +629,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           apellidoNombre: string
           cuil: string
           numeroDoc?: string | null
-          especialidadCph?: string | null
+          especialidadPrincipal?: string | null
         }[]
       }>('/api/v1/personas', { params: { search: cand.cuil, limit: 5 } })
       const cuilNorm = cand.cuil.replace(/\D/g, '')
@@ -643,7 +643,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
       }
       setDesignarPersonaId(match.id)
       setDesignarPersonaNombre(match.apellidoNombre)
-      setDesignarPersonaEspCph(match.especialidadCph ?? null)
+      setDesignarPersonaEspCph(match.especialidadPrincipal ?? null)
       setDesignarSearch(match.apellidoNombre)
       setDesignarIdSialRol('')
       setDesignarInscriptoId(cand.id)
@@ -687,7 +687,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           apellidoNombre: string
           cuil: string
           numeroDoc?: string | null
-          especialidadCph?: string | null
+          especialidadPrincipal?: string | null
         }[]
       }>('/api/v1/personas', { params: { search: designarSearch.trim(), limit: 10 } })
       return res.data.data
@@ -708,7 +708,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           apellidoNombre: string
           cuil: string
           numeroDoc?: string | null
-          especialidadCph?: string | null
+          especialidadPrincipal?: string | null
         }[]
       }>('/api/v1/personas', { params: { search: manualCuilNorm, limit: 5 } })
       return res.data.data.find((p) => p.cuil.replace(/\D/g, '') === manualCuilNorm) ?? null
@@ -1373,7 +1373,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                               onClick={() => {
                                 setDesignarPersonaId(p.id)
                                 setDesignarPersonaNombre(p.apellidoNombre)
-                                setDesignarPersonaEspCph(p.especialidadCph ?? null)
+                                setDesignarPersonaEspCph(p.especialidadPrincipal ?? null)
                                 setDesignarSearch(p.apellidoNombre)
                               }}
                               className={`w-full text-left px-3 py-2.5 text-sm hover:bg-gray-50 flex items-center gap-3 ${
@@ -1390,9 +1390,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                                 <span className="text-xs text-gray-400">
                                   DNI {p.numeroDoc ?? '—'}
                                 </span>
-                                {p.especialidadCph && (
+                                {p.especialidadPrincipal && (
                                   <span className="col-span-2 text-xs text-gray-500 truncate">
-                                    🩺 {p.especialidadCph}
+                                    🩺 {p.especialidadPrincipal}
                                   </span>
                                 )}
                               </span>

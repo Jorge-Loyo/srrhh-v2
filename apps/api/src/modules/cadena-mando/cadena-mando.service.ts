@@ -1,5 +1,10 @@
+// Cadena de mando desde dim_*: la jerarquía sale de dim_organigrama y quién
+// conduce cada nodo, de la lógica de conducción del organigrama
+// (conduccion.dim.ts: dim_puestos + dim_actividad_hechos + dim_personas).
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { listarConductoresDim, type ConductorDim } from '../organigrama/conduccion.dim.js'
+import { rangoConduccion } from '../organigrama/organigrama.rango.js'
 
 export interface NodoCadena {
   nivel: number
@@ -11,96 +16,90 @@ export interface NodoCadena {
   codigoCargo: string | null
 }
 
-export async function getCadenaMandoService(
-  params: { personaId: string } | { codigoRepa: string }
-): Promise<NodoCadena[]> {
-  let codigoRepa: string
+const esActivo = (c: ConductorDim) => (c.situacionRevista ?? '').trim().toLowerCase() === 'activo'
 
-  if ('personaId' in params) {
-    const ocup = await prisma.ocupacion.findFirst({
-      where: { personaId: params.personaId, hasta: null },
-      select: { cargo: { select: { codigoRepa: true } } },
-      orderBy: { createdAt: 'desc' },
-    })
-    if (!ocup?.cargo.codigoRepa) {
-      throw AppError.notFound('La persona no tiene ocupación activa con repartición asignada')
+/** El conductor de un nodo es el activo de menor rango (la autoridad, no una jefatura subordinada). */
+export function elegirConductor(candidatos: ConductorDim[]): ConductorDim | null {
+  let mejor: ConductorDim | null = null
+  let mejorRango = Infinity
+  for (const c of candidatos) {
+    if (!esActivo(c)) continue
+    const rango = rangoConduccion(c.codigoRegistro ?? undefined, c.jcat, c.escalafon, c.codigoCargo)
+    if (rango < mejorRango) {
+      mejor = c
+      mejorRango = rango
     }
-    codigoRepa = ocup.cargo.codigoRepa
-  } else {
-    codigoRepa = params.codigoRepa
   }
+  return mejor
+}
+
+/** Nodo donde está la persona: su puesto vigente (activo primero, luego el más reciente) con repartición. */
+async function codigoReparticionDeCuil(cuil: string): Promise<string> {
+  const hechos = await prisma.dimActividadHechos.findMany({
+    where: { cuil, fechaHasta: null },
+    select: { idSialRol: true },
+  })
+  const puestos = hechos.length
+    ? await prisma.dimPuestos.findMany({
+        where: { idSialRol: { in: hechos.map((h) => h.idSialRol) }, codRep: { not: null } },
+        select: { codRep: true, situacionRevista: true, puestoDesde: true, puestoHasta: true },
+      })
+    : []
+  const hoy = new Date()
+  const vigentes = puestos.filter((p) => !p.puestoHasta || p.puestoHasta > hoy)
+  const orden = (a: (typeof puestos)[number], b: (typeof puestos)[number]) => {
+    const act = Number((b.situacionRevista ?? '').toLowerCase() === 'activo') - Number((a.situacionRevista ?? '').toLowerCase() === 'activo')
+    return act || (b.puestoDesde?.getTime() ?? 0) - (a.puestoDesde?.getTime() ?? 0)
+  }
+  const elegido = [...vigentes].sort(orden)[0]
+  if (!elegido?.codRep) {
+    throw AppError.notFound('La persona no tiene puesto vigente con repartición asignada')
+  }
+  return elegido.codRep
+}
+
+export async function getCadenaMandoService(
+  params: { personaId: string } | { codigoRepa: string },
+): Promise<NodoCadena[]> {
+  // personaId es el CUIL (la clave de la persona en dim_personas).
+  const codigoRepa = 'personaId' in params ? await codigoReparticionDeCuil(params.personaId) : params.codigoRepa
 
   const nodoInicial = await prisma.dimOrganigrama.findUnique({ where: { codigoReparticion: codigoRepa } })
   if (!nodoInicial) throw AppError.notFound(`No se encontró nodo de organigrama para repartición: ${codigoRepa}`)
 
-  const rows = await prisma.$queryRaw<Array<{
+  const nodos = await prisma.$queryRaw<Array<{
     nivel: number
     codigo_reparticion: string
     desc_rep: string | null
     tipo: string
-    conductor: string | null
-    cargo_literal: string | null
-    codigo_cargo: string | null
   }>>`
     WITH RECURSIVE cadena AS (
       SELECT codigo_reparticion, desc_rep, tipo, padre, 0 AS nivel
       FROM dim_organigrama
       WHERE codigo_reparticion = ${codigoRepa}
-
       UNION ALL
-
       SELECT o.codigo_reparticion, o.desc_rep, o.tipo, o.padre, c.nivel + 1
       FROM dim_organigrama o
       JOIN cadena c ON c.padre = o.codigo_reparticion
-      WHERE c.padre IS NOT NULL AND c.padre != ''
+      WHERE c.padre IS NOT NULL AND c.padre != '' AND c.nivel < 30
     )
-    SELECT
-      cadena.nivel,
-      cadena.codigo_reparticion,
-      cadena.desc_rep,
-      cadena.tipo,
-      p.apellido_nombre   AS conductor,
-      c2.literal_puesto   AS cargo_literal,
-      c2.codigo           AS codigo_cargo
-    FROM cadena
-    LEFT JOIN LATERAL (
-      SELECT c2.id, c2.literal_puesto, c2.codigo, c2.codigo_repa
-      FROM cargos c2
-      -- Join opcional al código de registro: la Carrera Gerencial (gerente/
-      -- subgerente operativo) NO tiene código de registro ni JCAT pero es
-      -- conducción (ocupa los nodos GO/SGO) — se identifica por escalafón.
-      LEFT JOIN codigos_registro cr ON cr.id = c2.codigo_registro_id
-      LEFT JOIN escalafones e2 ON e2.id = c2.escalafon_id
-      JOIN ocupaciones o2 ON o2.cargo_id = c2.id
-        AND o2.hasta IS NULL
-        -- S22-2/S22-3 (Dotaneitor): normalización a minúscula sin tilde. La BD
-        -- puede tener el valor mezclado durante la migración (padrones viejos
-        -- 'Activo' / nuevos 'activo'), así que se compara case-insensitive para
-        -- no perderse ninguno.
-        AND lower(o2.situacion_revista) = 'activo'
-        AND (
-          cr.codigo IN ('25','60')
-          OR (cr.codigo IN ('37','83','85','87')
-              AND o2.codigo_jefaturas IS NOT NULL AND o2.codigo_jefaturas != '' AND o2.codigo_jefaturas != '0')
-          OR e2.nombre ILIKE '%gerencial%'
-        )
-      WHERE c2.codigo_repa = cadena.codigo_reparticion
-        AND c2.deleted_at IS NULL
-      ORDER BY cr.codigo ASC NULLS LAST
-      LIMIT 1
-    ) c2 ON true
-    LEFT JOIN ocupaciones o2 ON o2.cargo_id = c2.id AND o2.hasta IS NULL
-    LEFT JOIN personas p ON p.id = o2.persona_id
-    ORDER BY cadena.nivel
+    SELECT nivel, codigo_reparticion, desc_rep, tipo FROM cadena ORDER BY nivel
   `
 
-  return rows.map((r) => ({
-    nivel: Number(r.nivel),
-    codigoReparticion: r.codigo_reparticion,
-    descRep: r.desc_rep,
-    tipo: r.tipo,
-    conductor: r.conductor,
-    cargoLiteral: r.cargo_literal,
-    codigoCargo: r.codigo_cargo,
-  }))
+  const conductores = await listarConductoresDim(nodos.map((n) => n.codigo_reparticion))
+  const porNodo = new Map<string, ConductorDim[]>()
+  for (const c of conductores) porNodo.set(c.codRep, [...(porNodo.get(c.codRep) ?? []), c])
+
+  return nodos.map((n) => {
+    const c = elegirConductor(porNodo.get(n.codigo_reparticion) ?? [])
+    return {
+      nivel: Number(n.nivel),
+      codigoReparticion: n.codigo_reparticion,
+      descRep: n.desc_rep,
+      tipo: n.tipo,
+      conductor: c?.nombre ?? null,
+      cargoLiteral: c?.literalPuesto ?? null,
+      codigoCargo: c?.codigoCargo ?? null,
+    }
+  })
 }
