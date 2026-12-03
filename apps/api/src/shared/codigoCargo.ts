@@ -290,6 +290,8 @@ export const PREFIJOS_CONDUCCION = new Set([
   'TEC-J-POF', 'TEC-J-POU', 'EG-D', 'EG-G', 'RG-CG', 'AS-MIN', 'AS-SS', 'AS-DG', 'AS-DGA',
 ])
 
+/** Carreras (código de registro) cuyos cargos son siempre de conducción/estructura. */
+export const CR_SIEMPRE_CONDUCCION: readonly string[] = ['25', '60']
 // Prueba el prefijo del código de más largo a más corto (ej. "CPH-J-POF-000015"
 // prueba "CPH-J-POF", "CPH-J", "CPH"). Ignora el `R-` / `TTR-` adelante de los remplazantes
 // y el `-R` / `-TTR` sufijo histórico.

@@ -10,7 +10,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
-import { esConduccionPorPrefijo } from '../../shared/codigoCargo.js'
+import { esConduccionPorPrefijo, CR_SIEMPRE_CONDUCCION } from '../../shared/codigoCargo.js'
 import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../../shared/crCph.js'
 import { perfilEspecialidadPou } from '../pou/pou.service.js'
 import { crearDimConcursosParaCargosTx, resolverTipoCargoEspecialidad } from '../dim-incidencias/dim-incidencias.service.js'
@@ -23,7 +23,6 @@ type Db = Prisma.TransactionClient | typeof prisma
 // reglas.md §3: concurso abierto = estado no_iniciado / autorizado / activo / suspendido.
 const ESTADOS_CONCURSO_ABIERTO = ['no_iniciado', 'autorizado', 'activo', 'suspendido'] as const
 // reglas.md §5: CR siempre de conducción (mismo criterio que conduccion.dim.ts).
-const CR_SIEMPRE_CONDUCCION = ['25', '60']
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const cargoOrigenSelect = {

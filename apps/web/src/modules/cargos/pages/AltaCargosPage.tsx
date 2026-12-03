@@ -147,8 +147,8 @@ interface ItemPendiente {
 }
 
 // Marcador que acompaña al cargo POU origen en `observaciones`.
-function marcadorCargoPou(item: Pick<ItemPendiente, 'cargoOrigenId' | 'cargoOrigenCodigo' | 'operacionPou'>): string {
-  return `${item.operacionPou ? `pou_${item.operacionPou}` : 'pou_a_pof'}:${item.cargoOrigenCodigo ?? item.cargoOrigenId}`
+function marcadorCargoPou(item: Pick<ItemPendiente, 'cargoOrigenCodigo' | 'operacionPou'>): string {
+  return `${item.operacionPou ? `pou_${item.operacionPou}` : 'pou_a_pof'}:${item.cargoOrigenCodigo}`
 }
 
 // ── Selector de etiqueta ─────────────────────────────────────────────────────
@@ -691,6 +691,40 @@ interface CargoPou {
   estado?: string
 }
 
+// Fila de GET /api/v1/dim-incidencias/cargos (universo pou/estructura). El código de dim_cargos es la
+// única clave de origen; ocupado/vacante sale de la actividad abierta y, sin ella, del sub_estado.
+interface FilaCargoDimOperacion {
+  codigoCargo: string
+  efector: string | null
+  puesto: string | null
+  especialidad: string | null
+  subEstado: string | null
+  estado: string | null
+  hospitalId?: string | null
+  escalafonId?: string | null
+  escalafon?: string | null
+  puestoCargoId?: string | null
+  ocupante: { vigente: boolean; apellidoNombre: string | null } | null
+}
+function cargoPouDesdeDim(r: FilaCargoDimOperacion): CargoPou {
+  const sub = (r.subEstado ?? '').toLowerCase()
+  const ocupado = r.ocupante ? r.ocupante.vigente : sub === 'ocupado'
+  return {
+    id: r.codigoCargo,
+    codigo: r.codigoCargo,
+    hospitalId: r.hospitalId ?? '',
+    hospital: r.efector ? { sigla: r.efector } : null,
+    escalafonId: r.escalafonId ?? null,
+    escalafon: r.escalafon ? { nombre: r.escalafon } : null,
+    puestoCargoId: r.puestoCargoId ?? null,
+    literalPuesto: r.puesto,
+    especialidad: r.especialidad,
+    ocupado,
+    personaOcupante: ocupado && r.ocupante?.apellidoNombre ? { apellidoNombre: r.ocupante.apellidoNombre } : null,
+    subEstado: ocupado ? 'ocupado' : sub === 'concurso' ? 'concurso' : 'vacante',
+    estado: r.estado ?? undefined,
+  }
+}
 // ── Modal de búsqueda de cargos POU vigentes ─────────────────────────────────
 function ModalBuscarCargoPou({ onSeleccionar, onCerrar, yaSeleccionados, soloVacantes = false }: {
   onSeleccionar: (c: CargoPou) => void
@@ -709,13 +743,13 @@ function ModalBuscarCargoPou({ onSeleccionar, onCerrar, yaSeleccionados, soloVac
     enabled: activo,
     placeholderData: (prev: CargoPou[] | undefined) => prev,
     queryFn: async () => {
-      const params: Record<string, string> = { limit: '50', estado: 'vigente' }
-      params.unificadorPuesto = 'POU'
-      if (soloVacantes) params.subEstado = 'vacante'
-      if (hospitalId) params.hospitalId = hospitalId
+      const params: Record<string, string> = { limit: '50', estado: 'vigente', universo: 'pou' }
+      if (soloVacantes) params.soloVacantes = 'true'
+      const sigla = hospitales.find((h) => h.id === hospitalId)?.sigla
+      if (sigla) params.efector = sigla
       if (busqueda.length >= 2) params.search = busqueda
-      const res = await apiClient.get<{ data: CargoPou[] }>('/api/v1/cargos', { params })
-      return res.data.data
+      const res = await apiClient.get<{ rows: FilaCargoDimOperacion[] }>('/api/v1/dim-incidencias/cargos', { params })
+      return res.data.rows.map(cargoPouDesdeDim)
     },
   })
 
@@ -989,11 +1023,12 @@ function ModalBuscarCargoEstructura({ onSeleccionar, onCerrar }: {
     enabled: activo,
     placeholderData: (prev: CargoPou[] | undefined) => prev,
     queryFn: async () => {
-      const params: Record<string, string> = { limit: '50', estado: 'vigente', unificadorPuesto: 'Estructura' }
-      if (hospitalId) params.hospitalId = hospitalId
+      const params: Record<string, string> = { limit: '50', estado: 'vigente', universo: 'estructura' }
+      const sigla = hospitales.find((h) => h.id === hospitalId)?.sigla
+      if (sigla) params.efector = sigla
       if (busqueda.length >= 2) params.search = busqueda
-      const res = await apiClient.get<{ data: CargoPou[] }>('/api/v1/cargos', { params })
-      return res.data.data
+      const res = await apiClient.get<{ rows: FilaCargoDimOperacion[] }>('/api/v1/dim-incidencias/cargos', { params })
+      return res.data.rows.map(cargoPouDesdeDim)
     },
   })
 
@@ -2336,7 +2371,7 @@ export function AltaCargosPage() {
           etiqueta:         item.etiqueta || undefined,
           // nodoOrgPath viaja en observaciones para el PDF; cargoOrigenId para POU a POF / editar_estructura
           observaciones: item.tipo === 'editar_estructura' && item.nodoOrgPath && item.cargoOrigenId
-            ? `nodo:${item.nodoOrgSigla}|${item.nodoOrgId}|${item.nodoOrgPath}|origen:${item.cargoOrigenCodigo ?? item.cargoOrigenId}`
+            ? `nodo:${item.nodoOrgSigla}|${item.nodoOrgId}|${item.nodoOrgPath}|origen:${item.cargoOrigenCodigo}`
             : item.nodoOrgPath
             ? `nodo:${item.nodoOrgSigla}|${item.nodoOrgId}|${item.nodoOrgPath}`
             : item.cargoOrigenId

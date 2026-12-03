@@ -1,4 +1,5 @@
 import { Prisma, type DimEstadoConcurso, type TipoConcurso } from '@prisma/client'
+import { PREFIJOS_CONDUCCION, CR_SIEMPRE_CONDUCCION } from '../../shared/codigoCargo.js'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { registrarRetencionTx } from '../retenciones/retenciones.service.js'
@@ -858,6 +859,10 @@ export async function listDimCargosService(q: DimCargosQuery) {
     and.push({ estado: { in: [DIM_CARGO_ESTADO.VIGENTE, DIM_CARGO_ESTADO.EN_VALIDACION] } })
   }
   if (q.soloVacantes) and.push({ subEstado: { equals: 'vacante', mode: 'insensitive' } })
+  if (q.universo === 'pou') and.push({ modalidad: 'POU' })
+  if (q.universo === 'estructura') {
+    and.push({ OR: [...[...PREFIJOS_CONDUCCION].map((p) => ({ codigoCargo: { startsWith: `${p}-` } })), { codigoRegistro: { in: [...CR_SIEMPRE_CONDUCCION] } }] })
+  }
   if (q.puesto)       and.push({ dimTipoCargo: { nombre: { equals: q.puesto, mode: 'insensitive' } } })
   if (q.especialidad) and.push({ dimEspecialidad: { nombre: { equals: q.especialidad, mode: 'insensitive' } } })
   if (q.search)           and.push({ codigoCargo: { in: await codigosPorTexto(q.search, f) } })
@@ -917,5 +922,36 @@ export async function listDimCargosService(q: DimCargosQuery) {
     subEstado:      c.subEstado,
     ocupante:       ocupantePorCargo.get(c.codigoCargo) ?? null,
   }))
-  return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+  if (!q.universo) return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+  // D2: el wizard arma la solicitud con ids de catálogo (hospital, escalafón, puesto); se resuelven
+  // desde los datos del propio cargo dim (sigla del efector, código de registro y nombre del puesto).
+  const [hospitales, crs] = await Promise.all([
+    prisma.hospital.findMany({ where: { sigla: { in: [...new Set(rows.map((r) => r.efector).filter((e): e is string => !!e))] } }, select: { id: true, sigla: true } }),
+    prisma.codigoRegistro.findMany({
+      where: { codigo: { in: [...new Set(rows.map((r) => r.codigoRegistro).filter((c): c is string => !!c))] } },
+      select: { codigo: true, escalafonId: true, escalafon: { select: { nombre: true } } },
+    }),
+  ])
+  const puestos = crs.length
+    ? await prisma.puestoCargo.findMany({
+        where: { escalafonId: { in: crs.map((c) => c.escalafonId) } },
+        select: { id: true, escalafonId: true, nombre: true, modalidad: true },
+      })
+    : []
+  const hospitalPorSigla = new Map(hospitales.map((h) => [h.sigla.toUpperCase(), h.id]))
+  const crPorCodigo = new Map(crs.map((c) => [c.codigo, c]))
+  const norm = (t: string | null) => (t ?? '').trim().toLowerCase()
+  const enriquecidas = rows.map((r) => {
+    const cr = r.codigoRegistro ? crPorCodigo.get(r.codigoRegistro) : undefined
+    const candidatos = cr ? puestos.filter((p) => p.escalafonId === cr.escalafonId && norm(p.nombre) === norm(r.puesto)) : []
+    const puesto = (q.universo === 'pou' ? candidatos.find((p) => p.modalidad === 'pou') : undefined) ?? candidatos[0]
+    return {
+      ...r,
+      hospitalId: r.efector ? hospitalPorSigla.get(r.efector.toUpperCase()) ?? null : null,
+      escalafonId: cr?.escalafonId ?? null,
+      escalafon: cr?.escalafon.nombre ?? null,
+      puestoCargoId: puesto?.id ?? null,
+    }
+  })
+  return { rows: enriquecidas, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }

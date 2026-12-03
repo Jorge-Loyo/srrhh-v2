@@ -66,6 +66,8 @@ export const dimCargosQuerySchema = z.object({
   especialidad:     z.string().trim().min(1).optional(),
   situacionRevista: z.string().trim().min(1).optional(),
   soloVacantes:     z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  /** D2: selector de operaciones sobre cargos existentes. 'pou' = modalidad POU; 'estructura' = conducción. */
+  universo:         z.enum(['pou', 'estructura']).optional(),
 })
 export type DimCargosQuery = z.infer<typeof dimCargosQuerySchema>
 
