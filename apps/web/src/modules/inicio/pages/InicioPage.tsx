@@ -87,7 +87,8 @@ export function InicioPage() {
     return itemsBuscables.filter(
       (item) =>
         item.nombre.toLowerCase().includes(terminoNormalizado) ||
-        item.acceso.toLowerCase().includes(terminoNormalizado)
+        item.acceso.toLowerCase().includes(terminoNormalizado) ||
+        (item.palabrasClave ?? []).some((p) => p.toLowerCase().includes(terminoNormalizado))
     )
   }, [buscando, terminoNormalizado, itemsBuscables])
 

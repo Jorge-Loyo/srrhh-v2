@@ -6,6 +6,8 @@ export interface HubItem {
   nombre: string
   url: string
   acceso: string
+  /** Términos extra para el buscador (no se muestran). Ej: apodos del responsable. */
+  palabrasClave?: string[]
 }
 
 export interface HubCategoria {
@@ -75,8 +77,20 @@ export const HUB_ENLACES: HubCategoria[] = [
   {
     titulo: 'PROYECTOS Y DESARROLLOS',
     items: [
+      {
+        nombre: 'SCRAP MAPEO',
+        url: 'https://sade-seguimiento.onrender.com/',
+        acceso: 'SGO Planeamiento y Gestión de Datos e Indicadores de RRHH',
+        palabrasClave: ['tomi', 'lucho', 'luciano', 'datos', 'planeamiento', 'seguimiento'],
+      },
+      {
+        nombre: 'PIDIEF',
+        url: 'https://drive.google.com/file/d/10aUXlC9e67f8x2RcKvfL0S-cvFyn6K6S/view?usp=sharing',
+        acceso: 'SGO Planeamiento y Gestión de Datos e Indicadores de RRHH',
+        palabrasClave: ['tomi', 'lucho', 'luciano', 'datos', 'planeamiento', 'seguimiento', 'pdf'],
+      },
+      { nombre: 'PLATAFORMA OBRAS', url: 'https://obras-neon-five.vercel.app/', acceso: 'Equipo Datos GOPLYCO' },
       { nombre: 'GITLAB', url: 'https://repositorio-asi.buenosaires.gob.ar/users/sign_in', acceso: 'Equipo Datos GOPLYCO' },
-      { nombre: 'Plataforma Obras', url: 'https://obras-neon-five.vercel.app/', acceso: 'Equipo Datos GOPLYCO' },
     ],
   },
   {
