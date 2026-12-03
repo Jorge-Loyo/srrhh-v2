@@ -8,9 +8,13 @@
  *   DATABASE_URL=... npx tsx scripts/renumerar-msgc.ts --apply    # escribe (previo OK de Jorge)
  *
  * Dry-run: transacción READ ONLY; deja informe (md + CSV + Excel M4 de proyección) en .agents/backups/.
- * --apply: respaldo CSV de las filas afectadas, UNA transacción para todo el cambio (el estado intermedio
- *   rompería la unicidad de ocupantes y los atributos se copian desde la foto previa), UPDATE por tandas
- *   dentro de esa transacción, controles al final con rollback si alguno falla, y Excel M4 final.
+ * --apply: bloqueo de escritura sobre las tablas afectadas, respaldo CSV (con hora) de las filas afectadas,
+ *   UNA transacción para todo el cambio (el estado intermedio rompería la unicidad de ocupantes; todo se
+ *   calcula sobre la foto previa), UPDATE por tandas dentro de esa transacción, controles al final con
+ *   rollback si alguno falla, y Excel M4 final. Se detiene antes de escribir si quedan ocupantes duplicados,
+ *   retención sin receptor, o los CEETPS ENF exentos no son exactamente 37.
+ * Qué sigue al ocupante: retención (periodo_hasta incluido), efector/carrera del puesto y repartición;
+ *   ver renumerar-msgc.plan.ts.
  * Idempotente: el plan se recalcula contra el estado actual; si ya está renumerado no hay nada que cambiar.
  */
 import { createRequire } from 'node:module'
@@ -18,7 +22,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Prisma, PrismaClient } from '@prisma/client'
 import {
-  calcularPlan, aplicarEnMemoria, controlar, esAbierta, COLS_CARGO, TIPOS,
+  calcularPlan, aplicarEnMemoria, controlar, esAbierta, COLS_CARGO, TIPOS, CEETPS_ENF_CONOCIDOS,
   type Estado, type Plan, type CargoRow, type Control,
 } from './renumerar-msgc.plan.js'
 
@@ -28,6 +32,8 @@ const apply = process.argv.includes('--apply')
 const prisma = new PrismaClient()
 const DIR = fileURLToPath(new URL('../../../.agents/backups/', import.meta.url))
 const FECHA = new Date().toISOString().slice(0, 10)
+/** Respaldos y salidas del --apply llevan hora para no pisarse dentro del mismo día. */
+const STAMP = new Date().toISOString().slice(0, 19).replace(/:/g, '')
 const TANDA = 3000
 const FILE_16 = '2026-12-03_fix_codigos_conflictos_para_revisar.csv'
 
@@ -42,28 +48,31 @@ interface Extras {
 }
 async function cargar(tx: Tx): Promise<{ e: Estado; x: Extras }> {
   const q = <T = any>(sql: string) => tx.$queryRawUnsafe<T[]>(sql)
-  const [acts, cargos, concs, mapeo, rep, etq, inc, tra, pue, per] = await Promise.all([
+  const [acts, cargos, concs, mapeo, rep, etq, inc, tra, pue, per, esp] = await Promise.all([
     q('select id, id_sial_rol, cuil, codigo_cargo, fecha_desde, fecha_hasta from dim_actividad_hechos'),
     q('select * from dim_cargos'),
     q(`select c.id::text id, c.tipo::text tipo, c.estado::text estado, c.codigo_cargo, c.id_sial_rol_baja,
-         exists (select 1 from dim_concurso_ceetps e where e.concurso_id = c.id) ceetps from dim_concurso c`),
+         exists (select 1 from dim_concurso_ceetps e where e.concurso_id = c.id) ceetps,
+         c.efector, c.codigo_registro, c.tipo_cargo_id, c.especialidad_id from dim_concurso c`),
     q(`select id_sial_rol, array_agg(distinct codigo_cargo order by codigo_cargo) cods from dim_mapeo_cargo
          where fuente = 'nominal' and id_sial_rol is not null group by 1`),
     q('select codigo_cargo, codigo_reparticion from dim_cargos_reparticion'),
     q('select codigo_cargo, count(*) n from dim_etiquetas_cargo group by 1'),
     q('select codigo_cargo, count(*) n from dim_incidencias where codigo_cargo is not null group by 1'),
     q('select codigo_cargo, count(*) n from dim_transferencias_declaradas where codigo_cargo is not null group by 1'),
-    q('select id_sial_rol, literal_puesto, efector, codigo_registro, situacion_revista, puesto_hasta, bajas_exist from dim_puestos'),
+    q('select id_sial_rol, literal_puesto, efector, codigo_registro, situacion_revista, puesto_hasta, bajas_exist, especialidad from dim_puestos'),
     q('select cuil, apellido_nombre from dim_personas'),
+    q('select id, nombre from dim_especialidades'),
   ])
   const cont = (r: any[]) => new Map<string, number>(r.map((f) => [f.codigo_cargo as string, num(f.n)]))
   const e: Estado = {
     actividades: acts.map((a) => ({ id: a.id, idSialRol: a.id_sial_rol, cuil: a.cuil, codigo: a.codigo_cargo || null, desde: ymd(a.fecha_desde), hasta: ymd(a.fecha_hasta) })),
     cargos: cargos as CargoRow[],
-    concursos: concs.map((c) => ({ id: c.id, tipo: c.tipo, estado: c.estado, codigo: c.codigo_cargo || null, idSialRolBaja: c.id_sial_rol_baja, ceetps: c.ceetps })),
+    concursos: concs.map((c) => ({ id: c.id, tipo: c.tipo, estado: c.estado, codigo: c.codigo_cargo || null, idSialRolBaja: c.id_sial_rol_baja, ceetps: c.ceetps, efector: c.efector, registro: c.codigo_registro, tipoCargoId: c.tipo_cargo_id, especialidadId: c.especialidad_id })),
     mapeo: new Map(mapeo.map((m) => [m.id_sial_rol as string, m.cods as string[]])),
     reparticion: new Map(rep.map((r) => [r.codigo_cargo as string, r.codigo_reparticion as string])),
-    puestos: new Map(pue.map((p) => [p.id_sial_rol as string, { efector: p.efector as string | null, registro: p.codigo_registro as string | null }])),
+    puestos: new Map(pue.map((p) => [p.id_sial_rol as string, { efector: p.efector as string | null, registro: p.codigo_registro as string | null, especialidad: p.especialidad as string | null }])),
+    especialidades: new Map(esp.map((r) => [num(r.id), r.nombre as string])),
     etiquetasPorCargo: cont(etq), incidenciasPorCodigo: cont(inc), transferenciasPorCodigo: cont(tra),
   }
   const x: Extras = {
@@ -182,8 +191,9 @@ function informe(e: Estado, x: Extras, p: Plan, ctrl: Control[], m4Antes: FilaM4
       return [r.id_sial_rol, r.cod_mapeo, r.cod_sistema, ab ? (esAbierta(ab.a) ? 'sí' : 'no') : '-', ab ? `${ab.decision}${ab.motivo ? ': ' + ab.motivo : ''}` : 'sin actividad']
     })), '')
   }
+  L.push(`Cargos con dos ocupantes abiertos tras el plan: ${p.duplicadosAbiertosResiduales.size} (el --apply se detiene si es > 0).`, '')
   if (p.duplicadosAbiertosResiduales.size)
-    L.push(`Cargos con dos ocupantes abiertos que quedan tras el plan (ya estaban así): ${p.duplicadosAbiertosResiduales.size}. ` +
+    L.push(`Detalle: ` +
       [...p.duplicadosAbiertosResiduales.keys()].slice(0, 20).join(', '), '')
 
   L.push('## 3. Doble cargo (id_sial_rol con dos códigos en el mapeo)', '')
@@ -214,26 +224,33 @@ function informe(e: Estado, x: Extras, p: Plan, ctrl: Control[], m4Antes: FilaM4
     sub.set(k, (sub.get(k) ?? 0) + 1)
   }
   L.push(tabla(['sub_estado', 'cargos'], [...sub].map(([k, v]) => [k, n(v)])), '')
-  L.push(`Los atributos del puesto (efector, carrera, tipo, especialidad) NO se copian entre cargos: la fila de cada código del mapeo ya describe al ocupante del mapeo (ver verificación abajo). Cambian solo sub_estado (Ocupado/Vacante según ocupante abierto), modalidad y, en doble cargo CEETPS, estado.`, '')
-  L.push(`Cargos cuyo efector o carrera no coincide con dim_puestos del nuevo ocupante (para revisar): ${n(p.incoherentes.length)}`, '')
+  const md = p.medicion
+  L.push('Qué sigue al ocupante cuando pasa del cargo X (código viejo) al cargo N (código del mapeo):', '', tabla(['concepto', 'cargos'], [
+    ['cargos N que reciben un ocupante (sin doble cargo)', n(md.entran)],
+    ['  con fila X en dim_cargos', n(md.conOrigen)],
+    ['  retención de N ya igual a la de X (sin cambio)', n(md.retencionIgual)],
+    ['  retención de X copiada a N (periodo_hasta incluido)', n(md.retencionMovida)],
+    ['  sin fila X (código de carrera, nulo o inexistente): N conserva su retención', n(md.retencionSinOrigen)],
+    ['efector de N alineado con dim_puestos del ocupante', n(md.efectorCopiado)],
+    ['codigo_registro de N alineado con dim_puestos del ocupante', n(md.registroCopiado)],
+    ['tipo_cargo_id de N distinto del de X, ambos con valor (solo medición, no se toca)', n(md.tipoCargoDifiereDeX)],
+    ['especialidad_id de N distinta de la de X, ambas con valor (solo medición, no se toca)', n(md.especialidadDifiereDeX)],
+    ['N sin tipo o especialidad cuando X la tiene (solo medición)', n(md.nSinTipoOEspecialidad)],
+    [`especialidad de N distinta de la del puesto del ocupante (de ${n(md.especialidadPuestoComparadas)} comparadas por nombre; solo medición)`, n(md.especialidadDifierePuesto)],
+    ['repartición de X copiada a N', n(md.reparticionMovida)],
+    ['cargos que quedan vacíos con retención que nadie recibe (el --apply se detiene si > 0)', n(md.retencionPerdida.length)],
+  ]), '')
+  if (md.especialidadDifierePuestoEjemplos.length) L.push('Ejemplos de especialidad distinta del puesto: ' + md.especialidadDifierePuestoEjemplos.join('; '), '')
+  if (md.retencionPerdida.length) L.push('Retención sin receptor: ' + md.retencionPerdida.slice(0, 30).join(', '), '')
+  L.push(`Cargos cuyo efector o carrera de dim_puestos del nuevo ocupante difería del cargo (se alinean con el puesto): ${n(p.incoherentes.length)}`, '')
   if (p.incoherentes.length) L.push(tabla(['cargo', 'ocupante', 'cargo (efector / carrera)', 'puesto (efector / carrera)'], p.incoherentes.slice(0, 30).map((c) => [c.codigo, c.idSialRol, c.cargo, c.puesto])), '')
-  let coincNuevo = 0, coincViejo = 0, total = 0
-  const cargosPor = new Map(e.cargos.map((c) => [c.codigo_cargo, c]))
-  for (const i of items.filter((i) => i.decision === 'renumera' && esAbierta(i.a) && !i.doble)) {
-    const pu = x.puestos.get(i.a.idSialRol)
-    const o = i.a.codigo ? cargosPor.get(i.a.codigo) : undefined
-    if (!pu?.efector || !o) continue
-    total++
-    if (o.efector === pu.efector) coincViejo++
-    if (cargosPor.get(i.nuevo!)?.efector === pu.efector) coincNuevo++
-  }
-  L.push(`Verificación de la fuente de atributos (efector de dim_cargos contra efector de dim_puestos del ocupante, ${n(total)} casos con fuente): la fila del código viejo coincide en ${n(coincViejo)} y la fila del código del mapeo (antes de cualquier cambio) en ${n(coincNuevo)}. Por eso no se copian atributos.`, '')
 
   L.push('## 5. Concursos (dim_concurso.codigo_cargo)', '')
   const rg = (r: string) => p.concursos.filter((c) => c.regla === r).length
   L.push(tabla(['concepto', 'cantidad'], [
     ['concursos cuyo código cambia', n(p.concursos.length)], ['  por la baja (id_sial_rol_baja con código único del mapeo)', n(rg('baja'))],
     ['  por el código viejo (destino único)', n(rg('codigo'))],
+    ['  de esos, con efector/carrera/tipo/especialidad distintos de los del cargo destino (se alinean)', n(p.concursos.filter((c) => c.atributosCambian).length)],
     ['propuestas descartadas (dejarían dos concursos abiertos en el mismo cargo)', n(p.concursosDescartados.length)],
     ['CEETPS ENF duplicados conocidos, sin tocar (cargos / concursos)', `${p.codigosCongelados.size} / ${p.concursosCongelados.size}`],
   ]), '')
@@ -251,7 +268,7 @@ function informe(e: Estado, x: Extras, p: Plan, ctrl: Control[], m4Antes: FilaM4
   const conRef = e.cargos.filter((c) => c.cargo_retenido_codigo || c.cargo_base_codigo).length
   L.push(tabla(['referencia', 'filas existentes', 'filas que cambian'], [
     ['dim_cargos.cargo_retenido_codigo / cargo_base_codigo', n(conRef), n(p.cargos.filter((c) => c.columnas.some((k) => k === 'cargo_retenido_codigo' || k === 'cargo_base_codigo')).length)],
-    ['dim_cargos_reparticion (atada al código, que no cambia de fila: no se mueve)', n(e.reparticion.size), '0'],
+    ['dim_cargos_reparticion (la de X se copia a N si difiere)', n(e.reparticion.size), n(p.reparticion.length)],
     ['dim_incidencias.codigo_cargo', n([...e.incidenciasPorCodigo.values()].reduce((a, b) => a + b, 0)), n(p.incidencias.reduce((a, b) => a + b.n, 0))],
     ['dim_transferencias_declaradas.codigo_cargo', n([...e.transferenciasPorCodigo.values()].reduce((a, b) => a + b, 0)), n(p.transferencias.reduce((a, b) => a + b.n, 0))],
     ['dim_etiquetas_cargo (en cargos tocados)', n([...e.etiquetasPorCargo.values()].reduce((a, b) => a + b, 0)), `${n(p.etiquetasAfectadas)} (el --apply se detiene si es > 0)`],
@@ -318,7 +335,7 @@ const tandas = <T>(a: T[]) => Array.from({ length: Math.ceil(a.length / TANDA) }
 async function respaldar(tx: Tx, tabla: string, where: string, param: unknown[], nombreCsv: string): Promise<number> {
   const filas = await tx.$queryRawUnsafe<Record<string, unknown>[]>(`select * from ${tabla} where ${where}`, param)
   if (!filas.length) return 0
-  escribir(`${FECHA}_renumeracion_msgc_antes_${nombreCsv}.csv`, csv(filas, Object.keys(filas[0]!)))
+  escribir(`${STAMP}_renumeracion_msgc_antes_${nombreCsv}.csv`, csv(filas, Object.keys(filas[0]!)))
   return filas.length
 }
 
@@ -326,8 +343,13 @@ async function aplicar() {
   const informeLineas: string[] = []
   const salida = await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '300s'")
+    // las lecturas siguen; una carga concurrente espera, así el plan no queda viejo
+    await tx.$executeRawUnsafe('LOCK TABLE dim_actividad_hechos, dim_cargos, dim_concurso, dim_cargos_reparticion, dim_incidencias, dim_transferencias_declaradas IN SHARE ROW EXCLUSIVE MODE')
     const { e, x } = await cargar(tx)
     const p = calcularPlan(e)
+    if (p.duplicadosAbiertosResiduales.size > 0) throw new Error(`Quedarían ${p.duplicadosAbiertosResiduales.size} cargos con dos ocupantes abiertos (${[...p.duplicadosAbiertosResiduales.keys()].slice(0, 10).join(', ')}): resolver antes de aplicar.`)
+    if (p.codigosCongelados.size !== CEETPS_ENF_CONOCIDOS) throw new Error(`Los CEETPS ENF con concursos duplicados deben ser ${CEETPS_ENF_CONOCIDOS} y son ${p.codigosCongelados.size}.`)
+    if (p.medicion.retencionPerdida.length > 0) throw new Error(`Hay ${p.medicion.retencionPerdida.length} cargos que quedan vacíos con retención que nadie recibe (${p.medicion.retencionPerdida.slice(0, 10).join(', ')}): resolver antes de aplicar.`)
     const hayCambios = p.moves.size + p.cargos.length + p.concursos.length + p.reparticion.length + p.incidencias.length + p.transferencias.length > 0
     console.log(`  plan: ${p.moves.size} actividades, ${p.cargos.length} cargos, ${p.concursos.length} concursos`)
     if (p.etiquetasAfectadas > 0) throw new Error(`Hay ${p.etiquetasAfectadas} etiquetas en cargos tocados: el script no las mueve. Definir el criterio antes de aplicar.`)
@@ -363,7 +385,10 @@ async function aplicar() {
           ON CONFLICT (codigo_cargo) DO UPDATE SET codigo_reparticion = EXCLUDED.codigo_reparticion, asignado_at = now()`, JSON.stringify(lote))
       let tk = 0
       for (const lote of tandas(p.concursos))
-        tk += await tx.$executeRawUnsafe('UPDATE dim_concurso c SET codigo_cargo = x.despues, updated_at = now() FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, despues text) WHERE c.id = x.id', JSON.stringify(lote))
+        tk += await tx.$executeRawUnsafe(`UPDATE dim_concurso c SET codigo_cargo = x.despues, efector = coalesce(x.efector, c.efector), codigo_registro = coalesce(x.registro, c.codigo_registro),
+          tipo_cargo_id = coalesce(x.tipo_cargo_id, c.tipo_cargo_id), especialidad_id = coalesce(x.especialidad_id, c.especialidad_id), updated_at = now()
+          FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, despues text, efector text, registro text, tipo_cargo_id int, especialidad_id int) WHERE c.id = x.id`,
+          JSON.stringify(lote.map((c) => ({ id: c.id, despues: c.despues, efector: c.efector, registro: c.registro, tipo_cargo_id: c.tipoCargoId, especialidad_id: c.especialidadId }))))
       informeLineas.push(`- concursos actualizados: ${tk}; repartición: ${p.reparticion.length}`)
       for (const [tabla, lista] of [['dim_incidencias', p.incidencias], ['dim_transferencias_declaradas', p.transferencias]] as const)
         if (lista.length) await tx.$executeRawUnsafe(`UPDATE ${tabla} t SET codigo_cargo = x.nuevo, updated_at = now() FROM jsonb_to_recordset($1::jsonb) AS x(viejo text, nuevo text) WHERE t.codigo_cargo = x.viejo`, JSON.stringify(lista))
@@ -373,16 +398,16 @@ async function aplicar() {
     const post = await cargar(tx)
     const ctrl = controlar(post.e, p)
     const replan = calcularPlan(post.e)
-    ctrl.push({ nombre: 'idempotencia: un nuevo plan no tiene cambios', ok: replan.moves.size + replan.cargos.length + replan.concursos.length === 0, detalle: `${replan.moves.size} act., ${replan.cargos.length} cargos, ${replan.concursos.length} concursos` })
+    ctrl.push({ nombre: 'idempotencia: un nuevo plan no tiene cambios', ok: replan.moves.size + replan.cargos.length + replan.concursos.length + replan.reparticion.length === 0, detalle: `${replan.moves.size} act., ${replan.cargos.length} cargos, ${replan.concursos.length} concursos, ${replan.reparticion.length} repartición` })
     for (const c of ctrl) console.log(`  [${c.ok ? 'OK' : 'FALLA'}] ${c.nombre}: ${c.detalle}`)
     if (ctrl.some((c) => !c.ok)) throw new Error('Controles fallidos: se revierte la transacción')
     return { ctrl, post, replan, plan: p }
   }, { timeout: 900_000, maxWait: 60_000 })
 
   const m4 = calcularM4(salida.post.e, salida.post.x, salida.replan)
-  excelM4(`${FECHA}_M4_actividades_sin_cargo.xlsx`, m4, 'Estado real tras la renumeración.')
-  escribir(`${FECHA}_renumeracion_msgc_apply.md`, [
-    `# Renumeración MSGC: --apply (${FECHA})`, '', ...informeLineas, '', '## Controles', '',
+  excelM4(`${STAMP}_M4_actividades_sin_cargo.xlsx`, m4, 'Estado real tras la renumeración.')
+  escribir(`${STAMP}_renumeracion_msgc_apply.md`, [
+    `# Renumeración MSGC: --apply (${STAMP})`, '', ...informeLineas, '', '## Controles', '',
     tabla(['control', 'resultado', 'detalle'], salida.ctrl.map((c) => [c.nombre, c.ok ? 'OK' : 'FALLA', c.detalle])), '',
     `M4: ${m4.length} actividades abiertas sin cargo (${m4.filter((r) => r.vigente).length} vigentes, ${m4.filter((r) => !r.vigente).length} no vigentes).`, '',
   ].join('\n'))
