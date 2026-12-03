@@ -174,6 +174,44 @@ describe('listValidacionRetencionesService (dim)', () => {
   })
 })
 
+// D5: Validación informa de antemano lo que R-01 va a rechazar al confirmar.
+describe('listValidacionRetencionesService — motivo de bloqueo R-01', () => {
+  const mk = (codigoCargo: string, literal: string, esc = 'Profesional') => ({
+    codigoCargo, efector: 'HGAIP', literalPuestoLegacy: literal, estado: 'Vigente', tipoOrigen: null,
+    dimCarrera: { escalafon: esc }, dimTipoCargo: null, dimEfector: null,
+  })
+  const preparar = (cargos: ReturnType<typeof mk>[]) => {
+    dim.$queryRaw.mockResolvedValue([{ cuil: 'A' }])
+    dim.dimActividadHechos.findMany.mockResolvedValue(
+      cargos.map((c, i) => ({ id: i + 1, cuil: 'A', codigoCargo: c.codigoCargo, situacionRevista: 'activo', idSialRol: `R${i}` })),
+    )
+    dim.dimCargos.findMany.mockResolvedValue(cargos)
+    dim.dimPuestos.findMany.mockResolvedValue(cargos.map((_, i) => ({ idSialRol: `R${i}`, descRep: 'REPA', codRep: String(i), jcat: null })))
+  }
+  const motivos = async () => (await svc.listValidacionRetencionesService())[0]!.cargos.map((c) => c.motivoBloqueo)
+
+  it('dos cargos de ejecución: bloquea ambos y nombra el otro', async () => {
+    preparar([mk('C1', 'MEDICO'), mk('C2', 'ENFERMERO')])
+    const [m1, m2] = await motivos()
+    expect(m1).toContain('C2')
+    expect(m2).toContain('C1')
+  })
+
+  it('ejecución + conducción: no bloquea ninguno', async () => {
+    preparar([mk('C1', 'MEDICO'), mk('C2', 'JEFE DE SECCION')])
+    const [ejecucion, conduccion] = await motivos()
+    expect(ejecucion).toBeNull()
+    expect(conduccion).toBeNull()
+  })
+
+  it('cuenta también los cargos que el listado oculta (docente), igual que R-01', async () => {
+    preparar([mk('C1', 'MEDICO'), mk('C2', 'JEFE DE SECCION'), mk('D1', 'PROFESOR', 'Docentes')])
+    const [ejecucion, conduccion] = await motivos()
+    expect(ejecucion).toContain('D1')
+    expect(conduccion).toBeNull()
+  })
+})
+
 describe('listRetenidosService (dim)', () => {
   it('agrupa por persona: retenidos y cargos actuales con vencimiento', async () => {
     dim.$queryRaw.mockResolvedValue([{ cuil: 'A' }])

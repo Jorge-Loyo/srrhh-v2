@@ -3,14 +3,16 @@ import { useCadenaRetencion } from '../hooks/useCadenaRetencion'
 import { CadenaRetencionTree } from './CadenaRetencionTree'
 
 interface Props {
-  codigoCargo: string
+  codigoCargo: string | null | undefined
 }
 
-// Panel autocontenido — mismo patrón que CadenaMandoPanel (cadena-mando/):
-// colapsado por defecto, fetch lazy al abrir.
+// Panel autocontenido, colapsado por defecto. Solo aparece si el cargo forma parte
+// de una cadena (mismo criterio que la ficha del organigrama), por eso consulta al montar.
 export function CadenaRetencionPanel({ codigoCargo }: Props) {
   const [open, setOpen] = useState(false)
-  const { data, isLoading, isError } = useCadenaRetencion(codigoCargo, open)
+  const { data } = useCadenaRetencion(codigoCargo ?? undefined)
+
+  if (!data || data.nodos.length < 2) return null
 
   return (
     <div className="bg-white rounded-lg shadow-sm overflow-hidden">
@@ -25,9 +27,7 @@ export function CadenaRetencionPanel({ codigoCargo }: Props) {
 
       {open && (
         <div className="px-6 py-4">
-          {isLoading && <p className="text-sm text-gray-400">Cargando...</p>}
-          {isError && <p className="text-sm text-danger">No se pudo cargar la cadena de retención.</p>}
-          {data && <CadenaRetencionTree nodos={data.nodos} />}
+          <CadenaRetencionTree nodos={data.nodos} />
         </div>
       )}
     </div>

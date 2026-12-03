@@ -1956,6 +1956,8 @@ export interface PersonaDetail extends Persona {
 // siempre expandidos; `ocupacionActual` es la Ocupacion vigente (hasta IS NULL)
 // con `persona` expandida, o null si el cargo está vacante.
 export interface CargoDetail extends Cargo {
+  // O-31: código del mismo cargo en dim_cargos (el que usa la cadena de retención).
+  codigoCargoDim: string | null
   hospital: Hospital
   escalafon: Escalafon
   codigoRegistro: CodigoRegistro | null
@@ -2299,6 +2301,8 @@ export interface CargoValidacionRetencion {
   hospital: { sigla: string; nombre: string }
   escalafon: { nombre: string }
   situacionRevista: string | null
+  // D5: por qué la regla R-01 rechazaría retener este cargo; null si se puede.
+  motivoBloqueo: string | null
 }
 
 // GET /api/v1/retenciones/validacion — personas con 2+ cargos activos
