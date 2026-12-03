@@ -74,7 +74,6 @@ const AreasProgramaticasPage = lazy(() => import('../modules/areas-programaticas
 const AreaProgramaticaDetailPage = lazy(() => import('../modules/areas-programaticas/pages/AreaProgramaticaDetailPage').then((m) => ({ default: m.AreaProgramaticaDetailPage })))
 const CesacDetailPage = lazy(() => import('../modules/areas-programaticas/pages/CesacDetailPage').then((m) => ({ default: m.CesacDetailPage })))
 const UnidadFijaDetailPage = lazy(() => import('../modules/areas-programaticas/pages/UnidadFijaDetailPage').then((m) => ({ default: m.UnidadFijaDetailPage })))
-const PresentacionPage = lazy(() => import('../modules/presentacion/pages/PresentacionPage').then((m) => ({ default: m.PresentacionPage })))
 const DimIncidenciasPage = lazy(() => import('../modules/dim-incidencias/pages/DimIncidenciasPage').then((m) => ({ default: m.DimIncidenciasPage })))
 const DimConcursosPage = lazy(() => import('../modules/dim-incidencias/pages/DimConcursosPage').then((m) => ({ default: m.DimConcursosPage })))
 const AnalisisCargaPage = lazy(() => import('../modules/dim-incidencias/pages/AnalisisCargaPage').then((m) => ({ default: m.AnalisisCargaPage })))
@@ -328,15 +327,4 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '/login', element: <LoginPage /> },
-  // Página independiente para el nuevo proyecto de front — pública, sin AppShell
-  // ni guard de auth, para tenerla como lienzo en blanco. Al estar fuera del
-  // AppShell necesita su propio <Suspense> para el lazy-load de su chunk.
-  {
-    path: '/presentacion',
-    element: (
-      <Suspense fallback={<SuspenseFallback />}>
-        <PresentacionPage />
-      </Suspense>
-    ),
-  },
 ])

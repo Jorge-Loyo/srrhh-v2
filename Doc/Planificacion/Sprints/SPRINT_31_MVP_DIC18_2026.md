@@ -92,6 +92,28 @@ Actualizado 2026-12-02 (noche): semanas 1 y 2 cerradas; semana 3 cerrada en cód
 
 ---
 
+## Alcance acordado para el 18/12 (3 dic) — manda sobre el resto del documento
+
+Solo el MVP, con `dim_*` de punta a punta. Todo lo demás queda para después, aunque hoy lea legacy (KPIs, Reportes, Dotación, Vinculaciones, alertas).
+
+| Flujo | Incluye | Pendiente de Jorge | Pendiente de Agustín |
+| --- | --- | --- | --- |
+| Carga de datos | Carga Semanal, Actualizadores de concursos, Incidencias MSGC | Fechas (script O-30) | Probar con escritura |
+| Cargos | Alta (POF y Estructura), operaciones de la POU, Alta por Baja, transferencias, retenciones | Operaciones de la POU y alta sobre `dim_*` (en curso) | Probar con escritura; POU cuando avise |
+| Concursos | Wizard CPH y CEETPS sobre `dim_concurso`: abrir con "Ver", designar con CUIL, solapas | Todo el backend (arranca al terminar la POU); estado de los `q-desierto` y `dim-concursosCph.calc.ts` | Parte de pantalla |
+
+**Reglas:** avisar a Jorge antes de cualquier prueba con escritura en laboratorio. No tocar los 309 cargos con dos concursos abiertos (los está revisando). Producción, cuando Jorge avise.
+
+**Entornos (Jorge, 3/12):**
+- El MVP se muestra sobre **laboratorio**.
+- Producción va a ser una **copia de laboratorio, una vez limpio**. Lo que hoy figura como producción es una base de testing, igual que el resto: estamos en desarrollo.
+- Por eso, lo que quede de las pruebas en laboratorio pasaría a producción: revertir siempre.
+- Reemplaza el "Checklist de deploy a producción" y el deploy del "Día de cierre" como condición para el 18.
+
+**Concursos:** según Jorge, se pueden probar desde el 4/12.
+
+**Hecho el 3/12 (Agustín):** los desiertos se dibujan en el paso 1 y se sacaron de la app los slides con cifras de ejemplo (sección en Reportes y ruta `/presentacion`; el código queda en `modules/presentacion`, sin acceso).
+
 ## Traspaso Jorge ↔ Agustín (2 dic)
 
 > Integra el antiguo `SPRINT_31_TRASPASO_JORGE.md` (de Agustín, 2/12) con lo que hizo Jorge el 2/12. Lo que escribe en una base, borra datos o va a producción se hace solo con OK de Jorge. Si algo de acá no coincide con el código, vale el código.
