@@ -17,7 +17,7 @@ const XLSX = require('xlsx') as {
 const fueraDeTx = { truncate: vi.fn(), createMany: vi.fn() }
 const tx = {
   $executeRaw: vi.fn(),
-  dimOrganigrama: { createMany: vi.fn() },
+  dimOrganigrama: { createMany: vi.fn(), findMany: vi.fn(async (): Promise<{ codigoReparticion: string }[]> => []), deleteMany: vi.fn() },
 }
 const marcar = vi.fn()
 const invalidarCache = vi.fn()
@@ -55,13 +55,15 @@ const fila = (cod: string) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  tx.dimOrganigrama.findMany.mockResolvedValue([])
 })
 
 describe('aplicarCambiosArbol — reemplazo atómico de dim_organigrama', () => {
   it('borra e inserta dentro de la misma transacción', async () => {
     await aplicarCambiosArbol('s1', xlsx([fila('1'), fila('2')]))
 
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1)
+    expect(tx.dimOrganigrama.deleteMany).toHaveBeenCalledTimes(1)
+    expect(tx.$executeRaw).not.toHaveBeenCalled()
     expect(tx.dimOrganigrama.createMany).toHaveBeenCalledTimes(1)
     expect(fueraDeTx.truncate).not.toHaveBeenCalled()
     expect(fueraDeTx.createMany).not.toHaveBeenCalled()
@@ -80,5 +82,19 @@ describe('aplicarCambiosArbol — reemplazo atómico de dim_organigrama', () => 
 
     expect(fueraDeTx.truncate).not.toHaveBeenCalled()
     expect(marcar).not.toHaveBeenCalled()
+  })
+})
+
+// X-6: los nodos creados/editados a mano (origen = manual) se conservan hasta que el Árbol oficial los traiga.
+describe('aplicarCambiosArbol — nodos manuales (X-6)', () => {
+  it('conserva los manuales que no están en el archivo y no los borra', async () => {
+    tx.dimOrganigrama.findMany.mockResolvedValue([{ codigoReparticion: 'MAN1' }, { codigoReparticion: 'MAN2' }])
+    await aplicarCambiosArbol('s1', xlsx([fila('1'), fila('MAN2')]))
+    expect(tx.dimOrganigrama.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { origen: 'manual' } }))
+    // MAN1 sigue sin aparecer en el Árbol: se conserva. MAN2 ya vino en el archivo: se reemplaza por el oficial.
+    expect(tx.dimOrganigrama.deleteMany).toHaveBeenCalledWith({ where: { codigoReparticion: { notIn: ['MAN1'] } } })
+    const insertados = tx.dimOrganigrama.createMany.mock.calls.flatMap((c: any) => c[0].data.map((d: any) => d.codigoReparticion))
+    expect(insertados.sort()).toEqual(['1', 'MAN2'])
+    expect(insertados).not.toContain('MAN1')
   })
 })

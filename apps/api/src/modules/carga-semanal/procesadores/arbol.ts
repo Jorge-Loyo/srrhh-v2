@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { normalizarTexto } from '@srrhh/normalizacion'
 import { prisma } from '../../../shared/prisma.js'
 import { marcarSesionCompletada } from '../carga-semanal.service.js'
+import { ORIGEN_NODO_MANUAL } from '../../organigrama/estructura.service.js'
 import {
   esFilaArea,
   inferirUniversoTotalizador,
@@ -189,7 +190,7 @@ async function completarUniversoYRegimen(filas: FilaArbol[]): Promise<void> {
   }
 }
 
-function calcularDiffs(sesionId: string, filas: FilaArbol[], mapaActual: Map<string, { descRep: string | null; padre: string | null }>): DiffInput[] {
+function calcularDiffs(sesionId: string, filas: FilaArbol[], mapaActual: Map<string, { descRep: string | null; padre: string | null; origen?: string | null }>): DiffInput[] {
   const diffs: DiffInput[] = []
   const codsEnArchivo = new Set(filas.map((f) => f.codRep))
 
@@ -204,7 +205,9 @@ function calcularDiffs(sesionId: string, filas: FilaArbol[], mapaActual: Map<str
         diffs.push({ sesionId, tablaAfectada: 'organigramas', tipoDiff: 'modificado', clave: f.codRep, campo: 'padre', valorAnterior: actual.padre, valorNuevo: f.padre })
     }
   }
-  for (const cod of mapaActual.keys()) {
+  for (const [cod, actual] of mapaActual) {
+    // X-6: un nodo manual ausente del archivo se conserva, no es una eliminación.
+    if (actual.origen === ORIGEN_NODO_MANUAL) continue
     if (!codsEnArchivo.has(cod))
       diffs.push({ sesionId, tablaAfectada: 'organigramas', tipoDiff: 'eliminado', clave: cod })
   }
@@ -221,7 +224,7 @@ export async function parsearYDiffearArbol(
   await completarUniversoYRegimen(filas)
 
   const actuales = await prisma.dimOrganigrama.findMany({
-    select: { codigoReparticion: true, descRep: true, padre: true },
+    select: { codigoReparticion: true, descRep: true, padre: true, origen: true },
   })
   const mapaActual = new Map(actuales.map((r) => [r.codigoReparticion, r]))
 
@@ -280,7 +283,15 @@ export async function aplicarCambiosArbol(
   // Reemplazo atómico: si un lote falla, el rollback deja el árbol anterior.
   await prisma.$transaction(
     async (tx) => {
-      await tx.$executeRaw`TRUNCATE TABLE dim_organigrama`
+      // X-6: se conservan los nodos manuales (G-J3) cuyo código todavía no está en el Árbol
+      // oficial. Si el archivo ya trae el código, manda el archivo y el nodo pasa a origen 'arbol'.
+      const codsArchivo = new Set(insertDedup.map((r) => r.codigoReparticion))
+      const manuales = await tx.dimOrganigrama.findMany({
+        where: { origen: ORIGEN_NODO_MANUAL },
+        select: { codigoReparticion: true },
+      })
+      const conservar = manuales.map((m) => m.codigoReparticion).filter((c) => !codsArchivo.has(c))
+      await tx.dimOrganigrama.deleteMany({ where: { codigoReparticion: { notIn: conservar } } })
       for (let i = 0; i < insertDedup.length; i += LOTE) {
         await tx.dimOrganigrama.createMany({ data: insertDedup.slice(i, i + LOTE) })
       }

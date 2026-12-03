@@ -47,6 +47,8 @@ model DimOrganigrama {
   padre               String? @db.VarChar(100)
   path                String  @db.VarChar(600)
   pathNombres         String  @map("path_nombres") @db.VarChar(1200)
+  /// X-6: 'arbol' = viene del Árbol oficial; 'manual' = creado/editado a mano (G-J3), se conserva en la carga del Árbol.
+  origen              String  @default("arbol") @db.VarChar(10)
 
   @@index([sigla])
   @@index([padre])

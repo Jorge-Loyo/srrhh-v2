@@ -5,6 +5,7 @@ import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { parseFecha } from './fecha.js'
+import { codigosMapeoPorRol, normalizarSituacionRevista } from './mapeo-msgc.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
 const require = createRequire(import.meta.url)
@@ -110,7 +111,7 @@ function parsearFila(row: Record<string, unknown>): FilaCargo {
     descRep:          str(row['DESC_REP']),
     sigla:            str(row['SIGLA']),
     escalafon:        norm(row['ESCALAFON']),
-    sitRev:           norm(row['SIT_REV']),
+    sitRev:           normalizarSituacionRevista(row['SIT_REV']),
     jcat:             str(row['JCAT']),
     docRespald:       str(row['DOC_RESPALD']),
     codReg:           str(row['COD_REG']),
@@ -261,7 +262,7 @@ export async function parsearYDiffearCargosSalud(
         diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'especialidad',    norm(actual.especialidad),     f.especialidad, archivoCargaId)
       diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'codigo_registro',   str(actual.codigoRegistro),    f.codReg, archivoCargaId)
       diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'cod_rep',           str(actual.codRep),            f.codRep, archivoCargaId)
-      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'situacion_revista', norm(actual.situacionRevista), f.sitRev, archivoCargaId)
+      diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'situacion_revista', normalizarSituacionRevista(actual.situacionRevista), f.sitRev, archivoCargaId)
       diffCampo(diffs, sesionId, 'dim_puestos', f.idSialRol, 'efector',           str(actual.hospitalSigla),     f.sigla, archivoCargaId)
     }
 
@@ -359,6 +360,16 @@ export async function parsearYDiffearCargosSalud(
 
   // 5. Marcar sesión como pendiente de confirmación — lo hace registrarResumenParcial en index.ts
   return resumen
+}
+
+function codigoParaCargoNuevo(id: string, codigoMapeo: Map<string, string>, yaEnCargos: Set<string>): string {
+  const m = codigoMapeo.get(id)
+  if (!m) return id
+  if (yaEnCargos.has(m)) {
+    console.warn(`[cargos-salud] código de mapeo ${m} ya existe en dim_cargos; el puesto ${id} usa su id_sial_rol`)
+    return id
+  }
+  return m
 }
 
 // ─── helpers SQL bulk ─────────────────────────────────────────────────────────
@@ -540,6 +551,8 @@ export async function aplicarCambiosCargosSalud(
     }
   }
 
+  // M2/M3: el código del mapeo MSGC manda cuando el id_sial_rol figura en él.
+  const codigoMapeo = await codigosMapeoPorRol(nuevosPuestos)
   // Abrir actividad para puestos nuevos
   if (nuevosPuestos.length > 0) {
     // Excluir los que ya tienen fila abierta (evita duplicados por datos sucios)
@@ -557,7 +570,7 @@ export async function aplicarCambiosCargosSalud(
           idSialRol:        id,
           cuil:             f.cuil || null,
           situacionRevista: f.sitRev,
-          codigoCargo:      null as string | null,
+          codigoCargo:      codigoMapeo.get(id) ?? (null as string | null),
           fechaDesde:       fechaCorte,
           fechaHasta:       null as Date | null,
         }
@@ -576,6 +589,17 @@ export async function aplicarCambiosCargosSalud(
     const incidenciasNuevas: { tipo: 'puesto_nuevo_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; cuil: string | null }[] = []
     const cargosNuevos: { codigoCargo: string; codigoRegistro: string | null; efector: string; literalPuestoLegacy: string | null; especialidadLegacy: string | null; estado: string; subEstado: string }[] = []
 
+    // Si el código del mapeo ya lo tiene otro cargo en dim_cargos, createMany con skipDuplicates
+    // lo descartaría en silencio: en ese caso se usa el id_sial_rol y se avisa.
+    const codigosMapeoUsados = [...new Set(codigoMapeo.values())]
+    const yaEnCargos = new Set<string>()
+    for (let i = 0; i < codigosMapeoUsados.length; i += LOTE) {
+      const r = await prisma.dimCargos.findMany({
+        where: { codigoCargo: { in: codigosMapeoUsados.slice(i, i + LOTE) } },
+        select: { codigoCargo: true },
+      })
+      for (const c of r) yaEnCargos.add(c.codigoCargo)
+    }
     for (const id of nuevosPuestos) {
       const f = mapaFilas.get(id)
       if (!f || !f.sigla) continue
@@ -594,7 +618,7 @@ export async function aplicarCambiosCargosSalud(
         })
       } else {
         cargosNuevos.push({
-          codigoCargo:         id,
+          codigoCargo:         codigoParaCargoNuevo(id, codigoMapeo, yaEnCargos),
           codigoRegistro:      f.codReg,
           efector:             f.sigla,
           literalPuestoLegacy: f.litPuesto,

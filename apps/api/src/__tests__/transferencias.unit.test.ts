@@ -165,7 +165,7 @@ describe('confirmarTransferenciaService', () => {
     prismaMock.dimPuestos.findUnique.mockResolvedValue(puesto)
     tx.dimCargos.findUnique.mockResolvedValue(null)
     const r = await svc.confirmarTransferenciaService('t1', 'u1')
-    expect(asegurarCargoEnPou).toHaveBeenCalledWith(expect.objectContaining({ sigla: 'HGATA' }))
+    expect(asegurarCargoEnPou).not.toHaveBeenCalled()
     expect(tx.dimCargos.create.mock.calls[0]![0].data)
       .toMatchObject({ codigoCargo: 'R1', efector: 'HGATA', codigoRegistro: '24', estado: 'Vigente', subEstado: 'Ocupado' })
     expect(tx.dimTransferenciaDeclarada.updateMany.mock.calls[0]![0].data)
@@ -234,12 +234,14 @@ describe('confirmarTransferenciaService', () => {
     tx.dimTransferenciaDeclarada.updateMany.mockResolvedValue({ count: 0 })
     await expect(svc.confirmarTransferenciaService('t1')).rejects.toMatchObject({ statusCode: 409 })
   })
-  it('no crea nada si el POU rechaza el cargo', async () => {
+  it('X-7: no valida contra el POU aunque el POU rechazaría el cargo', async () => {
     prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue(enPadron)
     prismaMock.dimPuestos.findUnique.mockResolvedValue(puesto)
-    asegurarCargoEnPou.mockRejectedValueOnce(Object.assign(new Error('POU'), { statusCode: 422 }))
-    await expect(svc.confirmarTransferenciaService('t1')).rejects.toMatchObject({ statusCode: 422 })
-    expect(prismaMock.$transaction).not.toHaveBeenCalled()
+    tx.dimCargos.findUnique.mockResolvedValue(null)
+    asegurarCargoEnPou.mockRejectedValue(Object.assign(new Error('POU'), { statusCode: 422 }))
+    await expect(svc.confirmarTransferenciaService('t1')).resolves.toBeTruthy()
+    expect(asegurarCargoEnPou).not.toHaveBeenCalled()
+    expect(tx.dimCargos.create).toHaveBeenCalledTimes(1)
   })
 })
 

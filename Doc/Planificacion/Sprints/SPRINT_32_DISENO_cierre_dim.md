@@ -56,6 +56,18 @@
 
 ---
 
+## 1c. Regla de Jorge D1: titular y reemplazante R (3 dic 2026, fuera del MVP)
+
+No confundir con la decisión de diseño D1 de la sección 2 (tipo de clave). Esta es la regla del estado "Titular cesa" del flujo de cargos.
+
+- Un cargo con reemplazante (R) tiene un titular y otro cargo R que lo cubre mientras el titular no está.
+- Cuando el titular vuelve, quedan los dos cargos activos y las dos personas trabajando.
+- Si uno de los dos se va, el otro queda como titular, y el cargo R pasa a ser un cargo sin R.
+- Hay que vigilar cuando un titular se va: en ese momento el cargo R se convierte en cargo sin R.
+- Queda para después del MVP. Para el MVP no se modela ni se automatiza. Antes de implementarlo hay que definir cómo se ocupa un cargo reemplazante (R).
+
+---
+
 ## 2. Decisiones de diseño a tomar (bloquean el plan)
 
 | # | Decisión | Opciones | Recomendación |

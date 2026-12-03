@@ -2,7 +2,6 @@ import { normalizarTexto } from '@srrhh/utils'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
-import { asegurarCargoEnPou } from '../pou/pou.service.js'
 import type { DeclararTransferenciaBody, TransferenciasQuery } from './transferencias.schema.js'
 import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
@@ -169,8 +168,8 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
     throw AppError.conflict(`El puesto ya no figura en ${t.siglaDestino} (ahora: ${puesto.hospitalSigla ?? 'sin sigla'})`)
   }
 
-  // G-J2: el cargo debe existir en el POU vigente antes del alta.
-  await asegurarCargoEnPou({ sigla: t.siglaDestino, literalPuesto: puesto.literalPuesto, especialidad: puesto.especialidad })
+  // X-7: la transferencia no valida contra el POU (la validación POU queda en las operaciones de la POU, D2).
+  // Solo exige un CUIL cargado en el padrón y un puesto en dim_puestos según lo declarado.
 
   const cr = t.codigoRegistro ?? puesto.codigoRegistro
   const prefijo = cr ? prefijoCodigoMsgc({ cr, literalPuesto: puesto.literalPuesto ?? '', tieneLineaArbol: false }) : null

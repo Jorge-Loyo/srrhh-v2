@@ -5,10 +5,10 @@ import { esFilaArea, inferirRegimenEmpleoPorTipo, canonizarRegimenEmpleo } from 
 import type { CrearNodoOrganigramaBody, ModificarNodoOrganigramaBody } from './organigrama.schema.js'
 
 // G-J3 — alta/modificación puntual de la estructura (dim_organigrama).
-// OJO: la carga semanal "arbol" (y /organigrama/upload) reemplaza la tabla
-// completa; un nodo creado o modificado acá solo persiste si el próximo archivo
-// del Árbol Salud lo incluye.
+// X-6: los nodos creados o modificados acá se marcan con origen = 'manual' y la carga del
+// Árbol (procesadores/arbol.ts) los conserva hasta que el Árbol oficial incluya su código.
 
+export const ORIGEN_NODO_MANUAL = 'manual'
 const SEP = '\\' // separador de path / path_nombres en dim_organigrama
 
 type Nodo = Awaited<ReturnType<typeof prisma.dimOrganigrama.findFirstOrThrow>>
@@ -38,6 +38,7 @@ export async function crearNodoOrganigramaService(body: CrearNodoOrganigramaBody
       pathNombres: `${padre.pathNombres}${SEP}${descRep}`,
       universoTotalizador: body.universoTotalizador ?? padre.universoTotalizador,
       regimenEmpleo: canonizarRegimenEmpleo(descRep, regimen),
+      origen: ORIGEN_NODO_MANUAL,
     },
   })
 }
@@ -75,6 +76,7 @@ export async function modificarNodoOrganigramaService(codigoReparticion: string,
       data: {
         tipo,
         descRep,
+        origen: ORIGEN_NODO_MANUAL,
         ...(padre && { padre: padre.codigoReparticion, lvl: padre.lvl + 1, sigla: padre.sigla }),
         path: nuevoPath,
         pathNombres: nuevoPathNombres,
