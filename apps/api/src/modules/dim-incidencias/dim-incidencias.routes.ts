@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
@@ -28,6 +28,16 @@ import {
   listDimCargosService,
 } from './dim-incidencias.service.js'
 
+/**
+ * Selector de cargos del wizard de /cargos/alta: además de dim_incidencias:ver, lo puede usar quien crea
+ * solicitudes de alta, pero solo con universo=pou|estructura. Sin universo sigue pidiendo dim_incidencias:ver.
+ */
+export function requirePermisoListadoCargos(request: FastifyRequest, reply: FastifyReply) {
+  const universo = (request.query as { universo?: string } | undefined)?.universo
+  const permisos = [{ modulo: 'dim_incidencias', accion: 'ver' }]
+  if (universo === 'pou' || universo === 'estructura') permisos.push({ modulo: 'solicitudes-alta', accion: 'crear' })
+  return requirePermiso(permisos)(request, reply)
+}
 export async function dimIncidenciasRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
 
@@ -110,7 +120,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
   // ── B-17: Alta por Baja con concurso (dim_cargos / dim_concurso) ────────────
   app.get(
     '/cargos',
-    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    { preHandler: requirePermisoListadoCargos },
     async (request, reply) => {
       const query = dimCargosQuerySchema.parse(request.query)
       return reply.send(await listDimCargosService(query))

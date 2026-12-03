@@ -4,6 +4,7 @@ import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
+import { esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
 import { codigosMapeoPorRol, normalizarRevistaParaCarga } from './mapeo-msgc.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
@@ -616,7 +617,8 @@ export async function aplicarCambiosCargosSalud(
     for (const id of nuevosPuestos) {
       const f = mapaFilas.get(id)
       if (!f || !f.sigla) continue
-      const tipoConcurso = clasificacion.get(id)
+      // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no generan incidencia de concurso (van a dim_cargos).
+      const tipoConcurso = esCargoNoConcursable(codigoFinal.get(id)) ? null : clasificacion.get(id)
 
       if (tipoConcurso) {
         incidenciasNuevas.push({

@@ -172,10 +172,21 @@ export interface DatosCargoNuevo {
 export async function crearCargoDimTx(tx: Prisma.TransactionClient, datos: DatosCargoNuevo): Promise<string> {
   return (await crearCargoDimConConcursoTx(tx, datos)).codigoCargo
 }
-async function crearCargoDimConConcursoTx(
-  tx: Prisma.TransactionClient,
-  datos: DatosCargoNuevo,
-): Promise<{ codigoCargo: string; concursoCreado: boolean; sinTipo: boolean }> {
+/** Datos del concurso que se arma para un cargo nuevo (expediente y carrera de la solicitud). */
+function datosConcursoCargoNuevo(datos: DatosCargoNuevo & { efector: string }) {
+  return {
+    codigoRegistroId: datos.codigoRegistroId,
+    hospitalSigla: datos.efector,
+    eeBaja: null,
+    fechaBaja: null,
+    especialidad: datos.especialidad,
+    literalPuesto: datos.literalPuesto,
+    observaciones: datos.expediente ? `Expediente de alta: ${datos.expediente}` : null,
+    motivoOrigen: 'nuevo_cargo',
+  }
+}
+/** Inserta el cargo Vigente en dim_cargos con el código de su carrera, sin crear concurso. */
+async function insertarCargoDimTx(tx: Prisma.TransactionClient, datos: DatosCargoNuevo): Promise<string> {
   const prefijo = datos.codigoRegistro
     ? prefijoCodigoMsgc({
         cr: datos.codigoRegistro,
@@ -209,22 +220,24 @@ async function crearCargoDimConConcursoTx(
       especialidadLegacy: datos.especialidad,
     },
   })
+  return codigoCargo
+}
+async function crearCargoDimConConcursoTx(
+  tx: Prisma.TransactionClient,
+  datos: DatosCargoNuevo,
+): Promise<{ codigoCargo: string; concursoCreado: boolean; sinTipo: boolean }> {
+  const codigoCargo = await insertarCargoDimTx(tx, datos)
   let concursoCreado = false
   let sinTipo = false
   if (datos.conConcurso) {
     // El helper cruza por codigoCargo; cargoId es uuid (cargo_id_sistema) y este cargo no tiene
     // gemelo legacy, así que se pasa un uuid que no matchea nada.
     const creados = datos.efector
-      ? await crearDimConcursosParaCargosTx(tx, [{ cargoId: randomUUID(), cargoCodigo: codigoCargo }], {
-          codigoRegistroId: datos.codigoRegistroId,
-          hospitalSigla: datos.efector,
-          eeBaja: null,
-          fechaBaja: null,
-          especialidad: datos.especialidad,
-          literalPuesto: datos.literalPuesto,
-          observaciones: datos.expediente ? `Expediente de alta: ${datos.expediente}` : null,
-          motivoOrigen: 'nuevo_cargo',
-        })
+      ? await crearDimConcursosParaCargosTx(
+          tx,
+          [{ cargoId: randomUUID(), cargoCodigo: codigoCargo }],
+          datosConcursoCargoNuevo({ ...datos, efector: datos.efector }),
+        )
       : 0
     concursoCreado = creados > 0
     if (creados === 0) {
@@ -396,11 +409,34 @@ export async function crearAltaNuevaDimTx(
       )
     }
   }
+  // Puesto y especialidad se resuelven una vez: son iguales para los `cantidad` cargos.
+  const ids = cr
+    ? await resolverTipoCargoEspecialidad(tx, cr, solicitud.literalPuesto, solicitud.especialidad)
+    : { tipoCargoid: null, especialidadId: null }
   const codigos: string[] = []
-  let concursosCreados = 0
-  let concursosSinTipo = 0
   for (let i = 0; i < solicitud.cantidad; i++) {
-    const r = await crearCargoDimConConcursoTx(tx, {
+    const codigoCargo = await insertarCargoDimTx(tx, {
+      codigoRegistro: cr,
+      efector: datos.efector,
+      modalidad: 'POF',
+      literalPuesto: solicitud.literalPuesto,
+      especialidad: solicitud.especialidad,
+      tipoCargoid: ids.tipoCargoid,
+      especialidadId: ids.especialidadId,
+      subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
+      conConcurso: true,
+      codigoRegistroId: solicitud.codigoRegistroId,
+      expediente: solicitud.expediente,
+    })
+    codigos.push(codigoCargo)
+    if (codigoReparticion) await asignarReparticionTx(tx, codigoCargo, codigoReparticion, datos.usuarioId)
+  }
+  // Los concursos se crean una sola vez para todos los cargos (el helper por lote resuelve carrera, gemelos
+  // y concursos abiertos con consultas fijas); un helper por cargo era el N+1 que agotaba la transacción.
+  const concursosCreados = await crearDimConcursosParaCargosTx(
+    tx,
+    codigos.map((codigoCargo) => ({ cargoId: randomUUID(), cargoCodigo: codigoCargo })),
+    datosConcursoCargoNuevo({
       codigoRegistro: cr,
       efector: datos.efector,
       modalidad: 'POF',
@@ -410,11 +446,13 @@ export async function crearAltaNuevaDimTx(
       conConcurso: true,
       codigoRegistroId: solicitud.codigoRegistroId,
       expediente: solicitud.expediente,
-    })
-    codigos.push(r.codigoCargo)
-    if (r.concursoCreado) concursosCreados++
-    if (r.sinTipo) concursosSinTipo++
-    if (codigoReparticion) await asignarReparticionTx(tx, r.codigoCargo, codigoReparticion, datos.usuarioId)
+    }),
+  )
+  if (concursosCreados < codigos.length) {
+    logger.warn(
+      { codigos, codigoRegistro: cr, concursosCreados },
+      'alta aprobada: cargos nuevos sin concurso (carrera no gestionable, jefatura o concurso abierto)',
+    )
   }
-  return { codigos, concursosCreados, concursosSinTipo }
+  return { codigos, concursosCreados, concursosSinTipo: codigos.length - concursosCreados }
 }

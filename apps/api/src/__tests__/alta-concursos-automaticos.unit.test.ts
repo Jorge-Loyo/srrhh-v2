@@ -221,7 +221,7 @@ describe('aprobar alta_cargo — concursos automáticos (Paso 3, dim_*)', () => 
   })
   it('rollback: si falla la creación de un concurso, no queda nada a medias (ni cargos ni solicitud aprobada)', async () => {
     ctx.solicitud = solicitud({ cr: '37', cantidad: 3 })
-    db.fallarEnConcurso = 2
+    db.fallarEnConcurso = 1 // el alta crea todos los concursos en una sola llamada por lote
     await expect(aprobarAutorizacionService('aut1', 'u1', SGRASV)).rejects.toThrow('falla al crear concurso')
     expect(db.cargos).toHaveLength(0)
     expect(db.concursos).toHaveLength(0)
@@ -270,9 +270,20 @@ describe('aprobar alta_cargo — transacción larga (timeout "Transaction not fo
     const n1 = await consultas(1)
     const n20 = await consultas(20)
     expect(db.cph).toBe(20)
-    // Por cargo (código + insert + armado del concurso) hay un máximo fijo, nunca crece sin tope.
-    expect((n20 - n1) / 19).toBeLessThanOrEqual(12)
-    expect(n20).toBeLessThanOrEqual(12 * 20 + 25)
+    // Los concursos se crean en una sola pasada: por cargo solo cuestan el código (2 consultas) y el insert.
+    expect((n20 - n1) / 19).toBeLessThanOrEqual(3)
+    expect(n20).toBeLessThanOrEqual(3 * 20 + 20)
+    // El helper de concursos corre una vez para todos los cargos (no una por cargo).
+    expect((ctx.ultimoTx as ReturnType<typeof crearTx>).dimConcurso.createManyAndReturn).toHaveBeenCalledTimes(1)
+    expect((ctx.ultimoTx as ReturnType<typeof crearTx>).dimGestionables.findUnique).toHaveBeenCalledTimes(1)
+  })
+  it('alta de 25 cargos: una sola pasada de concursos (1 lectura de abiertos, 1 insert)', async () => {
+    ctx.solicitud = solicitud({ cr: '37', cantidad: 25 })
+    const r = (await aprobarAutorizacionService('aut1', 'u1', SGRASV)) as { concursosCreados: number }
+    const tx = ctx.ultimoTx as ReturnType<typeof crearTx>
+    expect(r.concursosCreados).toBe(25)
+    expect(tx.dimConcurso.createManyAndReturn).toHaveBeenCalledTimes(1)
+    expect(tx.dimConcurso.findMany).toHaveBeenCalledTimes(1)
   })
   it('CEETPS con 20 cargos: una sola transacción y todos los cargos quedan vacantes', async () => {
     ctx.solicitud = solicitud({ cr: '85', cantidad: 20 })

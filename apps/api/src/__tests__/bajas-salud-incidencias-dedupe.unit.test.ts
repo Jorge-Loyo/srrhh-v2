@@ -19,13 +19,14 @@ const dimIncidencia = { findMany: vi.fn(), createMany: vi.fn() }
 const dimActividadHechos = { findMany: vi.fn() }
 const dimCargos = { findMany: vi.fn(), updateMany: vi.fn() }
 const dimPuestos = { findMany: vi.fn() }
+const dimCeetpsJefaturaBase = { findMany: vi.fn(async () => []) }
 const dimPersonas = { updateMany: vi.fn() }
 const dimCargaPadronSnapshot = { createMany: vi.fn() }
 const executeRaw = vi.fn()
 const clasificar = vi.fn()
 
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { dimIncidencia, dimActividadHechos, dimCargos, dimPuestos, dimPersonas, dimCargaPadronSnapshot, $executeRaw: executeRaw },
+  prisma: { dimIncidencia, dimActividadHechos, dimCargos, dimPuestos, dimCeetpsJefaturaBase, dimPersonas, dimCargaPadronSnapshot, $executeRaw: executeRaw },
 }))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({ clasificarGestionablesBulk: clasificar }))
 

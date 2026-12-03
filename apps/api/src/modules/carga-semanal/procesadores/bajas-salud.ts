@@ -4,6 +4,7 @@ import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
+import { basesConJefaturaOcupada, esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
 import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
 
@@ -281,8 +282,14 @@ export async function aplicarCambiosBajasSalud(
     })
     const codigosCargo = [...new Set(actividades.map((a) => a.codigoCargo!))]
     if (codigosCargo.length > 0) {
-      await prisma.dimCargos.updateMany({
-        where: { codigoCargo: { in: codigosCargo } },
+      // Un cargo base vinculado a una jefatura CEETPS/SGAII con ocupante abierto no pasa a Vacante.
+      const basesProtegidas = new Set<string>()
+      for (let i = 0; i < codigosCargo.length; i += LOTE) {
+        for (const c of await basesConJefaturaOcupada(prisma, codigosCargo.slice(i, i + LOTE))) basesProtegidas.add(c)
+      }
+      const codigosAVacante = codigosCargo.filter((c) => !basesProtegidas.has(c))
+      if (codigosAVacante.length > 0) await prisma.dimCargos.updateMany({
+        where: { codigoCargo: { in: codigosAVacante } },
         data:  { estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: DIM_CARGO_SUB_ESTADO.VACANTE },
       })
     }
@@ -333,6 +340,8 @@ export async function aplicarCambiosBajasSalud(
     for (const f of filasConBaja) {
       if (!f.sigla) continue
       if (yaConIncidencia.has(f.idSialRol)) continue
+      // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no generan incidencia de concurso.
+      if (esCargoNoConcursable(codigoCargoPorRol.get(f.idSialRol))) continue
       if (clasificacion.get(f.idSialRol) != null) {
         incidenciasNuevas.push({
           tipo:           'baja_gestionable',

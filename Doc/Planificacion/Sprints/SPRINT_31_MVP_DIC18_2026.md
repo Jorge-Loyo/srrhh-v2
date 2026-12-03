@@ -42,6 +42,17 @@
 | Datos: modalidad                  | POU = solo `CPH-G-*` y `R-CPH-G-*` (7.015); el resto POF (46.558). 1.384 corregidos                                                                                                                                                                 | `.agents/backups/2026-12-03_dim_cargos_modalidad_antes.csv`          |
 | Datos: situación de revista (D11) | Normalizada a `activo` / `retencion de cargo` / `comision` en `dim_puestos` y `dim_actividad_hechos` (16.299 filas)                                                                                                                                 | `.agents/backups/2026-12-03_D11_*`                                   |
 
+### Tanda chica de D2 (rama `tanda-d2-cargos-alta`, antes del deploy a los testers)
+
+| Tema | Qué quedó |
+| ---- | --------- |
+| Permiso del selector de `/cargos/alta` | `GET /api/v1/dim-incidencias/cargos` acepta `dim_incidencias:ver` o `solicitudes-alta:crear`, esto último solo con `universo=pou\|estructura`. Sin `universo` y el resto de `/dim-incidencias` siguen pidiendo `dim_incidencias`. Director, editor, concursales_cph y alta_cargo ven la lista del wizard y no ven la pestaña Incidencias. No se tocaron permisos en la base. |
+| N+1 del alta nueva | `crearAltaNuevaDimTx` crea primero todos los cargos, resuelve puesto/especialidad una vez y llama a `crearDimConcursosParaCargosTx` una sola vez con todos los códigos (antes una vez por cargo, ~600 consultas con 50 cargos). El test de costo acota ≤ 3 consultas por cargo y exige un solo insert de concursos con 20 y 25 cargos. |
+| Vínculo jefatura ↔ base | `bajas-salud` no pasa a Vacante un cargo base de `dim_ceetps_jefatura_base` mientras su jefatura tiene fila abierta en `dim_actividad_hechos` (helper `basesConJefaturaOcupada`, 2 consultas por lote). Si la jefatura se libera, el base sigue la regla normal. Los demás procesos que escriben `dim_cargos` (`cargos-salud`, retenciones, D2, transferencias) no recalculan Ocupado/Vacante sobre cargos existentes, así que no hizo falta tocarlos. EG no tiene base y no entra. |
+| Jefaturas que no se concursan | `esCargoNoConcursable` (`ENF-J`, `TEC-J`, `SGAII-J`, `EG-J` y `EG-`) se aplica en: el helper por lote de concursos, `crearDimConcursoDesdeBaja`, `crearConcursoDimTx` (rechaza con 400), la incidencia `baja_gestionable` de `bajas-salud` y la incidencia `puesto_nuevo_gestionable` de `cargos-salud`. `CPH-J-*` sigue concursándose. El Actualizador (importa concursos de archivos) no se tocó. |
+
+Pruebas: tests nuevos `dim-cargos-permiso-selector`, `jefatura-base` y casos nuevos en `alta-concursos-automaticos`; `operaciones-cargo-alta` ajustado (un insert por lote en vez de uno por cargo). Suite completa de la API: 1919 pasan; fallan 5 de `scripts/sync-cargos-msgc/limpieza.test.ts` (ya fallaban antes de esta tanda) y 1 de `crPorCarrera` que pasó sola (timeout de 5 s bajo carga). `tsc` API: 98 errores (igual que la base). `tsc` web: 0.
+
 ### Reglas decididas el 3/12
 
 - **POU:** un cargo POU es siempre `CPH-G-*` o `R-CPH-G-*` (G = guardia). Pasar de POU a POF = el POU pasa a "No vigente" y se crea un POF nuevo; la persona pasa al nuevo.

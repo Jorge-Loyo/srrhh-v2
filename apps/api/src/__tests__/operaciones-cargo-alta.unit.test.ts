@@ -131,6 +131,7 @@ function prepararAlta(sol = altaSol(), rol = SGRASV) {
 describe('alta nueva: aprobar', () => {
   it('SGRASV crea N cargos en dim_cargos, ninguno en cargos, y los guarda en cargosCreadosCodigos', async () => {
     prepararAlta()
+    dimConcurso.createManyAndReturn.mockResolvedValueOnce([{ id: 'conc1' }, { id: 'conc2' }])
     const r = await aprobarAutorizacionService('a1', 'u1', SGRASV)
     expect(dimCargos.create).toHaveBeenCalledTimes(2)
     for (const [arg] of dimCargos.create.mock.calls) {
@@ -139,7 +140,9 @@ describe('alta nueva: aprobar', () => {
     expect(dimCargos.create.mock.calls.map(([a]) => a.data.codigoCargo)).toEqual(['CPH-P-00042', 'CPH-P-00043'])
     const upd = dimSolicitudAlta.update.mock.calls[0]![0]
     expect(upd.data).toMatchObject({ estado: 'aprobada', cargosCreadosCodigos: ['CPH-P-00042', 'CPH-P-00043'] })
-    expect(dimConcurso.createManyAndReturn).toHaveBeenCalledTimes(2)
+    // Un solo insert por lote con los 2 concursos (antes era uno por cargo: el N+1 de la transacción).
+    expect(dimConcurso.createManyAndReturn).toHaveBeenCalledTimes(1)
+    expect(dimConcurso.createManyAndReturn.mock.calls[0]![0].data.map((c: { codigoCargo: string }) => c.codigoCargo)).toEqual(['CPH-P-00042', 'CPH-P-00043'])
     expect(r).toMatchObject({ concursosCreados: 2, concursosSinTipo: 0 })
     expect(dimCargosReparticion.upsert).not.toHaveBeenCalled()
     noTocoLegacy()

@@ -1,5 +1,6 @@
 import type { Prisma, TipoConcurso } from '@prisma/client'
 import { AppError } from '../../shared/errors/AppError.js'
+import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 
 type Tx = Prisma.TransactionClient
 
@@ -24,6 +25,9 @@ export interface CrearConcursoDimInput {
  * Sin cargo en dim_cargos solo se puede crear si se pasa `respaldo` (efector y carrera de la incidencia). El respaldo tiene prioridad sobre los datos del cargo.
  */
 export async function crearConcursoDimTx(tx: Tx, input: CrearConcursoDimInput) {
+  if (esCargoNoConcursable(input.codigoCargo)) {
+    throw AppError.badRequest(`El cargo ${input.codigoCargo} es una jefatura ENF-J/TEC-J/SGAII-J/EG-J o de EG: se designa, no se concursa`)
+  }
   const cargo = input.codigoCargo
     ? await tx.dimCargos.findUnique({
         where:  { codigoCargo: input.codigoCargo },

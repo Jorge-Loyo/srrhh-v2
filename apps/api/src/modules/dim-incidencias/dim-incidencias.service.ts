@@ -7,6 +7,7 @@ import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
 import { normalizarSituacionRevista } from '../../shared/situacionRevista.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
+import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, CamposBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
@@ -80,6 +81,8 @@ export async function crearDimConcursosParaCargosTx(
   cargos: { cargoId: string; cargoCodigo: string | null }[],
   datos: Omit<DatosConcursoDesdeBaja, 'cargoId' | 'cargoCodigo'>,
 ): Promise<number> {
+  // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no se concursan.
+  cargos = cargos.filter((c) => !esCargoNoConcursable(c.cargoCodigo))
   if (cargos.length === 0) return 0
   const carrera = await resolverCarreraGestionable(tx, datos.codigoRegistroId)
   if (!carrera) return 0
@@ -141,6 +144,7 @@ export async function crearDimConcursosParaCargosTx(
 }
 
 export async function crearDimConcursoDesdeBaja(tx: Prisma.TransactionClient, datos: DatosConcursoDesdeBaja) {
+  if (esCargoNoConcursable(datos.cargoCodigo)) return null
   const carrera = await resolverCarreraGestionable(tx, datos.codigoRegistroId)
   if (!carrera) return null
   // El tipo (CPH/CEETPS) lo resuelve crearConcursoDimTx: único camino de creación (B-17).

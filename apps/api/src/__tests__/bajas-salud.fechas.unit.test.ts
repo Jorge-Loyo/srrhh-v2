@@ -11,6 +11,7 @@ const prismaMock = {
   dimPersonas: { updateMany: vi.fn() },
   dimCargos: { updateMany: vi.fn(), findMany: vi.fn() },
   dimPuestos: { findMany: vi.fn() },
+  dimCeetpsJefaturaBase: { findMany: vi.fn(async () => []) },
   dimIncidencia: { findMany: vi.fn(), createMany: vi.fn() },
   dimCargaPadronSnapshot: { createMany: vi.fn() },
 }
