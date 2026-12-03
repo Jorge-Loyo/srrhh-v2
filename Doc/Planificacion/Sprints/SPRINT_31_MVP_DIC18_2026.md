@@ -88,7 +88,7 @@ Actualizado 2026-12-02 (noche): semanas 1 y 2 cerradas; semana 3 cerrada en cód
 | Transferencias | Probar declarar → carga con el CUIL → "apareció en padrón" → confirmar | Jorge + Agustín |
 | Árbol y POU | Probar su carga (reemplazan tablas completas: coordinar antes) | Jorge + Agustín |
 | Organigrama | O-12, O-17, O-18, O-23, O-24, O-25 | Jorge |
-| Retenciones | Re-verificar G-A4 en pantalla con las rutas por `codigoCargo` | Agustín |
+| Retenciones | ✅ Re-verificado en pantalla en solo lectura (2/12) y D5 resuelto (3/12). Falta la prueba con escritura | Agustín |
 | Actualizadores | Confirmar la carga de concursos y decidir las 19.420 diferencias de códigos MSGC | Jorge |
 | Herramientas viejas | `scripts/sync-cargos-msgc` (5 tests en rojo; no conoce `dim_*` y borra datos: no ejecutar) y `padron.service.ts:4621` (`prisma.solicitudAlta`, modelo inexistente): archivar con la limpieza de legacy | Jorge |
 
@@ -585,14 +585,14 @@ Cada una tiene su detalle más arriba. Ninguna se ejecutó sin decidirse.
 | D2  | **Operaciones sobre cargos existentes**: Pasar POU a POF, Eliminar, Modificar cargo POU y Editar Estructura crean un cargo nuevo y no tocan el original | Negocio + Jorge         | Definir la regla de cada una (estado, código, qué pasa con la persona, concurso, validación POU). **Mientras tanto: bloquearlas o no demostrarlas el 18/12.** Ver "G-J3 — qué se hizo"          |
 | D3  | **Retenciones (B-16)**: modelo para las acciones que escriben (confirmar, renovar) y Vencimientos                                                       | Agustín + Jorge         | Hoy: listados en `dim_*`, acciones y Vencimientos en legacy. Opciones 1/2/3 en "Dato para decidir B-16". Recomendado: dejar así para el MVP y diseñar el modelo `dim_*` después                 |
 | D4  | **Cifras de Validación**: pasó de 1.490 a 71 personas                                                                                                   | Quien opera Retenciones | Confirmar que 71 es lo esperado antes de desplegar                                                                                                                                              |
-| D5  | **Regla R-01** en Validación: se ofrecen pares que la regla rechaza con 409                                                                             | Agustín                 | Esconder el botón en esos casos o dejar el mensaje del 409                                                                                                                                      |
+| D5  | **Regla R-01** en Validación: se ofrecen pares que la regla rechaza con 409                                                                             | Agustín                 | ✅ Resuelto (3/12): botón deshabilitado con el motivo. Confirmar con Negocio los 21 casos sin ningún botón habilitado |
 | D6  | **Datos de `dim_*` (B-19)**: `dim_actividad_hechos.codigo_cargo` guarda la carrera y `dim_cargos.estado` mezcla etiquetas con códigos                   | Jorge                   | Corrección de datos, **después de ver Neon producción** (no tocar sin tu OK)                                                                                                                    |
 | D7  | **X-5**: formato del código de cargo en transferencias (`id_sial_rol` hoy)                                                                              | Jorge                   | —                                                                                                                                                                                               |
 | D8  | **X-6**: nodos creados a mano vs. TRUNCATE de `dim_organigrama` en la carga del Árbol                                                                   | Jorge                   | —                                                                                                                                                                                               |
 | D9  | **X-7**: la validación POU (G-J2) solo aplica a transferencias; el alta legacy no la usa                                                                | Jorge                   | —                                                                                                                                                                                               |
 | D10 | **Laboratorio compartido**: dos personas escribiendo en la misma Neon                                                                                   | Agustín + Jorge         | Acordar quién la usa y cuándo; usar `dim_carga_sesiones` para ver actividad ajena                                                                                                               |
 | D11 | **Helper `normalizarSituacionRevista`**: no convierte `_` en espacio (1.391 `retencion_de_cargo`)                                                       | Jorge                   | Corregir mientras algo lea legacy                                                                                                                                                               |
-| D12 | **Pantallas que leen datos legacy sin actualizar** (ver abajo)                                                                                          | Agustín                 | Decidir cuáles se mantienen, migran o eliminan                                                                                                                                                  |
+| D12 | **Pantallas que leen datos legacy sin actualizar** (ver abajo)                                                                                          | Agustín                 | Auditado (3/12), ver "Pendientes sin dependencias". **Falta decidir** (hay propuesta) |
 | D13 | **API vieja** (`/incidencias`, `/padron`, `/bajas-sial`) sin pantalla que la use                                                                        | Agustín + Jorge         | Eliminar en un cambio aparte, con revisión                                                                                                                                                      |
 
 ### Limpieza de pantallas (2026-12-01)
@@ -651,7 +651,7 @@ Ya probado: subir Bajas Salud → revisar → aprobar → revertir; historial; p
 
 ### 2. Auditar pantallas que leen datos legacy desactualizados
 
-Confirmado: _Bajas → Vinculaciones_ (`baja_sial_*`, última carga 17/11) y _Presentación_ (`padron_snapshots`, 15/11). **Sin auditar:** Dotación, Reportes, KPIs, Personas. Ver D12.
+✅ Auditoría hecha el 3/12: tabla por pantalla en "Pendientes sin dependencias". Los slides de Presentación son cifras fijas de ejemplo. Falta decidir qué se oculta (D12).
 
 ### 3. Pruebas automáticas faltantes
 
@@ -715,6 +715,59 @@ Fast-forward de 30 commits, sin conflictos. API local reconstruida (el cliente P
 **🔴 Hallazgo (O-28): la cadena de retención no funciona desde la ficha del organigrama**
 `PersonaModal` pide `/retenciones/cadena/:codigoCargo` con el código **legacy** que muestra el organigrama, y el servicio busca en `dim_cargos`, que usa otra codificación: `404` (visto con `CPH-D-000007`). De 3.767 códigos legacy de jefaturas, ninguno existe en `dim_cargos`. Propuesta: que el organigrama tome el código de `dim_actividad_hechos.codigo_cargo` (posible ahora que B-19 está corregido); cambian los códigos visibles. Revisar también `CargoDetailPanel` (pantalla de cargo legacy), sin verificar.
 
+## Retomar acá — pendientes de Agustín (2026-12-03)
+
+**Sin depender de nadie (no escribe en la base)** — hecho el 3/12, ver "Pendientes sin dependencias" abajo
+1. ✅ Retenciones/Validación (D5): botón deshabilitado con motivo.
+2. ✅ Ficha de cargo (O-31): la cadena se pide con el código de `dim_cargos`.
+3. 🟡 Pantallas con datos legacy (D12): auditadas; **falta decidir** qué se oculta o se mantiene.
+
+**Con OK para escribir en laboratorio (foto de tablas y reversión)**
+4. Retenciones: registrar → cadena y Vencimientos → renovar → revertir (plan en la sección de abajo).
+5. Importación (X-4): rechazar una carga, varios archivos juntos, carga sin diferencias; ver los modales nuevos. Árbol/POU solo coordinando (reemplazan tablas).
+6. Incidencias: "Iniciar concurso" y "Descartar" desde la pantalla.
+7. Transferencias de punta a punta; origen "Retención de Cargo" del asistente (G-A5); aprobar una solicitud de alta.
+
+**Esperan decisión de Jorge / Negocio**
+8. Concursos del 18/12 (propuesta: ocultar "Ver") y bloqueo de las operaciones de D2: la parte de pantalla es nuestra.
+9. O-29 (dos numeraciones de código), O-30 (fechas reparadas solo en bajas).
+
+**Cierre**
+10. Validar las cifras del organigrama con quien conozca los datos (462 vacantes), probar en producción lo que se despliegue y demo del 18.
+
+## Pendientes sin dependencias (2026-12-03, Agustín)
+
+**D5 ✅** `GET /retenciones/validacion` devuelve `motivoBloqueo` por cargo, con la misma función que usa R-01 al confirmar. En `ep-crimson-band`: 31 personas, 62 botones, 42 deshabilitados; **21 personas quedan con todos los botones deshabilitados** (según R-01 les corresponde una baja).
+
+**O-31 ✅** La ficha no daba 404: el panel nunca aparecía, porque dependía de la cadena en tablas legacy y las retenciones se escriben en `dim_*`. Ahora `GET /cargos/:id` devuelve `codigoCargoDim` (por el `id_sial_rol` del ocupante; cruzan 46.360 de 49.283 cargos ocupados) y el panel aparece solo si la cadena tiene más de un cargo. En pantalla la consulta responde 200. ⏳ Falta ver el panel con una cadena real (no hay ninguna: depende de la prueba de escritura de Retenciones). Un cargo sin ocupante no tiene cómo cruzarse.
+
+**Para Jorge:** se tocaron `retenciones.service.ts`, `cargos.service.ts` y `packages/types`.
+
+**Pruebas:** frontend 226 en verde y `tsc` limpio; API 1.779 en verde y las 5 de siempre (`sync-cargos-msgc`).
+
+**D12 — de dónde lee cada pantalla** (laboratorio; la última carga semanal es del 1/12)
+
+| Pantalla | Fuente | Estado de los datos | Propuesta para el 18/12 |
+| --- | --- | --- | --- |
+| Reportes → "Presentación — slides" y `/presentacion` | **Cifras fijas de ejemplo en el código** (`data/slide*.mock.ts`) | No son datos reales y la pantalla no lo avisa; las rotula con los períodos elegidos | 🔴 Ocultar |
+| Dotación | Pestaña Legacy (por defecto): `ocupaciones`, `cargos`, `padron_*`. Pestaña MSGC: `dim_*` | `padron_snapshots` al 15/11 | Abrir en MSGC |
+| Tablero KPIs | `cargos`, `ocupaciones`, `padron_*`, `concursos_cph/ceetps` | `concursos_cph` y `concursos_ceetps` con 0 filas | Ocultar |
+| Reportes (indicadores y evolución) | `/kpis/*` sobre tablas legacy | `padron_snapshots` al 15/11 | Mantener indicando la fecha de corte |
+| Personas | `personas`, `ocupaciones`, `baja_sial_*` | `personas` al 15/11, `ocupaciones` al 19/11 | Mantener indicando la fecha de corte |
+| Bajas → Vinculaciones | `baja_sial_*` y tablas legacy | `baja_sial_snapshots` al 17/11 | Ocultar |
+
+**Otros hallazgos del día**
+- `GET /api/v1/notificaciones` **escribe**: materializa alertas antes de listar. Las verificaciones "de solo lectura" que abran esa lista pueden insertar filas (para verificar, bloquear la ruta).
+- Una vez, la API devolvió 500 en varios endpoints por pool de conexiones agotado (`P2024`, 13 conexiones, 10 s). Al reintentar anduvo; no se investigó la causa.
+
+## Re-verificación de Retenciones con el contrato nuevo (2026-12-02, noche, solo lectura)
+
+- ✅ Validación (28 personas, 56 botones), Retenidos (1.578) y Vencimientos (0) responden 200. El formulario de confirmar abre y no deja enviar sin documento de respaldo. No se envió nada.
+- Retenidos muestra 1.578, pero hay 1.770 actividades abiertas en retención y solo 1.531 cruzan su código con `dim_cargos` (efecto de O-29, probable).
+- Ningún botón de Validación está deshabilitado (D5 sigue: R-01 rechaza al confirmar).
+- No hay ningún cargo remplazante en `dim_cargos`: Vencimientos, cadena y renovación no tienen datos con qué probarse sin escribir.
+- ⏳ Pendiente con OK: registrar → ver cadena y Vencimientos → renovar → revertir. "Titular cesa" necesita un remplazante con ocupante, y la pantalla no tiene cómo asignarlo.
+
 ## O-28 resuelto y corrección de cifras (2026-12-02, noche, Agustín)
 
 **O-28 ✅:** la ficha del organigrama pide la cadena de retención con el código de `dim_cargos` (`codigoCargoDim`, de la actividad abierta). En pantalla se sigue mostrando el código de siempre. Verificado: `200`.
@@ -724,7 +777,7 @@ Fast-forward de 30 commits, sin conflictos. API local reconstruida (el cliente P
 **Hallazgos para Jorge**
 - **O-29 — dos numeraciones de código en `dim_*`.** `dim_actividad_hechos` usa p. ej. `CPH-J-P-0999` / `CPH-J-G-0012` y `dim_cargos` `CPH-J-POF-00999`. De las jefaturas activas, 1.550 tienen en la actividad un código que no existe en `dim_cargos`; solo 1.765 de 3.866 conductores cruzan. Retenciones une por ese código, así que para ellos no hay cargo. Relacionado con X-12.
 - **O-30 — la reparación de fechas fue solo de `puesto_hasta` de las bajas.** El resto sigue mal: p. ej. `puesto_desde` tiene día > 12 en 11 % de las filas (en el archivo ronda el 59 %). La sección 2.1 lo da por resuelto.
-- **O-31 — la ficha de cargo (`CargoDetailPanel`) sigue pidiendo la cadena de retención con el código legacy** (visto en el código, sin probar en pantalla).
+- **O-31 ✅ (3/12)** — la ficha de cargo pedía la cadena de retención con el código legacy. Resuelto: ver "Pendientes sin dependencias".
 
 ## Organigrama — inventario de hallazgos (estado al 2026-12-02, cierre del día)
 
