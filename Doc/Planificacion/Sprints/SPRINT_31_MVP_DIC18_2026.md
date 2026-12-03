@@ -519,7 +519,7 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 | Encabezado (2/12) | "Dirección General de Administración y Desarrollo de Recursos Humanos" y sigla DGAYDRH en el menú y el login | `cf6dfe4` |
 | Personas sobre `dim_*` (2/12) | `/personas` (lista, detalle, roles SIAL, bajas SIAL) lee solo `dim_personas`, `dim_puestos`, `dim_cargos` y `dim_actividad_hechos`; el id de la persona pasa a ser el **CUIL**. Mismo aspecto. Detalle y mapeo campo por campo: `.agents/tasks/personas-dim/notes.md` | — |
 
-| Comisiones y cadena de mando (3/12) | Se quita la gestión de comisiones (API `/api/v1/comisiones`, `ComisionModal`, `useComisiones`, botones en Personas): las comisiones se conocen por el padrón semanal. "Comisión" se sigue mostrando como situación de revista. La cadena de mando lee solo `dim_*` (`dim_organigrama` + conducción de `conduccion.dim.ts`). Personas deja de devolver `createdAt`, `updatedAt` y `especialidadCph`; `especialidadPrincipal` sale de `dim_personas.especialidad` | rama `feat/quitar-comisiones-cadena-mando-dim` |
+| Comisiones y cadena de mando (3/12) | Se quita la gestión de comisiones (API `/api/v1/comisiones`, `ComisionModal`, `useComisiones`, botones en Personas): las comisiones se conocen por el padrón semanal. "Comisión" se sigue mostrando como situación de revista. La cadena de mando lee solo `dim_*` (`dim_organigrama` + conducción de `conduccion.dim.ts`). | rama `feat/quitar-comisiones-cadena-mando-dim` |
 ---
 
 ## Para Agustín
@@ -578,6 +578,10 @@ La transferencia pasa a `en_padron` sola cuando se confirma una Carga Semanal co
 - **Migraciones pendientes de aplicar, en orden:** `20261217000000_actualizadores_concursos` y `20261217000100_permisos_actualizadores`. Todavía no se aplicaron en ninguna base.
 - **Archivos compartidos tocados por Actualizadores:** `apps/api/src/app.ts` (registro `/api/v1/actualizadores`), `apps/web/src/app/router.tsx`, `prisma/schema.prisma`, `ImportacionLayout.tsx` y `AppShell.tsx` (pestaña, submenú y resaltado de Importación).
 - **Endpoints nuevos** (`/api/v1/actualizadores`): `POST /concursos/upload`, `GET /sesiones`, `GET /sesiones/:id`, `GET /sesiones/:id/items`, `POST /sesiones/:id/confirmar`, `DELETE /sesiones/:id`, `POST /mapeo-cargo`, `GET /mapeo-cargo/discrepancias`.
+
+
+### Comisiones y cadena de mando (rama `feat/quitar-comisiones-cadena-mando-dim`)
+Archivos web tocados: `personas/pages/PersonaDetailPanel.tsx` (sin botones ni modal de comisión); borrados `comisiones/components/ComisionModal.tsx` y `comisiones/hooks/useComisiones.ts`. `CadenaMandoPanel.tsx` no cambió: `personaId` es el CUIL.
 
 ---
 
@@ -970,6 +974,3 @@ Actualizado 2026-12-02 (noche).
 ## Leyenda
 
 - 📋 Planificado · 🔄 En progreso · ✅ Completado · ⚠️ Bloqueado
-
-### Comisiones y cadena de mando (rama `feat/quitar-comisiones-cadena-mando-dim`)
-Archivos web tocados: `personas/pages/PersonaDetailPanel.tsx` (sin botones ni modal de comisión); borrados `comisiones/components/ComisionModal.tsx` y `comisiones/hooks/useComisiones.ts`; `concursos-cph/pages/ConcursoCphWizard.tsx` y `concursos-ceetps/pages/ConcursoCeetpsWizard.tsx` (la etiqueta 🩺 de la búsqueda de personas lee `especialidadPrincipal` en vez de `especialidadCph`; se ve igual). `CadenaMandoPanel.tsx` no cambió: `personaId` es el CUIL.

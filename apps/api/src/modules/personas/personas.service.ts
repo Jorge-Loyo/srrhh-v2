@@ -25,6 +25,10 @@ import type { PersonasQuery, GrupoCatalogo } from './personas.schema.js'
 
 const CUIL_REGEX = /^\d{11}$/
 
+// Fecha de alta: desde cuándo existe el puesto (con respaldo en la actividad).
+const FECHA_ALTA = Prisma.sql`COALESCE(pu.puesto_desde, a.fecha_desde)`
+// Fecha de modificación: último movimiento conocido del puesto.
+const FECHA_MODIF = Prisma.sql`COALESCE(GREATEST(pu.padron_exist, pu.bajas_exist), pu.puesto_hasta, pu.puesto_desde, a.fecha_desde)`
 // Orden "principal": vigente primero, si no hay vigente el último.
 const ORDEN_PRINCIPAL = Prisma.sql`(a.fecha_hasta IS NULL) DESC, (pu.puesto_hasta IS NULL) DESC, a.fecha_desde DESC NULLS LAST, a.id DESC`
 // Escalafón de una carrera: nombre del escalafón (o su literal si viene vacío).
@@ -88,7 +92,9 @@ function lateralPuesto(alias: string, extra: Prisma.Sql = Prisma.empty): Prisma.
       SELECT
         pu.literal_puesto,
         pu.id_sial_rol,
-        COALESCE(NULLIF(TRIM(pu.especialidad), ''), esp.nombre) AS especialidad
+        COALESCE(NULLIF(TRIM(pu.especialidad), ''), esp.nombre) AS especialidad,
+        ${FECHA_ALTA} AS alta,
+        ${FECHA_MODIF} AS modif
       FROM dim_actividad_hechos a
       JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
       LEFT JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
@@ -108,7 +114,10 @@ interface PersonaRow {
   fechaNacimiento: Date | null
   sexo: string | null
   especialidadPrincipal: string | null
+  especialidadCph: string | null
   activo: boolean
+  createdAt: Date | null
+  updatedAt: Date | null
   puesto: string | null
   idSial: string | null
 }
@@ -208,7 +217,7 @@ export async function listPersonasService(query: PersonasQuery) {
   const [rows, totalRows] = await Promise.all([
     prisma.$queryRaw<PersonaRow[]>(Prisma.sql`
       WITH page AS (
-        SELECT p.cuil, p.apellido_nombre, p.fecha_nacimiento, p.sexo, p.activo, p.especialidad
+        SELECT p.cuil, p.apellido_nombre, p.fecha_nacimiento, p.sexo, p.activo
         FROM dim_personas p
         ${where}
         ORDER BY p.apellido_nombre ASC, p.cuil ASC
@@ -221,12 +230,16 @@ export async function listPersonasService(query: PersonasQuery) {
         COALESCE(pg.apellido_nombre, '') AS "apellidoNombre",
         pg.fecha_nacimiento AS "fechaNacimiento",
         pg.sexo,
-        NULLIF(TRIM(pg.especialidad), '') AS "especialidadPrincipal",
+        pr.especialidad AS "especialidadPrincipal",
+        cph.especialidad AS "especialidadCph",
         pg.activo,
+        pr.alta AS "createdAt",
+        pr.modif AS "updatedAt",
         pr.literal_puesto AS "puesto",
         REGEXP_REPLACE(pr.id_sial_rol, '-[^-]+$', '') AS "idSial"
       FROM page pg
       ${lateralPuesto('pr')}
+      ${lateralPuesto('cph', Prisma.sql`AND pu.codigo_registro IN ('22', '37')`)}
       ORDER BY pg.apellido_nombre ASC, pg.cuil ASC
     `),
     prisma.$queryRaw<{ count: bigint }[]>(Prisma.sql`
@@ -260,6 +273,8 @@ interface ActividadRow {
   tipoCargo: string | null
   tipoCargoNombre: string | null
   tienePuesto: boolean
+  alta: Date | null
+  modif: Date | null
 }
 
 interface ConcursoRow {
@@ -309,7 +324,6 @@ export async function getPersonaByIdService(id: string) {
       localidad: string | null
       provincia: string | null
       antiguedadDesde: Date | null
-      especialidad: string | null
     }[]
   >(Prisma.sql`
     SELECT
@@ -320,8 +334,7 @@ export async function getPersonaByIdService(id: string) {
       mail_personal AS "mailPersonal",
       mail_laboral AS "mailLaboral",
       domicilio, localidad, provincia,
-      COALESCE(antiguedad_desde, salud_1er_cargo) AS "antiguedadDesde",
-      especialidad
+      COALESCE(antiguedad_desde, salud_1er_cargo) AS "antiguedadDesde"
     FROM dim_personas
     WHERE cuil = ${id}
   `)
@@ -352,7 +365,9 @@ export async function getPersonaByIdService(id: string) {
         c.cargo_id_sistema::text AS "cargoIdSistema",
         t.tipo_cargo AS "tipoCargo",
         t.nombre AS "tipoCargoNombre",
-        (pu.id_sial_rol IS NOT NULL) AS "tienePuesto"
+        (pu.id_sial_rol IS NOT NULL) AS "tienePuesto",
+        ${FECHA_ALTA} AS alta,
+        ${FECHA_MODIF} AS modif
       FROM dim_actividad_hechos a
       LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
       LEFT JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
@@ -474,6 +489,8 @@ export async function getPersonaByIdService(id: string) {
       snapshot: { id: String(r.actividadId), fechaAsignada: r.fechaDesde, filename: '' },
     }))
 
+  // Puesto principal = primera fila con puesto (ya viene ordenada).
+  const principal = actividad.find((r) => r.tienePuesto)
 
   return {
     id: persona.cuil,
@@ -483,8 +500,10 @@ export async function getPersonaByIdService(id: string) {
     apellidoNombre: persona.apellidoNombre ?? '',
     fechaNacimiento: persona.fechaNacimiento,
     sexo: persona.sexo,
-    especialidadPrincipal: persona.especialidad?.trim() || null,
+    especialidadPrincipal: principal?.especialidad ?? null,
     activo: persona.activo,
+    createdAt: principal?.alta ?? null,
+    updatedAt: principal?.modif ?? null,
     telefono: persona.telefono,
     mailPersonal: persona.mailPersonal,
     mailLaboral: persona.mailLaboral,

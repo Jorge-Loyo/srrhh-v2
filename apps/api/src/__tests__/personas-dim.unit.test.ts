@@ -92,13 +92,11 @@ describe('listPersonasService', () => {
     await lista()
     const sql = sqlLista()
     expect(sql).toContain('(a.fecha_hasta IS NULL) DESC, (pu.puesto_hasta IS NULL) DESC, a.fecha_desde DESC NULLS LAST, a.id DESC')
-    // la lista ya no deriva fechas de alta/modificación del puesto
-    expect(sql).not.toContain('"createdAt"')
-    expect(sql).not.toContain('"updatedAt"')
-    // la especialidad principal sale de dim_personas, no del puesto principal
-    expect(sql).toContain(`NULLIF(TRIM(pg.especialidad), '') AS "especialidadPrincipal"`)
-    // especialidadCph ya no se deriva del puesto
-    expect(sql).not.toContain('especialidadCph')
+    // fecha de alta / modificación salen de dim_puestos
+    expect(sql).toContain('COALESCE(pu.puesto_desde, a.fecha_desde) AS alta')
+    expect(sql).toContain('GREATEST(pu.padron_exist, pu.bajas_exist)')
+    // especialidad CPH = puesto con código de registro 22/37
+    expect(sql).toContain("pu.codigo_registro IN ('22', '37')")
   })
 
   it('búsqueda: nombre (tsvector), CUIL y DNI (8 dígitos centrales del CUIL)', async () => {
@@ -248,7 +246,6 @@ const personaRow = {
   localidad: null,
   provincia: null,
   antiguedadDesde: new Date('2015-01-01'),
-  especialidad: ' hematologia ',
 }
 const base = {
   situacionRevista: 'Planta',
@@ -266,6 +263,8 @@ const base = {
   tipoCargo: 'ejecucion',
   tipoCargoNombre: 'Medico de planta',
   tienePuesto: true,
+  alta: new Date('2020-01-01'),
+  modif: new Date('2026-12-01'),
 }
 const actividadVigente = {
   ...base,
@@ -302,10 +301,9 @@ describe('getPersonaByIdService', () => {
     expect(d.cuil).toBe(CUIL)
     expect(d.numeroDoc).toBe('30400418')
     expect(d.tipoDoc).toBe('DNI')
-    // viene de dim_personas.especialidad, no de la especialidad del puesto ('pediatria')
-    expect(d.especialidadPrincipal).toBe('hematologia')
-    expect(d).not.toHaveProperty('createdAt')
-    expect(d).not.toHaveProperty('updatedAt')
+    expect(d.especialidadPrincipal).toBe('pediatria')
+    expect(d.createdAt).toEqual(new Date('2020-01-01'))
+    expect(d.updatedAt).toEqual(new Date('2026-12-01'))
     expect(d.ocupaciones).toHaveLength(2)
     expect(d.ocupaciones.map((o) => o.idSialRol)).toEqual(['001634656-2', '001634656-1'])
     // cargo válido
@@ -346,9 +344,9 @@ describe('getPersonaByIdService', () => {
     expect(d.ocupaciones[0].cargoId).toBe('uuid-1')
   })
 
-  it('persona sin actividad: sin ocupaciones; sin especialidad en dim_personas queda null (sin respaldo en el puesto)', async () => {
+  it('persona sin actividad: fechas y especialidad en null', async () => {
     $queryRaw
-      .mockResolvedValueOnce([{ ...personaRow, especialidad: null }])
+      .mockResolvedValueOnce([personaRow])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
@@ -356,6 +354,8 @@ describe('getPersonaByIdService', () => {
     expect(d.ocupaciones).toEqual([])
     expect(d.padronHistorico).toEqual([])
     expect(d.especialidadPrincipal).toBeNull()
+    expect(d.createdAt).toBeNull()
+    expect(d.updatedAt).toBeNull()
   })
 
   it('concursos CPH y CEETPS donde fue designada, por designado_ref_cuil', async () => {
