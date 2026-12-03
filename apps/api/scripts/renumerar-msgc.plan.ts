@@ -1,0 +1,478 @@
+/**
+ * Renumeración MSGC: cálculo del plan (puro, sin acceso a la base).
+ *
+ * Entrada: estado leído de dim_* (actividad, cargos, concursos, etc.) y el mapeo MSGC oficial
+ * (dim_mapeo_cargo, fuente 'nominal'). Salida: un único plan consistente old -> new.
+ *
+ * Por qué no hace falta un código temporal: la renumeración cambia dim_actividad_hechos.codigo_cargo
+ * (que no es único; solo es único un ocupante abierto por id_sial_rol) y copia atributos entre filas
+ * de dim_cargos sin cambiar su clave. Los códigos "corridos" (A->B y B->A) se resuelven porque todo se
+ * calcula sobre la foto original y se aplica en un solo UPDATE por tabla.
+ */
+
+export interface Actividad {
+  id: number
+  idSialRol: string
+  cuil: string | null
+  codigo: string | null
+  desde: string | null
+  hasta: string | null
+}
+export type CargoRow = Record<string, unknown> & { codigo_cargo: string }
+export interface Concurso {
+  id: string
+  tipo: string
+  estado: string
+  codigo: string | null
+  idSialRolBaja: string | null
+  ceetps: boolean
+}
+export interface Estado {
+  actividades: Actividad[]
+  cargos: CargoRow[]
+  concursos: Concurso[]
+  /** id_sial_rol -> códigos distintos del mapeo nominal */
+  mapeo: Map<string, string[]>
+  reparticion: Map<string, string>
+  puestos: Map<string, { efector: string | null; registro: string | null }>
+  etiquetasPorCargo: Map<string, number>
+  incidenciasPorCodigo: Map<string, number>
+  transferenciasPorCodigo: Map<string, number>
+}
+
+export const TIPOS = {
+  carrera: 'sistema tiene la carrera, no un codigo',
+  sinCodigo: 'sistema sin codigo',
+  prefijo: 'mismo prefijo, otro numero',
+  numero: 'mismo numero, otro prefijo',
+  distinto: 'distinto',
+} as const
+
+/** Columnas de dim_cargos que acompañan al ocupante (más sub_estado y modalidad, que se recalculan). */
+export const COLS_PUESTO = [
+  'efector', 'tipo_cargo_id', 'especialidad_id', 'codigo_registro', 'literal_puesto', 'especialidad_cargo',
+  'jornada_enfermeria', 'dia_pou',
+] as const
+/** Cadena de retención: también acompaña al ocupante; los códigos que contiene se remapean. */
+export const COLS_RETENCION = [
+  'tipo_origen', 'cargo_retenido_codigo', 'cargo_base_codigo', 'periodo_desde', 'periodo_hasta',
+  'periodo_renovado', 'fecha_renovacion', 'doc_renovacion',
+] as const
+export const COLS_REFS = ['cargo_retenido_codigo', 'cargo_base_codigo'] as const
+/** Solo cambia en los cargos de doble cargo CEETPS (quedan Vigente). */
+export const COLS_FORZADAS = ['estado'] as const
+export const COLS_CARGO = [...COLS_PUESTO, ...COLS_RETENCION, 'sub_estado', 'modalidad', ...COLS_FORZADAS] as const
+
+const prefijo = (c: string) => c.replace(/-\d+$/, '')
+const numero = (c: string) => c.match(/(\d+)$/)?.[1]
+
+export function tipoDiferencia(sistema: string | null, mapeo: string): string {
+  if (sistema === null || sistema === '') return TIPOS.sinCodigo
+  if (/^\d+$/.test(sistema)) return TIPOS.carrera
+  if (prefijo(sistema) === prefijo(mapeo)) return TIPOS.prefijo
+  const n = numero(sistema)
+  if (n !== undefined && n === numero(mapeo)) return TIPOS.numero
+  return TIPOS.distinto
+}
+/** Jefaturas CEETPS/EG (-J-, no CPH): no se concursan. Las jefaturas CPH sí. */
+export const esJefaturaNoCph = (c: string) => !/^(R-)?CPH-/.test(c) && /-J-/.test(c)
+export const modalidadDe = (codigo: string) => (/^(R-)?CPH-G-/.test(codigo) ? 'POU' : 'POF')
+export const esAbierta = (a: Actividad) => a.hasta === null
+export const esConcursoAbierto = (c: Concurso) => c.estado !== 'finalizado'
+
+export type Decision = 'renumera' | 'igual' | 'sin mapeo' | 'excluida' | 'bloqueada'
+export interface ItemActividad {
+  a: Actividad
+  mapeo: string | null
+  tipo: string | null
+  decision: Decision
+  motivo: string
+  nuevo: string | null
+  /** id_sial_rol con dos códigos (jefatura + base): no copia atributos de puesto ni entra al mapa de códigos */
+  doble?: boolean
+}
+export interface Doble {
+  idSialRol: string
+  familia: 'CEETPS' | 'CPH' | 'no encaja'
+  jefe: string | null
+  base: string | null
+  codigos: string[]
+  codigoActual: string | null
+  abierta: boolean
+  propuesta: string
+  problema: string
+}
+
+export interface CambioCargo {
+  codigo: string
+  antes: CargoRow
+  despues: CargoRow
+  columnas: string[]
+  origen: string | null
+  motivo: string
+}
+export interface CambioConcurso {
+  id: string
+  tipo: string
+  estado: string
+  antes: string
+  despues: string
+  regla: 'baja' | 'codigo'
+}
+export interface Plan {
+  items: ItemActividad[]
+  /** actividad.id -> código nuevo */
+  moves: Map<number, string>
+  /** código viejo -> nuevo (por ocupante abierto; si no hay, por ocupante cerrado con destino único) */
+  codeMap: Map<string, string>
+  excluidasIds: Set<number>
+  cargos: CambioCargo[]
+  codigosTocados: Set<string>
+  /** cargo cuyo efector/carrera no coincide con el puesto (dim_puestos) del nuevo ocupante: para revisar */
+  incoherentes: { codigo: string; idSialRol: string; cargo: string; puesto: string }[]
+  reparticion: { codigo: string; reparticion: string }[]
+  concursos: CambioConcurso[]
+  /** concursos abiertos hoy sobre jefaturas no CPH (se informan, no se tocan) */
+  concursosEnJefatura: Concurso[]
+  concursosDescartados: { id: string; codigo: string; propuesto: string; regla: string; motivo: string }[]
+  concursosCongelados: Set<string>
+  codigosCongelados: Set<string>
+  duplicadosAbiertosResiduales: Map<string, number[]>
+  dobles: Doble[]
+  /** códigos (jefatura y base) de CEETPS con doble cargo que deben quedar Vigente + Ocupado */
+  codigosDobles: Set<string>
+  incidencias: { viejo: string; nuevo: string; n: number }[]
+  transferencias: { viejo: string; nuevo: string; n: number }[]
+  etiquetasAfectadas: number
+}
+
+const familiaDe = (c: string) => (/^(R-)?CPH-/.test(c) ? 'CPH' : 'CEETPS')
+function clasificarDoble(a: Actividad, cods: string[]): Doble {
+  const fams = new Set(cods.map(familiaDe))
+  const base: Doble = { idSialRol: a.idSialRol, familia: 'no encaja', jefe: null, base: null, codigos: cods, codigoActual: a.codigo, abierta: esAbierta(a), propuesta: '', problema: '' }
+  if (cods.length !== 2 || fams.size !== 1) return { ...base, problema: `${cods.length} códigos de familias ${[...fams].join('/')}` }
+  const familia = [...fams][0] as 'CEETPS' | 'CPH'
+  if (familia === 'CPH')
+    return {
+      ...base, familia,
+      propuesta: 'un solo cargo vigente; el otro queda retenido (cargo_retenido_codigo / cargo_base_codigo). Definir cuál es el vigente',
+      problema: 'sin regla para elegir el vigente',
+    }
+  const js = cods.filter((c) => /-J-/.test(c))
+  if (js.length !== 1) return { ...base, problema: `CEETPS sin exactamente un código de jefatura (-J-): ${cods.join(' | ')}` }
+  const jefe = js[0]!
+  const b = cods.find((c) => c !== jefe)!
+  return {
+    ...base, familia, jefe, base: b,
+    propuesta: `base ${b} Vigente+Ocupado sin segunda actividad; en ${jefe} cargo_base_codigo=${b} (la ocupación del base es la del ocupante abierto del cargo que lo referencia como base)`,
+    problema: '',
+  }
+}
+
+export function calcularPlan(e: Estado): Plan {
+  const cargosPorCodigo = new Map(e.cargos.map((c) => [c.codigo_cargo, c]))
+  const items: ItemActividad[] = []
+  const doblePorId = new Map<string, Doble>()
+
+  // 1) clasificación de cada actividad contra el mapeo
+  for (const a of e.actividades) {
+    const cods = e.mapeo.get(a.idSialRol)
+    let it: ItemActividad
+    if (!cods) it = { a, mapeo: null, tipo: null, decision: 'sin mapeo', motivo: 'el id_sial_rol no figura en el mapeo', nuevo: null }
+    else if (cods.length > 1) {
+      const d = clasificarDoble(a, cods)
+      if (esAbierta(a) || !doblePorId.has(a.idSialRol)) doblePorId.set(a.idSialRol, d)
+      const m = cods.join(' | ')
+      if (d.familia === 'CEETPS' && d.jefe && d.base) {
+        if (a.codigo === d.jefe) it = { a, mapeo: m, tipo: null, decision: 'igual', motivo: 'doble cargo CEETPS: ya lleva la jefatura', nuevo: null, doble: true }
+        else if (!cargosPorCodigo.has(d.jefe) || !cargosPorCodigo.has(d.base))
+          it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, d.jefe), decision: 'excluida', motivo: 'doble cargo CEETPS: falta jefatura o base en dim_cargos', nuevo: null, doble: true }
+        else it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, d.jefe), decision: 'renumera', motivo: 'doble cargo CEETPS: la actividad lleva la jefatura', nuevo: d.jefe, doble: true }
+      } else if (a.codigo !== null && cods.includes(a.codigo))
+        it = { a, mapeo: m, tipo: null, decision: 'igual', motivo: `doble cargo ${d.familia}: se deja como está`, nuevo: null, doble: true }
+      else
+        it = {
+          a, mapeo: m, tipo: tipoDiferencia(a.codigo, cods[0]!), decision: 'excluida', nuevo: null, doble: true,
+          motivo: d.familia === 'CPH' ? 'CPH con dos códigos: falta definir cuál es el vigente' : 'doble cargo que no encaja en la regla',
+        }
+    } else {
+      const m = cods[0]!
+      if (a.codigo === m) it = { a, mapeo: m, tipo: null, decision: 'igual', motivo: '', nuevo: null }
+      else if (!cargosPorCodigo.has(m))
+        it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, m), decision: 'excluida', motivo: 'el código del mapeo no existe en dim_cargos (no se inventan cargos)', nuevo: null }
+      else it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, m), decision: 'renumera', motivo: '', nuevo: m }
+    }
+    items.push(it)
+  }
+  const dobles = [...doblePorId.values()]
+  const itemPorId = new Map(items.map((i) => [i.a.id, i]))
+
+  // 2) ocupantes abiertos: ningún cargo puede quedar con dos. Punto fijo: si el destino lo sigue ocupando
+  //    alguien que no se mueve, la actividad entrante se bloquea (y su código viejo pasa a estar ocupado).
+  const razonFijo = (a: Actividad): string => {
+    const it = itemPorId.get(a.id)!
+    if (it.decision === 'bloqueada') return 'bloqueado en cadena'
+    if (it.decision === 'excluida') return 'excluido (' + it.motivo + ')'
+    if (it.decision === 'sin mapeo') return 'sin mapeo'
+    return 'ya tiene ese código'
+  }
+  for (let cambio = true; cambio; ) {
+    cambio = false
+    const ocup = new Map<string, { fijos: Actividad[]; entran: ItemActividad[] }>()
+    const slot = (c: string) => ocup.get(c) ?? ocup.set(c, { fijos: [], entran: [] }).get(c)!
+    for (const it of items) {
+      if (!esAbierta(it.a)) continue
+      if (it.decision === 'renumera') slot(it.nuevo!).entran.push(it)
+      else if (it.a.codigo) slot(it.a.codigo).fijos.push(it.a)
+    }
+    for (const [codigo, o] of ocup) {
+      if (o.entran.length === 0 || o.fijos.length + o.entran.length < 2) continue
+      for (const it of o.entran) {
+        const quien = o.fijos.map((f) => `${f.idSialRol} [${razonFijo(f)}]`).join('; ') || 'otra actividad que entra al mismo código'
+        it.decision = 'bloqueada'
+        it.motivo = `el cargo ${codigo} sigue ocupado por ${quien}`
+        it.nuevo = null
+        cambio = true
+      }
+    }
+  }
+  // las cerradas siguen a su actividad abierta: un id_sial_rol no queda con dos códigos
+  const idsBloqueados = new Set(items.filter((i) => esAbierta(i.a) && i.decision === 'bloqueada').map((i) => i.a.idSialRol))
+  for (const it of items)
+    if (!esAbierta(it.a) && it.decision === 'renumera' && idsBloqueados.has(it.a.idSialRol)) {
+      it.decision = 'bloqueada'
+      it.motivo = 'sigue a su actividad abierta bloqueada'
+      it.nuevo = null
+    }
+
+  const moves = new Map<number, string>()
+  for (const it of items) if (it.decision === 'renumera') moves.set(it.a.id, it.nuevo!)
+  const excluidasIds = new Set(items.filter((i) => i.decision === 'excluida' || i.decision === 'bloqueada').map((i) => i.a.id))
+
+  // 3) mapa de códigos viejo -> nuevo
+  const codeMap = new Map<string, string>()
+  const destinos = (abiertas: boolean) => {
+    const d = new Map<string, Set<string>>()
+    for (const it of items)
+      if (it.decision === 'renumera' && !it.doble && it.a.codigo && /\D/.test(it.a.codigo) && esAbierta(it.a) === abiertas)
+        (d.get(it.a.codigo) ?? d.set(it.a.codigo, new Set()).get(it.a.codigo)!).add(it.nuevo!)
+    return d
+  }
+  const ocupaFijo = (codigo: string) => items.some((i) => esAbierta(i.a) && i.a.codigo === codigo && i.decision !== 'renumera')
+  for (const [v, s] of destinos(true)) if (s.size === 1) codeMap.set(v, [...s][0]!)
+  for (const [v, s] of destinos(false)) if (s.size === 1 && !codeMap.has(v) && !ocupaFijo(v)) codeMap.set(v, [...s][0]!)
+
+  // 4) dim_cargos: el cargo N recibe los atributos del puesto del nuevo ocupante (los que tenía en su código viejo)
+  const incoming = new Map<string, ItemActividad>()
+  const viejosAbiertos = new Set<string>()
+  for (const it of items)
+    if (it.decision === 'renumera' && esAbierta(it.a)) {
+      if (!it.doble) incoming.set(it.nuevo!, it)
+      if (it.a.codigo) viejosAbiertos.add(it.a.codigo)
+    }
+  const ocupantesDespues = new Map<string, number>()
+  for (const it of items)
+    if (esAbierta(it.a)) {
+      const c = it.decision === 'renumera' ? it.nuevo! : it.a.codigo
+      if (c) ocupantesDespues.set(c, (ocupantesDespues.get(c) ?? 0) + 1)
+    }
+  const finalAbiertos = new Map<string, number[]>()
+  for (const it of items)
+    if (esAbierta(it.a)) {
+      const c = it.decision === 'renumera' ? it.nuevo! : it.a.codigo
+      if (c && /\D/.test(c)) (finalAbiertos.get(c) ?? finalAbiertos.set(c, []).get(c)!).push(it.a.id)
+    }
+  // base de un doble cargo ocupado por OTRA persona tras el plan: no encaja
+  const idPorAct = new Map(items.map((i) => [i.a.id, i.a.idSialRol]))
+  for (const d of dobles)
+    if (d.familia === 'CEETPS' && d.base) {
+      const otro = (finalAbiertos.get(d.base) ?? []).map((id) => idPorAct.get(id)!).find((x) => x !== d.idSialRol)
+      d.problema = otro ? `el cargo base ${d.base} lo ocupa otra persona (${otro})` : !cargosPorCodigo.has(d.base) || !cargosPorCodigo.has(d.jefe!) ? 'falta jefatura o base en dim_cargos' : ''
+    }
+  // doble cargo CEETPS con actividad abierta: jefatura y base quedan Vigente + Ocupado
+  const codigosDobles = new Set<string>()
+  for (const d of dobles)
+    if (d.familia === 'CEETPS' && d.jefe && d.base && d.abierta && !d.problema) {
+      const it = items.find((i) => i.a.idSialRol === d.idSialRol && esAbierta(i.a))
+      if (it && it.decision !== 'excluida' && it.decision !== 'bloqueada') {
+        codigosDobles.add(d.jefe)
+        codigosDobles.add(d.base)
+      }
+    }
+  const remapRef = (v: unknown) => (typeof v === 'string' && codeMap.has(v) ? codeMap.get(v)! : v)
+  const cargos: CambioCargo[] = []
+  const incoherentes: Plan['incoherentes'] = []
+  const codigosTocados = new Set<string>()
+  for (const c of e.cargos) {
+    const entra = incoming.get(c.codigo_cargo)
+    const forzado = codigosDobles.has(c.codigo_cargo)
+    const sale = viejosAbiertos.has(c.codigo_cargo) && !entra && !ocupantesDespues.get(c.codigo_cargo) && !forzado
+    const d: CargoRow = { ...c }
+    const origen: string | null = null
+    let motivo = ''
+    if (entra) {
+      codigosTocados.add(c.codigo_cargo)
+      // Medido: la fila del código del mapeo ya describe el puesto del ocupante (efector coincide en ~100%), no la del código viejo
+      const pu = e.puestos.get(entra.a.idSialRol)
+      if (pu && ((pu.efector && pu.efector !== c.efector) || (pu.registro && pu.registro !== c.codigo_registro)))
+        incoherentes.push({ codigo: c.codigo_cargo, idSialRol: entra.a.idSialRol, cargo: `${c.efector ?? ''} / ${c.codigo_registro ?? ''}`, puesto: `${pu.efector ?? ''} / ${pu.registro ?? ''}` })
+      motivo = `ocupante ${entra.a.idSialRol}`
+      d.sub_estado = 'Ocupado'
+    } else if (sale) {
+      codigosTocados.add(c.codigo_cargo)
+      for (const k of COLS_RETENCION) d[k] = k === 'periodo_renovado' ? false : null
+      d.sub_estado = 'Vacante'
+      motivo = 'quedó sin ocupante abierto'
+    }
+    if (forzado) {
+      codigosTocados.add(c.codigo_cargo)
+      d.sub_estado = 'Ocupado'
+      d.estado = 'Vigente'
+      motivo = (motivo ? motivo + '; ' : '') + 'doble cargo CEETPS (jefatura + base): Vigente y Ocupado por la misma persona'
+    }
+    if (entra || sale || forzado) d.modalidad = modalidadDe(c.codigo_cargo)
+    for (const k of COLS_REFS) d[k] = remapRef(d[k]) ?? null
+    const columnas = COLS_CARGO.filter((k) => !igual(c[k], d[k]))
+    if (columnas.length) cargos.push({ codigo: c.codigo_cargo, antes: c, despues: d, columnas: [...columnas], origen, motivo: motivo || 'referencia de retención remapeada' })
+  }
+  // dim_cargos_reparticion está atada al código del cargo, que no cambia de fila: no se mueve (se informa la cantidad)
+  const reparticion: Plan['reparticion'] = []
+  let etiquetasAfectadas = 0
+  for (const k of codigosTocados) etiquetasAfectadas += e.etiquetasPorCargo.get(k) ?? 0
+
+  // 5) concursos: el concurso sigue al cargo. Regla 1: la baja (id_sial_rol_baja) con código único del mapeo.
+  //    Regla 2: el código viejo tiene un destino único. Los 37 CEETPS ENF duplicados conocidos no se tocan.
+  const concursosCongelados = new Set<string>()
+  const codigosCongelados = new Set<string>()
+  const grupo = new Map<string, Concurso[]>()
+  for (const c of e.concursos) if (c.codigo && esConcursoAbierto(c)) (grupo.get(c.codigo) ?? grupo.set(c.codigo, []).get(c.codigo)!).push(c)
+  for (const [k, g] of grupo)
+    if (g.length > 1 && g.every((c) => c.ceetps && k.startsWith('ENF-'))) {
+      codigosCongelados.add(k)
+      for (const c of g) concursosCongelados.add(c.id)
+    }
+  const noJefatura: Plan['concursosDescartados'] = []
+  const propuesta = new Map<string, { nuevo: string; regla: 'baja' | 'codigo' }>()
+  for (const c of e.concursos) {
+    if (!c.codigo || concursosCongelados.has(c.id)) continue
+    const mb = c.idSialRolBaja ? e.mapeo.get(c.idSialRolBaja) : undefined
+    const porBaja = mb && mb.length === 1 && cargosPorCodigo.has(mb[0]!) ? mb[0]! : undefined
+    const nuevo = porBaja ?? codeMap.get(c.codigo)
+    if (nuevo && esJefaturaNoCph(nuevo) && !esJefaturaNoCph(c.codigo)) {
+      noJefatura.push({ id: c.id, codigo: c.codigo, propuesto: nuevo, regla: porBaja ? 'baja' : 'codigo', motivo: 'el destino es una jefatura CEETPS/EG: no se concursa' })
+      continue
+    }
+    if (nuevo && nuevo !== c.codigo) propuesta.set(c.id, { nuevo, regla: porBaja ? 'baja' : 'codigo' })
+  }
+  const concursosDescartados: Plan['concursosDescartados'] = [...noJefatura]
+  const porId = new Map(e.concursos.map((c) => [c.id, c]))
+  for (let cambio = true; cambio; ) {
+    cambio = false
+    const g = new Map<string, Concurso[]>()
+    for (const c of e.concursos) {
+      const k = propuesta.get(c.id)?.nuevo ?? c.codigo
+      if (k && esConcursoAbierto(c) && !codigosCongelados.has(k)) (g.get(k) ?? g.set(k, []).get(k)!).push(c)
+    }
+    for (const [k, m] of g) {
+      if (m.length < 2) continue
+      const movidos = m.filter((c) => propuesta.has(c.id))
+      if (!movidos.length) continue
+      let descartar = movidos
+      if (movidos.length === m.length) {
+        const porBaja = movidos.filter((c) => propuesta.get(c.id)!.regla === 'baja')
+        if (porBaja.length === 1) descartar = movidos.filter((c) => c !== porBaja[0])
+      }
+      for (const c of descartar) {
+        const p = propuesta.get(c.id)!
+        concursosDescartados.push({ id: c.id, codigo: c.codigo!, propuesto: p.nuevo, regla: p.regla, motivo: `dejaría ${m.length} concursos abiertos en ${k}` })
+        propuesta.delete(c.id)
+        cambio = true
+      }
+    }
+  }
+  const concursos: CambioConcurso[] = [...propuesta].map(([id, p]) => {
+    const c = porId.get(id)!
+    return { id, tipo: c.tipo, estado: c.estado, antes: c.codigo!, despues: p.nuevo, regla: p.regla }
+  })
+
+  // 6) referencias por texto que siguen al cargo (por código viejo)
+  const contar = (m: Map<string, number>) =>
+    [...m].filter(([v]) => codeMap.has(v)).map(([viejo, n]) => ({ viejo, nuevo: codeMap.get(viejo)!, n }))
+
+  // 7) duplicados abiertos que quedan
+  const duplicadosAbiertosResiduales = new Map([...finalAbiertos].filter(([, v]) => v.length > 1))
+
+  return {
+    items, moves, codeMap, excluidasIds, cargos, codigosTocados, incoherentes, reparticion, concursos, concursosDescartados,
+    concursosEnJefatura: e.concursos.filter((c) => c.codigo && esConcursoAbierto(c) && esJefaturaNoCph(c.codigo)),
+    concursosCongelados, codigosCongelados, duplicadosAbiertosResiduales, dobles, codigosDobles,
+    incidencias: contar(e.incidenciasPorCodigo), transferencias: contar(e.transferenciasPorCodigo), etiquetasAfectadas,
+  }
+}
+
+function igual(a: unknown, b: unknown): boolean {
+  const n = (v: unknown) => (v instanceof Date ? v.toISOString() : v ?? null)
+  return n(a) === n(b)
+}
+
+/** Aplica el plan sobre una copia del estado (para proyectar el resultado del dry-run). */
+export function aplicarEnMemoria(e: Estado, p: Plan): Estado {
+  const cambioCargo = new Map(p.cargos.map((c) => [c.codigo, c.despues]))
+  const cambioConc = new Map(p.concursos.map((c) => [c.id, c.despues]))
+  return {
+    ...e,
+    actividades: e.actividades.map((a) => (p.moves.has(a.id) ? { ...a, codigo: p.moves.get(a.id)! } : a)),
+    cargos: e.cargos.map((c) => cambioCargo.get(c.codigo_cargo) ?? c),
+    concursos: e.concursos.map((c) => (cambioConc.has(c.id) ? { ...c, codigo: cambioConc.get(c.id)! } : c)),
+  }
+}
+
+export interface Control { nombre: string; ok: boolean; detalle: string }
+/** Consultas de control sobre un estado (proyectado en el dry-run, releído de la base en --apply). */
+export function controlar(e: Estado, p: Plan): Control[] {
+  const out: Control[] = []
+  const cargos = new Map(e.cargos.map((c) => [c.codigo_cargo, c]))
+  // 1) actividades que difieren del mapeo, salvo exclusiones explícitas
+  const difieren = e.actividades.filter((a) => {
+    const m = e.mapeo.get(a.idSialRol)
+    return m && m.length === 1 && a.codigo !== m[0] && cargos.has(m[0]!) && !p.excluidasIds.has(a.id)
+  })
+  out.push({ nombre: 'actividades cuyo código difiere del mapeo (sin exclusiones)', ok: difieren.length === 0, detalle: String(difieren.length) })
+  // 2) un solo código por id_sial_rol (entre los que no están excluidos)
+  const codigosPorId = new Map<string, Set<string | null>>()
+  for (const a of e.actividades) {
+    const m = e.mapeo.get(a.idSialRol)
+    if (!m || m.length !== 1 || p.excluidasIds.has(a.id) || !cargos.has(m[0]!)) continue
+    ;(codigosPorId.get(a.idSialRol) ?? codigosPorId.set(a.idSialRol, new Set()).get(a.idSialRol)!).add(a.codigo)
+  }
+  const multi = [...codigosPorId.values()].filter((s) => s.size > 1).length
+  out.push({ nombre: 'id_sial_rol con más de un código', ok: multi === 0, detalle: String(multi) })
+  // 3) cargos con dos ocupantes abiertos (solo se admiten los que ya estaban y el plan informa como residuales)
+  const ocup = new Map<string, number>()
+  for (const a of e.actividades) if (esAbierta(a) && a.codigo && /\D/.test(a.codigo)) ocup.set(a.codigo, (ocup.get(a.codigo) ?? 0) + 1)
+  const dup = [...ocup].filter(([, n]) => n > 1).map(([k]) => k)
+  const nuevos = dup.filter((k) => !p.duplicadosAbiertosResiduales.has(k))
+  out.push({ nombre: 'cargos con dos ocupantes abiertos (fuera de los residuales informados)', ok: nuevos.length === 0, detalle: `${nuevos.length} (residuales informados: ${dup.length})` })
+  // 4) concursos abiertos duplicados por cargo, salvo los CEETPS ENF conocidos
+  const cc = new Map<string, number>()
+  for (const c of e.concursos) if (c.codigo && esConcursoAbierto(c)) cc.set(c.codigo, (cc.get(c.codigo) ?? 0) + 1)
+  const dc = [...cc].filter(([k, n]) => n > 1 && !p.codigosCongelados.has(k))
+  out.push({ nombre: 'concursos abiertos duplicados por cargo (salvo CEETPS ENF conocidos)', ok: dc.length === 0, detalle: `${dc.length} (CEETPS ENF conocidos: ${p.codigosCongelados.size})` })
+  // 5) cargos tocados: sub_estado y modalidad coherentes con la ocupación
+  const malos = [...p.codigosTocados].filter((k) => {
+    const c = cargos.get(k)
+    if (!c) return true
+    const ocupado = (ocup.get(k) ?? 0) > 0 || p.codigosDobles.has(k)
+    return (c.sub_estado === 'Ocupado') !== ocupado || c.modalidad !== modalidadDe(k) || (p.codigosDobles.has(k) && c.estado !== 'Vigente')
+  })
+  out.push({ nombre: 'cargos tocados con sub_estado/modalidad incoherentes', ok: malos.length === 0, detalle: String(malos.length) })
+  // 6) doble cargo CEETPS: la actividad abierta lleva la jefatura; jefatura y base quedan Vigente + Ocupado
+  const okCargo = (k: string) => cargos.get(k)?.sub_estado === 'Ocupado' && cargos.get(k)?.estado === 'Vigente'
+  const fallan = p.dobles.filter((d) => {
+    if (d.familia !== 'CEETPS' || !d.jefe || !d.base || !p.codigosDobles.has(d.jefe)) return false
+    const act = e.actividades.find((a) => a.idSialRol === d.idSialRol && esAbierta(a))
+    return !act || act.codigo !== d.jefe || !okCargo(d.jefe) || !okCargo(d.base)
+  })
+  out.push({ nombre: 'doble cargo CEETPS sin jefatura en la actividad o con cargo no Vigente/Ocupado', ok: fallan.length === 0, detalle: String(fallan.length) })
+  return out
+}
