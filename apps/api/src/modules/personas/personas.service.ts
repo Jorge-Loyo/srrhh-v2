@@ -217,7 +217,8 @@ export async function listPersonasService(query: PersonasQuery) {
   const [rows, totalRows] = await Promise.all([
     prisma.$queryRaw<PersonaRow[]>(Prisma.sql`
       WITH page AS (
-        SELECT p.cuil, p.apellido_nombre, p.fecha_nacimiento, p.sexo, p.activo
+        SELECT p.cuil, p.apellido_nombre, p.fecha_nacimiento, p.sexo, p.activo,
+          p.especialidad, p.salud_1er_cargo
         FROM dim_personas p
         ${where}
         ORDER BY p.apellido_nombre ASC, p.cuil ASC
@@ -230,10 +231,10 @@ export async function listPersonasService(query: PersonasQuery) {
         COALESCE(pg.apellido_nombre, '') AS "apellidoNombre",
         pg.fecha_nacimiento AS "fechaNacimiento",
         pg.sexo,
-        pr.especialidad AS "especialidadPrincipal",
+        COALESCE(NULLIF(TRIM(pg.especialidad), ''), pr.especialidad) AS "especialidadPrincipal",
         cph.especialidad AS "especialidadCph",
         pg.activo,
-        pr.alta AS "createdAt",
+        COALESCE(pg.salud_1er_cargo, pr.alta) AS "createdAt",
         pr.modif AS "updatedAt",
         pr.literal_puesto AS "puesto",
         REGEXP_REPLACE(pr.id_sial_rol, '-[^-]+$', '') AS "idSial"
@@ -324,6 +325,8 @@ export async function getPersonaByIdService(id: string) {
       localidad: string | null
       provincia: string | null
       antiguedadDesde: Date | null
+      especialidad: string | null
+      salud1erCargo: Date | null
     }[]
   >(Prisma.sql`
     SELECT
@@ -334,7 +337,9 @@ export async function getPersonaByIdService(id: string) {
       mail_personal AS "mailPersonal",
       mail_laboral AS "mailLaboral",
       domicilio, localidad, provincia,
-      COALESCE(antiguedad_desde, salud_1er_cargo) AS "antiguedadDesde"
+      COALESCE(antiguedad_desde, salud_1er_cargo) AS "antiguedadDesde",
+      NULLIF(TRIM(especialidad), '') AS especialidad,
+      salud_1er_cargo AS "salud1erCargo"
     FROM dim_personas
     WHERE cuil = ${id}
   `)
@@ -500,9 +505,9 @@ export async function getPersonaByIdService(id: string) {
     apellidoNombre: persona.apellidoNombre ?? '',
     fechaNacimiento: persona.fechaNacimiento,
     sexo: persona.sexo,
-    especialidadPrincipal: principal?.especialidad ?? null,
+    especialidadPrincipal: persona.especialidad ?? principal?.especialidad ?? null,
     activo: persona.activo,
-    createdAt: principal?.alta ?? null,
+    createdAt: persona.salud1erCargo ?? principal?.alta ?? null,
     updatedAt: principal?.modif ?? null,
     telefono: persona.telefono,
     mailPersonal: persona.mailPersonal,
