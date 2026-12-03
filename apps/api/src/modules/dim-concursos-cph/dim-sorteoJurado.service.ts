@@ -17,7 +17,7 @@ export async function generarDimSorteoJuradoService(
 ) {
   const concurso = await prisma.dimConcurso.findUnique({
     where: { id: concursoId },
-    include: { cph: true },
+    include: { cph: true, especialidad: { select: { nombre: true } } },
   })
   if (!concurso || concurso.tipo !== 'cph') throw AppError.notFound('Concurso CPH no encontrado')
   if (concurso.estado === 'finalizado') throw AppError.conflict('El concurso ya está finalizado')
@@ -33,7 +33,7 @@ export async function generarDimSorteoJuradoService(
   const esCentralizado = concurso.cph.tipoGestion === 'centralizado'
   const especialidades = [
     ...(concurso.cph.especialidadSolicitada ? [concurso.cph.especialidadSolicitada] : []),
-    ...(concurso.especialidad ? [concurso.especialidad] : []),
+    ...(concurso.especialidad?.nombre ? [concurso.especialidad.nombre] : []),
     ...(body.especialidadesAdicionales ?? []),
   ]
 

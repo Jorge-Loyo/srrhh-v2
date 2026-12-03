@@ -4617,23 +4617,10 @@ export async function marcarTransferenciaService(
     datos.id_sial,
   )
 
-  // Crear SolicitudAlta como transferencia aprobada directamente
-  await prisma.solicitudAlta.create({
-    data: {
-      hospitalId: hospital.id,
-      escalafonId: escalafon.id,
-      puestoCargoId: puestoResueltoTransferencia.id,
-      especialidadPuestoId: especialidadResueltaTransferencia,
-      literalPuesto: datos.literal_puesto ?? '',
-      especialidad: datos.especialidad || null,
-      regimen: datos.regimen || null,
-      cantidad: 1,
-      esTransferencia: true,
-      estado: 'aprobada',
-      solicitadoPorId: usuarioId,
-    },
-  })
-
+  // La tabla legacy solicitudes_alta ya no existe: las transferencias se declaran en
+  // dim_transferencias_declaradas (módulo Transferencias). Este camino legacy queda deshabilitado.
+  void especialidadResueltaTransferencia; void usuarioId
+  throw AppError.badRequest('Las transferencias se declaran desde el módulo Transferencias; este camino del padrón legacy está deshabilitado')
   // El histórico + KPI del mes de gestión ya los escribió aprobarDiffNuevoService
   // (NO duplicar). Acá solo se afina la resolución del diff a 'transferencia'.
   await prisma.padronDiff.update({ where: { id: diffId }, data: { resolucion: 'transferencia' } })

@@ -208,12 +208,7 @@ export async function listDimConcursosCphService(
       }
     : undefined
 
-  const rangoFechaEeConcurso = fechaEeConcursoDesde || fechaEeConcursoHasta
-    ? {
-        ...(fechaEeConcursoDesde && { gte: new Date(`${fechaEeConcursoDesde}T00:00:00.000`) }),
-        ...(fechaEeConcursoHasta && { lte: new Date(`${fechaEeConcursoHasta}T23:59:59.999`) }),
-      }
-    : undefined
+  void fechaEeConcursoDesde; void fechaEeConcursoHasta
 
   const where: Prisma.DimConcursoWhereInput = {
     tipo: 'cph',
@@ -229,7 +224,7 @@ export async function listDimConcursosCphService(
     ...(personaOm === false && { cph: { is: { inscriptoReservadoId: null, personaDesignadaId: null } } }),
     ...(validado !== undefined && { cph: { is: { validado } } }),
     ...(rangoFechaBaja && { cph: { is: { fechaBaja: rangoFechaBaja } } }),
-    ...(rangoFechaEeConcurso && { eeConcurso: rangoFechaEeConcurso }),
+    // dim_concurso no guarda la fecha del EE de concurso (ee_concurso es texto): el filtro por fecha no aplica.
   }
 
   if (opts.soloEtapa1Superada) {

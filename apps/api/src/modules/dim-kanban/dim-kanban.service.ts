@@ -25,13 +25,14 @@ function toTarjeta(c: {
   motivoOrigen: string
   efector: string
   codigoRegistro: string
-  literalPuesto: string
-  especialidad: string | null
+  eeBaja: string | null
+  tipoCargo: { nombre: string } | null
+  especialidad: { nombre: string } | null
   codigoCargo: string | null
   fechaInicio: Date | null
   updatedAt: Date
   efectorRel: { nombre: string | null }
-  cph: { subEstado: string | null; eeBaja: string | null } | null
+  cph: { subEstado: string | null } | null
   ceetps: { subEstado: string | null; expedienteConcurso: string | null } | null
   etiquetas: { etiqueta: { id: string; nombre: string; color: string | null } }[]
 }) {
@@ -44,12 +45,12 @@ function toTarjeta(c: {
     efector:        c.efector,
     efectorNombre:  c.efectorRel.nombre,
     codigoRegistro: c.codigoRegistro,
-    literalPuesto:  c.literalPuesto,
-    especialidad:   c.especialidad,
+    literalPuesto:  c.tipoCargo?.nombre ?? '',
+    especialidad:   c.especialidad?.nombre ?? null,
     codigoCargo:    c.codigoCargo,
     fechaInicio:    c.fechaInicio,
     subEstado:      c.cph?.subEstado ?? c.ceetps?.subEstado ?? null,
-    eeBaja:         c.cph?.eeBaja ?? null,
+    eeBaja:         c.eeBaja ?? null,
     expediente:     c.ceetps?.expedienteConcurso ?? null,
     etiquetas:      c.etiquetas.map((e) => e.etiqueta),
     diasSinMovimiento: dias,
@@ -59,7 +60,9 @@ function toTarjeta(c: {
 
 const CONCURSO_INCLUDE = {
   efectorRel: { select: { nombre: true } },
-  cph:        { select: { subEstado: true, eeBaja: true } },
+  cph:        { select: { subEstado: true } },
+  tipoCargo:  { select: { nombre: true } },
+  especialidad: { select: { nombre: true } },
   ceetps:     { select: { subEstado: true, expedienteConcurso: true } },
   etiquetas:  { include: { etiqueta: true } },
 } as const

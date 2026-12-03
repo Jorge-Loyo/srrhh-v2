@@ -149,7 +149,7 @@ export async function obtenerDetalleService(id: string, rolSlug: string) {
         }
       }
 
-      if (aut.tipo === 'concurso_cph' || aut.tipo === 'concurso_ceetps' || aut.tipo === 'dim_concurso') {
+      if (aut.tipo === 'concurso_cph' || aut.tipo === 'concurso_ceetps' || (aut.tipo as string) === 'dim_concurso') {
         const dc = await prisma.dimConcurso.findUnique({
           where:   { id: aut.referenciaId },
           select: {

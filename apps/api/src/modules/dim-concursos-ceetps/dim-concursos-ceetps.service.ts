@@ -163,12 +163,7 @@ export async function listDimConcursosCeetpsService(
       }
     : undefined
 
-  const rangoFechaEeConcurso = fechaEeConcursoDesde || fechaEeConcursoHasta
-    ? {
-        ...(fechaEeConcursoDesde && { gte: new Date(`${fechaEeConcursoDesde}T00:00:00.000`) }),
-        ...(fechaEeConcursoHasta && { lte: new Date(`${fechaEeConcursoHasta}T23:59:59.999`) }),
-      }
-    : undefined
+  void fechaEeConcursoDesde; void fechaEeConcursoHasta
 
   const where: Prisma.DimConcursoWhereInput = {
     tipo: 'ceetps',
@@ -182,7 +177,7 @@ export async function listDimConcursosCeetpsService(
     ...(personaOm === true && { ceetps: { is: { personaDesignadaId: { not: null } } } }),
     ...(personaOm === false && { ceetps: { is: { personaDesignadaId: null } } }),
     ...(rangoFechaBaja && { ceetps: { is: { fechaBaja: rangoFechaBaja } } }),
-    ...(rangoFechaEeConcurso && { eeConcurso: rangoFechaEeConcurso }),
+    // dim_concurso no guarda la fecha del EE de concurso (ee_concurso es texto): el filtro por fecha no aplica.
   }
 
   if (opts.soloEtapa1Superada) {
