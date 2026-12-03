@@ -38,6 +38,8 @@ export interface Concurso {
   estado: string
   codigo: string | null
   idSialRolBaja: string | null
+  /** motivo_origen del concurso (p. ej. retencion_de_cargo) */
+  motivo?: string | null
   ceetps: boolean
   efector: string | null
   registro: string | null
@@ -57,6 +59,8 @@ export interface Estado {
   etiquetasPorCargo: Map<string, number>
   incidenciasPorCodigo: Map<string, number>
   transferenciasPorCodigo: Map<string, number>
+  /** dim_ceetps_jefatura_base (jefatura -> base); undefined si la tabla todavía no existe (migración sin aplicar) */
+  vinculos?: Map<string, { base: string; idSialRol: string }>
 }
 
 export const TIPOS = {
@@ -98,6 +102,7 @@ export const modalidadDe = (codigo: string) => (/^(R-)?CPH-G-/.test(codigo) ? 'P
 export const esAbierta = (a: Actividad) => a.hasta === null
 /** Cargos CEETPS ENF con concursos abiertos duplicados conocidos (esperan pasar a ENF-ATP). */
 export const CEETPS_ENF_CONOCIDOS = 37
+export const config = { ceetpsEnf: CEETPS_ENF_CONOCIDOS }
 export const esConcursoAbierto = (c: Concurso) => c.estado !== 'finalizado'
 
 export type Decision = 'renumera' | 'igual' | 'sin mapeo' | 'excluida' | 'bloqueada'
@@ -121,6 +126,10 @@ export interface Doble {
   abierta: boolean
   propuesta: string
   problema: string
+  /** escalafón general (EG-J): no gestionado, se designa. La actividad lleva el EG-J; el EG- base del mapeo se ignora (sin vínculo, sin Ocupado) */
+  eg?: boolean
+  /** SGAII-J: pendiente de confirmar con Jorge si tiene doble cargo; se trata como CEETPS y se lista aparte */
+  sgaii?: boolean
 }
 
 export interface CambioCargo {
@@ -207,6 +216,12 @@ export interface Plan {
   incidencias: { viejo: string; nuevo: string; n: number }[]
   transferencias: { viejo: string; nuevo: string; n: number }[]
   etiquetasAfectadas: number
+  /** vínculos jefatura <-> base CEETPS que el apply escribe en dim_ceetps_jefatura_base */
+  vinculosCeetps: { jefe: string; base: string; idSialRol: string }[]
+  /** concursos con id_sial_rol_baja cuya actividad quedó bloqueada/excluida (o sin actividad verificable): no se mueven */
+  concursosBajaSinMover: { id: string; codigo: string; idSialRolBaja: string; decision: string; propuesto: string }[]
+  /** concursos de retención de cargo: siguen al cargo R- reemplazante por su propio código, nunca por la baja del titular */
+  concursosRetencion: number
 }
 
 const familiaDe = (c: string) => (/^(R-)?CPH-/.test(c) ? 'CPH' : 'CEETPS')
@@ -225,8 +240,10 @@ function clasificarDoble(a: Actividad, cods: string[]): Doble {
   if (js.length !== 1) return { ...base, problema: `CEETPS sin exactamente un código de jefatura (-J-): ${cods.join(' | ')}` }
   const jefe = js[0]!
   const b = cods.find((c) => c !== jefe)!
+  if (/^EG-J-/.test(jefe))
+    return { ...base, familia, jefe, base: b, eg: true, propuesta: `escalafón general: la actividad lleva ${jefe}; el base ${b} del mapeo se ignora (EG no se concursa ni tiene cargo base)`, problema: '' }
   return {
-    ...base, familia, jefe, base: b,
+    ...base, sgaii: /^SGAII-J-/.test(jefe), familia, jefe, base: b,
     propuesta: `base ${b} Vigente+Ocupado sin segunda actividad; en ${jefe} cargo_base_codigo=${b} (la ocupación del base es la del ocupante abierto del cargo que lo referencia como base)`,
     problema: '',
   }
@@ -248,8 +265,8 @@ export function calcularPlan(e: Estado): Plan {
       const m = cods.join(' | ')
       if (d.familia === 'CEETPS' && d.jefe && d.base) {
         if (a.codigo === d.jefe) it = { a, mapeo: m, tipo: null, decision: 'igual', motivo: 'doble cargo CEETPS: ya lleva la jefatura', nuevo: null, doble: true }
-        else if (!cargosPorCodigo.has(d.jefe) || !cargosPorCodigo.has(d.base))
-          it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, d.jefe), decision: 'excluida', motivo: 'doble cargo CEETPS: falta jefatura o base en dim_cargos', nuevo: null, doble: true }
+        else if (!cargosPorCodigo.has(d.jefe) || (!d.eg && !cargosPorCodigo.has(d.base)))
+          it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, d.jefe), decision: 'excluida', motivo: d.eg ? 'EG: la jefatura no existe en dim_cargos' : 'doble cargo CEETPS: falta jefatura o base en dim_cargos', nuevo: null, doble: true }
         else it = { a, mapeo: m, tipo: tipoDiferencia(a.codigo, d.jefe), decision: 'renumera', motivo: 'doble cargo CEETPS: la actividad lleva la jefatura', nuevo: d.jefe, doble: true }
       } else if (a.codigo !== null && cods.includes(a.codigo))
         it = { a, mapeo: m, tipo: null, decision: 'igual', motivo: `doble cargo ${d.familia}: se deja como está`, nuevo: null, doble: true }
@@ -268,6 +285,7 @@ export function calcularPlan(e: Estado): Plan {
     items.push(it)
   }
   const dobles = [...doblePorId.values()]
+  for (const d of dobles) if (d.eg && !cargosPorCodigo.has(d.jefe!)) d.problema = `EG: la jefatura ${d.jefe} no existe en dim_cargos`
   const itemPorId = new Map(items.map((i) => [i.a.id, i]))
 
   // 2) ocupantes abiertos: ningún cargo puede quedar con dos. Punto fijo: si el destino lo sigue ocupando
@@ -348,14 +366,14 @@ export function calcularPlan(e: Estado): Plan {
   // base de un doble cargo ocupado por OTRA persona tras el plan: no encaja
   const idPorAct = new Map(items.map((i) => [i.a.id, i.a.idSialRol]))
   for (const d of dobles)
-    if (d.familia === 'CEETPS' && d.base) {
+    if (d.familia === 'CEETPS' && d.base && !d.eg) {
       const otro = (finalAbiertos.get(d.base) ?? []).map((id) => idPorAct.get(id)!).find((x) => x !== d.idSialRol)
       d.problema = otro ? `el cargo base ${d.base} lo ocupa otra persona (${otro})` : !cargosPorCodigo.has(d.base) || !cargosPorCodigo.has(d.jefe!) ? 'falta jefatura o base en dim_cargos' : ''
     }
   // doble cargo CEETPS con actividad abierta: jefatura y base quedan Vigente + Ocupado
   const codigosDobles = new Set<string>()
   for (const d of dobles)
-    if (d.familia === 'CEETPS' && d.jefe && d.base && d.abierta && !d.problema) {
+    if (d.familia === 'CEETPS' && d.jefe && d.base && !d.eg && d.abierta && !d.problema) {
       const it = items.find((i) => i.a.idSialRol === d.idSialRol && esAbierta(i.a))
       if (it && it.decision !== 'excluida' && it.decision !== 'bloqueada') {
         codigosDobles.add(d.jefe)
@@ -493,11 +511,29 @@ export function calcularPlan(e: Estado): Plan {
       for (const c of g) concursosCongelados.add(c.id)
     }
   const noJefatura: Plan['concursosDescartados'] = []
+  // la regla por baja solo vale si todas las actividades de ese id_sial_rol quedaron 'renumera' o 'igual'
+  const itemsPorRol = new Map<string, ItemActividad[]>()
+  for (const it of items) (itemsPorRol.get(it.a.idSialRol) ?? itemsPorRol.set(it.a.idSialRol, []).get(it.a.idSialRol)!).push(it)
+  const bajaVerificada = (rol: string, destino: string) => {
+    const its = itemsPorRol.get(rol)
+    return !!its && its.length > 0 && its.every((i) => !i.doble && (i.decision === 'renumera' || i.decision === 'igual') && (i.nuevo ?? i.a.codigo) === destino)
+  }
+  const concursosBajaSinMover: Plan['concursosBajaSinMover'] = []
+  let concursosRetencion = 0
   const propuesta = new Map<string, { nuevo: string; regla: 'baja' | 'codigo' }>()
   for (const c of e.concursos) {
     if (!c.codigo || concursosCongelados.has(c.id)) continue
     const mb = c.idSialRolBaja ? e.mapeo.get(c.idSialRolBaja) : undefined
-    const porBaja = mb && mb.length === 1 && cargosPorCodigo.has(mb[0]!) ? mb[0]! : undefined
+    const esRetencion = c.motivo === 'retencion_de_cargo'
+    if (esRetencion) concursosRetencion++
+    let porBaja = !esRetencion && mb && mb.length === 1 && cargosPorCodigo.has(mb[0]!) ? mb[0]! : undefined
+    if (porBaja && !bajaVerificada(c.idSialRolBaja!, porBaja)) {
+      if (c.codigo !== porBaja && esConcursoAbierto(c)) {
+        const its = itemsPorRol.get(c.idSialRolBaja!) ?? []
+        concursosBajaSinMover.push({ id: c.id, codigo: c.codigo, idSialRolBaja: c.idSialRolBaja!, propuesto: porBaja, decision: its.length ? [...new Set(its.map((i) => i.decision))].join('/') : 'sin actividad' })
+      }
+      porBaja = undefined
+    }
     const nuevo = porBaja ?? codeMap.get(c.codigo)
     if (nuevo && esJefaturaNoCph(nuevo) && !esJefaturaNoCph(c.codigo)) {
       noJefatura.push({ id: c.id, codigo: c.codigo, propuesto: nuevo, regla: porBaja ? 'baja' : 'codigo', motivo: 'el destino es una jefatura CEETPS/EG: no se concursa' })
@@ -561,6 +597,9 @@ export function calcularPlan(e: Estado): Plan {
     if (incidencias + transferencias + concursos > 0) refsSinDestino.push({ viejo, destinos: [...ds].sort(), incidencias, transferencias, concursos })
   }
 
+  const vinculosCeetps = dobles
+    .filter((d) => d.familia === 'CEETPS' && d.jefe && d.base && codigosDobles.has(d.jefe))
+    .map((d) => ({ jefe: d.jefe!, base: d.base!, idSialRol: d.idSialRol }))
   // 7) duplicados abiertos que quedan
   const duplicadosAbiertosResiduales = new Map([...finalAbiertos].filter(([, v]) => v.length > 1))
 
@@ -569,12 +608,19 @@ export function calcularPlan(e: Estado): Plan {
     concursosEnJefatura: e.concursos.filter((c) => c.codigo && esConcursoAbierto(c) && esJefaturaNoCph(c.codigo)),
     concursosCongelados, codigosCongelados, duplicadosAbiertosResiduales, dobles, codigosDobles,
     incidencias: contar(e.incidenciasPorCodigo), transferencias: contar(e.transferenciasPorCodigo), etiquetasAfectadas,
+    vinculosCeetps, concursosBajaSinMover, concursosRetencion,
   }
 }
 
 function igual(a: unknown, b: unknown): boolean {
   const n = (v: unknown) => (v instanceof Date ? v.toISOString() : v ?? null)
   return n(a) === n(b)
+}
+
+function remapCont(m: Map<string, number>, codeMap: Map<string, string>): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const [k, n] of m) { const t = codeMap.get(k) ?? k; out.set(t, (out.get(t) ?? 0) + n) }
+  return out
 }
 
 /** Aplica el plan sobre una copia del estado (para proyectar el resultado del dry-run). */
@@ -586,6 +632,10 @@ export function aplicarEnMemoria(e: Estado, p: Plan): Estado {
     actividades: e.actividades.map((a) => (p.moves.has(a.id) ? { ...a, codigo: p.moves.get(a.id)! } : a)),
     cargos: e.cargos.map((c) => cambioCargo.get(c.codigo_cargo) ?? c),
     concursos: e.concursos.map((c) => (cambioConc.has(c.id) ? { ...c, codigo: cambioConc.get(c.id)! } : c)),
+    reparticion: new Map([...e.reparticion].filter(([k]) => !p.reparticion.some((r) => r.codigo === k && !r.reparticion)).concat(p.reparticion.filter((r) => r.reparticion).map((r) => [r.codigo, r.reparticion!] as [string, string]))),
+    incidenciasPorCodigo: remapCont(e.incidenciasPorCodigo, p.codeMap),
+    transferenciasPorCodigo: remapCont(e.transferenciasPorCodigo, p.codeMap),
+    vinculos: new Map([...(e.vinculos ?? [])].concat(p.vinculosCeetps.map((v) => [v.jefe, { base: v.base, idSialRol: v.idSialRol }] as [string, { base: string; idSialRol: string }]))),
   }
 }
 
@@ -619,7 +669,7 @@ export function controlar(e: Estado, p: Plan): Control[] {
   for (const c of e.concursos) if (c.codigo && esConcursoAbierto(c)) cc.set(c.codigo, (cc.get(c.codigo) ?? 0) + 1)
   const dc = [...cc].filter(([k, n]) => n > 1 && !p.codigosCongelados.has(k))
   out.push({ nombre: 'concursos abiertos duplicados por cargo (salvo CEETPS ENF conocidos)', ok: dc.length === 0, detalle: `${dc.length}` })
-  out.push({ nombre: `cargos CEETPS ENF exentos = ${CEETPS_ENF_CONOCIDOS} conocidos`, ok: p.codigosCongelados.size === CEETPS_ENF_CONOCIDOS, detalle: String(p.codigosCongelados.size) })
+  out.push({ nombre: `cargos CEETPS ENF exentos = ${config.ceetpsEnf} conocidos`, ok: p.codigosCongelados.size === config.ceetpsEnf, detalle: String(p.codigosCongelados.size) })
   // 5) cargos tocados: sub_estado y modalidad coherentes con la ocupación
   const malos = [...p.codigosTocados].filter((k) => {
     const c = cargos.get(k)
@@ -652,5 +702,28 @@ export function controlar(e: Estado, p: Plan): Control[] {
     return !act || act.codigo !== d.jefe || !okCargo(d.jefe) || !okCargo(d.base)
   })
   out.push({ nombre: 'doble cargo CEETPS sin jefatura en la actividad o con cargo no Vigente/Ocupado', ok: fallan.length === 0, detalle: String(fallan.length) })
+  // 7) concurso <-> ocupante: el concurso movido por la baja queda en un cargo de esa persona
+  const actPorRol = new Map<string, string[]>()
+  for (const a of e.actividades) if (a.codigo) (actPorRol.get(a.idSialRol) ?? actPorRol.set(a.idSialRol, []).get(a.idSialRol)!).push(a.codigo)
+  const concPost = new Map(e.concursos.map((c) => [c.id, c]))
+  const malConc = p.concursos.filter((c) => {
+    if (c.regla !== 'baja') return false
+    const cp = concPost.get(c.id)
+    const cods = cp?.idSialRolBaja ? actPorRol.get(cp.idSialRolBaja) ?? [] : []
+    return !cp || !cods.includes(cp.codigo ?? '')
+  })
+  out.push({ nombre: 'concursos movidos por la baja que no quedaron en el cargo de su ocupante', ok: malConc.length === 0, detalle: `${malConc.length}${malConc.length ? ' (' + malConc.slice(0, 5).map((c) => c.id).join(', ') + ')' : ''}` })
+  // 8) referencias por texto
+  const repMal = p.reparticion.filter((r) => e.reparticion.get(r.codigo) !== (r.reparticion ?? undefined)).length
+  out.push({ nombre: 'repartición de los cargos tocados distinta de la planificada', ok: repMal === 0, detalle: String(repMal) })
+  const refMal = p.cargos.filter((c) => (['cargo_retenido_codigo', 'cargo_base_codigo'] as const).some((k) => c.despues[k] && !cargos.has(c.despues[k] as string) && cargos.has(c.antes[k] as string))).length
+  out.push({ nombre: 'retenciones remapeadas que apuntan a un cargo inexistente', ok: refMal === 0, detalle: String(refMal) })
+  // 9) vínculo jefatura <-> base CEETPS (solo si la tabla existe)
+  if (e.vinculos) {
+    const sinVinculo = p.vinculosCeetps.filter((v) => e.vinculos!.get(v.jefe)?.base !== v.base || e.vinculos!.get(v.jefe)?.idSialRol !== v.idSialRol).length
+    out.push({ nombre: 'dobles CEETPS sin fila en dim_ceetps_jefatura_base', ok: sinVinculo === 0, detalle: String(sinVinculo) })
+  }
+  // 10) excepciones informadas
+  out.push({ nombre: 'actividades excluidas o bloqueadas (informativo; listadas en el CSV de actividades)', ok: true, detalle: String(p.excluidasIds.size) })
   return out
 }

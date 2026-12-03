@@ -1508,6 +1508,18 @@ model DimCargosReparticion {
   @@map("dim_cargos_reparticion")
 }
 
+/// Vínculo jefatura <-> cargo base de los CEETPS con doble cargo (renumeración MSGC). La actividad abierta lleva la jefatura.
+model DimCeetpsJefaturaBase {
+  codigoJefatura String   @id @map("codigo_jefatura") @db.VarChar(30)
+  codigoBase     String   @unique @map("codigo_base") @db.VarChar(30)
+  idSialRol      String   @map("id_sial_rol") @db.VarChar(50)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([idSialRol])
+  @@map("dim_ceetps_jefatura_base")
+}
+
 model DimCargos {
   codigoCargo       String             @id @map("codigo_cargo") @db.VarChar(30)
   codigoRegistro    String?            @map("codigo_registro") @db.VarChar(10)
