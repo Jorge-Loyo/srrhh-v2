@@ -709,6 +709,33 @@ Sin pruebas propias: B-12 (dedupe de incidencias), B-17/B-23/B-24 (`crearDimConc
 
 `origin/main` y `origin/agustin` están alineados (último commit de código: `2fb68da`). Producción (`jorge-loyo/main`) sin tocar. Probar con reversión: foto de tablas antes y después (`touch_detector`), respaldo de filas legacy **fuera del contenedor** (se pierde al reconstruir la API), y mirar `dim_carga_sesiones` antes de revertir (el laboratorio es compartido).
 
+## Merge del trabajo de Jorge (2026-12-02, `316a342`)
+
+Fast-forward de 30 commits, sin conflictos. API local reconstruida (el cliente Prisma estaba viejo).
+
+**Pruebas:** frontend 221 en verde y `tsc` limpio; API 1.770 en verde y las 5 de siempre (`sync-cargos-msgc`). Una prueba de Agustín (`dim-incidencias-concurso-desde-baja`) quedó con el simulador viejo tras unificar `crearConcursoDimTx`; se actualizó la prueba, no el servicio.
+
+**Estado de `ep-crimson-band` (solo lectura)**
+- Las migraciones `20261217*` y `20261218*` **ya están aplicadas** (la sección "Para Agustín" todavía dice que no). Producción sin verificar.
+- B-22: duplicados de incidencias de baja limpios (2.104 filas = 2.104 puestos).
+- B-19: `dim_actividad_hechos.codigo_cargo` ahora trae códigos de cargo (46.402 de 48.597 abiertas cruzan con `dim_cargos`).
+- **Fechas: siguen sin reparar** (11 % de `puesto_desde` con día > 12; en el Excel ronda el 59 %).
+- En pantalla cargan Validación (28), Retenidos (1.578), Vencimientos (0) y Actualizadores. No se probó ninguna acción que escriba.
+
+**🔴 Hallazgo (O-28): la cadena de retención no funciona desde la ficha del organigrama**
+`PersonaModal` pide `/retenciones/cadena/:codigoCargo` con el código **legacy** que muestra el organigrama, y el servicio busca en `dim_cargos`, que usa otra codificación: `404` (visto con `CPH-D-000007`). De 3.767 códigos legacy de jefaturas, ninguno existe en `dim_cargos`. Propuesta: que el organigrama tome el código de `dim_actividad_hechos.codigo_cargo` (posible ahora que B-19 está corregido); cambian los códigos visibles. Revisar también `CargoDetailPanel` (pantalla de cargo legacy), sin verificar.
+
+## O-28 resuelto y corrección de cifras (2026-12-02, noche, Agustín)
+
+**O-28 ✅:** la ficha del organigrama pide la cadena de retención con el código de `dim_cargos` (`codigoCargoDim`, de la actividad abierta). En pantalla se sigue mostrando el código de siempre. Verificado: `200`.
+
+**Corrección: las 288 vacantes informadas el 2/12 estaban mal.** Con las fechas de baja reparadas (B-19) son **462** (3.866 jefaturas activas, antes 4.331). La diferencia son bajas que no estaban registradas: de 838 jefaturas "activas" con fecha de baja pasada, 757 están en `Bajas Salud.xlsx` y 754 coinciden en la fecha exacta. Reemplaza las cifras de O-01 y O-11.
+
+**Hallazgos para Jorge**
+- **O-29 — dos numeraciones de código en `dim_*`.** `dim_actividad_hechos` usa p. ej. `CPH-J-P-0999` / `CPH-J-G-0012` y `dim_cargos` `CPH-J-POF-00999`. De las jefaturas activas, 1.550 tienen en la actividad un código que no existe en `dim_cargos`; solo 1.765 de 3.866 conductores cruzan. Retenciones une por ese código, así que para ellos no hay cargo. Relacionado con X-12.
+- **O-30 — la reparación de fechas fue solo de `puesto_hasta` de las bajas.** El resto sigue mal: p. ej. `puesto_desde` tiene día > 12 en 11 % de las filas (en el archivo ronda el 59 %). La sección 2.1 lo da por resuelto.
+- **O-31 — la ficha de cargo (`CargoDetailPanel`) sigue pidiendo la cadena de retención con el código legacy** (visto en el código, sin probar en pantalla).
+
 ## Organigrama — inventario de hallazgos (estado al 2026-12-02, cierre del día)
 
 Empezar por acá. Las subsecciones de más abajo son el detalle en orden cronológico; la primera describe el estado **anterior** a los arreglos. Todo medido en laboratorio (`ep-crimson-band`); nada en producción.

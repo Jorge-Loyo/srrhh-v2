@@ -46,6 +46,7 @@ interface PersonaNodo {
   cargoId: string | null
   idSialRol: string | null
   codigoCargo: string | null
+  codigoCargoDim: string | null
   nombre: string
   cargo: string | null
   cuil: string
@@ -271,6 +272,7 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
       cargoId: c.cargoId,
       idSialRol: c.idSialRol,
       codigoCargo: c.codigoCargo,
+      codigoCargoDim: c.codigoCargoDim,
       nombre: c.nombre,
       cargo: c.literalPuesto,
       cuil: c.cuil,

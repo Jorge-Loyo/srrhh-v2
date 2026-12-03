@@ -33,7 +33,10 @@ export interface ConductorDim {
   cargoHasta: Date | null
   personaId: string | null
   cargoId: string | null
+  /** Código que se muestra y que decide jefatura y jerarquía (numeración legacy). */
   codigoCargo: string | null
+  /** El mismo cargo en dim_cargos, que usa otra numeración: lo necesita Retenciones. */
+  codigoCargoDim: string | null
   escalafon: string | null
 }
 
@@ -156,13 +159,25 @@ async function consultarConductores(): Promise<ConductorDim[]> {
   const hechos = await porLotes(puestos.map((p) => p.idSialRol), (lote) =>
     prisma.dimActividadHechos.findMany({
       where: { idSialRol: { in: lote }, cuil: { not: null } },
-      select: { idSialRol: true, cuil: true, fechaHasta: true },
+      select: { idSialRol: true, cuil: true, fechaHasta: true, codigoCargo: true },
     }),
   )
   const cuilPorRol = new Map<string, string>()
   for (const h of hechos) {
     if (h.cuil && (!cuilPorRol.has(h.idSialRol) || h.fechaHasta === null)) cuilPorRol.set(h.idSialRol, h.cuil)
   }
+  // El cargo dim_* es el de la actividad abierta; a veces ahí hay un código de
+  // carrera (B-19), por eso se exige que exista en dim_cargos.
+  const codigoDimPorRol = new Map(
+    hechos.flatMap((h) => (h.fechaHasta === null && h.codigoCargo ? [[h.idSialRol, h.codigoCargo] as const] : [])),
+  )
+  const enDimCargos = new Set(
+    (
+      await porLotes([...new Set(codigoDimPorRol.values())], (lote) =>
+        prisma.dimCargos.findMany({ where: { codigoCargo: { in: lote } }, select: { codigoCargo: true } }),
+      )
+    ).map((c) => c.codigoCargo),
+  )
   const cuils = [...new Set(cuilPorRol.values())]
   const [personas, personasLegacy, efectores] = await Promise.all([
     porLotes(cuils, (lote) =>
@@ -207,6 +222,7 @@ async function consultarConductores(): Promise<ConductorDim[]> {
       personaId: vieja?.id ?? null,
       cargoId: l?.cargoId ?? null,
       codigoCargo: l?.cargo.codigo ?? null,
+      codigoCargoDim: enDimCargos.has(codigoDimPorRol.get(p.idSialRol) ?? '') ? codigoDimPorRol.get(p.idSialRol)! : null,
       escalafon: l?.cargo.escalafon?.nombre ?? null,
     })
   }

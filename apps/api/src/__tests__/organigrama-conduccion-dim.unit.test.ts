@@ -11,10 +11,11 @@ const dimActividadHechos = { findMany: vi.fn() }
 const dimPersonas = { findMany: vi.fn() }
 const dimEfectores = { findMany: vi.fn() }
 const ocupacion = { findMany: vi.fn() }
+const dimCargos = { findMany: vi.fn() }
 const persona = { findMany: vi.fn() }
 
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { dimPuestos, dimActividadHechos, dimPersonas, dimEfectores, ocupacion, persona },
+  prisma: { dimPuestos, dimActividadHechos, dimPersonas, dimEfectores, dimCargos, ocupacion, persona },
 }))
 
 const { listarConductoresDim, esPuestoVigente, invalidarCacheConductores } = await import('../modules/organigrama/conduccion.dim.js')
@@ -49,6 +50,7 @@ beforeEach(() => {
   )
   dimEfectores.findMany.mockResolvedValue([{ sigla: 'HZ', nombre: 'Hospital Z' }])
   persona.findMany.mockResolvedValue([])
+  dimCargos.findMany.mockResolvedValue([])
 })
 
 describe('esPuestoVigente', () => {
@@ -81,7 +83,7 @@ describe('listarConductoresDim', () => {
 
     const [c] = await listarConductoresDim(['N1'])
 
-    expect(c).toMatchObject({ nombre: 'Persona cuil-R2', personaId: null, cargoId: null, codigoCargo: null })
+    expect(c).toMatchObject({ nombre: 'Persona cuil-R2', personaId: null, cargoId: null, codigoCargo: null, codigoCargoDim: null })
   })
 
   it('descarta puestos que no son de conducción', async () => {
@@ -116,6 +118,29 @@ describe('listarConductoresDim', () => {
     const nombres = (await listarConductoresDim(['N1', 'N2'])).map((c) => c.nombre)
 
     expect(nombres).toEqual(['Napoli, Eduardo Daniel', 'Perez, Ana'])
+  })
+
+  // Retenciones busca el cargo en dim_cargos, que usa otra numeración que la legacy.
+  it('además del código que se muestra, da el de dim_* (actividad abierta)', async () => {
+    dimPuestos.findMany.mockResolvedValue([puesto('R10')])
+    legacy = [legacyOcup('R10', 'CPH-D-000007')]
+    dimActividadHechos.findMany.mockResolvedValue([{ idSialRol: 'R10', cuil: 'X', fechaHasta: null, codigoCargo: 'CPH-D-00004' }])
+    dimCargos.findMany.mockResolvedValue([{ codigoCargo: 'CPH-D-00004' }])
+
+    const [c] = await listarConductoresDim(['N1'])
+
+    expect(c).toMatchObject({ codigoCargo: 'CPH-D-000007', codigoCargoDim: 'CPH-D-00004' })
+  })
+
+  it('sin cargo en dim_cargos o con la actividad cerrada no hay código dim', async () => {
+    dimPuestos.findMany.mockResolvedValue([puesto('R11'), puesto('R12', { codRep: 'N2' })])
+    dimActividadHechos.findMany.mockResolvedValue([
+      { idSialRol: 'R11', cuil: 'Y', fechaHasta: null, codigoCargo: '37' },
+      { idSialRol: 'R12', cuil: 'Z', fechaHasta: new Date('2024-01-01'), codigoCargo: 'CPH-D-00009' },
+    ])
+    dimCargos.findMany.mockResolvedValue([{ codigoCargo: 'CPH-D-00009' }])
+
+    expect((await listarConductoresDim(['N1', 'N2'])).map((c) => c.codigoCargoDim)).toEqual([null, null])
   })
 
   it('usa las fechas legacy cuando existen', async () => {

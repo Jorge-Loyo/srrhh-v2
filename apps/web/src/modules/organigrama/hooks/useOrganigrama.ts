@@ -7,6 +7,8 @@ export interface OrganigramaPersona {
   cargoId: string | null
   idSialRol: string | null
   codigoCargo: string | null
+  /** Código del cargo en dim_cargos (otra numeración); lo usa Retenciones. */
+  codigoCargoDim: string | null
   nombre: string
   cargo: string | null
   cuil: string
