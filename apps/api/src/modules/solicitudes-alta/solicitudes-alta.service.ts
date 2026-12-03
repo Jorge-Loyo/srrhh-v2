@@ -2,7 +2,9 @@ import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { resolverCrPorCarrera, elegirCrPorCarrera, codigoCrDeEscalafon } from '../../shared/crPorCarrera.js'
-import { crearAutorizacion } from '../autorizaciones/autorizaciones.service.js'
+import { crearAutorizacion, resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
+import { parsearMarcadorOperacion } from './marcador-operacion.js'
+import { resolverCargoOrigen, validarPrecondicionesOperacion, concursoAbiertoDeCargo } from './operaciones-cargo.js'
 import { violaReglaEnfermeria, MENSAJE_REGLA_ENFERMERIA } from '../../shared/especialidadesEnfermeria.js'
 import type {
   CreateSolicitudAltaBody,
@@ -244,11 +246,29 @@ export async function createSolicitudesAltaBatchService(
     return { item, puestoCargoId: puesto.id, literalPuesto: puesto.nombre, especialidadNombre: especialidad?.nombre ?? null, codigoRegistroId }
   })
 
+  // D2 (T8): las operaciones sobre un cargo existente (marcador en `observaciones`) validan el
+  // origen ANTES de abrir la tx (404/409/422, sin escribir). Con concurso abierto en el origen,
+  // la cadena arranca por el director; si no, va directo a SGRASV. Editar Estructura, siempre SGRASV.
+  const directorPrimero = new Map<number, boolean>()
+  for (const [idx, p] of preparados.entries()) {
+    const marcador = parsearMarcadorOperacion(p.item.observaciones)
+    if (!marcador || p.item.esTransferencia) continue
+    const origen = await resolverCargoOrigen(prisma, marcador.origenRef)
+    await validarPrecondicionesOperacion(prisma, marcador, origen, {
+      literalPuesto: p.literalPuesto,
+      especialidad:  p.especialidadNombre,
+    })
+    directorPrimero.set(
+      idx,
+      marcador.operacion !== 'editar_estructura' && !!(await concursoAbiertoDeCargo(prisma, origen.codigoCargo)),
+    )
+  }
+
   // ── UNA transacción: crea las N solicitudes + N autorizaciones ─────────────
   return prisma.$transaction(async (tx) => {
     const creadas: unknown[] = []
 
-    for (const { item, puestoCargoId, literalPuesto, especialidadNombre, codigoRegistroId } of preparados) {
+    for (const [idx, { item, puestoCargoId, literalPuesto, especialidadNombre, codigoRegistroId }] of preparados.entries()) {
       const solicitud = await tx.dimSolicitudAlta.create({
         data: {
           hospitalId:       item.hospitalId,
@@ -282,12 +302,16 @@ export async function createSolicitudesAltaBatchService(
 
       // Transferencias se aprueban directamente — no requieren autorización
       if (!item.esTransferencia) {
+        const esOperacion = directorPrimero.has(idx)
+        const resolverPorRolSlug = !esOperacion || directorPrimero.get(idx)
+          ? 'director'
+          : await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
         await crearAutorizacion(tx as typeof prisma, {
           tipo:               'alta_cargo',
           referenciaId:       solicitud.id,
           referenciaTipo:     'solicitud_alta',
           solicitadoPorId,
-          resolverPorRolSlug: 'director',
+          resolverPorRolSlug,
         })
       } else {
         await tx.dimSolicitudAlta.update({

@@ -19,6 +19,8 @@ import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
 import { esAdmin } from '../../shared/esAdmin.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import type { AutorizacionesQuery } from './autorizaciones.schema.js'
+import { parsearMarcadorOperacion, type MarcadorOperacion } from '../solicitudes-alta/marcador-operacion.js'
+import { ejecutarOperacionCargoTx, type ResultadoOperacion } from '../solicitudes-alta/operaciones-cargo.js'
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 
@@ -291,10 +293,23 @@ export async function rechazarAutorizacionService(
     }
 
     if (aut.tipo === 'alta_cargo') {
+      // D2: se lee el marcador ANTES de pisar `observaciones` con el motivo del rechazo.
+      const solRech = await tx.dimSolicitudAlta.findUnique({
+        where:  { id: aut.referenciaId },
+        select: { observaciones: true },
+      })
       await tx.dimSolicitudAlta.update({
         where: { id: aut.referenciaId },
         data:  { estado: 'rechazada', observaciones: observaciones ?? null },
       })
+      // Operación sobre un cargo: se cierra la otra autorización pendiente de la cadena (si la hay).
+      // No se escribe en dim_cargos.
+      if (parsearMarcadorOperacion(solRech?.observaciones)) {
+        await tx.dimAutorizacion.updateMany({
+          where: { referenciaId: aut.referenciaId, tipo: 'alta_cargo', estado: 'pendiente', id: { not: aut.id } },
+          data:  { estado: 'rechazada', resueltoPorId, observaciones: observaciones ?? null },
+        })
+      }
     }
 
     if (aut.tipo === 'baja_cargo') {
@@ -596,7 +611,7 @@ export function parsearNodoEstructura(observaciones: string | null | undefined):
 
 // ─── Lógica interna: aprobar alta_cargo ──────────────────────────────────────
 async function _aprobarAltaCargo(
-  aut: { id: string; referenciaId: string; solicitadoPorId: string | null; tipo: string },
+  aut: { id: string; referenciaId: string; resolverPorRolSlug?: string; solicitadoPorId: string | null; tipo: string },
   resueltoPorId: string,
   observaciones?: string,
 ) {
@@ -611,6 +626,12 @@ async function _aprobarAltaCargo(
       include: { hospital: true, escalafon: true, codigoRegistro: true, puestoCargo: true },
     })
     if (!solicitud) throw AppError.notFound('SolicitudAlta no encontrada')
+    // D2: operación sobre un cargo existente (marcador en observaciones): camino propio sobre
+    // dim_cargos, sin tocar la tabla legacy `cargos`.
+    const marcador = parsearMarcadorOperacion(solicitud.observaciones)
+    if (marcador) {
+      return { operacion: await _aprobarOperacionCargoTx(tx, aut, solicitud, marcador, resueltoPorId) }
+    }
 
     const prefijo = prefijoDeCargo({
       escalafon:        solicitud.escalafon.nombre,
@@ -757,10 +778,15 @@ async function _aprobarAltaCargo(
       _post: { auto, cargosCreados: cargosCreadosIds.length, hospitalSigla: solicitud.hospital.sigla, literalPuesto: solicitud.literalPuesto },
     }
   }, TX_OPTS_LARGA)
+  const op = 'operacion' in resultado ? resultado.operacion : undefined
+  if (op) {
+    if (op.ejecutada) await _avisarOperacionCargo(aut, op.ejecutada)
+    return { autorizacion: op.autorizacion, operacion: op.ejecutada ?? null }
+  }
   // Avisos DESPUÉS del commit: no necesitan atomicidad con el alta y, hechos
   // dentro de la transacción, la alargaban (varias consultas remotas). Un fallo
   // acá se loguea pero NO revierte el alta ya aprobada.
-  const { _post, ...respuesta } = resultado
+  const { _post, ...respuesta } = resultado as Exclude<typeof resultado, { operacion: unknown }>
   try {
     if (aut.solicitadoPorId) {
       const solicitante = await prisma.usuario.findUnique({
@@ -793,6 +819,80 @@ async function _aprobarAltaCargo(
     logger.error({ err, autorizacionId: aut.id }, 'alta_cargo aprobada: falló el envío de avisos (el alta NO se revierte)')
   }
   return respuesta
+}
+
+// ─── D2: aprobar una operación sobre un cargo existente ─────────────────────
+// Cadena: el paso del director (solo si el origen tenía concurso abierto al crear la solicitud)
+// crea la autorización de SGRASV y no ejecuta nada; la de SGRASV ejecuta la operación.
+async function _aprobarOperacionCargoTx(
+  tx: Prisma.TransactionClient,
+  aut: { id: string; referenciaId: string; resolverPorRolSlug?: string; solicitadoPorId: string | null },
+  solicitud: { id: string; literalPuesto: string; especialidad: string | null; codigoRegistroId: string | null; expediente: string | null },
+  marcador: MarcadorOperacion,
+  resueltoPorId: string,
+): Promise<{ autorizacion: unknown; ejecutada: ResultadoOperacion | null }> {
+  if (aut.resolverPorRolSlug === 'director') {
+    const slugSgrasv = await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
+    const autSgrasv = await tx.dimAutorizacion.create({
+      data: {
+        tipo:               'alta_cargo',
+        referenciaId:       aut.referenciaId,
+        referenciaTipo:     'solicitud_alta',
+        resolverPorRolSlug: slugSgrasv,
+        solicitadoPorId:    aut.solicitadoPorId,
+      },
+    })
+    await crearNotificacion({
+      tipo:       'autorizacion_pendiente',
+      rolSlug:    slugSgrasv,
+      titulo:     'Nueva autorización pendiente',
+      mensaje:    'Hay una autorización de tipo "alta_cargo" esperando tu resolución.',
+      origenTipo: 'autorizacion',
+      origenId:   autSgrasv.id,
+      origenKey:  `autorizacion_pendiente:${autSgrasv.id}`,
+    })
+    // La solicitud sigue pendiente hasta que resuelva SGRASV.
+    return { autorizacion: await tx.dimAutorizacion.findUnique({ where: { id: aut.id } }), ejecutada: null }
+  }
+  const ejecutada = await ejecutarOperacionCargoTx(tx, {
+    solicitud,
+    operacion: marcador.operacion,
+    origenRef: marcador.origenRef,
+    nodo:      marcador.nodo,
+    usuarioId: resueltoPorId,
+  })
+  await tx.dimSolicitudAlta.update({
+    where: { id: solicitud.id },
+    data:  { estado: 'aprobada', cargosCreadosCodigos: ejecutada.codigosCreados },
+  })
+  return { autorizacion: await tx.dimAutorizacion.findUnique({ where: { id: aut.id } }), ejecutada }
+}
+
+// Aviso al solicitante después del commit (un fallo se loguea y no revierte la operación).
+async function _avisarOperacionCargo(
+  aut: { id: string; solicitadoPorId: string | null },
+  r: ResultadoOperacion,
+) {
+  try {
+    if (!aut.solicitadoPorId) return
+    const solicitante = await prisma.usuario.findUnique({
+      where:  { id: aut.solicitadoPorId },
+      select: { role: { select: { slug: true } } },
+    })
+    if (!solicitante?.role.slug) return
+    const creados = r.codigosCreados.length ? ` Se creó ${r.codigosCreados.join(', ')}.` : ''
+    await crearNotificacion({
+      tipo:       'autorizacion_resuelta',
+      rolSlug:    solicitante.role.slug,
+      titulo:     'Operación sobre cargo aprobada',
+      mensaje:    `Tu solicitud fue aprobada. Pasó a No vigente ${r.origenCodigo}.${creados}`,
+      origenTipo: 'autorizacion',
+      origenId:   aut.id,
+      origenKey:  `autorizacion_resuelta:${aut.id}`,
+    })
+  } catch (err) {
+    logger.error({ err, autorizacionId: aut.id }, 'operación de cargo aprobada: falló el aviso (NO se revierte)')
+  }
 }
 
 // ─── Lógica interna: aprobar baja_cargo ──────────────────────────────────────

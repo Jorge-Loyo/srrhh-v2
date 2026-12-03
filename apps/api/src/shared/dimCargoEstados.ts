@@ -2,6 +2,7 @@
 export const DIM_CARGO_ESTADO = {
   VIGENTE: 'Vigente',
   EN_VALIDACION: 'En validación',
+  NO_VIGENTE: 'No vigente',
 } as const
 
 export const DIM_CARGO_SUB_ESTADO = {
