@@ -147,8 +147,8 @@ interface ItemPendiente {
 }
 
 // Marcador que acompaña al cargo POU origen en `observaciones`.
-function marcadorCargoPou(item: Pick<ItemPendiente, 'cargoOrigenId' | 'operacionPou'>): string {
-  return `${item.operacionPou ? `pou_${item.operacionPou}` : 'pou_a_pof'}:${item.cargoOrigenId}`
+function marcadorCargoPou(item: Pick<ItemPendiente, 'cargoOrigenId' | 'cargoOrigenCodigo' | 'operacionPou'>): string {
+  return `${item.operacionPou ? `pou_${item.operacionPou}` : 'pou_a_pof'}:${item.cargoOrigenCodigo ?? item.cargoOrigenId}`
 }
 
 // ── Selector de etiqueta ─────────────────────────────────────────────────────
@@ -2336,7 +2336,7 @@ export function AltaCargosPage() {
           etiqueta:         item.etiqueta || undefined,
           // nodoOrgPath viaja en observaciones para el PDF; cargoOrigenId para POU a POF / editar_estructura
           observaciones: item.tipo === 'editar_estructura' && item.nodoOrgPath && item.cargoOrigenId
-            ? `nodo:${item.nodoOrgSigla}|${item.nodoOrgId}|${item.nodoOrgPath}|origen:${item.cargoOrigenId}`
+            ? `nodo:${item.nodoOrgSigla}|${item.nodoOrgId}|${item.nodoOrgPath}|origen:${item.cargoOrigenCodigo ?? item.cargoOrigenId}`
             : item.nodoOrgPath
             ? `nodo:${item.nodoOrgSigla}|${item.nodoOrgId}|${item.nodoOrgPath}`
             : item.cargoOrigenId
