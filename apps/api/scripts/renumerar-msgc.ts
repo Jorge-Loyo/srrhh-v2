@@ -5,7 +5,9 @@
  *
  *   cd apps/api
  *   DATABASE_URL=... npx tsx scripts/renumerar-msgc.ts            # DRY-RUN (por defecto, solo lectura)
- *   DATABASE_URL=... npx tsx scripts/renumerar-msgc.ts --apply    # escribe (previo OK de Jorge)
+ *   DATABASE_URL=... npx tsx scripts/renumerar-msgc.ts --apply --host=<parte del host>   # escribe (previo OK de Jorge)
+ *   --host es obligatorio con --apply y debe estar contenido en el host de DATABASE_URL (p. ej. ep-crimson-band-ae8ruvia):
+ *   evita escribir en una base distinta de la acordada.
  *
  * Dry-run: transacción READ ONLY; deja informe (md + CSV + Excel M4 de proyección) en .agents/backups/.
  * --apply: bloqueo de escritura sobre las tablas afectadas, respaldo CSV (con hora) de las filas afectadas,
@@ -13,8 +15,8 @@
  *   calcula sobre la foto previa), UPDATE por tandas dentro de esa transacción, controles al final con
  *   rollback si alguno falla, y Excel M4 final. Se detiene antes de escribir si quedan ocupantes duplicados,
  *   retención sin receptor, o los CEETPS ENF exentos no son exactamente 37.
- * Qué sigue al ocupante: retención (periodo_hasta incluido), efector/carrera del puesto y repartición;
- *   ver renumerar-msgc.plan.ts.
+ * Qué sigue al ocupante: retención (periodo_hasta incluido), efector/carrera/tipo/especialidad del puesto y
+ *   repartición; lo que el cargo destino tenía de su ocupante anterior y no tiene origen se limpia; ver renumerar-msgc.plan.ts.
  * Idempotente: el plan se recalcula contra el estado actual; si ya está renumerado no hay nada que cambiar.
  */
 import { createRequire } from 'node:module'
@@ -29,6 +31,7 @@ import {
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx')
 const apply = process.argv.includes('--apply')
+const hostArg = process.argv.find((a) => a.startsWith('--host='))?.slice('--host='.length) ?? ''
 const prisma = new PrismaClient()
 const DIR = fileURLToPath(new URL('../../../.agents/backups/', import.meta.url))
 const FECHA = new Date().toISOString().slice(0, 10)
@@ -62,7 +65,7 @@ async function cargar(tx: Tx): Promise<{ e: Estado; x: Extras }> {
     q('select codigo_cargo, count(*) n from dim_transferencias_declaradas where codigo_cargo is not null group by 1'),
     q('select id_sial_rol, literal_puesto, efector, codigo_registro, situacion_revista, puesto_hasta, bajas_exist, especialidad from dim_puestos'),
     q('select cuil, apellido_nombre from dim_personas'),
-    q('select id, nombre from dim_especialidades'),
+    q('select e.id, e.nombre, e.tipo_cargo_id, t.codigo_registro from dim_especialidades e join dim_tipos_cargos t on t.id = e.tipo_cargo_id'),
   ])
   const cont = (r: any[]) => new Map<string, number>(r.map((f) => [f.codigo_cargo as string, num(f.n)]))
   const e: Estado = {
@@ -72,7 +75,7 @@ async function cargar(tx: Tx): Promise<{ e: Estado; x: Extras }> {
     mapeo: new Map(mapeo.map((m) => [m.id_sial_rol as string, m.cods as string[]])),
     reparticion: new Map(rep.map((r) => [r.codigo_cargo as string, r.codigo_reparticion as string])),
     puestos: new Map(pue.map((p) => [p.id_sial_rol as string, { efector: p.efector as string | null, registro: p.codigo_registro as string | null, especialidad: p.especialidad as string | null }])),
-    especialidades: new Map(esp.map((r) => [num(r.id), r.nombre as string])),
+    especialidades: new Map(esp.map((r) => [num(r.id), { nombre: r.nombre as string, tipoCargoId: num(r.tipo_cargo_id), registro: r.codigo_registro as string }])),
     etiquetasPorCargo: cont(etq), incidenciasPorCodigo: cont(inc), transferenciasPorCodigo: cont(tra),
   }
   const x: Extras = {
@@ -230,17 +233,25 @@ function informe(e: Estado, x: Extras, p: Plan, ctrl: Control[], m4Antes: FilaM4
     ['  con fila X en dim_cargos', n(md.conOrigen)],
     ['  retención de N ya igual a la de X (sin cambio)', n(md.retencionIgual)],
     ['  retención de X copiada a N (periodo_hasta incluido)', n(md.retencionMovida)],
-    ['  sin fila X (código de carrera, nulo o inexistente): N conserva su retención', n(md.retencionSinOrigen)],
+    ['  sin fila X (código de carrera, nulo o inexistente): se limpia lo que N tenía de su ocupante anterior', n(md.retencionSinOrigen)],
+    ['    de esos, N tenía retención no vacía (se limpia)', n(md.retencionSinOrigenNoVacia)],
+    ['    de esos, retención que no viajó a otro cargo (se pierde por la limpieza; queda en el respaldo)', n(md.retencionSinOrigenNoViajo)],
     ['efector de N alineado con dim_puestos del ocupante', n(md.efectorCopiado)],
     ['codigo_registro de N alineado con dim_puestos del ocupante', n(md.registroCopiado)],
-    ['tipo_cargo_id de N distinto del de X, ambos con valor (solo medición, no se toca)', n(md.tipoCargoDifiereDeX)],
-    ['especialidad_id de N distinta de la de X, ambas con valor (solo medición, no se toca)', n(md.especialidadDifiereDeX)],
-    ['N sin tipo o especialidad cuando X la tiene (solo medición)', n(md.nSinTipoOEspecialidad)],
-    [`especialidad de N distinta de la del puesto del ocupante (de ${n(md.especialidadPuestoComparadas)} comparadas por nombre; solo medición)`, n(md.especialidadDifierePuesto)],
+    [`especialidad de N distinta de la del puesto del ocupante (de ${n(md.especialidadPuestoComparadas)} con especialidad en el puesto)`, n(md.especialidadDifierePuesto)],
+    ['  alineada: especialidad_id de N = especialidad del puesto', n(md.especialidadAlineada)],
+    ['  alineada, y además cambia tipo_cargo_id', n(md.tipoAlineado)],
+    ['  sin resolver (nombre ausente o ambiguo en dim_especialidades): el cargo no cambia, listado abajo y en el CSV', n(md.especialidadSinResolver.length)],
+    ['(referencia) tipo_cargo_id de N distinto del de X, ambos con valor', n(md.tipoCargoDifiereDeX)],
+    ['(referencia) especialidad_id de N distinta de la de X, ambas con valor', n(md.especialidadDifiereDeX)],
     ['repartición de X copiada a N', n(md.reparticionMovida)],
+    ['repartición limpiada (N sin origen, X sin repartición, o cargo que queda vacío)', n(md.reparticionLimpiada)],
     ['cargos que quedan vacíos con retención que nadie recibe (el --apply se detiene si > 0)', n(md.retencionPerdida.length)],
   ]), '')
-  if (md.especialidadDifierePuestoEjemplos.length) L.push('Ejemplos de especialidad distinta del puesto: ' + md.especialidadDifierePuestoEjemplos.join('; '), '')
+  const porEsp = p.cargos.filter((c) => c.columnas.includes('especialidad_id') || c.columnas.includes('tipo_cargo_id'))
+  L.push(`Cargos cuyo tipo o especialidad cambia por alinearse con el puesto del ocupante: ${n(porEsp.length)}. Lista completa en el CSV de atributos.`, '')
+  if (porEsp.length) L.push(tabla(['cargo', 'cambios'], porEsp.slice(0, 30).map((c) => [c.codigo, c.columnas.filter((k) => k === 'especialidad_id' || k === 'tipo_cargo_id').map((k) => `${k}: ${c.antes[k] ?? ''} -> ${c.despues[k] ?? ''}`).join(' ; ')])), '')
+  if (md.especialidadSinResolver.length) L.push('Especialidades del puesto que no se pudieron resolver (el cargo queda como está):', '', tabla(['cargo', 'ocupante', 'especialidad del cargo', 'especialidad del puesto', 'motivo'], md.especialidadSinResolver.slice(0, 30).map((s) => [s.codigo, s.idSialRol, s.cargo, s.puesto, s.motivo])), '')
   if (md.retencionPerdida.length) L.push('Retención sin receptor: ' + md.retencionPerdida.slice(0, 30).join(', '), '')
   L.push(`Cargos cuyo efector o carrera de dim_puestos del nuevo ocupante difería del cargo (se alinean con el puesto): ${n(p.incoherentes.length)}`, '')
   if (p.incoherentes.length) L.push(tabla(['cargo', 'ocupante', 'cargo (efector / carrera)', 'puesto (efector / carrera)'], p.incoherentes.slice(0, 30).map((c) => [c.codigo, c.idSialRol, c.cargo, c.puesto])), '')
@@ -268,11 +279,16 @@ function informe(e: Estado, x: Extras, p: Plan, ctrl: Control[], m4Antes: FilaM4
   const conRef = e.cargos.filter((c) => c.cargo_retenido_codigo || c.cargo_base_codigo).length
   L.push(tabla(['referencia', 'filas existentes', 'filas que cambian'], [
     ['dim_cargos.cargo_retenido_codigo / cargo_base_codigo', n(conRef), n(p.cargos.filter((c) => c.columnas.some((k) => k === 'cargo_retenido_codigo' || k === 'cargo_base_codigo')).length)],
-    ['dim_cargos_reparticion (la de X se copia a N si difiere)', n(e.reparticion.size), n(p.reparticion.length)],
+    ['dim_cargos_reparticion (la de X se copia a N si difiere; se limpia la huérfana)', n(e.reparticion.size), `${n(p.reparticion.filter((r) => r.reparticion).length)} copiadas / ${n(p.reparticion.filter((r) => !r.reparticion).length)} eliminadas`],
     ['dim_incidencias.codigo_cargo', n([...e.incidenciasPorCodigo.values()].reduce((a, b) => a + b, 0)), n(p.incidencias.reduce((a, b) => a + b.n, 0))],
     ['dim_transferencias_declaradas.codigo_cargo', n([...e.transferenciasPorCodigo.values()].reduce((a, b) => a + b, 0)), n(p.transferencias.reduce((a, b) => a + b.n, 0))],
     ['dim_etiquetas_cargo (en cargos tocados)', n([...e.etiquetasPorCargo.values()].reduce((a, b) => a + b, 0)), `${n(p.etiquetasAfectadas)} (el --apply se detiene si es > 0)`],
   ]), '')
+
+  const rs = p.refsSinDestino
+  L.push('### Referencias de códigos que se mueven pero no tienen destino único (no se remapean)', '',
+    `Códigos viejos afectados: ${n(rs.length)}; incidencias: ${n(rs.reduce((a, b) => a + b.incidencias, 0))}; transferencias: ${n(rs.reduce((a, b) => a + b.transferencias, 0))}; concursos sin propuesta: ${n(rs.reduce((a, b) => a + b.concursos, 0))}. Lista completa en el CSV de referencias sin destino.`, '')
+  if (rs.length) L.push(tabla(['código viejo', 'destinos posibles', 'incidencias', 'transferencias', 'concursos'], rs.slice(0, 30).map((r) => [r.viejo, r.destinos.join(' / '), n(r.incidencias), n(r.transferencias), n(r.concursos)])), '')
 
   L.push('## 7. Actividades abiertas que no cruzan con dim_cargos (M4)', '')
   const clase = (f: FilaM4[]) => ['nula', 'codigo de carrera', 'codigo inexistente'].map((c) => n(f.filter((r) => r.clase === c).length))
@@ -316,6 +332,12 @@ async function dryRun() {
     ...p.concursos.map((c) => ({ concurso_id: c.id, tipo: c.tipo, estado: c.estado, codigo_antes: c.antes, codigo_despues: c.despues, regla: c.regla, resultado: 'cambia' })),
     ...p.concursosDescartados.map((c) => ({ concurso_id: c.id, codigo_antes: c.codigo, codigo_despues: c.propuesto, regla: c.regla, resultado: 'descartado: ' + c.motivo })),
   ], ['concurso_id', 'tipo', 'estado', 'codigo_antes', 'codigo_despues', 'regla', 'resultado']))
+  escribir(`${base}_atributos_puesto.csv`, csv(p.cargos.flatMap((c) => c.columnas.filter((k) => ['efector', 'codigo_registro', 'tipo_cargo_id', 'especialidad_id'].includes(k)).map((k) => ({
+    codigo_cargo: c.codigo, motivo: c.motivo, columna: k, antes: c.antes[k], despues: c.despues[k],
+  }))), ['codigo_cargo', 'motivo', 'columna', 'antes', 'despues']))
+  escribir(`${base}_especialidad_sin_resolver.csv`, csv(p.medicion.especialidadSinResolver, ['codigo', 'idSialRol', 'cargo', 'puesto', 'motivo']))
+  escribir(`${base}_referencias_sin_destino.csv`, csv(p.refsSinDestino.map((r) => ({ ...r, destinos: r.destinos.join(' | ') })), ['viejo', 'destinos', 'incidencias', 'transferencias', 'concursos']))
+  escribir(`${base}_reparticion.csv`, csv(p.reparticion.map((r) => ({ codigo_cargo: r.codigo, antes: r.antes, despues: r.reparticion ?? '(se elimina)' })), ['codigo_cargo', 'antes', 'despues']))
   escribir(`${base}_dobles.csv`, csv(p.dobles.map((d) => ({ ...d, codigos: d.codigos.join(' | ') })), ['idSialRol', 'familia', 'jefe', 'base', 'codigos', 'codigoActual', 'abierta', 'propuesta', 'problema']))
   excelM4(`${FECHA}_M4_actividades_sin_cargo_proyeccion.xlsx`, m4Despues, 'PROYECCIÓN del dry-run: lo que quedaría sin cargo tras renumerar.')
   console.log('\nControles proyectados:')
@@ -380,16 +402,21 @@ async function aplicar() {
       if (tc !== p.cargos.length) throw new Error(`dim_cargos: se esperaban ${p.cargos.length} filas y se actualizaron ${tc}`)
       informeLineas.push(`- cargos actualizados: ${tc}`)
 
-      for (const lote of tandas(p.reparticion))
+      for (const lote of tandas(p.reparticion.filter((r) => r.reparticion)))
         await tx.$executeRawUnsafe(`INSERT INTO dim_cargos_reparticion (codigo_cargo, codigo_reparticion) SELECT codigo, reparticion FROM jsonb_to_recordset($1::jsonb) AS x(codigo text, reparticion text)
           ON CONFLICT (codigo_cargo) DO UPDATE SET codigo_reparticion = EXCLUDED.codigo_reparticion, asignado_at = now()`, JSON.stringify(lote))
+      const borrar = p.reparticion.filter((r) => !r.reparticion).map((r) => r.codigo)
+      for (const lote of tandas(borrar)) await tx.$executeRawUnsafe('DELETE FROM dim_cargos_reparticion WHERE codigo_cargo = any($1::text[])', lote)
       let tk = 0
       for (const lote of tandas(p.concursos))
         tk += await tx.$executeRawUnsafe(`UPDATE dim_concurso c SET codigo_cargo = x.despues, efector = coalesce(x.efector, c.efector), codigo_registro = coalesce(x.registro, c.codigo_registro),
           tipo_cargo_id = coalesce(x.tipo_cargo_id, c.tipo_cargo_id), especialidad_id = coalesce(x.especialidad_id, c.especialidad_id), updated_at = now()
           FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, despues text, efector text, registro text, tipo_cargo_id int, especialidad_id int) WHERE c.id = x.id`,
           JSON.stringify(lote.map((c) => ({ id: c.id, despues: c.despues, efector: c.efector, registro: c.registro, tipo_cargo_id: c.tipoCargoId, especialidad_id: c.especialidadId }))))
-      informeLineas.push(`- concursos actualizados: ${tk}; repartición: ${p.reparticion.length}`)
+      informeLineas.push(`- concursos actualizados: ${tk}; repartición: ${p.reparticion.length - borrar.length} copiadas, ${borrar.length} eliminadas`)
+      informeLineas.push(`- retención de N sin origen limpiada: ${p.medicion.retencionSinOrigenNoVacia} (no viajó a otro cargo: ${p.medicion.retencionSinOrigenNoViajo})`)
+      informeLineas.push(`- especialidad/tipo alineados con el puesto: ${p.medicion.especialidadAlineada} / ${p.medicion.tipoAlineado}; sin resolver: ${p.medicion.especialidadSinResolver.length}`)
+      informeLineas.push(`- referencias sin destino único (no remapeadas): ${p.refsSinDestino.length} códigos viejos`)
       for (const [tabla, lista] of [['dim_incidencias', p.incidencias], ['dim_transferencias_declaradas', p.transferencias]] as const)
         if (lista.length) await tx.$executeRawUnsafe(`UPDATE ${tabla} t SET codigo_cargo = x.nuevo, updated_at = now() FROM jsonb_to_recordset($1::jsonb) AS x(viejo text, nuevo text) WHERE t.codigo_cargo = x.viejo`, JSON.stringify(lista))
     } else informeLineas.push('Sin cambios pendientes (ya estaba renumerado).')
@@ -417,6 +444,8 @@ async function aplicar() {
 async function main() {
   const host = new URL(process.env.DATABASE_URL ?? 'postgresql://x@sin-url/').hostname
   console.log(`Renumeración MSGC (${apply ? 'APPLY' : 'dry-run'}) sobre ${host}`)
+  if (apply && (hostArg.length < 8 || !host.includes(hostArg)))
+    throw new Error(`--apply exige --host=<texto de 8+ caracteres contenido en el host de DATABASE_URL> (host actual: ${host}). No se escribió nada.`)
   if (apply) await aplicar()
   else await dryRun()
 }

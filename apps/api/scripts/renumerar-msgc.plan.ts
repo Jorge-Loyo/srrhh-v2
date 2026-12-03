@@ -13,10 +13,14 @@
  *  - la cadena de retención (tipo_origen, cargo_retenido_codigo, cargo_base_codigo, periodo_*, renovación)
  *    se copia de la fila X a la fila N (la fuente de alertas de vencimiento es dim_cargos.periodo_hasta);
  *  - efector y codigo_registro de N se alinean con dim_puestos del ocupante (si difieren, se copian);
+ *  - tipo_cargo_id y especialidad_id de N se alinean con la especialidad del puesto del ocupante (decisión de
+ *    Jorge): dim_puestos guarda el nombre, se resuelve contra dim_especialidades de la carrera del puesto; si el
+ *    nombre no se resuelve de forma única, el cargo no cambia y el caso se lista;
  *  - la repartición de X se copia a N si difiere (dim_cargos_reparticion);
  *  - sub_estado y modalidad se recalculan por ocupación y prefijo.
- * tipo_cargo_id y especialidad_id no se tocan: dim_puestos no los tiene como id; la especialidad de N se
- * compara por nombre con la del puesto (plan.medicion) y el informe la muestra (en dev coincide en el 99%). Si un cargo queda vacío con retención que nadie recibió, el apply se detiene.
+ * Sin origen (el ocupante viene de un código nulo, de carrera o inexistente, o X no tiene fila): lo que N tenía
+ * de su ocupante anterior (retención y repartición) se limpia; no queda nada huérfano. Se informa cuántos casos.
+ * Si un cargo queda vacío con retención que nadie recibió, el apply se detiene.
  */
 
 export interface Actividad {
@@ -49,7 +53,7 @@ export interface Estado {
   reparticion: Map<string, string>
   puestos: Map<string, { efector: string | null; registro: string | null; especialidad?: string | null }>
   /** dim_especialidades: id -> nombre (para comparar con la especialidad del puesto) */
-  especialidades?: Map<number, string>
+  especialidades?: Map<number, { nombre: string; tipoCargoId: number; registro: string }>
   etiquetasPorCargo: Map<string, number>
   incidenciasPorCodigo: Map<string, number>
   transferenciasPorCodigo: Map<string, number>
@@ -64,7 +68,7 @@ export const TIPOS = {
 } as const
 
 /** Columnas de dim_cargos que se alinean con dim_puestos del nuevo ocupante (más sub_estado y modalidad, que se recalculan). */
-export const COLS_PUESTO = ['efector', 'codigo_registro'] as const
+export const COLS_PUESTO = ['efector', 'codigo_registro', 'tipo_cargo_id', 'especialidad_id'] as const
 /** Cadena de retención: acompaña al ocupante (se copia de X a N); los códigos que contiene se remapean. */
 export const COLS_RETENCION = [
   'tipo_origen', 'cargo_retenido_codigo', 'cargo_base_codigo', 'periodo_desde', 'periodo_hasta',
@@ -75,6 +79,8 @@ export const COLS_REFS = ['cargo_retenido_codigo', 'cargo_base_codigo'] as const
 export const COLS_FORZADAS = ['estado'] as const
 export const COLS_CARGO = [...COLS_PUESTO, ...COLS_RETENCION, 'sub_estado', 'modalidad', ...COLS_FORZADAS] as const
 
+/** Nombre normalizado para comparar especialidades (dim_puestos las guarda en minúscula y sin tildes). */
+export const normNombre = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 const prefijo = (c: string) => c.replace(/-\d+$/, '')
 const numero = (c: string) => c.match(/(\d+)$/)?.[1]
 
@@ -153,11 +159,20 @@ export interface Medicion {
   especialidadDifiereDeX: number
   /** N sin tipo o especialidad cuando X la tiene */
   nSinTipoOEspecialidad: number
-  /** especialidad de N (por nombre) distinta de la del puesto del ocupante, ambas informadas */
+  /** especialidad de N (por nombre) distinta de la del puesto del ocupante (o N sin especialidad y el puesto con) */
   especialidadDifierePuesto: number
   especialidadPuestoComparadas: number
-  especialidadDifierePuestoEjemplos: string[]
+  /** de esas, alineadas (resolución única en dim_especialidades) */
+  especialidadAlineada: number
+  tipoAlineado: number
+  /** no se pudo alinear: el cargo no cambia y el caso se lista */
+  especialidadSinResolver: { codigo: string; idSialRol: string; cargo: string; puesto: string; motivo: string }[]
   reparticionMovida: number
+  /** N sin origen: retención/repartición del ocupante anterior limpiadas */
+  retencionSinOrigenNoVacia: number
+  /** de esas, retención que no viajó a ningún otro cargo (se pierde por limpieza) */
+  retencionSinOrigenNoViajo: number
+  reparticionLimpiada: number
   /** cargos que quedan vacíos con retención que nadie recibe */
   retencionPerdida: string[]
 }
@@ -172,7 +187,12 @@ export interface Plan {
   codigosTocados: Set<string>
   /** cargo cuyo efector/carrera no coincide con el puesto (dim_puestos) del nuevo ocupante: para revisar */
   incoherentes: { codigo: string; idSialRol: string; cargo: string; puesto: string }[]
-  reparticion: { codigo: string; reparticion: string; antes: string | null }[]
+  /** reparticion null = se elimina la fila de dim_cargos_reparticion del cargo */
+  reparticion: { codigo: string; reparticion: string | null; antes: string | null }[]
+  /** cargos que reciben un ocupante (para el control de coherencia de atributos) */
+  entrantes: Set<string>
+  /** códigos viejos con más de un destino (o sin destino aplicable): sus referencias no se remapean */
+  refsSinDestino: { viejo: string; destinos: string[]; incidencias: number; transferencias: number; concursos: number }[]
   medicion: Medicion
   concursos: CambioConcurso[]
   /** concursos abiertos hoy sobre jefaturas no CPH (se informan, no se tocan) */
@@ -349,7 +369,8 @@ export function calcularPlan(e: Estado): Plan {
   const reparticion: Plan['reparticion'] = []
   const med: Medicion = {
     entran: 0, conOrigen: 0, retencionIgual: 0, retencionMovida: 0, retencionSinOrigen: 0, efectorCopiado: 0, registroCopiado: 0,
-    tipoCargoDifiereDeX: 0, especialidadDifiereDeX: 0, nSinTipoOEspecialidad: 0, especialidadDifierePuesto: 0, especialidadPuestoComparadas: 0, especialidadDifierePuestoEjemplos: [], reparticionMovida: 0, retencionPerdida: [],
+    tipoCargoDifiereDeX: 0, especialidadDifiereDeX: 0, nSinTipoOEspecialidad: 0, especialidadDifierePuesto: 0, especialidadPuestoComparadas: 0, especialidadAlineada: 0, tipoAlineado: 0, especialidadSinResolver: [],
+    reparticionMovida: 0, retencionSinOrigenNoVacia: 0, retencionSinOrigenNoViajo: 0, reparticionLimpiada: 0, retencionPerdida: [],
   }
   const vacia = (c: CargoRow) => COLS_RETENCION.every((k) => (k === 'periodo_renovado' ? !c[k] : c[k] == null))
   // códigos viejos cuyo ocupante abierto se mudó a un cargo N con fila propia: la retención de X viaja a N
@@ -371,12 +392,28 @@ export function calcularPlan(e: Estado): Plan {
       if (pu?.registro && pu.registro !== c.codigo_registro) { d.codigo_registro = pu.registro; med.registroCopiado++ }
       if (d.efector !== c.efector || d.codigo_registro !== c.codigo_registro)
         incoherentes.push({ codigo: c.codigo_cargo, idSialRol: entra.a.idSialRol, cargo: `${c.efector ?? ''} / ${c.codigo_registro ?? ''}`, puesto: `${pu?.efector ?? ''} / ${pu?.registro ?? ''}` })
-      const nomEsp = c.especialidad_id != null ? e.especialidades?.get(c.especialidad_id as number) : undefined
-      if (nomEsp && pu?.especialidad) {
+      if (pu?.especialidad) {
         med.especialidadPuestoComparadas++
-        if (nomEsp.trim().toUpperCase() !== pu.especialidad.trim().toUpperCase()) {
+        const nom = normNombre(pu.especialidad)
+        const actual = c.especialidad_id != null ? e.especialidades?.get(c.especialidad_id as number) : undefined
+        if (actual && normNombre(actual.nombre) === nom && actual.tipoCargoId !== c.tipo_cargo_id) {
+          // misma especialidad pero el tipo del cargo no es el de esa especialidad
+          d.tipo_cargo_id = actual.tipoCargoId
+          med.tipoAlineado++
+        } else if (!actual || normNombre(actual.nombre) !== nom) {
           med.especialidadDifierePuesto++
-          if (med.especialidadDifierePuestoEjemplos.length < 15) med.especialidadDifierePuestoEjemplos.push(`${c.codigo_cargo} (${entra.a.idSialRol}): cargo "${nomEsp}" / puesto "${pu.especialidad}"`)
+          const cands = [...(e.especialidades ?? [])].filter(([, v]) => normNombre(v.nombre) === nom && (!d.codigo_registro || v.registro === d.codigo_registro))
+          const porTipo = cands.filter(([, v]) => v.tipoCargoId === c.tipo_cargo_id)
+          const elegido = cands.length === 1 ? cands[0] : porTipo.length === 1 ? porTipo[0] : undefined
+          if (elegido) {
+            d.especialidad_id = elegido[0]
+            med.especialidadAlineada++
+            if (d.tipo_cargo_id !== elegido[1].tipoCargoId) { d.tipo_cargo_id = elegido[1].tipoCargoId; med.tipoAlineado++ }
+          } else
+            med.especialidadSinResolver.push({
+              codigo: c.codigo_cargo, idSialRol: entra.a.idSialRol, cargo: actual?.nombre ?? '', puesto: pu.especialidad,
+              motivo: cands.length ? `${cands.length} especialidades con ese nombre en la carrera` : 'el nombre no existe en dim_especialidades para la carrera',
+            })
         }
       }
       // retención y repartición viajan con el ocupante desde la fila X de su código viejo
@@ -392,11 +429,28 @@ export function calcularPlan(e: Estado): Plan {
           for (const k of COLS_RETENCION) d[k] = x[k] ?? (k === 'periodo_renovado' ? false : null)
         }
         const rx = e.reparticion.get(x.codigo_cargo)
-        if (rx && rx !== e.reparticion.get(c.codigo_cargo)) {
+        const rn = e.reparticion.get(c.codigo_cargo)
+        if (rx && rx !== rn) {
           med.reparticionMovida++
-          reparticion.push({ codigo: c.codigo_cargo, reparticion: rx, antes: e.reparticion.get(c.codigo_cargo) ?? null })
+          reparticion.push({ codigo: c.codigo_cargo, reparticion: rx, antes: rn ?? null })
+        } else if (!rx && rn) {
+          med.reparticionLimpiada++
+          reparticion.push({ codigo: c.codigo_cargo, reparticion: null, antes: rn })
         }
-      } else if (entra.a.codigo !== c.codigo_cargo) med.retencionSinOrigen++
+      } else if (entra.a.codigo !== c.codigo_cargo) {
+        // sin origen: lo que N conserva era de su ocupante anterior (que viajó a otro cargo): se limpia
+        med.retencionSinOrigen++
+        if (!vacia(c)) {
+          med.retencionSinOrigenNoVacia++
+          if (!viajaDesde.has(c.codigo_cargo)) med.retencionSinOrigenNoViajo++
+          for (const k of COLS_RETENCION) d[k] = k === 'periodo_renovado' ? false : null
+        }
+        const rn = e.reparticion.get(c.codigo_cargo)
+        if (rn) {
+          med.reparticionLimpiada++
+          reparticion.push({ codigo: c.codigo_cargo, reparticion: null, antes: rn })
+        }
+      }
       motivo = `ocupante ${entra.a.idSialRol}`
       d.sub_estado = 'Ocupado'
     } else if (sale) {
@@ -405,6 +459,11 @@ export function calcularPlan(e: Estado): Plan {
       for (const k of COLS_RETENCION) d[k] = k === 'periodo_renovado' ? false : null
       d.sub_estado = 'Vacante'
       motivo = 'quedó sin ocupante abierto'
+      const rv = e.reparticion.get(c.codigo_cargo)
+      if (rv) {
+        med.reparticionLimpiada++
+        reparticion.push({ codigo: c.codigo_cargo, reparticion: null, antes: rv })
+      }
     }
     if (forzado) {
       codigosTocados.add(c.codigo_cargo)
@@ -488,11 +547,25 @@ export function calcularPlan(e: Estado): Plan {
   const contar = (m: Map<string, number>) =>
     [...m].filter(([v]) => codeMap.has(v)).map(([viejo, n]) => ({ viejo, nuevo: codeMap.get(viejo)!, n }))
 
+  // 6b) referencias de códigos que se mueven pero sin destino único: no se remapean, se cuentan y listan
+  const destPorViejo = new Map<string, Set<string>>()
+  for (const it of items)
+    if (it.decision === 'renumera' && !it.doble && it.a.codigo && /\D/.test(it.a.codigo))
+      (destPorViejo.get(it.a.codigo) ?? destPorViejo.set(it.a.codigo, new Set()).get(it.a.codigo)!).add(it.nuevo!)
+  const refsSinDestino: Plan['refsSinDestino'] = []
+  for (const [viejo, ds] of destPorViejo) {
+    if (codeMap.has(viejo)) continue
+    const incidencias = e.incidenciasPorCodigo.get(viejo) ?? 0
+    const transferencias = e.transferenciasPorCodigo.get(viejo) ?? 0
+    const concursos = e.concursos.filter((c) => c.codigo === viejo && !propuesta.has(c.id) && !concursosCongelados.has(c.id)).length
+    if (incidencias + transferencias + concursos > 0) refsSinDestino.push({ viejo, destinos: [...ds].sort(), incidencias, transferencias, concursos })
+  }
+
   // 7) duplicados abiertos que quedan
   const duplicadosAbiertosResiduales = new Map([...finalAbiertos].filter(([, v]) => v.length > 1))
 
   return {
-    items, moves, codeMap, excluidasIds, cargos, codigosTocados, incoherentes, reparticion, medicion: med, concursos, concursosDescartados,
+    items, moves, codeMap, excluidasIds, cargos, codigosTocados, incoherentes, reparticion, entrantes: new Set(incoming.keys()), refsSinDestino, medicion: med, concursos, concursosDescartados,
     concursosEnJefatura: e.concursos.filter((c) => c.codigo && esConcursoAbierto(c) && esJefaturaNoCph(c.codigo)),
     concursosCongelados, codigosCongelados, duplicadosAbiertosResiduales, dobles, codigosDobles,
     incidencias: contar(e.incidenciasPorCodigo), transferencias: contar(e.transferenciasPorCodigo), etiquetasAfectadas,
@@ -555,6 +628,22 @@ export function controlar(e: Estado, p: Plan): Control[] {
     return (c.sub_estado === 'Ocupado') !== ocupado || c.modalidad !== modalidadDe(k) || (p.codigosDobles.has(k) && c.estado !== 'Vigente')
   })
   out.push({ nombre: 'cargos tocados con sub_estado/modalidad incoherentes', ok: malos.length === 0, detalle: String(malos.length) })
+  // 5b) coherencia de atributos: efector, registro y especialidad de cada cargo que recibió ocupante = los del puesto
+  const dobleIds = new Set(p.dobles.map((d) => d.idSialRol))
+  const sinResolver = new Set(p.medicion.especialidadSinResolver.map((s) => s.codigo))
+  const incoh: string[] = []
+  for (const a of e.actividades) {
+    if (!esAbierta(a) || !a.codigo || !p.entrantes.has(a.codigo) || dobleIds.has(a.idSialRol)) continue
+    const c = cargos.get(a.codigo)
+    const pu = e.puestos.get(a.idSialRol)
+    if (!c || !pu) continue
+    const esp = c.especialidad_id != null ? e.especialidades?.get(c.especialidad_id as number) : undefined
+    const mal =
+      (pu.efector && pu.efector !== c.efector) || (pu.registro && pu.registro !== c.codigo_registro) ||
+      (pu.especialidad && !sinResolver.has(a.codigo) && (!esp || normNombre(esp.nombre) !== normNombre(pu.especialidad) || esp.tipoCargoId !== c.tipo_cargo_id))
+    if (mal) incoh.push(a.codigo)
+  }
+  out.push({ nombre: 'cargos con ocupante nuevo cuyo efector/registro/tipo/especialidad no coinciden con el puesto (salvo especialidades sin resolver listadas)', ok: incoh.length === 0, detalle: `${incoh.length}${incoh.length ? ' (' + incoh.slice(0, 10).join(', ') + ')' : ''}` })
   // 6) doble cargo CEETPS: la actividad abierta lleva la jefatura; jefatura y base quedan Vigente + Ocupado
   const okCargo = (k: string) => cargos.get(k)?.sub_estado === 'Ocupado' && cargos.get(k)?.estado === 'Vigente'
   const fallan = p.dobles.filter((d) => {
