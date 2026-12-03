@@ -29,6 +29,10 @@ const ctx = vi.hoisted(() => ({
   /** Último codigoRegistroId guardado en la solicitud. */
   solicitudCrId: undefined as string | undefined,
   notificarSgrasv: vi.fn(async () => undefined),
+  /** Si es true, dim_concurso ya tiene un concurso abierto sobre los cargos que se crean. */
+  concursoAbierto: false,
+  /** Último tx simulado, para contar consultas. */
+  ultimoTx: null as unknown,
 }))
 const TIPO_POR_CR: Record<string, string> = { '37': 'CPH', '22': 'CPH', '23': 'CPH', '85': 'CEETPS', '87': 'CEETPS' }
 /** Contador de consultas: cada método del tx simulado suma 1 (para acotar el nº de round-trips). */
@@ -77,7 +81,7 @@ function crearTx() {
     dimTiposCargos: { findFirst: vi.fn(async () => null) },
     dimEspecialidades: { findFirst: vi.fn(async () => null) },
     dimConcurso: {
-      findMany: vi.fn(async () => []),
+      findMany: vi.fn(async () => (ctx.concursoAbierto ? db.cargos.map((c) => ({ codigoCargo: c.codigoCargo })) : [])),
       createManyAndReturn: vi.fn(async ({ data }: { data: FilaConcurso[] }) => {
         db.llamadasConcurso++
         if (db.fallarEnConcurso && db.llamadasConcurso === db.fallarEnConcurso) throw new Error('falla al crear concurso')
@@ -121,12 +125,15 @@ beforeEach(() => {
   Object.assign(db, { cargos: [], concursos: [], cph: 0, ceetps: 0, fallarEnConcurso: 0, llamadasConcurso: 0 })
   db.solicitud = { estado: 'pendiente', cargosCreadosCodigos: [] }
   ctx.crsCarrera = []; ctx.escCodigo = null; ctx.crsPorCodigo = []; ctx.crPorId = {}; ctx.solicitudCrId = undefined
+  ctx.concursoAbierto = false; ctx.ultimoTx = null
   prismaMock.dimAutorizacion.findUnique.mockResolvedValue(autAlta)
   // $transaction con rollback simulado: si el callback falla, se restaura el estado.
   prismaMock.$transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => {
     const snap = structuredClone({ cargos: db.cargos, concursos: db.concursos, solicitud: db.solicitud, cph: db.cph, ceetps: db.ceetps })
     try {
-      return await fn(crearTx())
+      const tx = crearTx()
+      ctx.ultimoTx = tx
+      return await fn(tx)
     } catch (e) {
       Object.assign(db, snap)
       throw e
@@ -196,6 +203,15 @@ describe('aprobar alta_cargo — concursos automáticos (Paso 3, dim_*)', () => 
     expect(db.cargos.map((c) => c.subEstado)).toEqual(['Vacante', 'Vacante'])
     expect(db.concursos.every((c) => c.estado === 'no_iniciado')).toBe(true)
   })
+  it('idempotencia: si el cargo ya tiene un concurso abierto no crea otro', async () => {
+    ctx.solicitud = solicitud({ cr: '37', cantidad: 1 })
+    ctx.concursoAbierto = true
+    const r = (await aprobarAutorizacionService('aut1', 'u1', SGRASV)) as unknown as Record<string, number>
+    expect(r).toMatchObject({ concursosCreados: 0 })
+    expect(db.cargos).toHaveLength(1)
+    expect(db.concursos).toHaveLength(0)
+    expect(db.cph).toBe(0)
+  })
   it('aprobar dos veces: la segunda se rechaza y no duplica concursos', async () => {
     ctx.solicitud = solicitud({ cr: '37', cantidad: 1 })
     await aprobarAutorizacionService('aut1', 'u1', SGRASV)
@@ -236,6 +252,27 @@ describe('aprobar alta_cargo — transacción larga (timeout "Transaction not fo
     expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), TX_OPTS_LARGA)
     expect(TX_OPTS_LARGA.timeout).toBeGreaterThanOrEqual(60_000)
     expect(TX_OPTS_LARGA.maxWait).toBeGreaterThanOrEqual(10_000)
+  })
+  it('con 20 cargos el costo por cargo es constante: no crece más que con 1 (acotado por cargo)', async () => {
+    /** Suma de llamadas a todos los métodos simulados del tx de la última aprobación. */
+    const consultas = async (cantidad: number) => {
+      db.cargos = []; db.concursos = []; db.cph = 0
+      ctx.solicitud = solicitud({ cr: '37', cantidad })
+      await aprobarAutorizacionService('aut1', 'u1', SGRASV)
+      const tx = ctx.ultimoTx as Record<string, unknown>
+      let n = 0
+      for (const v of Object.values(tx)) {
+        if (typeof v === 'function' && 'mock' in v) n += (v as { mock: { calls: unknown[] } }).mock.calls.length
+        else if (v && typeof v === 'object') for (const f of Object.values(v)) if (typeof f === 'function' && 'mock' in f) n += (f as { mock: { calls: unknown[] } }).mock.calls.length
+      }
+      return n
+    }
+    const n1 = await consultas(1)
+    const n20 = await consultas(20)
+    expect(db.cph).toBe(20)
+    // Por cargo (código + insert + armado del concurso) hay un máximo fijo, nunca crece sin tope.
+    expect((n20 - n1) / 19).toBeLessThanOrEqual(12)
+    expect(n20).toBeLessThanOrEqual(12 * 20 + 25)
   })
   it('CEETPS con 20 cargos: una sola transacción y todos los cargos quedan vacantes', async () => {
     ctx.solicitud = solicitud({ cr: '85', cantidad: 20 })
@@ -290,6 +327,15 @@ describe('aprobar alta_cargo — CR deducido de la carrera cuando la solicitud n
     expect(r.concursosCreados).toBe(1)
     expect(db.ceetps).toBe(1)
     expect(db.cargos[0]!.codigoRegistro).toBe('87')
+  })
+  it('escalafón 85 sin CR propios => CEETPS, CR 85', async () => {
+    ctx.solicitud = solicitud({ cr: null, sinCrId: true, cantidad: 1, literal: 'Técnico' })
+    ctx.escCodigo = '85'
+    ctx.crsPorCodigo = [{ id: 'cr85', codigo: '85' }]
+    ctx.crPorId = { cr85: '85' }
+    await aprobar()
+    expect(db.ceetps).toBe(1)
+    expect(db.cargos[0]!.codigoRegistro).toBe('85')
   })
   it('escalafón 37 sin CR propios => CPH, CR 37', async () => {
     ctx.solicitud = solicitud({ cr: null, sinCrId: true, cantidad: 1 })

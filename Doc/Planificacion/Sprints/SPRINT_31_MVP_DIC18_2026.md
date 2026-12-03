@@ -104,7 +104,7 @@ Actualizado 2026-12-02 (noche): semanas 1 y 2 cerradas; semana 3 cerrada en cód
 | 2 | ¿Se cargaron archivos en producción? | ⏳ Pendiente de Jorge |
 | 3 | Fechas: ¿recargar o reparar? | Reparar: script B-19 aplicado en laboratorio. Producción pendiente (dry-run primero) |
 | 4 | Concursos el 18/12: ¿a, b o c? | ⏳ Pendiente de Jorge |
-| 5 | ¿Bloqueamos las cuatro operaciones de D2? | ⏳ Pendiente de Jorge |
+| 5 | ¿Bloqueamos las cuatro operaciones de D2? | No. Jorge quiere que funcionen: las cuatro operaciones actúan sobre `dim_cargos` en la rama `d2-operaciones-cargo` (pendiente de integrar) |
 | 6 | ¿Se rotó la clave de Neon? | No. Pospuesto para desarrollo; se rota antes de producción |
 | 7 | ¿Se borran las copias de B-22? | Sí: 2.099 borradas el 2/12 con respaldo |
 | 8 | ¿Cuándo usa el laboratorio? ¿Pruebas con escritura y revertir? | ⏳ Pendiente de Jorge |
@@ -531,7 +531,7 @@ Decisión de Jorge: las cuatro operaciones no se bloquean, se hacen funcionar. R
 - **Estado real:** Eliminar deja el origen `No vigente` sin crear cargo. Pasar a POF y Modificar cargo POU dan de baja el origen y crean un solo cargo en `dim_cargos` (con ocupante, Pasar a POF mueve las filas abiertas de `dim_actividad_hechos`). Editar Estructura hace upsert en `dim_cargos_reparticion` sin crear cargo ni cambiar estado. El alta nueva ya no escribe en `cargos`: crea en `dim_cargos` y `dim_concurso`. Rechazar no escribe.
 - **Autorización:** cadena director (solo si el origen tiene concurso abierto; en el alta nueva, siempre) → SGRASV. El cargo se crea o modifica al aprobar SGRASV.
 - **Resultado visible:** `dim_solicitudes_alta.cargos_creados_codigos` guarda los códigos dim y `adjuntarCargosCreados` los resuelve contra `dim_cargos`.
-- **Archivo web tocado (1):** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx`. Los marcadores `pou_*:` y `nodo:…|origen:` llevan el código de cargo (`cargoOrigenCodigo ?? cargoOrigenId`). No se tocó el wizard de concursos.
+- **Archivos web tocados (2):** `apps/web/src/modules/cargos/pages/AltaCargosPage.tsx` (D2) y `apps/web/index.html` (título de la pestaña DGAYDRH, commit `19add2a`, ajeno a D2). Los marcadores `pou_*:` y `nodo:…|origen:` llevan el código de cargo (`cargoOrigenCodigo ?? cargoOrigenId`). No se tocó el wizard de concursos.
 - **Migraciones escritas, SIN aplicar (en orden):** `20261219000000_dim_solicitud_alta_cargos_codigos` y `20261219000100_dim_cargos_reparticion`. Hay que aplicarlas antes de desplegar este código.
 - **Cambios de comportamiento del alta nueva:** una carrera sin código de regla de carrera da 409 al aprobar; el código dim lleva 5 dígitos (`CPH-P-00042`); las etiquetas de la solicitud ya no se propagan a los cargos.
 - **Pendientes:** leer `dim_cargos_reparticion` en el organigrama (`conduccion.dim.ts` no se tocó); probar con datos reales (los tests usan mocks); `scripts/sync-cargos-msgc/limpieza.test.ts` falla de antes (exige clasificar tablas `dim_*`).

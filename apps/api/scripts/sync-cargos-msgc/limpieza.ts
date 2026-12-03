@@ -112,6 +112,8 @@ export const CLASIFICACION: Readonly<Record<string, Clasificacion>> = {
   baja_sial_snapshots: 'CONSERVAR', baja_sial_diffs: 'CONSERVAR', baja_sial_registros: 'CONSERVAR',
   // CONSERVAR: personas, ocupaciones y cargos (los cargos los transforma la sincronización, no la limpieza)
   personas: 'CONSERVAR', ocupaciones: 'CONSERVAR', roles_persona: 'CONSERVAR', cargos: 'CONSERVAR',
+  // Repartición asignada por Editar Estructura (D2) sobre dim_cargos
+  dim_cargos_reparticion: 'CONSERVAR',
   // Bitácora del propio sync
   sync_corridas: 'CONSERVAR',
   // Sin tablas dudosas (PREGUNTA): Jorge cerró tareas_pendientes (BORRAR), padron_diff y baja_sial_* (CONSERVAR)
