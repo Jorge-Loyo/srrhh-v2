@@ -11,6 +11,7 @@ import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEst
 import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
 import { esConduccionPorPrefijo } from '../../shared/codigoCargo.js'
+import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../../shared/crCph.js'
 import { perfilEspecialidadPou } from '../pou/pou.service.js'
 import { crearDimConcursosParaCargosTx, resolverTipoCargoEspecialidad } from '../dim-incidencias/dim-incidencias.service.js'
 import type { MarcadorOperacion, OperacionCargo } from './marcador-operacion.js'
@@ -170,6 +171,12 @@ export interface DatosCargoNuevo {
  * y la carrera es gestionable, su dim_concurso no_iniciado. Devuelve el código creado.
  */
 export async function crearCargoDimTx(tx: Prisma.TransactionClient, datos: DatosCargoNuevo): Promise<string> {
+  return (await crearCargoDimConConcursoTx(tx, datos)).codigoCargo
+}
+async function crearCargoDimConConcursoTx(
+  tx: Prisma.TransactionClient,
+  datos: DatosCargoNuevo,
+): Promise<{ codigoCargo: string; concursoCreado: boolean; sinTipo: boolean }> {
   const prefijo = datos.codigoRegistro
     ? prefijoCodigoMsgc({
         cr: datos.codigoRegistro,
@@ -203,6 +210,8 @@ export async function crearCargoDimTx(tx: Prisma.TransactionClient, datos: Datos
       especialidadLegacy: datos.especialidad,
     },
   })
+  let concursoCreado = false
+  let sinTipo = false
   if (datos.conConcurso) {
     // El helper cruza por codigoCargo; cargoId es uuid (cargo_id_sistema) y este cargo no tiene
     // gemelo legacy, así que se pasa un uuid que no matchea nada.
@@ -218,14 +227,16 @@ export async function crearCargoDimTx(tx: Prisma.TransactionClient, datos: Datos
           motivoOrigen: 'nuevo_cargo',
         })
       : 0
+    concursoCreado = creados > 0
     if (creados === 0) {
+      sinTipo = true
       logger.warn(
         { codigoCargo, codigoRegistro: datos.codigoRegistro },
         'operación de cargo: cargo nuevo sin tipo de concurso (carrera no gestionable); no se crea concurso',
       )
     }
   }
-  return codigoCargo
+  return { codigoCargo, concursoCreado, sinTipo }
 }
 
 async function darDeBajaTx(tx: Prisma.TransactionClient, codigoCargo: string) {
@@ -307,6 +318,104 @@ export async function ejecutarOperacionCargoTx(
     return { operacion, origenCodigo, codigosCreados: [nuevo] }
   }
 
-  // Editar Estructura: se implementa con dim_cargos_reparticion (ítem 7 del plan).
-  throw AppError.conflict('Editar Estructura todavía no está implementada')
+  // Editar Estructura (reglas.md §5): escribe o pisa la repartición del cargo original. No crea
+  // cargo ni cambia estado, código, persona ni concurso. validarPrecondicionesOperacion ya
+  // garantizó que el nodo existe y es del mismo efector.
+  const codigoReparticion = input.nodo?.codigoReparticion
+  if (!codigoReparticion) throw AppError.conflict('Editar Estructura sin nodo de destino')
+  await asignarReparticionTx(tx, origenCodigo, codigoReparticion, input.usuarioId)
+  return { operacion, origenCodigo, codigosCreados: [] }
+}
+async function asignarReparticionTx(tx: Prisma.TransactionClient, codigoCargo: string, codigoReparticion: string, usuarioId: string) {
+  await tx.dimCargosReparticion.upsert({
+    where: { codigoCargo },
+    create: { codigoCargo, codigoReparticion, asignadoPorId: usuarioId },
+    update: { codigoReparticion, asignadoPorId: usuarioId, asignadoAt: new Date() },
+  })
+}
+/**
+ * Repartición de un cargo (reglas.md §5): 1) si alguien lo ocupa, la de su puesto en el padrón
+ * (dim_puestos.cod_rep por id_sial_rol); 2) si está vacante, la asignada en dim_cargos_reparticion;
+ * 3) si no hay asignada, la del último puesto que tuvo; 4) si no, null.
+ */
+export async function reparticionDeCargo(db: Db, codigoCargo: string): Promise<string | null> {
+  const codRepDePuesto = async (idSialRol: string | undefined) => {
+    if (!idSialRol) return null
+    const puesto = await db.dimPuestos.findUnique({ where: { idSialRol }, select: { codRep: true } })
+    return puesto?.codRep ?? null
+  }
+  const actual = await db.dimActividadHechos.findFirst({
+    where: { codigoCargo, fechaHasta: null },
+    orderBy: { fechaDesde: 'desc' },
+    select: { idSialRol: true },
+  })
+  if (actual) {
+    const codRep = await codRepDePuesto(actual.idSialRol)
+    if (codRep) return codRep
+  }
+  const asignada = await db.dimCargosReparticion.findUnique({ where: { codigoCargo }, select: { codigoReparticion: true } })
+  if (asignada) return asignada.codigoReparticion
+  const ultimo = await db.dimActividadHechos.findFirst({
+    where: { codigoCargo, fechaHasta: { not: null } },
+    orderBy: { fechaHasta: 'desc' },
+    select: { idSialRol: true },
+  })
+  return codRepDePuesto(ultimo?.idSialRol)
+}
+/** Datos de una solicitud de alta nueva (sin origen) ya resuelta contra el catálogo. */
+export interface AltaNuevaDatos {
+  solicitud: SolicitudOperacion & { cantidad: number }
+  codigoRegistro: string | null
+  efector: string
+  /** Nodo del organigrama elegido en una solicitud de Estructura ("nodo:" sin origen). */
+  codigoReparticion: string | null
+  usuarioId: string
+}
+/**
+ * T9: el alta nueva (Ejecución POF y Estructura) crea `cantidad` cargos Vigente + Vacante en
+ * dim_cargos, con su dim_concurso si la carrera es gestionable. Con nodo, deja la repartición
+ * asignada en dim_cargos_reparticion. Devuelve los códigos creados.
+ */
+export async function crearAltaNuevaDimTx(
+  tx: Prisma.TransactionClient,
+  datos: AltaNuevaDatos,
+): Promise<{ codigos: string[]; concursosCreados: number; concursosSinTipo: number }> {
+  const { solicitud } = datos
+  // CPH: el CR 22 es un duplicado del 37 (se crea siempre con el 37).
+  const cr = datos.codigoRegistro === CR_CPH_DUPLICADO ? CR_CPH_VIGENTE : datos.codigoRegistro
+  let codigoReparticion: string | null = null
+  if (datos.codigoReparticion) {
+    const nodo = await tx.dimOrganigrama.findUnique({
+      where: { codigoReparticion: datos.codigoReparticion },
+      select: { codigoReparticion: true },
+    })
+    if (nodo) codigoReparticion = nodo.codigoReparticion
+    else {
+      logger.warn(
+        { solicitudId: solicitud.id, codigoReparticion: datos.codigoReparticion },
+        'alta aprobada: el nodo de la solicitud ya no existe en dim_organigrama; el cargo queda sin repartición',
+      )
+    }
+  }
+  const codigos: string[] = []
+  let concursosCreados = 0
+  let concursosSinTipo = 0
+  for (let i = 0; i < solicitud.cantidad; i++) {
+    const r = await crearCargoDimConConcursoTx(tx, {
+      codigoRegistro: cr,
+      efector: datos.efector,
+      modalidad: 'POF',
+      literalPuesto: solicitud.literalPuesto,
+      especialidad: solicitud.especialidad,
+      subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
+      conConcurso: true,
+      codigoRegistroId: solicitud.codigoRegistroId,
+      expediente: solicitud.expediente,
+    })
+    codigos.push(r.codigoCargo)
+    if (r.concursoCreado) concursosCreados++
+    if (r.sinTipo) concursosSinTipo++
+    if (codigoReparticion) await asignarReparticionTx(tx, r.codigoCargo, codigoReparticion, datos.usuarioId)
+  }
+  return { codigos, concursosCreados, concursosSinTipo }
 }

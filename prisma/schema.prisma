@@ -1495,6 +1495,17 @@ model DimGestionables {
   @@map("dim_gestionables")
 }
 
+/// D2 (Editar Estructura): repartición asignada a un cargo de estructura/conducción.
+/// Una fila por cargo (se pisa). Sin FKs duras, como el resto de dim_*.
+model DimCargosReparticion {
+  codigoCargo       String   @id @map("codigo_cargo") @db.VarChar(30)
+  codigoReparticion String   @map("codigo_reparticion") @db.VarChar(20)
+  asignadoPorId     String?  @map("asignado_por_id") @db.Uuid
+  asignadoAt        DateTime @default(now()) @map("asignado_at") @db.Timestamptz(6)
+
+  @@map("dim_cargos_reparticion")
+}
+
 model DimCargos {
   codigoCargo       String             @id @map("codigo_cargo") @db.VarChar(30)
   codigoRegistro    String?            @map("codigo_registro") @db.VarChar(10)

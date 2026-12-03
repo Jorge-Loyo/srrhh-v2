@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // Admin = derecho de director (y de cualquier resolutor): ve todas las
 // pendientes y puede rechazar altas/bajas dirigidas a otros roles.
 const dimAutorizacion = { findUnique: vi.fn(), update: vi.fn(), count: vi.fn(), findMany: vi.fn() }
-const dimSolicitudAlta = { update: vi.fn() }
+const dimSolicitudAlta = { update: vi.fn(), findUnique: vi.fn(async () => ({ observaciones: null })) }
 const baja = { update: vi.fn(), findUnique: vi.fn() }
 const usuario = { findUnique: vi.fn() }
 const tx = { dimAutorizacion, dimSolicitudAlta, baja, usuario }

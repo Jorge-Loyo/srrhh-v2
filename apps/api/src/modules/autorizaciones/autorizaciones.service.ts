@@ -20,7 +20,7 @@ import { esAdmin } from '../../shared/esAdmin.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import type { AutorizacionesQuery } from './autorizaciones.schema.js'
 import { parsearMarcadorOperacion, type MarcadorOperacion } from '../solicitudes-alta/marcador-operacion.js'
-import { ejecutarOperacionCargoTx, type ResultadoOperacion } from '../solicitudes-alta/operaciones-cargo.js'
+import { ejecutarOperacionCargoTx, crearAltaNuevaDimTx, type ResultadoOperacion } from '../solicitudes-alta/operaciones-cargo.js'
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 
@@ -633,149 +633,52 @@ async function _aprobarAltaCargo(
       return { operacion: await _aprobarOperacionCargoTx(tx, aut, solicitud, marcador, resueltoPorId) }
     }
 
-    const prefijo = prefijoDeCargo({
-      escalafon:        solicitud.escalafon.nombre,
-      puestoCargo:      solicitud.puestoCargo,
-      tieneEspecialidad: Boolean(solicitud.especialidadPuestoId),
-      codigoRegistro:   solicitud.codigoRegistro?.codigo ?? null,
-    })
-
-    // CPH: el CR 22 es un duplicado del 37 — el cargo se crea siempre con el 37.
-    // Si la solicitud no trae CR (altas previas a la deducción por carrera), se
-    // deduce de la carrera elegida; un CR explícito tiene prioridad.
+    // Alta nueva (Ejecución POF / Estructura sin origen): cadena director -> SGRASV (reglas.md §6,
+    // decisión de Jorge). El director solo crea la autorización de SGRASV; el cargo se crea cuando
+    // aprueba SGRASV.
+    if (aut.resolverPorRolSlug === 'director') {
+      return { operacion: { autorizacion: await _encadenarSgrasvTx(tx, aut), ejecutada: null } }
+    }
+    // Si la solicitud no trae CR (altas previas a la deducción por carrera), se deduce de la
+    // carrera elegida; un CR explícito tiene prioridad.
     const crDerivado = solicitud.codigoRegistroId
       ? null
       : await resolverCrPorCarrera(tx as unknown as CrPorCarreraDb, solicitud.escalafonId, solicitud.literalPuesto)
-    const crIdEfectivo = solicitud.codigoRegistroId ?? crDerivado?.id ?? null
     const crCodigoEfectivo = solicitud.codigoRegistro?.codigo ?? crDerivado?.codigo ?? null
-    const crIdCargo = await normalizarCrCphId(tx as unknown as CrCphDb, crIdEfectivo)
-    // Códigos del lote: UN MAX por prefijo y el resto en memoria (antes: un MAX
-    // + un INSERT por cargo). Mismos códigos que la secuencia anterior (max+1..max+N).
-    const base = await maxSecuencialCargo(prefijo, tx as typeof prisma)
-    const lote = Array.from({ length: solicitud.cantidad }, (_, i) => {
-      const codigo = `${prefijo}-${String(base + i + 1).padStart(6, '0')}`
-      return { id: randomUUID(), codigo }
-    })
-    const cargosCreadosIds = lote.map((c) => c.id)
-    // Un solo INSERT para todo el lote; los ids se generan acá para conocerlos
-    // sin leerlos de vuelta.
-    await tx.cargo.createMany({
-      data: lote.map(({ id, codigo }) => ({
-        id,
-        idSial:           `MANUAL-${codigo}`,
-        codigo,
-        hospitalId:       solicitud.hospitalId,
-        escalafonId:      solicitud.escalafonId,
-        codigoRegistroId: crIdCargo ?? null,
-        puestoCargoId:      solicitud.puestoCargoId,
-        especialidadPuestoId: solicitud.especialidadPuestoId,
-        literalPuesto:    solicitud.literalPuesto,
-        especialidadLegacy: solicitud.especialidad ?? null,
-        regimen:          solicitud.regimen ?? null,
-        expediente:       solicitud.expediente ?? null,
-        fechaDesde:       solicitud.desde ?? null,
-        createdById:      resueltoPorId,
-        estado:           'vigente' as const,
-        // Alta aprobada: cargo vigente sin ocupante ni concurso -> 'vacante'.
-        subEstado:        'vacante' as const,
-      })),
-    })
-    // G-J3: una solicitud de Estructura / Editar Estructura trae el nodo del organigrama elegido en
-    // `observaciones` ("nodo:<sigla>|<codigoReparticion>|<path>[|origen:<cargoId>]"). El cargo creado
-    // debe quedar ubicado en ese nodo (cargos.codigo_repa = dim_organigrama.codigo_reparticion), que es el
-    // cruce que usa el organigrama para mostrar quién ocupa cada nodo.
+    // G-J3: una solicitud de Estructura trae el nodo del organigrama en `observaciones`
+    // ("nodo:<sigla>|<codigoReparticion>|<path>"); los cargos quedan asignados a ese nodo en
+    // dim_cargos_reparticion.
     const nodoEstructura = parsearNodoEstructura(solicitud.observaciones)
-    if (nodoEstructura) {
-      const nodo = await tx.dimOrganigrama.findUnique({
-        where: { codigoReparticion: nodoEstructura.codigoReparticion },
-        select: { codigoReparticion: true },
-      })
-      if (nodo) {
-        await tx.cargo.updateMany({ where: { id: { in: cargosCreadosIds } }, data: { codigoRepa: nodo.codigoReparticion } })
-      } else {
-        logger.warn(
-          { solicitudId: solicitud.id, codigoReparticion: nodoEstructura.codigoReparticion },
-          'alta_cargo aprobada: el nodo de la solicitud ya no existe en dim_organigrama; el cargo queda sin repartición',
-        )
-      }
-    }
-
-    // Propagar etiquetas de la solicitud a cada cargo creado.
-    const solicitudConEtiquetas = await tx.dimSolicitudAlta.findUnique({
-      where:  { id: aut.referenciaId },
-      select: { etiquetas: { select: { etiquetaId: true } } },
+    const alta = await crearAltaNuevaDimTx(tx, {
+      solicitud: {
+        id: solicitud.id,
+        literalPuesto: solicitud.literalPuesto,
+        especialidad: solicitud.especialidad ?? null,
+        codigoRegistroId: crDerivado?.id ?? solicitud.codigoRegistroId ?? null,
+        expediente: solicitud.expediente ?? null,
+        cantidad: solicitud.cantidad,
+      },
+      codigoRegistro: crCodigoEfectivo,
+      efector: solicitud.hospital.sigla,
+      codigoReparticion: nodoEstructura?.codigoReparticion ?? null,
+      usuarioId: resueltoPorId,
     })
-    const etiquetaIds = solicitudConEtiquetas?.etiquetas.map((e) => e.etiquetaId) ?? []
-    if (etiquetaIds.length > 0) {
-      await tx.etiquetaCargo.createMany({
-        data: cargosCreadosIds.flatMap((cargoId) =>
-          etiquetaIds.map((etiquetaId) => ({ etiquetaId, cargoId }))
-        ),
-        skipDuplicates: true,
-      })
-    }
-
     await tx.dimSolicitudAlta.update({
       where: { id: aut.referenciaId },
-      data:  { estado: 'aprobada', cargosCreadosIds, ...(crDerivado ? { codigoRegistroId: crDerivado.id } : {}) },
+      data:  { estado: 'aprobada', cargosCreadosCodigos: alta.codigos, ...(crDerivado ? { codigoRegistroId: crDerivado.id } : {}) },
     })
-
-    // Paso 3: se crea AUTOMÁTICAMENTE un concurso "no iniciado" por cada cargo
-    // nuevo (motivo nuevo_cargo, sin autorizar), en esta misma transacción: si
-    // falla la creación de uno, se revierte toda la aprobación. Tipo por CÓDIGO
-    // DE REGISTRO (no escalafón): CPH {37,22,23}, CEETPS {85,87} + 83-AnexoII.
-    // Fuente de verdad: tipoConcursoDeCargo. Tipo null => sin concurso (el
-    // usuario define el tipo después; se informa en la respuesta y en el log).
-    const tipoConcurso = tipoConcursoDeCargo({
-      codigoRegistro: crCodigoEfectivo,
-      literalPuesto: solicitud.literalPuesto,
-    })
-    const auto = await crearConcursosAltaAutomaticaTx(
-      tx,
-      {
-        cargoIds: cargosCreadosIds,
-        hospitalId: solicitud.hospitalId,
-        escalafonId: solicitud.escalafonId,
-        expediente: solicitud.expediente ?? null,
-        tipoConcurso,
-      },
-      resueltoPorId,
-    )
-    // B-23: el concurso automático también debe existir en dim_concurso (pestaña Concurso),
-    // igual que en B-17 con las bajas. El legacy sigue creándose arriba.
-    if (tipoConcurso) {
-      const cargosNuevos = await tx.cargo.findMany({
-        where: { id: { in: cargosCreadosIds } },
-        select: { id: true, codigo: true },
-      })
-      // Por lote (no uno por cargo): evita ~8 consultas por cargo dentro de la transacción.
-      await crearDimConcursosParaCargosTx(
-        tx,
-        cargosNuevos.map((c) => ({ cargoId: c.id, cargoCodigo: c.codigo })),
-        {
-          codigoRegistroId: crDerivado?.id ?? solicitud.codigoRegistroId ?? null,
-          hospitalSigla: solicitud.hospital.sigla,
-          eeBaja: null,
-          fechaBaja: null,
-          especialidad: solicitud.especialidad ?? null,
-          literalPuesto: solicitud.literalPuesto,
-          observaciones: solicitud.expediente ? `Expediente de alta: ${solicitud.expediente}` : null,
-          motivoOrigen: 'nuevo_cargo',
-        },
-      )
-    }
-    if (auto.sinTipo > 0) {
+    if (alta.concursosSinTipo > 0) {
       logger.warn(
-        { autorizacionId: aut.id, solicitudId: solicitud.id, cargos: auto.sinTipo },
+        { autorizacionId: aut.id, solicitudId: solicitud.id, cargos: alta.concursosSinTipo },
         'alta_cargo aprobada: cargos sin tipo de concurso (CR fuera de CPH/CEETPS); no se crea concurso automático',
       )
     }
     return {
       autorizacion: await tx.dimAutorizacion.findUnique({ where: { id: aut.id } }),
-      concursosCreados: auto.creados.length,
-      concursosYaExistentes: auto.yaExistentes,
-      concursosSinTipo: auto.sinTipo,
-      _post: { auto, cargosCreados: cargosCreadosIds.length, hospitalSigla: solicitud.hospital.sigla, literalPuesto: solicitud.literalPuesto },
+      concursosCreados: alta.concursosCreados,
+      concursosYaExistentes: 0,
+      concursosSinTipo: alta.concursosSinTipo,
+      _post: { concursosCreados: alta.concursosCreados, cargosCreados: alta.codigos.length, hospitalSigla: solicitud.hospital.sigla, literalPuesto: solicitud.literalPuesto },
     }
   }, TX_OPTS_LARGA)
   const op = 'operacion' in resultado ? resultado.operacion : undefined
@@ -805,11 +708,11 @@ async function _aprobarAltaCargo(
         })
       }
     }
-    if (_post.auto.creados.length > 0) {
+    if (_post.concursosCreados > 0) {
       await notificarSgrasvYHijos({
         tipo: 'concurso_iniciado',
         titulo: `Concursos nuevos pendientes de caratular — ${_post.hospitalSigla}`,
-        mensaje: `El alta de cargo aprobada generó ${_post.auto.creados.length} concurso(s) ${_post.auto.creados[0]!.tipoConcurso.toUpperCase()} sin iniciar (${_post.literalPuesto ?? 'cargo nuevo'}, ${_post.hospitalSigla}). Falta caratular y autorizar.`,
+        mensaje: `El alta de cargo aprobada generó ${_post.concursosCreados} concurso(s) sin iniciar (${_post.literalPuesto ?? 'cargo nuevo'}, ${_post.hospitalSigla}). Falta caratular y autorizar.`,
         origenTipo: 'autorizacion',
         origenId: aut.id,
         origenKey: `concursos_alta_automaticos:${aut.id}`,
@@ -824,6 +727,33 @@ async function _aprobarAltaCargo(
 // ─── D2: aprobar una operación sobre un cargo existente ─────────────────────
 // Cadena: el paso del director (solo si el origen tenía concurso abierto al crear la solicitud)
 // crea la autorización de SGRASV y no ejecuta nada; la de SGRASV ejecuta la operación.
+// El paso del director no ejecuta nada: deja pendiente la autorización de SGRASV (mismo patrón
+// que _aprobarCph) y devuelve la autorización del director ya aprobada.
+async function _encadenarSgrasvTx(
+  tx: Prisma.TransactionClient,
+  aut: { id: string; referenciaId: string; solicitadoPorId: string | null },
+) {
+  const slugSgrasv = await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
+  const autSgrasv = await tx.dimAutorizacion.create({
+    data: {
+      tipo:               'alta_cargo',
+      referenciaId:       aut.referenciaId,
+      referenciaTipo:     'solicitud_alta',
+      resolverPorRolSlug: slugSgrasv,
+      solicitadoPorId:    aut.solicitadoPorId,
+    },
+  })
+  await crearNotificacion({
+    tipo:       'autorizacion_pendiente',
+    rolSlug:    slugSgrasv,
+    titulo:     'Nueva autorización pendiente',
+    mensaje:    'Hay una autorización de tipo "alta_cargo" esperando tu resolución.',
+    origenTipo: 'autorizacion',
+    origenId:   autSgrasv.id,
+    origenKey:  `autorizacion_pendiente:${autSgrasv.id}`,
+  })
+  return tx.dimAutorizacion.findUnique({ where: { id: aut.id } })
+}
 async function _aprobarOperacionCargoTx(
   tx: Prisma.TransactionClient,
   aut: { id: string; referenciaId: string; resolverPorRolSlug?: string; solicitadoPorId: string | null },
@@ -832,27 +762,8 @@ async function _aprobarOperacionCargoTx(
   resueltoPorId: string,
 ): Promise<{ autorizacion: unknown; ejecutada: ResultadoOperacion | null }> {
   if (aut.resolverPorRolSlug === 'director') {
-    const slugSgrasv = await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
-    const autSgrasv = await tx.dimAutorizacion.create({
-      data: {
-        tipo:               'alta_cargo',
-        referenciaId:       aut.referenciaId,
-        referenciaTipo:     'solicitud_alta',
-        resolverPorRolSlug: slugSgrasv,
-        solicitadoPorId:    aut.solicitadoPorId,
-      },
-    })
-    await crearNotificacion({
-      tipo:       'autorizacion_pendiente',
-      rolSlug:    slugSgrasv,
-      titulo:     'Nueva autorización pendiente',
-      mensaje:    'Hay una autorización de tipo "alta_cargo" esperando tu resolución.',
-      origenTipo: 'autorizacion',
-      origenId:   autSgrasv.id,
-      origenKey:  `autorizacion_pendiente:${autSgrasv.id}`,
-    })
     // La solicitud sigue pendiente hasta que resuelva SGRASV.
-    return { autorizacion: await tx.dimAutorizacion.findUnique({ where: { id: aut.id } }), ejecutada: null }
+    return { autorizacion: await _encadenarSgrasvTx(tx, aut), ejecutada: null }
   }
   const ejecutada = await ejecutarOperacionCargoTx(tx, {
     solicitud,

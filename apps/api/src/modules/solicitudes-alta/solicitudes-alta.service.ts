@@ -370,13 +370,37 @@ export interface CargoCreadoResumen {
   concurso: { tipo: 'cph' | 'ceetps'; detalleId: string | null } | null
 }
 
-export async function adjuntarCargosCreados<T extends { cargosCreadosIds: string[] }>(
+export async function adjuntarCargosCreados<T extends { cargosCreadosIds: string[]; cargosCreadosCodigos?: string[] }>(
   solicitudes: T[],
 ): Promise<(T & { cargosCreados: CargoCreadoResumen[] })[]> {
   const ids = [...new Set(solicitudes.flatMap((s) => s.cargosCreadosIds ?? []))]
   const cargos = ids.length
     ? await prisma.cargo.findMany({ where: { id: { in: ids } }, select: cargoCreadoSelect })
     : []
+  // D2: los cargos creados sobre dim_* se guardan por código (cargos_creados_codigos); una sola consulta.
+  const codigos = [...new Set(solicitudes.flatMap((s) => s.cargosCreadosCodigos ?? []))]
+  const cargosDim = codigos.length
+    ? await prisma.dimCargos.findMany({
+        where: { codigoCargo: { in: codigos } },
+        select: { codigoCargo: true, efector: true, codigoRegistro: true, literalPuestoLegacy: true, especialidadLegacy: true },
+      })
+    : []
+  const porCodigo = new Map<string, CargoCreadoResumen>()
+  for (const c of cargosDim) {
+    porCodigo.set(c.codigoCargo, {
+      id:             c.codigoCargo,
+      codigo:         c.codigoCargo,
+      idSial:         null,
+      fechaDesde:     null,
+      hospital:       c.efector ? { id: c.efector, sigla: c.efector } : null,
+      carreraCodigo:  null,
+      carrera:        null,
+      puesto:         c.literalPuestoLegacy ?? null,
+      especialidad:   c.especialidadLegacy ?? null,
+      codigoRegistro: c.codigoRegistro ?? null,
+      concurso:       null,
+    })
+  }
   const porId = new Map<string, CargoCreadoResumen>()
   for (const c of cargos) {
     const co = c.concursos[0]
@@ -399,10 +423,16 @@ export async function adjuntarCargosCreados<T extends { cargosCreadosIds: string
   return solicitudes.map((s) => ({
     ...s,
     // Respeta el orden de cargosCreadosIds; un id inexistente se omite.
-    cargosCreados: (s.cargosCreadosIds ?? []).flatMap((id) => {
-      const c = porId.get(id)
-      return c ? [c] : []
-    }),
+    cargosCreados: [
+      ...(s.cargosCreadosIds ?? []).flatMap((id) => {
+        const c = porId.get(id)
+        return c ? [c] : []
+      }),
+      ...(s.cargosCreadosCodigos ?? []).flatMap((codigo) => {
+        const c = porCodigo.get(codigo)
+        return c ? [c] : []
+      }),
+    ],
   }))
 }
 
