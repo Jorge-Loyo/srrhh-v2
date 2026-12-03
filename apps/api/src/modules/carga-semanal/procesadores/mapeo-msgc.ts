@@ -36,7 +36,7 @@ export async function codigosMapeoPorRol(ids: string[]): Promise<Map<string, str
  * D11: situación de revista normalizada ('activo' / 'retencion de cargo' / 'comision'):
  * minúsculas, sin acentos, sin guion bajo ni guion (se pasan a espacio simple).
  */
-export function normalizarSituacionRevista(v: unknown): string | null {
+export function normalizarRevistaParaCarga(v: unknown): string | null {
   if (v === null || v === undefined) return null
   const t = normalizarTexto(String(v))
   if (t === null) return null

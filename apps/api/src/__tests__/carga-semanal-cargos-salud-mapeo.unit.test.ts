@@ -64,6 +64,20 @@ describe('aplicarCambiosCargosSalud — mapeo MSGC y situación de revista', () 
     await aplicarCambiosCargosSalud('s1', xlsx([fila('R1', 'ACTIVO')]), {} as any)
     const cargos = p.dimCargos.createMany.mock.calls.flatMap((c: any) => c[0].data)
     expect(cargos.map((c: any) => c.codigoCargo)).toEqual(['R1'])
+    const act = p.dimActividadHechos.createMany.mock.calls.flatMap((c: any) => c[0].data)
+    expect(act.find((a: any) => a.idSialRol === 'R1').codigoCargo).toBe('R1')
+  })
+  it('dos puestos nuevos con el mismo código del mapeo en un lote: el segundo usa su id_sial_rol en cargo y actividad', async () => {
+    p.dimMapeoCargo.findMany.mockResolvedValue([
+      { idSialRol: 'R1', codigoCargo: 'EG-00107' },
+      { idSialRol: 'R2', codigoCargo: 'EG-00107' },
+    ])
+    await aplicarCambiosCargosSalud('s1', xlsx([fila('R1', 'ACTIVO'), fila('R2', 'ACTIVO')]), {} as any)
+    const cargos = p.dimCargos.createMany.mock.calls.flatMap((c: any) => c[0].data)
+    expect(cargos.map((c: any) => c.codigoCargo).sort()).toEqual(['EG-00107', 'R2'])
+    const act = p.dimActividadHechos.createMany.mock.calls.flatMap((c: any) => c[0].data)
+    expect(act.find((a: any) => a.idSialRol === 'R1').codigoCargo).toBe('EG-00107')
+    expect(act.find((a: any) => a.idSialRol === 'R2').codigoCargo).toBe('R2')
   })
 
   it('guarda la situación de revista normalizada en actividad y snapshot', async () => {

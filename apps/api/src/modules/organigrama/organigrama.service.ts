@@ -1088,7 +1088,11 @@ export async function reemplazarOrganigramaService(
   // grandes (4.000+ filas en lotes de 500 = ~9 roundtrips).
   await prisma.$transaction(
     async (tx) => {
-      await tx.dimOrganigrama.deleteMany()
+      // X-6: se conservan los nodos manuales (G-J3, origen = 'manual') cuyo código el archivo todavía no trae.
+      const codsArchivo = new Set(filas.map((f) => f.codigoReparticion))
+      const manuales = await tx.dimOrganigrama.findMany({ where: { origen: 'manual' }, select: { codigoReparticion: true } })
+      const conservar = manuales.map((m) => m.codigoReparticion).filter((c) => !codsArchivo.has(c))
+      await tx.dimOrganigrama.deleteMany({ where: { codigoReparticion: { notIn: conservar } } })
       for (let i = 0; i < filas.length; i += LOTE_UPLOAD) {
         await tx.dimOrganigrama.createMany({ data: filas.slice(i, i + LOTE_UPLOAD) })
       }

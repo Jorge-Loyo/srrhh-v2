@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const prismaMock = { dimMapeoCargo: { findMany: vi.fn() } }
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 
-const { codigosMapeoPorRol, normalizarSituacionRevista } = await import('../modules/carga-semanal/procesadores/mapeo-msgc.js')
+const { codigosMapeoPorRol, normalizarRevistaParaCarga } = await import('../modules/carga-semanal/procesadores/mapeo-msgc.js')
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -30,7 +30,7 @@ describe('codigosMapeoPorRol', () => {
   })
 })
 
-describe('normalizarSituacionRevista (D11)', () => {
+describe('normalizarRevistaParaCarga (D11)', () => {
   it.each([
     ['ACTIVO', 'activo'],
     ['Retención de Cargo', 'retencion de cargo'],
@@ -39,10 +39,10 @@ describe('normalizarSituacionRevista (D11)', () => {
     ['  Comisión ', 'comision'],
     ['COMISION', 'comision'],
   ])('%s → %s', (entrada, esperado) => {
-    expect(normalizarSituacionRevista(entrada)).toBe(esperado)
+    expect(normalizarRevistaParaCarga(entrada)).toBe(esperado)
   })
   it('vacío o nulo → null', () => {
-    expect(normalizarSituacionRevista(null)).toBeNull()
-    expect(normalizarSituacionRevista('  ')).toBeNull()
+    expect(normalizarRevistaParaCarga(null)).toBeNull()
+    expect(normalizarRevistaParaCarga('  ')).toBeNull()
   })
 })

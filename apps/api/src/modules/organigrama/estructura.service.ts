@@ -7,6 +7,8 @@ import type { CrearNodoOrganigramaBody, ModificarNodoOrganigramaBody } from './o
 // G-J3 — alta/modificación puntual de la estructura (dim_organigrama).
 // X-6: los nodos creados o modificados acá se marcan con origen = 'manual' y la carga del
 // Árbol (procesadores/arbol.ts) los conserva hasta que el Árbol oficial incluya su código.
+// Editar un nodo del Árbol oficial también lo deja 'manual': se conserva aunque el Árbol lo elimine
+// después, hasta que RRHH lo borre. /organigrama/upload aplica el mismo criterio.
 
 export const ORIGEN_NODO_MANUAL = 'manual'
 const SEP = '\\' // separador de path / path_nombres en dim_organigrama

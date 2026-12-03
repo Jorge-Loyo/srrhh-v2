@@ -5,7 +5,7 @@ import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { parseFecha } from './fecha.js'
-import { normalizarSituacionRevista } from './mapeo-msgc.js'
+import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -78,7 +78,7 @@ function parsearFila(row: Record<string, unknown>): FilaBaja {
     litCodReg:      str(row['LIT_COD_REG']),
     puesto:         str(row['PUESTO']),
     litPuesto:      norm(row['LIT_PUESTO']),
-    sitRev:         normalizarSituacionRevista(row['SIT_REV']),
+    sitRev:         normalizarRevistaParaCarga(row['SIT_REV']),
     cargoDesde:     parseFecha(row['CARGO_DESDE']),
     cargoHasta:     parseFecha(row['CARGO_HASTA']),
     docRespAlta:    str(row['DOC_RESP_ALTA']),
