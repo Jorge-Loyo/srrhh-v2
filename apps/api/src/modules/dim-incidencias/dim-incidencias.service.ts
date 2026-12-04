@@ -900,6 +900,7 @@ async function codigosPorSituacion(situacion: string, f: { efector?: string; cod
 
 // Buscador de cargos del wizard Alta por Baja: mismos filtros que el buscador legacy (GET /api/v1/cargos),
 // sobre tablas dim_*.
+
 export async function listDimCargosService(q: DimCargosQuery) {
   const and: Prisma.DimCargosWhereInput[] = []
   const f = { efector: q.efector, codigoRegistro: q.codigoRegistro }
