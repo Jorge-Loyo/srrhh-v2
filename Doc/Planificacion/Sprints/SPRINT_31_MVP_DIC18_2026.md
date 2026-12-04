@@ -643,7 +643,7 @@ Pedido de Jorge: botones CPH/CEETPS, etiquetas de `dim_etiquetas_concurso`, busc
 - **Cambia para las otras pantallas:** el encabezado "Respaldatoria" pasa a "Expediente de concurso" donde `columnaRespaldatoria="concurso"`; el campo "Especialidad..." de la barra superior se quitó en todas las pantallas que usan `ConcursosListaTab`; `subEstadoLabel` da formato único también a valores no catalogados.
 - **Paso (1 a 5):** CPH por sub-estado a…q; CEETPS por el número ("2 - autorizado" = 2, "3 - dispo llamado" = 2, "4 - ifacs" y "5 - insal" = 4, "6 - tad", "7 - dispo designación" y "8 - finalizado" = 5). `q-desierto` = paso 1.
 - **Falta en la base:** `p-suspendido` no dice en qué paso estaba; el Excel lo dice en ETAPA TABLERO, pero `dim_concurso` solo guarda `etapa` 1 o 2. Con etapa 1 se muestra paso 1; con etapa 2 no se resalta ningún paso (solo se marca el 1 como hecho). Propuesta: columna `etapa_tablero` en `dim_concurso` que cargue el Actualizador, y mapear sorteo = 2, inscrip/examen/para dispo/o.m. = 3, tad/adj./firma/apto médico/informe final/notif. agente/alta en sial = 5.
-- **Fecha de expediente:** `dim_concurso` no tiene fecha de expediente; el orden usa `created_at`.
+- **Fecha de expediente:** `dim_concurso` no tiene fecha de expediente; el orden usa la clave AAAA-número de `ee_concurso` (año y número como enteros, sin expediente al final).
 ### D2: operaciones sobre cargos existentes (rama `d2-operaciones-cargo`, 2026-12-03)
 
 Decisión de Jorge: las cuatro operaciones no se bloquean, se hacen funcionar. Reglas aprobadas en `.agents/tasks/d2-operaciones-cargo/reglas.md` (v3, puntos 1-4 de la sección 8 aprobados).

@@ -126,13 +126,21 @@ describe('listDimConcursosService: buscador', () => {
 })
 
 describe('listDimConcursosService: orden y filtros', () => {
-  it('por defecto: más reciente primero (created_at desc)', async () => {
-    await listDimConcursosService(q({ ordenarPor: 'fecha_ee_concurso', orden: 'desc' }))
-    expect(ordenDe()[0]).toEqual({ createdAt: 'desc' })
+  it('fecha de expediente: ordena por año y número de ee_concurso y pagina sobre los ids ordenados', async () => {
+    prismaMock.$queryRaw.mockResolvedValue([{ id: 'c3' }, { id: 'c1' }, { id: 'c2' }])
+    prismaMock.dimConcurso.findMany
+      .mockResolvedValueOnce([{ id: 'c1' }, { id: 'c3' }])
+      .mockResolvedValueOnce([{ ...fila, id: 'c1' }, { ...fila, id: 'c3' }])
+    const r = await listDimConcursosService(q({ ordenarPor: 'fecha_ee_concurso', orden: 'desc' }))
+    expect(r.rows.map((x) => x.id)).toEqual(['c3', 'c1'])
+    expect(r.total).toBe(2)
+    expect(prismaMock.$queryRaw.mock.calls[0]![0].sql).toContain('DESC NULLS LAST')
   })
   it('fecha de expediente ascendente', async () => {
+    prismaMock.$queryRaw.mockResolvedValue([])
+    prismaMock.dimConcurso.findMany.mockResolvedValue([])
     await listDimConcursosService(q({ ordenarPor: 'fecha_ee_concurso', orden: 'asc' }))
-    expect(ordenDe()[0]).toEqual({ createdAt: 'asc' })
+    expect(prismaMock.$queryRaw.mock.calls[0]![0].sql).toContain('ASC NULLS LAST')
   })
   it('fecha de baja: ordena por la baja del hijo CPH/CEETPS con nulos al final', async () => {
     await listDimConcursosService(q({ ordenarPor: 'fecha_baja', orden: 'asc' }))

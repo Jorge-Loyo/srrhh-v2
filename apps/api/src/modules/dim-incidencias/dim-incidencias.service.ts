@@ -435,14 +435,14 @@ async function condicionesBusqueda(search: string): Promise<Prisma.DimConcursoWh
     const personas = await prisma.dimPersonas.findMany({
       where:  { OR: [{ apellidoNombre: ci(search) }, { cuil: { contains: search } }] },
       select: { cuil: true },
-      take:   500,
+      take:   5000,
     })
     if (personas.length) {
       const actividad = await prisma.dimActividadHechos.findMany({
         where:    { cuil: { in: personas.map((p) => p.cuil) } },
         select:   { idSialRol: true },
         distinct: ['idSialRol'],
-        take:     5000,
+        take:     50000,
       })
       if (actividad.length) condiciones.push({ idSialRolBaja: { in: actividad.map((a) => a.idSialRol) } })
     }
@@ -456,6 +456,16 @@ function ordenConcursos(q: DimConcursosQuery): Prisma.DimConcursoOrderByWithRela
     return [{ cph: { fechaBaja: nulosAlFinal } }, { ceetps: { fechaBaja: nulosAlFinal } }, { createdAt: dir }, { id: 'asc' }]
   }
   return [{ createdAt: dir }, { id: 'asc' }]
+}
+/** Ids de dim_concurso ordenados por la clave del expediente (año y número como enteros); sin expediente al final. */
+async function idsOrdenadosPorExpediente(dir: 'asc' | 'desc'): Promise<string[]> {
+  const anio   = Prisma.sql`(regexp_match(ee_concurso, '(\\d{4})-0*(\\d+)'))[1]::int`
+  const numero = Prisma.sql`(regexp_match(ee_concurso, '(\\d{4})-0*(\\d+)'))[2]::numeric`
+  const orden = dir === 'asc'
+    ? Prisma.sql`${anio} ASC NULLS LAST, ${numero} ASC NULLS LAST, id ASC`
+    : Prisma.sql`${anio} DESC NULLS LAST, ${numero} DESC NULLS LAST, id ASC`
+  const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM dim_concurso ORDER BY ${orden}`)
+  return rows.map((r) => r.id)
 }
 export async function listDimConcursosService(q: DimConcursosQuery) {
   // efectorIds: lista separada por comas de siglas (OR), tiene prioridad sobre efector
@@ -495,12 +505,19 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
     // search y fecha de baja son cada uno un OR: se combinan con AND para que no se pisen
     ...(and.length && { AND: and }),
   }
-  const [rows, total] = await Promise.all([
-    prisma.dimConcurso.findMany({
-      where,
-      orderBy: ordenConcursos(q),
-      skip:  (q.page - 1) * q.limit,
-      take:  q.limit,
+  let rows, total: number
+  if (q.ordenarPor === 'fecha_ee_concurso') {
+    // Orden por la clave AAAA-número de ee_concurso: se ordenan los ids en SQL, se filtra con el where y se pagina acá.
+    const [ordenados, coinciden] = await Promise.all([
+      idsOrdenadosPorExpediente(q.orden),
+      prisma.dimConcurso.findMany({ where, select: { id: true } }),
+    ])
+    const set = new Set(coinciden.map((c) => c.id))
+    const ids = ordenados.filter((id) => set.has(id))
+    total = ids.length
+    const pagina = ids.slice((q.page - 1) * q.limit, q.page * q.limit)
+    const items = pagina.length
+      ? await prisma.dimConcurso.findMany({ where: { id: { in: pagina } },
       include: {
         efectorRel: { select: { nombre: true } },
         // B-18: el puesto y la especialidad se guardan por id; se resuelven acá
@@ -511,10 +528,31 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
         incidencia: { select: { id: true, tipo: true } },
         etiquetas:  { include: { etiqueta: true } },
       },
-    }),
-    prisma.dimConcurso.count({ where }),
-  ])
-
+      })
+      : []
+    const porId = new Map(items.map((r) => [r.id, r]))
+    rows = pagina.map((id) => porId.get(id)).filter((r): r is NonNullable<typeof r> => !!r)
+  } else {
+    ;[rows, total] = await Promise.all([
+      prisma.dimConcurso.findMany({
+        where,
+        orderBy: ordenConcursos(q),
+        skip:  (q.page - 1) * q.limit,
+        take:  q.limit,
+      include: {
+        efectorRel: { select: { nombre: true } },
+        // B-18: el puesto y la especialidad se guardan por id; se resuelven acá
+        tipoCargo:    { select: { nombre: true } },
+        especialidad: { select: { nombre: true } },
+        cph:        true,
+        ceetps:     true,
+        incidencia: { select: { id: true, tipo: true } },
+        etiquetas:  { include: { etiqueta: true } },
+      },
+      }),
+      prisma.dimConcurso.count({ where }),
+    ])
+  }
   // Enriquecer con litCodReg de dim_carreras (no hay FK en Prisma)
   const crs = [...new Set(rows.map((r) => r.codigoRegistro))]
   const carreras = crs.length
