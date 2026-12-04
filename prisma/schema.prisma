@@ -933,6 +933,8 @@ model DimAutorizacion {
   solicitadoPorId    String?            @map("solicitado_por_id") @db.Uuid
   resueltoPorId      String?            @map("resuelto_por_id") @db.Uuid
   observaciones      String?
+  /// Etapa 1 de concursos dim: qué se pidió (cambios, transformación) para aplicarlo al aprobar.
+  payload            Json?
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   resueltoPor        Usuario?           @relation("AutorizacionResueltaPor", fields: [resueltoPorId], references: [id])

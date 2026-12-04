@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { registrarRutasEtapa1 } from '../dim-concursos-comun/etapa1.routes.js'
 import {
   dimConcursosCeetpsQuerySchema,
   dimPatchConcursoCeetpsSchema,
@@ -14,7 +15,6 @@ import {
 } from './dim-concursos-ceetps.schema.js'
 import {
   listDimConcursosCeetpsService,
-  getDimConcursoCeetpsByIdService,
   patchDimConcursoCeetpsService,
   suspenderDimConcursoCeetpsService,
   declararDesiertoDimCeetpsService,
@@ -45,10 +45,8 @@ export async function dimConcursosCeetpsRoutes(app: FastifyInstance) {
     return reply.send(await listDimConcursosCeetpsService(query))
   })
 
-  // GET /:id
-  app.get<{ Params: { id: string } }>('/:id', async (req, reply) => {
-    return reply.send({ data: await getDimConcursoCeetpsByIdService(req.params.id) })
-  })
+  // Etapa 1 sobre dim_*: GET /catalogos, GET /:id, POST /:id/etapa1/evaluar, PUT /:id/etapa1, GET /:id/documentos
+  registrarRutasEtapa1(app, 'ceetps')
 
   // PATCH /:id
   app.patch<{ Params: { id: string } }>(

@@ -98,9 +98,19 @@ export async function getGestionDocumentosService(id: string) {
     throw AppError.conflict('La ampliación no tiene documentos de gestión: usar /documento-solicitud')
   }
   if (!g.concursoId) throw AppError.conflict('La gestión no tiene concurso asociado')
+  return armarDocumentosDeConcurso(g.concursoId, { puesto: g.puesto, especialidad: g.especialidad, cantidad: g.cantidad })
+}
 
+/**
+ * Datos dim para los PDF de validación y autorización de un concurso (los usan la gestión de origen y el
+ * wizard de etapa 1). La persona de la baja sale de id_sial_rol_baja; si no resuelve, del último ocupante.
+ */
+export async function armarDocumentosDeConcurso(
+  concursoId: string,
+  g: { puesto?: string | null; especialidad?: string | null; cantidad?: number } | null = null,
+) {
   const c = await prisma.dimConcurso.findUnique({
-    where: { id: g.concursoId },
+    where: { id: concursoId },
     include: {
       cph: true, ceetps: true,
       efectorRel:   { select: { sigla: true, nombre: true } },
@@ -110,26 +120,32 @@ export async function getGestionDocumentosService(id: string) {
   })
   if (!c) throw AppError.notFound('Concurso de la gestión no encontrado')
 
-  // Último ocupante del cargo: actividad más reciente con CUIL -> dim_personas.
   let persona: { cuil: string; apellidoNombre: string | null } | null = null
-  if (c.codigoCargo) {
+  let cuil: string | null = null
+  if (c.idSialRolBaja) {
+    const act = await prisma.dimActividadHechos.findFirst({
+      where: { idSialRol: c.idSialRolBaja, cuil: { not: null } },
+      orderBy: { fechaDesde: 'desc' },
+      select: { cuil: true },
+    })
+    cuil = act?.cuil ?? null
+  }
+  if (!cuil && c.codigoCargo) {
     const act = await prisma.dimActividadHechos.findFirst({
       where: { codigoCargo: c.codigoCargo, cuil: { not: null } },
       orderBy: { fechaDesde: 'desc' },
       select: { cuil: true },
     })
-    if (act?.cuil) {
-      const p = await prisma.dimPersonas.findUnique({
-        where: { cuil: act.cuil },
-        select: { cuil: true, apellidoNombre: true },
-      })
-      persona = p ?? { cuil: act.cuil, apellidoNombre: null }
-    }
+    cuil = act?.cuil ?? null
+  }
+  if (cuil) {
+    const p = await prisma.dimPersonas.findUnique({ where: { cuil }, select: { cuil: true, apellidoNombre: true } })
+    persona = p ?? { cuil, apellidoNombre: null }
   }
 
   const detalle = c.cph ?? c.ceetps
-  const puesto = g.puesto ?? c.tipoCargo?.nombre ?? null
-  const especialidad = g.especialidad ?? c.especialidad?.nombre ?? null
+  const puesto = g?.puesto ?? c.tipoCargo?.nombre ?? null
+  const especialidad = g?.especialidad ?? c.especialidad?.nombre ?? null
   const fechaAutorizacion = detalle?.fechaAutorizacion ?? null
   return {
     concursoTipo:           c.tipo,
@@ -147,7 +163,7 @@ export async function getGestionDocumentosService(id: string) {
     partidaPresupuestaria:  c.partidaPresupuestaria,
     eeConcurso:             c.eeConcurso ?? c.ceetps?.expedienteConcurso ?? null,
     fechaAutorizacion,
-    cantidadCargos:         c.ceetps?.cantidadCargos ?? g.cantidad,
+    cantidadCargos:         c.ceetps?.cantidadCargos ?? g?.cantidad ?? 1,
     esSuplente:             esSuplenteDeGuardia(puesto),
     esJefatura:             esJefaturaPuesto(puesto),
     tieneAutorizacion:      fechaAutorizacion !== null,

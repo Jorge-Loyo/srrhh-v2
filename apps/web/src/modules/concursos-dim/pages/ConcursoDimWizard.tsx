@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '@/modules/auth/hooks/useAuth'
+import { can } from '@/shared/lib/can'
+import { useToast } from '@/shared/components/ui/useToast'
+import { AutorizacionBanner } from '../components/AutorizacionBanner'
+import { ConfirmarCambiosModal } from '../components/ConfirmarCambiosModal'
+import { DocumentosPanel } from '../components/DocumentosPanel'
+import { Etapa1Form } from '../components/Etapa1Form'
+import { EtapasSoloLectura } from '../components/EtapasSoloLectura'
+import {
+  mensajeDeError, useCatalogosEtapa1, useConcursoDim, useEvaluarEtapa1, useGuardarEtapa1,
+} from '../hooks/useConcursoDim'
+import {
+  ETAPAS, armarBody, erroresDeCompletitud, formInicial, motivoSoloLectura,
+  type EvaluacionEtapa1, type FormEtapa1, type TipoDim,
+} from '../lib/etapa1'
+
+const ETIQUETA_TIPO: Record<TipoDim, string> = { cph: 'CPH', ceetps: 'CEETPS' }
+
+/**
+ * Wizard de concursos sobre dim_*: etapa 1 editable (caratulación) y etapas 2 a 5 en solo lectura.
+ * Reemplaza a ConcursoCphWizard / ConcursoCeetpsWizard (que leían tablas legacy vacías).
+ */
+export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
+  const { id } = useParams<{ id: string }>()
+  const user = useAuth((s) => s.user)
+  const { toast, ToastUI } = useToast()
+  const { data: concurso, isLoading, isError, error, refetch } = useConcursoDim(tipo, id)
+  const { data: catalogos } = useCatalogosEtapa1(tipo)
+  const evaluar = useEvaluarEtapa1(tipo, id ?? '')
+  const guardar = useGuardarEtapa1(tipo, id ?? '')
+  const [form, setForm] = useState<FormEtapa1 | null>(null)
+  const [etapaVista, setEtapaVista] = useState<number | null>(null)
+  const [evaluacion, setEvaluacion] = useState<EvaluacionEtapa1 | null>(null)
+  const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
+  const [errorEvaluar, setErrorEvaluar] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (concurso) setForm(formInicial(concurso))
+  }, [concurso])
+
+  if (isLoading) return <p className="p-6 text-gray-500">Cargando concurso…</p>
+  if (isError || !concurso) {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status
+    return (
+      <div className="p-6 space-y-3">
+        <p className="text-red-700">{status === 404 ? 'No se encontró el concurso.' : status === 403 ? 'No tenés permiso para ver este concurso.' : mensajeDeError(error, 'No se pudo cargar el concurso.')}</p>
+        <Link to="/cargos/concurso" className="btn-outline inline-block">Volver a concursos</Link>
+      </div>
+    )
+  }
+
+  const modulo = tipo === 'cph' ? 'concursos-cph' : 'concursos-ceetps'
+  const permisos = { puedeEditar: can(user, modulo, 'editar'), esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
+  const motivoLectura = motivoSoloLectura(concurso, permisos)
+  const soloLectura = motivoLectura !== null
+  const etapaActual = concurso.etapaActual
+  const etapaMostrada = etapaVista ?? (concurso.etapa1 ? 1 : etapaActual)
+  const errores = form && catalogos ? erroresDeCompletitud(form, catalogos) : ['Cargando catálogos…']
+
+  async function pedirEvaluacion() {
+    if (!form) return
+    setErrorEvaluar(null)
+    setErrorGuardar(null)
+    try {
+      setEvaluacion(await evaluar.mutateAsync(armarBody(form, concurso!)))
+    } catch (e) {
+      setErrorEvaluar(mensajeDeError(e))
+    }
+  }
+
+  async function confirmar(motivo: string) {
+    if (!form) return
+    setErrorGuardar(null)
+    try {
+      const body = armarBody({ ...form, motivoCambioEspecialidad: motivo || form.motivoCambioEspecialidad }, concurso!)
+      const r = await guardar.mutateAsync(body)
+      setEvaluacion(null)
+      toast.success(r.aplicado ? 'Etapa 1 guardada.' : 'Guardado. La autorización quedó pendiente.')
+    } catch (e) {
+      setErrorGuardar(mensajeDeError(e))
+    }
+  }
+
+  return (
+    <div className="space-y-6 p-6">
+      {ToastUI}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="font-primary text-xl font-bold text-gray-900">Concurso {ETIQUETA_TIPO[tipo]} {concurso.codigoCargo ?? ''}</h1>
+          <p className="text-sm text-gray-500">{concurso.efector} · {concurso.carrera?.litCodReg ?? concurso.codigoRegistro} · {concurso.puesto?.nombre ?? 'sin puesto'}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <DocumentosPanel tipo={tipo} id={concurso.id} tieneExpediente={!!concurso.eeConcurso} />
+          <Link to="/cargos/concurso" className="btn-outline">Volver</Link>
+        </div>
+      </div>
+
+      <ol className="flex flex-wrap gap-2">
+        {ETAPAS.map((nombre, i) => {
+          const n = i + 1
+          const activa = n === etapaMostrada
+          return (
+            <li key={nombre}>
+              <button
+                onClick={() => setEtapaVista(n)}
+                className={`px-3 py-1 rounded text-sm border ${activa ? 'bg-primary text-black font-semibold' : 'bg-white text-gray-700'} ${n === etapaActual ? 'ring-2 ring-secondary' : ''}`}
+              >
+                {n}. {nombre}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+
+      <div className="bg-white rounded-lg shadow-sm p-6 space-y-4">
+        {etapaMostrada === 1 ? (
+          <>
+            <AutorizacionBanner
+              concurso={concurso}
+              puedeResolverSgrasv={permisos.esSgrasv}
+              puedeResolverDirector={can(user, 'autorizaciones', 'resolver_director')}
+              onResuelta={() => { void refetch() }}
+            />
+            {concurso.otroConcursoAbierto && (
+              <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                El cargo {concurso.codigoCargo} ya tiene otro concurso abierto ({concurso.otroConcursoAbierto.id}).
+              </p>
+            )}
+            {motivoLectura && <p className="rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">{motivoLectura}</p>}
+            {form && catalogos ? (
+              <Etapa1Form concurso={concurso} catalogos={catalogos} form={form} onChange={setForm} soloLectura={soloLectura} />
+            ) : (
+              <p className="text-gray-500">Cargando catálogos…</p>
+            )}
+            {errorEvaluar && <p className="text-sm text-red-700">{errorEvaluar}</p>}
+            {!soloLectura && (
+              <div className="flex items-center justify-end gap-3">
+                {errores.length > 0 && <span className="text-sm text-gray-500">{errores[0]}</span>}
+                <button className="btn-primary" disabled={errores.length > 0 || evaluar.isPending} onClick={pedirEvaluacion}>
+                  {evaluar.isPending ? 'Evaluando…' : 'Guardar y continuar'}
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <EtapasSoloLectura concurso={concurso} etapa={etapaMostrada as 2 | 3 | 4 | 5} />
+        )}
+      </div>
+
+      {evaluacion && (
+        <ConfirmarCambiosModal
+          evaluacion={evaluacion}
+          guardando={guardar.isPending}
+          error={errorGuardar}
+          onConfirmar={confirmar}
+          onCancelar={() => setEvaluacion(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+export const ConcursoCphDimWizard = () => <ConcursoDimWizard tipo="cph" />
+export const ConcursoCeetpsDimWizard = () => <ConcursoDimWizard tipo="ceetps" />

@@ -27,6 +27,8 @@ import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
 import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
 
 // ─── Include base ─────────────────────────────────────────────────────────────
+import { cargoDeSuspendidoANoVigenteTx, rechazarCamposDeEtapa1, CAMPOS_ETAPA1_CEETPS } from '../dim-concursos-comun/etapa1.service.js'
+
 const includeCeetps = {
   efectorRel: { select: { sigla: true, nombre: true } },
   ceetps: {
@@ -381,6 +383,8 @@ export async function suspenderDimConcursoCeetpsService(id: string, body: DimSus
 
   return prisma.$transaction(async (tx) => {
     await tx.dimConcurso.update({ where: { id }, data: { estado: estadoDim } })
+    // p-suspendido = concurso cancelado: su cargo vacante pasa a No vigente.
+    if (body.suspendido) await cargoDeSuspendidoANoVigenteTx(tx, concurso.codigoCargo)
     return tx.dimConcursoCeetps.update({
       where: { concursoId: id },
       data: { suspendido: body.suspendido, ...(body.observaciones !== undefined && { observaciones: body.observaciones }), subEstado: calc.subEstado },
@@ -408,11 +412,12 @@ export async function declararDesiertoDimCeetpsService(id: string, body: DimDecl
       },
     })
 
-    await tx.dimConcurso.update({ where: { id }, data: { estado: 'suspendido' } })
+    // k-desierto = no iniciado, etapa 1 (no es un concurso cancelado).
+    await tx.dimConcurso.update({ where: { id }, data: { estado: 'no_iniciado', etapa: 1 } })
     return tx.dimConcursoCeetps.update({
       where: { concursoId: id },
       data: {
-        suspendido: true,
+        suspendido: false,
         dispoDesierta: body.dispoDesierta,
         fechaDispoDesierta: new Date(body.fechaDispoDesierta),
         subEstado: 'k-desierto',

@@ -53,8 +53,9 @@ const BajaCargosPage = lazy(() => import('../modules/cargos/pages/BajaCargosPage
 const NuevaBajaPage = lazy(() => import('../modules/cargos/pages/NuevaBajaPage').then((m) => ({ default: m.NuevaBajaPage })))
 const ConcursosCphPage = lazy(() => import('../modules/concursos-cph/pages/ConcursosCphPage').then((m) => ({ default: m.ConcursosCphPage })))
 const ConcursoCphWizard = lazy(() => import('../modules/concursos-cph/pages/ConcursoCphWizard').then((m) => ({ default: m.ConcursoCphWizard })))
+const ConcursoCphDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCphDimWizard })))
+const ConcursoCeetpsDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCeetpsDimWizard })))
 const ConcursosCeetpsPage = lazy(() => import('../modules/concursos-ceetps/pages/ConcursosCeetpsPage').then((m) => ({ default: m.ConcursosCeetpsPage })))
-const ConcursoCeetpsWizard = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsWizard').then((m) => ({ default: m.ConcursoCeetpsWizard })))
 const ConcursoCeetpsDetail = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsDetail').then((m) => ({ default: m.ConcursoCeetpsDetail })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
 const BajasPage = lazy(() => import('../modules/bajas/pages/BajasPage').then((m) => ({ default: m.BajasPage })))
@@ -242,11 +243,11 @@ export const router = createBrowserRouter([
           // alguien la tiene guardada en favoritos.
           { path: 'concursos/cph/autorizaciones', element: <Navigate to="/autorizaciones" replace /> },
           { path: 'concursos/cph/nuevo/wizard', element: <ConcursoCphWizard /> },
-          { path: 'concursos/cph/:id/wizard', element: <ConcursoCphWizard /> },
+          { path: 'concursos/cph/:id/wizard', element: <ConcursoCphDimWizard /> },
           { path: 'concursos/ceetps', element: <ConcursosCeetpsPage /> },
           { path: 'concursos/ceetps/:id', element: <ConcursoCeetpsDetail /> },
-          { path: 'concursos/ceetps/:id/wizard', element: <ConcursoCeetpsWizard /> },
-          { path: 'concursos/ceetps/:id/etapas', element: <ConcursoCeetpsWizard desdeEtapa={2} /> },
+          { path: 'concursos/ceetps/:id/wizard', element: <ConcursoCeetpsDimWizard /> },
+          { path: 'concursos/ceetps/:id/etapas', element: <ConcursoCeetpsDimWizard /> },
           // Bajas con pestañas sincronizadas con la URL (BajasLayout + Outlet):
           // Bajas / Validación / Vinculaciones. Cada una conserva su ruta.
           {

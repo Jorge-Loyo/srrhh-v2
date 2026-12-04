@@ -273,7 +273,7 @@ describe('cadena de autorizaciones', () => {
     dimConcurso.findFirst.mockResolvedValue({ id: 'conc-abierto' })
     await createSolicitudesAltaBatchService({ items: [item(`pou_eliminar:${ORIGEN}`)] } as never, 'u9')
     expect(dimConcurso.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { codigoCargo: ORIGEN, estado: { in: ['no_iniciado', 'autorizado', 'activo', 'suspendido'] } },
+      where: { codigoCargo: ORIGEN, estado: { in: ['no_iniciado', 'autorizado', 'activo'] } },
     }))
     expect(dimAutorizacion.create).toHaveBeenCalledTimes(1)
     expect(dimAutorizacion.create.mock.calls[0]![0].data).toMatchObject({ tipo: 'alta_cargo', resolverPorRolSlug: 'director' })

@@ -217,6 +217,10 @@ export async function rechazarAutorizacionService(
   // Admin: gobernanza total, puede rechazar cualquier paso dirigido a otro rol.
   if (!esAdmin(rolSlug) && aut.resolverPorRolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta autorización')
   if (aut.estado !== 'pendiente') throw AppError.badRequest('La autorización ya fue resuelta')
+  if (aut.referenciaTipo === 'dim_concurso') {
+    const { rechazarEtapa1Dim } = await import('../dim-concursos-comun/etapa1.autorizacion.js')
+    return rechazarEtapa1Dim(aut, resueltoPorId, observaciones)
+  }
   // Paso 2a: rechazar una autorización de concurso exige un motivo, que se
   // muestra en la pantalla del concurso. alta_cargo / baja_cargo no cambian.
   if (aut.tipo === 'concurso_cph' || aut.tipo === 'concurso_ceetps') {

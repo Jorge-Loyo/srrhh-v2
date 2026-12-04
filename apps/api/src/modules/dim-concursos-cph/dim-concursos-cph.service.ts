@@ -32,6 +32,7 @@ import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
 import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
 import { recalcularSubEstado } from '../cargos/subEstado.repo.js'
 import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
+import { cargoDeSuspendidoANoVigenteTx, rechazarCamposDeEtapa1, CAMPOS_ETAPA1_CPH } from '../dim-concursos-comun/etapa1.service.js'
 
 // ─── Include base ────────────────────────────────────────────────────────────
 const includeCph = {
@@ -439,6 +440,8 @@ export async function suspenderDimConcursoCphService(id: string, body: DimSuspen
 
   return prisma.$transaction(async (tx) => {
     await tx.dimConcurso.update({ where: { id }, data: { estado: estadoDim } })
+    // p-suspendido = concurso cancelado: su cargo vacante pasa a No vigente.
+    if (body.suspendido) await cargoDeSuspendidoANoVigenteTx(tx, concurso.codigoCargo)
     return tx.dimConcursoCph.update({
       where: { concursoId: id },
       data: { suspendido: body.suspendido, ...(body.observaciones !== undefined && { observaciones: body.observaciones }), subEstado: calc.subEstado },
@@ -483,11 +486,12 @@ export async function declararDesiertoDimCphService(id: string, body: DimDeclara
       },
     })
 
-    await tx.dimConcurso.update({ where: { id }, data: { estado: 'suspendido' } })
+    // q-desierto = no iniciado, etapa 1 (no es un concurso cancelado).
+    await tx.dimConcurso.update({ where: { id }, data: { estado: 'no_iniciado', etapa: 1 } })
     const updated = await tx.dimConcursoCph.update({
       where: { concursoId: id },
       data: {
-        suspendido: true,
+        suspendido: false,
         dispoDesierta: body.dispoDesierta,
         fechaDispoDesierta: new Date(body.fechaDispoDesierta),
         sorteoJurado: null, disposicion: null,

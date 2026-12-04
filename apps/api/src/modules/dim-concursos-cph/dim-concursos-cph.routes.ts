@@ -3,6 +3,7 @@ import multipart from '@fastify/multipart'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import { registrarRutasEtapa1 } from '../dim-concursos-comun/etapa1.routes.js'
 import {
   dimConcursosCphQuerySchema,
   dimPatchConcursoCphSchema,
@@ -18,7 +19,6 @@ import {
 } from './dim-concursos-cph.schema.js'
 import {
   listDimConcursosCphService,
-  getDimConcursoCphByIdService,
   patchDimConcursoCphService,
   suspenderDimConcursoCphService,
   declararDesiertoDimCphService,
@@ -58,10 +58,8 @@ export async function dimConcursosCphRoutes(app: FastifyInstance) {
     return reply.send(await listDimConcursosCphService(query, { soloEtapa1Superada: true }))
   })
 
-  // GET /:id
-  app.get<{ Params: { id: string } }>('/:id', async (req, reply) => {
-    return reply.send({ data: await getDimConcursoCphByIdService(req.params.id) })
-  })
+  // Etapa 1 sobre dim_*: GET /catalogos, GET /:id, POST /:id/etapa1/evaluar, PUT /:id/etapa1, GET /:id/documentos
+  registrarRutasEtapa1(app, 'cph')
 
   // PATCH /:id
   app.patch<{ Params: { id: string } }>(

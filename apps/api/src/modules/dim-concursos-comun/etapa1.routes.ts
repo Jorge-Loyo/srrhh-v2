@@ -1,0 +1,46 @@
+import type { FastifyInstance } from 'fastify'
+import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
+import { AppError } from '../../shared/errors/AppError.js'
+import { etapa1BodySchema } from './etapa1.schema.js'
+import type { TipoConcursoDim } from './etapa1.core.js'
+import {
+  getConcursoDimDetalle,
+  getCatalogosEtapa1,
+  evaluarEtapa1Service,
+  guardarEtapa1Service,
+} from './etapa1.service.js'
+import { armarDocumentosDeConcurso } from '../dim-gestiones-concurso/dim-gestiones-concurso.service.js'
+
+/**
+ * Rutas de la etapa 1 del wizard sobre dim_* (mismas para CPH y CEETPS). Se registran en el plugin
+ * de cada tipo, que ya tiene el hook `authenticate`. Permisos: los de concursos-cph / concursos-ceetps.
+ */
+export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim) {
+  const modulo = tipo === 'cph' ? 'concursos-cph' : 'concursos-ceetps'
+  const VER = { preHandler: requirePermiso({ modulo, accion: 'ver' }) }
+  const EDITAR = { preHandler: requirePermiso({ modulo, accion: 'editar' }) }
+
+  app.get('/catalogos', VER, async (_req, reply) => reply.send({ data: await getCatalogosEtapa1() }))
+
+  app.get<{ Params: { id: string } }>('/:id', VER, async (req, reply) => {
+    return reply.send({ data: await getConcursoDimDetalle(tipo, req.params.id) })
+  })
+
+  app.post<{ Params: { id: string } }>('/:id/etapa1/evaluar', EDITAR, async (req, reply) => {
+    const body = etapa1BodySchema.parse(req.body)
+    return reply.send({ data: await evaluarEtapa1Service(tipo, req.params.id, body) })
+  })
+
+  app.put<{ Params: { id: string } }>('/:id/etapa1', EDITAR, async (req, reply) => {
+    const user = (req as unknown as { user?: { id?: string; rolSlug?: string; roleSlug?: string } }).user
+    if (!user?.id) throw AppError.unauthorized('Sesion requerida')
+    const body = etapa1BodySchema.parse(req.body)
+    const r = await guardarEtapa1Service(tipo, req.params.id, body, { id: user.id, roleSlug: user.roleSlug ?? user.rolSlug ?? '' })
+    return reply.send({ data: r })
+  })
+
+  app.get<{ Params: { id: string } }>('/:id/documentos', VER, async (req, reply) => {
+    const d = await getConcursoDimDetalle(tipo, req.params.id)
+    return reply.send({ data: await armarDocumentosDeConcurso(d.id) })
+  })
+}

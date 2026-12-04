@@ -9,6 +9,7 @@ import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
 import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-gestiones-concurso/gestiones.registro.js'
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, BorradorAltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
@@ -69,7 +70,6 @@ async function resolverCarreraGestionable(tx: Prisma.TransactionClient, codigoRe
   return { codigoRegistro, tipo: gestionable.tipoConcurso.toLowerCase() as TipoConcurso }
 }
 
-const ESTADOS_CONCURSO_ABIERTO = ['no_iniciado', 'activo', 'suspendido'] as const
 
 /**
  * Versión por lote de `crearDimConcursoDesdeBaja` para altas aprobadas con N cargos: resuelve carrera,

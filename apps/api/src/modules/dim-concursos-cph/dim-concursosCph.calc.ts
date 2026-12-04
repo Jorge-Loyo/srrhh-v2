@@ -111,12 +111,12 @@ export function calcDimConcursoCph(row: DimConcursoCphCalcInput): DimConcursoCph
 }
 
 export const DIM_SUB_ESTADOS_POR_ETAPA: Record<2 | 3 | 4 | 5, string[]> = {
-  2: ['b-sorteo jur', 'c-dispo de llamado'],
+  2: ['a-autzn', 'b-sorteo jur', 'c-dispo de llamado'],
   3: ['c2-inscripcion ex', 'd-examen publicado', 'e-orden de merito'],
   4: ['f-ifacs', 'g-insal'],
   5: [
     'h-tad', 'i-carga docu', 'j-apto med', 'k-ite',
-    'l-pycto de reso', 'm-reso a la firma', 'n-designado', 'o-alta sial', 'q-desierto',
+    'l-pycto de reso', 'm-reso a la firma', 'n-designado', 'o-alta sial',
   ],
 }
 

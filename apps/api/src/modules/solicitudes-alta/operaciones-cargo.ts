@@ -10,6 +10,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
+import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
 import { esConduccionPorPrefijo, CR_SIEMPRE_CONDUCCION } from '../../shared/codigoCargo.js'
 import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../../shared/crCph.js'
 import { perfilEspecialidadPou } from '../pou/pou.service.js'
@@ -20,8 +21,6 @@ const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 
 type Db = Prisma.TransactionClient | typeof prisma
 
-// reglas.md §3: concurso abierto = estado no_iniciado / autorizado / activo / suspendido.
-const ESTADOS_CONCURSO_ABIERTO = ['no_iniciado', 'autorizado', 'activo', 'suspendido'] as const
 // reglas.md §5: CR siempre de conducción (mismo criterio que conduccion.dim.ts).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -80,13 +79,8 @@ export async function cargoTieneOcupante(db: Db, origen: Pick<CargoOrigen, 'codi
   return !!fila || origen.subEstado === DIM_CARGO_SUB_ESTADO.OCUPADO
 }
 
-/** Concurso abierto del cargo en dim_concurso (o null). */
-export async function concursoAbiertoDeCargo(db: Db, codigoCargo: string): Promise<{ id: string } | null> {
-  return db.dimConcurso.findFirst({
-    where: { codigoCargo, estado: { in: [...ESTADOS_CONCURSO_ABIERTO] } },
-    select: { id: true },
-  })
-}
+// Concurso abierto: ver shared/concursoAbierto.ts (no_iniciado / autorizado / activo; no cuenta suspendido).
+export { concursoAbiertoDeCargo }
 
 /** T4: (efector, perfil, especialidad) en dim_pou_ocupacion. Si el POU no aplica, no se rechaza. */
 async function asegurarEnNorma(db: Db, efector: string | null, literalPuesto: string | null, especialidad: string | null, que: string) {
@@ -163,6 +157,8 @@ export interface DatosCargoNuevo {
   /** Datos del concurso (crearDimConcursosParaCargosTx resuelve la carrera por el CR legacy). */
   codigoRegistroId: string | null
   expediente: string | null
+  /** Prefijo del código forzado (p. ej. ENF-ATP); si no viene sale de la carrera. */
+  prefijo?: string
 }
 
 /**
@@ -186,8 +182,8 @@ function datosConcursoCargoNuevo(datos: DatosCargoNuevo & { efector: string }) {
   }
 }
 /** Inserta el cargo Vigente en dim_cargos con el código de su carrera, sin crear concurso. */
-async function insertarCargoDimTx(tx: Prisma.TransactionClient, datos: DatosCargoNuevo): Promise<string> {
-  const prefijo = datos.codigoRegistro
+export async function insertarCargoDimTx(tx: Prisma.TransactionClient, datos: DatosCargoNuevo): Promise<string> {
+  const prefijo = datos.prefijo ?? (datos.codigoRegistro
     ? prefijoCodigoMsgc({
         cr: datos.codigoRegistro,
         literalPuesto: datos.literalPuesto ?? '',
@@ -195,7 +191,7 @@ async function insertarCargoDimTx(tx: Prisma.TransactionClient, datos: DatosCarg
         plantaGuardia: datos.modalidad === 'POU' ? 'GUARDIA' : 'Planta',
         tieneLineaArbol: false,
       })
-    : null
+    : null)
   if (!prefijo) {
     throw AppError.conflict(`Sin regla de código de cargo para la carrera ${datos.codigoRegistro ?? '(sin carrera)'}`)
   }
@@ -251,7 +247,7 @@ async function crearCargoDimConConcursoTx(
   return { codigoCargo, concursoCreado, sinTipo }
 }
 
-async function darDeBajaTx(tx: Prisma.TransactionClient, codigoCargo: string) {
+export async function darDeBajaTx(tx: Prisma.TransactionClient, codigoCargo: string) {
   await tx.dimCargos.update({
     where: { codigoCargo },
     data: { estado: DIM_CARGO_ESTADO.NO_VIGENTE, subEstado: null },
