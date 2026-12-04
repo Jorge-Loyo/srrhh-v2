@@ -1,3 +1,5 @@
+-- PENDIENTE (no es una migración de Prisma): aplicar a mano con psql cuando no queden cargos con dos concursos
+-- abiertos (hoy los 37 pares CEETPS ENF). Moverla antes a prisma/migrations rompería prisma migrate deploy.
 -- NO APLICAR todavía: hay 37 cargos CEETPS ENF con 2 concursos abiertos (la división 1 -> 2 de la
 -- sección 8.4 del diseño). Se aplica recién cuando se resuelvan. La regla ya la cumple el servicio
 -- (etapa 1, un solo concurso abierto por cargo); este índice es la red de seguridad en la base.
