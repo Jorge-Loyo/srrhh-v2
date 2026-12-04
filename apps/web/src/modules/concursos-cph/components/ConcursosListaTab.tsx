@@ -876,12 +876,14 @@ export function ConcursosListaTab({
                             />
                           </td>
                           <td className="px-4 py-3">
-                            {c.concurso?.motivoConcurso === 'nuevo_cargo' && (
-                              <span className="badge-info text-xs">Nuevo cargo</span>
-                            )}
-                            {c.concurso?.motivoConcurso === 'alta_por_baja' && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">Alta por baja</span>
-                            )}
+                            {(() => {
+                              const m = c.concurso?.motivoConcurso
+                              if (m === 'nuevo_cargo') return <span className="badge-info text-xs">Nuevo cargo</span>
+                              if (m === 'alta_por_baja') return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">Alta por baja</span>
+                              if (m === 'cobertura_dotacion') return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">Cobertura</span>
+                              if (m === 'retencion_de_cargo') return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">Retención</span>
+                              return null
+                            })()}
                           </td>
                           <td className="px-4 py-3 text-xs">
                             {(() => {
