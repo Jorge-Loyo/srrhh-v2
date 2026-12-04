@@ -53,6 +53,7 @@ import { dimIncidenciasRoutes } from './modules/dim-incidencias/dim-incidencias.
 import { transferenciasRoutes } from './modules/transferencias/transferencias.routes.js'
 import { dimConcursosCphRoutes } from './modules/dim-concursos-cph/dim-concursos-cph.routes.js'
 import { dimConcursosCeetpsRoutes } from './modules/dim-concursos-ceetps/dim-concursos-ceetps.routes.js'
+import { dimGestionesConcursoRoutes } from './modules/dim-gestiones-concurso/dim-gestiones-concurso.routes.js'
 import { dimKanbanRoutes } from './modules/dim-kanban/dim-kanban.routes.js'
 
 const app = Fastify({
@@ -160,6 +161,7 @@ await app.register(dimIncidenciasRoutes,   { prefix: '/api/v1/dim-incidencias' }
 await app.register(transferenciasRoutes,    { prefix: '/api/v1/transferencias' })
 await app.register(dimConcursosCphRoutes,   { prefix: '/api/v1/dim-concursos-cph' })
 await app.register(dimConcursosCeetpsRoutes, { prefix: '/api/v1/dim-concursos-ceetps' })
+await app.register(dimGestionesConcursoRoutes, { prefix: '/api/v1/dim-gestiones-concurso' })
 await app.register(dimKanbanRoutes,        { prefix: '/api/v1/dim-kanban' })
 
 // Start

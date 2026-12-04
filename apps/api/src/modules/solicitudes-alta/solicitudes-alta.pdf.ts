@@ -34,15 +34,6 @@ export async function getGrupoSolicitudesAltaService(expediente: string) {
   return solicitudes
 }
 
-async function resolverCodigosCargos(cargoIds: string[]): Promise<Map<string, string>> {
-  if (cargoIds.length === 0) return new Map()
-  const cargos = await prisma.cargo.findMany({
-    where:  { id: { in: cargoIds } },
-    select: { id: true, codigo: true },
-  })
-  return new Map(cargos.map((c) => [c.id, c.codigo ?? '--']))
-}
-
 type SolicitudGrupo = Awaited<ReturnType<typeof getGrupoSolicitudesAltaService>>[number]
 
 // ── Helpers de dibujo compartidos ────────────────────────────────────────────
@@ -101,7 +92,6 @@ function piePaginas(doc: InstanceType<typeof PDFDocument>) {
 function construirPdfEstandar(
   expediente: string,
   solicitudes: SolicitudGrupo[],
-  codigosPorCargo: Map<string, string>,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true })
@@ -151,7 +141,7 @@ function construirPdfEstandar(
     doc.font('Helvetica').fontSize(7.5)
 
     solicitudes.forEach((s, idx) => {
-      const codigos   = s.cargosCreadosIds.map((id) => codigosPorCargo.get(id) ?? '--').filter((v) => v !== '--')
+      const codigos   = s.cargosCreadosCodigos
       const codigoTxt = codigos.length > 0 ? codigos.join(', ') : 'pendiente'
       const valores: Record<string, string> = {
         n:      String(idx + 1),
@@ -728,8 +718,6 @@ export async function generarPdfGrupoSolicitudesAltaService(
     return { buffer, filename: `norma_pou_${safe}.pdf` }
   }
 
-  const cargoIds      = solicitudes.flatMap((s) => s.cargosCreadosIds)
-  const codigosPorCargo = await resolverCodigosCargos(cargoIds)
-  const buffer = await construirPdfEstandar(expediente, solicitudes, codigosPorCargo)
+  const buffer = await construirPdfEstandar(expediente, solicitudes)
   return { buffer, filename: `cargos_${safe}.pdf` }
 }

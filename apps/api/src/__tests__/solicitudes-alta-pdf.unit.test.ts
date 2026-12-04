@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 //
 // generarPdfGrupoSolicitudesAltaService(expediente):
 //   - agrupa por expediente (findMany where: { expediente }),
-//   - resuelve los códigos de los Cargo ya creados (post-aprobación),
+//   - imprime los códigos de cargos_creados_codigos (post-aprobación),
 //   - devuelve un Buffer con el PDF (empieza con "%PDF") + un filename,
 //   - 404 si el expediente no corresponde a ninguna solicitud.
 //
@@ -14,10 +14,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // =============================================================================
 
 const solicitudAlta = { findMany: vi.fn() }
-const cargo = { findMany: vi.fn() }
+// Sin modelo cargo (legacy): acceder a prisma.cargo lanza.
 
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { dimSolicitudAlta: solicitudAlta, cargo, dimPouOcupacion: { findMany: vi.fn(async () => []) } },
+  prisma: new Proxy(
+    { dimSolicitudAlta: solicitudAlta, dimPouOcupacion: { findMany: vi.fn(async () => []) } } as Record<string, unknown>,
+    { get(t, prop: string) { if (prop === 'cargo') throw new Error('acceso a modelo legacy: cargo'); return t[prop] } },
+  ),
 }))
 
 const { generarPdfGrupoSolicitudesAltaService, getGrupoSolicitudesAltaService } =
@@ -39,6 +42,7 @@ function solicitud(over: Record<string, unknown> = {}) {
     desde:            new Date('2026-01-15'),
     createdAt:        new Date('2026-01-10'),
     cargosCreadosIds: [] as string[],
+    cargosCreadosCodigos: [] as string[],
     hospital:         { sigla: 'HGA', nombre: 'Hospital General de Agudos' },
     escalafon:        { nombre: 'Médicos' },
     codigoRegistro:   { literal: '20' },
@@ -50,7 +54,6 @@ function solicitud(over: Record<string, unknown> = {}) {
 describe('generarPdfGrupoSolicitudesAltaService', () => {
   it('agrupa por expediente y devuelve un Buffer PDF con filename saneado', async () => {
     solicitudAlta.findMany.mockResolvedValue([solicitud(), solicitud({ id: 'sa2', cantidad: 1 })])
-    cargo.findMany.mockResolvedValue([])
 
     const { buffer, filename } = await generarPdfGrupoSolicitudesAltaService(
       'EX-2026-32260736-GCABA-DGAYDRH',
@@ -69,37 +72,28 @@ describe('generarPdfGrupoSolicitudesAltaService', () => {
 
   it('sanea barras del expediente (decretos) en el filename', async () => {
     solicitudAlta.findMany.mockResolvedValue([solicitud({ expediente: 'DEC-541/MSGC/26' })])
-    cargo.findMany.mockResolvedValue([])
 
     const { filename } = await generarPdfGrupoSolicitudesAltaService('DEC-541/MSGC/26')
     expect(filename).toBe('cargos_DEC-541_MSGC_26.pdf')
   })
 
-  it('resuelve los códigos de los Cargo ya creados (solicitud aprobada)', async () => {
+  it('imprime los códigos de cargosCreadosCodigos sin consultar la tabla legacy cargo', async () => {
     solicitudAlta.findMany.mockResolvedValue([
-      solicitud({ estado: 'aprobada', cargosCreadosIds: ['cargo-1', 'cargo-2'] }),
+      solicitud({
+        estado: 'aprobada',
+        cargosCreadosIds: ['cargo-1', 'cargo-2'],
+        cargosCreadosCodigos: ['CPH-POU-000056', 'CPH-POU-000057'],
+      }),
     ])
-    cargo.findMany.mockResolvedValue([
-      { id: 'cargo-1', codigo: 'CPH-POU-000056' },
-      { id: 'cargo-2', codigo: 'CPH-POU-000057' },
-    ])
-
     const { buffer } = await generarPdfGrupoSolicitudesAltaService('EX-2026-32260736-GCABA-DGAYDRH')
-
-    // Pide los códigos de los cargos creados del grupo.
-    expect(cargo.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['cargo-1', 'cargo-2'] } } }),
-    )
+    // Si el servicio tocara prisma.cargo, el Proxy del mock lanzaría.
     expect(buffer.subarray(0, 4).toString('ascii')).toBe('%PDF')
   })
-
   it('un expediente inexistente lanza 404', async () => {
     solicitudAlta.findMany.mockResolvedValue([])
 
     await expect(generarPdfGrupoSolicitudesAltaService('NO-EXISTE'))
       .rejects.toMatchObject({ statusCode: 404 })
-    // No intenta resolver cargos si no hay solicitudes.
-    expect(cargo.findMany).not.toHaveBeenCalled()
   })
 })
 
