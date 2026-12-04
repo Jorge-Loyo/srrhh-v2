@@ -189,6 +189,10 @@ export async function aprobarAutorizacionService(
   if (!esAdmin(rolSlug) && aut.resolverPorRolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta autorización')
   if (aut.estado !== 'pendiente') throw AppError.badRequest('La autorización ya fue resuelta')
 
+  if (aut.referenciaTipo === 'dim_concurso') {
+    const { aprobarEtapa1Dim } = await import('../dim-concursos-comun/etapa1.autorizacion.js')
+    return aprobarEtapa1Dim(aut, resueltoPorId, rolSlug, observaciones)
+  }
   if (aut.tipo === 'concurso_cph') {
     return _aprobarCph(aut, resueltoPorId, rolSlug, observaciones)
   }
