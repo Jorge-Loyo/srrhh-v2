@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { prefijoCodigoMsgc } from '../../../shared/acronimoMsgc.js'
 import { prisma } from '../../../shared/prisma.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
@@ -386,6 +387,42 @@ export function resolverCodigosNuevos(ids: string[], codigoMapeo: Map<string, st
   }
   return out
 }
+/**
+ * Completa en `codigoFinal` el código de los puestos que generan cargo automático y no figuran en el
+ * mapeo: prefijo de su carrera (prefijoCodigoMsgc) + siguiente número libre en dim_cargos. Si la carrera
+ * no tiene regla, queda el id_sial_rol (como hasta ahora), nunca el código de registro.
+ */
+export async function asignarCodigosCargoAutomatico(
+  ids: string[],
+  mapaFilas: Map<string, FilaCargo>,
+  codigoFinal: Map<string, string>,
+  db: Pick<typeof prisma, '$queryRaw'> = prisma,
+): Promise<void> {
+  if (!ids.length) return
+  const { Prisma } = await import('@prisma/client')
+  const maximos = new Map<string, number>()
+  for (const id of ids) {
+    const f = mapaFilas.get(id)
+    const prefijo = f?.codReg
+      ? prefijoCodigoMsgc({
+          cr: f.codReg,
+          literalPuesto: f.litPuesto ?? '',
+          plantaGuardia: /guardia/i.test(f.litPuesto ?? '') ? 'GUARDIA' : 'Planta',
+          tieneLineaArbol: false,
+        })
+      : null
+    if (!prefijo) { codigoFinal.set(id, id); continue }
+    if (!maximos.has(prefijo)) {
+      const r = await db.$queryRaw<{ max: number | null }[]>(Prisma.sql`
+        SELECT MAX(CAST(SUBSTRING(codigo_cargo FROM '([0-9]{5})$') AS INTEGER)) AS max
+        FROM dim_cargos WHERE codigo_cargo ~ ${'^' + prefijo.replace(/-/g, '\\-') + '-[0-9]{5}$'}`)
+      maximos.set(prefijo, Number(r[0]?.max ?? 0))
+    }
+    const n = maximos.get(prefijo)! + 1
+    maximos.set(prefijo, n)
+    codigoFinal.set(id, `${prefijo}-${String(n).padStart(5, '0')}`)
+  }
+}
 // ─── helpers SQL bulk ─────────────────────────────────────────────────────────
 
 // Ejecuta un INSERT ... ON CONFLICT DO UPDATE en un solo round-trip
@@ -578,6 +615,25 @@ export async function aplicarCambiosCargosSalud(
     for (const c of r) yaEnCargos.add(c.codigoCargo)
   }
   const codigoFinal = resolverCodigosNuevos(nuevosPuestos, codigoMapeo, yaEnCargos)
+  // Gestionables → incidencia (la actividad queda sin código hasta que se gestione el cargo).
+  // No gestionables o no concursables → cargo automático: su código sale del mapeo o, si no figura,
+  // del formato de su carrera, y la actividad lleva EXACTAMENTE el mismo código que el cargo.
+  // Nunca se usa el código de registro (carrera) como código de cargo.
+  const clasificacion = nuevosPuestos.length > 0
+    ? await clasificarGestionablesBulk(
+        nuevosPuestos.map((id) => ({ id, codigoRegistro: mapaFilas.get(id)?.codReg ?? null, literalPuesto: mapaFilas.get(id)?.litPuesto ?? null })),
+      )
+    : new Map<string, Awaited<ReturnType<typeof clasificarGestionablesBulk>> extends Map<string, infer V> ? V : never>()
+  const generaCargoAutomatico = (id: string) => {
+    const f = mapaFilas.get(id)
+    if (!f || !f.sigla) return false
+    return !(esCargoNoConcursable(codigoFinal.get(id)) ? null : clasificacion.get(id))
+  }
+  await asignarCodigosCargoAutomatico(
+    nuevosPuestos.filter((id) => generaCargoAutomatico(id) && !codigoFinal.has(id)),
+    mapaFilas,
+    codigoFinal,
+  )
   // Abrir actividad para puestos nuevos
   if (nuevosPuestos.length > 0) {
     // Excluir los que ya tienen fila abierta (evita duplicados por datos sucios)
@@ -607,9 +663,6 @@ export async function aplicarCambiosCargosSalud(
 
   // 8.1 — Puestos nuevos: gestionables → dim_incidencias, no gestionables → dim_cargos
   if (nuevosPuestos.length > 0) {
-    const itemsParaClasificar = nuevosPuestos
-      .map((id) => ({ id, codigoRegistro: mapaFilas.get(id)?.codReg ?? null, literalPuesto: mapaFilas.get(id)?.litPuesto ?? null }))
-    const clasificacion = await clasificarGestionablesBulk(itemsParaClasificar)
 
     const incidenciasNuevas: { tipo: 'puesto_nuevo_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; cuil: string | null }[] = []
     const cargosNuevos: { codigoCargo: string; codigoRegistro: string | null; efector: string; literalPuestoLegacy: string | null; especialidadLegacy: string | null; estado: string; subEstado: string }[] = []
@@ -633,7 +686,7 @@ export async function aplicarCambiosCargosSalud(
         })
       } else {
         cargosNuevos.push({
-          codigoCargo:         codigoFinal.get(id) ?? id,
+          codigoCargo:         codigoFinal.get(id) ?? id, // asignarCodigosCargoAutomatico ya lo completó
           codigoRegistro:      f.codReg,
           efector:             f.sigla,
           literalPuestoLegacy: f.litPuesto,

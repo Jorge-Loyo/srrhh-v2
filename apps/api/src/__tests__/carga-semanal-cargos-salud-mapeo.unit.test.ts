@@ -49,11 +49,12 @@ beforeEach(() => {
 })
 
 describe('aplicarCambiosCargosSalud — mapeo MSGC y situación de revista', () => {
-  it('usa el código del mapeo para el cargo y la actividad; sin mapeo conserva el comportamiento previo', async () => {
+  it('usa el código del mapeo para el cargo y la actividad; sin mapeo, cargo y actividad llevan el mismo código', async () => {
     await aplicarCambiosCargosSalud('s1', xlsx([fila('R1', 'ACTIVO'), fila('R2', 'ACTIVO')]), {} as any)
     const act = p.dimActividadHechos.createMany.mock.calls.flatMap((c: any) => c[0].data)
     expect(act.find((a: any) => a.idSialRol === 'R1').codigoCargo).toBe('EG-00107')
-    expect(act.find((a: any) => a.idSialRol === 'R2').codigoCargo).toBeNull()
+    // Antes la actividad quedaba sin código mientras el cargo automático se creaba con 'R2' (2026-12-04).
+    expect(act.find((a: any) => a.idSialRol === 'R2').codigoCargo).toBe('R2')
     const cargos = p.dimCargos.createMany.mock.calls.flatMap((c: any) => c[0].data)
     expect(cargos.find((c: any) => c.codigoRegistro === '24' && c.codigoCargo === 'EG-00107')).toBeTruthy()
     expect(cargos.map((c: any) => c.codigoCargo).sort()).toEqual(['EG-00107', 'R2'])
