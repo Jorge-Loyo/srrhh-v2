@@ -148,6 +148,7 @@ export function ActualizadorSesionPage() {
   const [archivo, setArchivo] = useState<ArchivoOrigen>('cph')
   const [categoria, setCategoria] = useState<CategoriaItem>('nuevo')
   const [error, setError] = useState('')
+  const [modal, setModal] = useState<null | 'confirmar' | 'descartar'>(null)
 
   if (isLoading) return <p className="text-sm text-gray-400">Cargando...</p>
   if (isError || !sesion) {
@@ -169,10 +170,7 @@ export function ActualizadorSesionPage() {
 
   async function handleConfirmar() {
     if (!sesionId) return
-    const ok = window.confirm(
-      `Se van a escribir ${altas} alta(s) y ${modificaciones} modificación(es) en concursos (CPH y CEETPS).\n\n¿Confirmás?`,
-    )
-    if (!ok) return
+    setModal(null)
     setError('')
     try {
       await confirmar.mutateAsync(sesionId)
@@ -183,7 +181,7 @@ export function ActualizadorSesionPage() {
 
   async function handleDescartar() {
     if (!sesionId) return
-    if (!window.confirm('¿Descartar esta sesión? No se escribe nada en el sistema.')) return
+    setModal(null)
     setError('')
     try {
       await descartar.mutateAsync(sesionId)
@@ -195,6 +193,37 @@ export function ActualizadorSesionPage() {
 
   return (
     <div className="space-y-6">
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setModal(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-primary text-lg font-bold text-gray-900">
+              {modal === 'confirmar' ? 'Confirmar actualización' : 'Descartar sesión'}
+            </h2>
+            {modal === 'confirmar' ? (
+              <p className="text-sm text-gray-600">
+                Se van a escribir <strong>{altas}</strong> alta(s) y <strong>{modificaciones}</strong> modificación(es) en
+                concursos (CPH y CEETPS), y se cargan las etiquetas de los tipificadores.
+              </p>
+            ) : (
+              <p className="text-sm text-gray-600">¿Descartar esta sesión? No se escribe nada en el sistema.</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button className="btn-outline" onClick={() => setModal(null)}>Cancelar</button>
+              <button
+                className="btn-primary"
+                onClick={() => { void (modal === 'confirmar' ? handleConfirmar() : handleDescartar()) }}
+              >
+                {modal === 'confirmar' ? 'Confirmar' : 'Descartar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <Link to="/actualizadores" className="text-xs text-blue-600 underline">← Actualizadores</Link>
@@ -213,7 +242,7 @@ export function ActualizadorSesionPage() {
                 type="button"
                 className="btn-primary disabled:opacity-40"
                 disabled={confirmar.isPending || altas + modificaciones === 0}
-                onClick={handleConfirmar}
+                onClick={() => setModal('confirmar')}
                 title={listo ? undefined : 'Aplica solo lo que faltó: los archivos ya aplicados no se repiten'}
               >
                 {confirmar.isPending ? '⏳ Aplicando...' : listo ? 'Confirmar y aplicar' : 'Reintentar'}
@@ -223,7 +252,7 @@ export function ActualizadorSesionPage() {
               type="button"
               className="px-3 py-2 rounded bg-red-400 text-white text-sm font-medium hover:bg-red-500 disabled:opacity-40"
               disabled={descartar.isPending || confirmar.isPending}
-              onClick={handleDescartar}
+              onClick={() => setModal('descartar')}
             >
               Descartar
             </button>
