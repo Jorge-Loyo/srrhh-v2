@@ -15,7 +15,7 @@ import { can } from '@/shared/lib/can'
 const TABS_GESTION = [
   { to: '/cargos/alta',          label: 'Alta de cargo', end: false, permiso: { modulo: 'cargos', accion: 'tab:alta-cargo' } },
   { to: '/cargos/baja',          label: 'Baja de cargo', end: false, permiso: { modulo: 'cargos', accion: 'tab:baja-cargo' } },
-  { to: '/cargos/alta-por-baja', label: 'Cobertura de vacantes', end: false, permiso: { modulo: 'cargos', accion: 'tab:cobertura-vacantes' } },
+  { to: '/cargos/alta-por-baja', label: 'Documentos de inicio de concursos', end: false, permiso: { modulo: 'cargos', accion: 'tab:cobertura-vacantes' } },
   // Paso 1 flujo concursos: bandeja mixta CPH + CEETPS (gestión del inicio).
   { to: '/cargos/concurso',      label: 'Concurso', end: false, permiso: { modulo: 'cargos', accion: 'tab:concurso' } },
   // Paso A flujo concursos: vista de los cargos de alta por concursar / en

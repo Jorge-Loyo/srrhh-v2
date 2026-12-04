@@ -574,7 +574,6 @@ export function NuevaBajaPage() {
   // Flujo con concurso sobre dim_cargos. Quedan en legacy: bajas sin concurso (?sinConcurso=1) y edición de
   // borradores.
   const modoDim = !modoEdicion && !sinConcurso
-  const codigoCargoPre = searchParams.get('codigoCargo') ?? ''
   const [exBaja, setExBaja] = useState('')
   const [partida, setPartida] = useState('')
   const [fechaBaja, setFechaBaja] = useState('')   // siempre ISO yyyy-mm-dd en el input
@@ -750,16 +749,6 @@ export function NuevaBajaPage() {
     aplicarCargoDim(c)
   }
 
-  // Baja preseleccionada desde Cobertura de vacantes: ?codigoCargo=... precarga el cargo.
-  useEffect(() => {
-    if (!modoDim || !codigoCargoPre) return
-    setCargandoCargo(true)
-    buscarCargosDim({ codigoCargo: codigoCargoPre, limit: 1 })
-      .then((rows) => { if (rows[0]) aplicarCargoDim(rows[0]) })
-      .catch(() => setError('No se pudo precargar el cargo de la baja. Buscalo manualmente.'))
-      .finally(() => setCargandoCargo(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   async function seleccionarCargo(c: Cargo) {
     setModalAbierto(false)

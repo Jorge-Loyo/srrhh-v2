@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  useDimIncidencias,
-  COLOR_ESTADO_INCIDENCIA,
-  LABEL_ESTADO_INCIDENCIA,
-  type DimIncidencia,
-} from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
+import { exportGestionDocumento } from '@/shared/lib/exportConcursoDocs'
+import {
+  useGestionesConcurso,
+  obtenerDocumentos,
+  descargarPdfSolicitud,
+} from '../hooks/useGestionesConcurso'
+import {
+  LABEL_TIPO_GESTION,
+  LABEL_ESTADO_GESTION,
+  documentosDisponibles,
+  type EstadoGestion,
+  type GestionConcursoFila,
+} from '../lib/gestionesConcurso'
 
 const ORIGENES_GESTION = [
   {
@@ -29,40 +36,56 @@ const ORIGENES_GESTION = [
 export function AltaPorBajaPage() {
   const [efector, setEfector]                 = useState('')
   const [codigoRegistro, setCodigoRegistro]   = useState('')
-  const [estadoFiltro, setEstadoFiltro]       = useState('')
+  const [estadoFiltro, setEstadoFiltro]       = useState<EstadoGestion | ''>('')
   const [modalOrigenAbierto, setModalOrigen]  = useState(false)
-  // B-17: cargo de la baja desde la que se abrió "Gestión de Cargos" (se precarga en el wizard)
-  const [codigoCargoBaja, setCodigoCargoBaja] = useState('')
   const [page, setPage]                       = useState(1)
+  const [descargando, setDescargando]         = useState('')
+  const [errorDescarga, setErrorDescarga]     = useState('')
   const navigate = useNavigate()
 
   function elegirOrigen(valor: string) {
     setModalOrigen(false)
-    const pre = codigoCargoBaja && valor !== 'Retención de Cargo' ? `&codigoCargo=${encodeURIComponent(codigoCargoBaja)}` : ''
-    navigate(`/cargos/baja/nueva?origen=${encodeURIComponent(valor)}${pre}`)
+    navigate(`/cargos/baja/nueva?origen=${encodeURIComponent(valor)}`)
   }
 
-  const { data, isLoading, isError } = useDimIncidencias({
+  const { data, isLoading, isError } = useGestionesConcurso({
     page,
     limit: 50,
-    tipo: 'baja_gestionable',
-    ...(estadoFiltro && { estado: estadoFiltro as DimIncidencia['estado'] }),
+    ...(estadoFiltro && { estado: estadoFiltro }),
     ...(efector && { efector }),
     ...(codigoRegistro && { codigoRegistro }),
   })
 
-  // Los filtros van al servidor: abarcan todas las bajas y no solo la página visible.
+  // Los filtros van al servidor: abarcan todas las gestiones y no solo la página visible.
   const { data: efectores } = useDimEfectores()
   const { data: carreras }  = useDimCarreras()
+
   const filas = data?.rows ?? []
   const hayFiltros = !!(efector || codigoRegistro || estadoFiltro)
+
+  async function descargar(fila: GestionConcursoFila, doc: 'solicitud' | 'validacion' | 'autorizacion') {
+    setErrorDescarga('')
+    setDescargando(`${fila.id}:${doc}`)
+    try {
+      if (doc === 'solicitud') {
+        await descargarPdfSolicitud(fila.id)
+      } else {
+        const dto = await obtenerDocumentos(fila.id)
+        exportGestionDocumento(dto, doc, fila)
+      }
+    } catch {
+      setErrorDescarga('No se pudo descargar el documento.')
+    } finally {
+      setDescargando('')
+    }
+  }
 
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-lg shadow-sm p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="font-primary text-xl font-bold text-gray-900">Bajas históricas</h1>
-          <button className="btn-outline" onClick={() => { setCodigoCargoBaja(''); setModalOrigen(true) }}>
+          <h1 className="font-primary text-xl font-bold text-gray-900">Documentos de inicio de concursos</h1>
+          <button className="btn-outline" onClick={() => setModalOrigen(true)}>
             Gestión de Cargos
           </button>
         </div>
@@ -126,93 +149,117 @@ export function AltaPorBajaPage() {
           </select>
           <select
             value={estadoFiltro}
-            onChange={(e) => { setEstadoFiltro(e.target.value); setPage(1) }}
-            className="h-10 px-3 border border-gray-300 rounded w-48 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
+            onChange={(e) => { setEstadoFiltro(e.target.value as EstadoGestion | ''); setPage(1) }}
+            className="h-10 px-3 border border-gray-300 rounded w-56 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
           >
             <option value="">Todos los estados</option>
-            <option value="pendiente">Pendiente</option>
-            <option value="resuelta">Resuelta</option>
-            <option value="descartada">Descartada</option>
+            {(Object.keys(LABEL_ESTADO_GESTION) as EstadoGestion[]).map((e) => (
+              <option key={e} value={e}>{LABEL_ESTADO_GESTION[e]}</option>
+            ))}
           </select>
         </div>
       </div>
 
       <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-        {isLoading && <p className="p-6 text-sm text-gray-400">Cargando bajas...</p>}
+        {isLoading && <p className="p-6 text-sm text-gray-400">Cargando documentos...</p>}
         {isError   && <p className="p-6 text-sm text-danger">No se pudo cargar el listado.</p>}
-
+        {errorDescarga && <p className="px-4 py-2 text-sm text-danger">{errorDescarga}</p>}
         {!isLoading && !isError && filas.length === 0 && (
           <p className="p-6 text-sm text-gray-400 text-center">
-            {hayFiltros ? 'Sin resultados para los filtros elegidos.' : 'No hay bajas gestionables registradas.'}
+            {hayFiltros ? 'Sin resultados para los filtros elegidos.' : 'Todavía no hay documentos gestionados desde el sistema.'}
           </p>
         )}
-
         {!isLoading && !isError && filas.length > 0 && (
           <table className="w-full text-sm">
             <thead className="bg-navy text-white text-left">
               <tr>
                 <th className="px-4 py-3 font-semibold">Fecha</th>
-                <th className="px-4 py-3 font-semibold">Código Cargo</th>
+                <th className="px-4 py-3 font-semibold">Tipo</th>
+                <th className="px-4 py-3 font-semibold">Documento de origen</th>
+                <th className="px-4 py-3 font-semibold">Código de cargo</th>
                 <th className="px-4 py-3 font-semibold">Puesto</th>
-                <th className="px-4 py-3 font-semibold">Hospital</th>
+                <th className="px-4 py-3 font-semibold">Efector</th>
                 <th className="px-4 py-3 font-semibold">Carrera</th>
                 <th className="px-4 py-3 font-semibold">Especialidad</th>
                 <th className="px-4 py-3 font-semibold">Concurso</th>
                 <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-4 py-3 font-semibold"></th>
+                <th className="px-4 py-3 font-semibold">Descargar</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filas.map((inc) => (
-                <tr key={inc.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
-                    {new Date(inc.sesion.fechaArchivo ?? inc.createdAt).toLocaleDateString('es-AR')}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs font-medium text-gray-800">
-                    {inc.codigoCargo ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600 max-w-xs truncate" title={inc.literalPuesto}>
-                    {inc.literalPuesto}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    <span className="font-mono text-xs">{inc.efector}</span>
-                    {inc.efectorRel.nombre && (
-                      <span className="ml-1 text-gray-400 text-xs">({inc.efectorRel.nombre})</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600 text-xs">{inc.codigoRegistro}</td>
-                  <td className="px-4 py-3 text-gray-500 text-xs">{inc.especialidad ?? '—'}</td>
-                  <td className="px-4 py-3">
-                    {inc.concurso
-                      ? <span className="badge-info text-xs">{inc.concurso.tipo.toUpperCase()}</span>
-                      : <span className="text-gray-300 text-xs">—</span>
-                    }
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO_INCIDENCIA[inc.estado]}`}>
-                      {LABEL_ESTADO_INCIDENCIA[inc.estado]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {inc.estado === 'pendiente' && inc.codigoCargo && (
-                      <button
-                        className="btn-outline text-xs whitespace-nowrap"
-                        onClick={() => { setCodigoCargoBaja(inc.codigoCargo ?? ''); setModalOrigen(true) }}
-                      >
-                        Gestión de cargo
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {filas.map((fila) => {
+                const disp = documentosDisponibles(fila)
+                return (
+                  <tr key={fila.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
+                      {new Date(fila.createdAt).toLocaleDateString('es-AR')}
+                    </td>
+                    <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{LABEL_TIPO_GESTION[fila.tipo]}</td>
+                    <td className="px-4 py-3 text-gray-600 text-xs max-w-xs truncate" title={fila.documentoOrigen ?? ''}>
+                      {fila.documentoOrigen ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs font-medium text-gray-800">
+                      {fila.codigoCargo ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600 max-w-xs truncate" title={fila.puesto ?? ''}>
+                      {fila.puesto ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">
+                      <span className="font-mono text-xs">{fila.efector.sigla}</span>
+                      {fila.efector.nombre && (
+                        <span className="ml-1 text-gray-400 text-xs">({fila.efector.nombre})</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600 text-xs">{fila.carrera?.litCodReg ?? '—'}</td>
+                    <td className="px-4 py-3 text-gray-500 text-xs">{fila.especialidad ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      {fila.concurso
+                        ? <span className="badge-info text-xs">{fila.concurso.id.slice(0, 8)}</span>
+                        : <span className="text-gray-300 text-xs">—</span>
+                      }
+                    </td>
+                    <td className="px-4 py-3 text-gray-700 text-xs whitespace-nowrap">{LABEL_ESTADO_GESTION[fila.estado]}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-2">
+                        {fila.tipo === 'ampliacion' ? (
+                          <button
+                            className="btn-outline text-xs whitespace-nowrap"
+                            disabled={!disp.solicitud || descargando === `${fila.id}:solicitud`}
+                            title={disp.solicitud ? undefined : 'La solicitud no tiene expediente'}
+                            onClick={() => descargar(fila, 'solicitud')}
+                          >
+                            Solicitud
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              className="btn-outline text-xs whitespace-nowrap"
+                              disabled={!disp.gestion || descargando === `${fila.id}:validacion`}
+                              onClick={() => descargar(fila, 'validacion')}
+                            >
+                              Gestión
+                            </button>
+                            <button
+                              className="btn-outline text-xs whitespace-nowrap"
+                              disabled={!disp.autorizacion || descargando === `${fila.id}:autorizacion`}
+                              title={disp.autorizacion ? undefined : 'Todavía no tiene autorización'}
+                              onClick={() => descargar(fila, 'autorizacion')}
+                            >
+                              Autorización
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}
-
         {data && (
-          <p className="px-4 py-2 text-xs text-gray-400 border-t">{data.total.toLocaleString('es-AR')} {data.total === 1 ? 'baja' : 'bajas'}</p>
+          <p className="px-4 py-2 text-xs text-gray-400 border-t">{data.total.toLocaleString('es-AR')} {data.total === 1 ? 'documento' : 'documentos'}</p>
         )}
-
         {data && data.pages > 1 && (
           <div className="flex items-center gap-3 text-sm px-4 py-3 border-t">
             <button disabled={page === 1} onClick={() => setPage((p) => p - 1)}

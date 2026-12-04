@@ -21,6 +21,12 @@ import {
   BorderStyle,
 } from 'docx'
 import type { ConcursoCph, ConcursoCeetps } from '@srrhh/types'
+import {
+  dimDocAConcursoCph,
+  dimDocAConcursoCeetps,
+  type GestionDocumentosDto,
+  type GestionRef,
+} from '@/modules/cargos/lib/gestionesConcurso'
 
 // ─── Paleta ─────────────────────────────────────────────────────────────────
 // Sacada por muestreo de píxeles de las capturas reales embebidas en
@@ -568,6 +574,16 @@ export function exportCeetpsPdf(data: ConcursoCeetps, tipo: 'validacion' | 'auto
     tipo,
     nombreArchivo('ceetps', tipo, v(data.concurso?.persona?.cuil ?? data.id), 'pdf'),
   )
+}
+
+/** Descarga el documento de gestión o autorización de una gestión de concurso a partir de sus datos dim. */
+export function exportGestionDocumento(
+  dto: GestionDocumentosDto,
+  tipo: 'validacion' | 'autorizacion',
+  g: GestionRef,
+): void {
+  if (dto.concursoTipo === 'ceetps') exportCeetpsPdf(dimDocAConcursoCeetps(dto, g), tipo)
+  else exportCphPdf(dimDocAConcursoCph(dto, g), tipo)
 }
 
 // ─── PDF: Acta de sorteo de jurado ──────────────────────────────────────────

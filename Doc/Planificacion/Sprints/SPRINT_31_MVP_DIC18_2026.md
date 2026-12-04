@@ -29,6 +29,17 @@
 
 `jorge` local = `ba5a17b` (sin push; `origin/jorge` = `origin/main` = `50e7c0e`). Base: Neon laboratorio `ep-crimson-band`, 74/74 migraciones aplicadas.
 
+### Documentos de inicio de concursos (rama `feat/documentos-inicio-concursos`, sin push)
+La pestaña "Cobertura de vacantes" pasa a llamarse **"Documentos de inicio de concursos"** (misma ruta `/cargos/alta-por-baja`, mismo permiso `tab:cobertura-vacantes`). Ya no lista las bajas pendientes de SIAL: lista lo que se gestiona desde el sistema (tabla nueva `dim_gestiones_concurso`).
+- **Columnas:** Fecha, Tipo, Documento de origen, Código de cargo, Puesto, Efector, Carrera, Especialidad, Concurso, Estado y Descargar. Filtros por efector, carrera y estado.
+- **Cuatro tipos y su documento de origen:** Alta por baja = el EE de baja. Retención de cargo = el documento respaldatorio (el código del cargo es el `R-`). Cobertura de dotación = `dim_puestos.doc_respald_alta` del puesto. Ampliación = el expediente de la solicitud de alta de cargo.
+- **Cuándo se registra:** alta por baja, retención y cobertura se registran en la misma transacción que el concurso. La ampliación se registra cuando el director autoriza la acción de alta de cargo (alta nueva siempre; Pasar POU a POF y Modificar POU solo si el cargo queda vacante). Si el cargo está ocupado no hay concurso: la persona pasa al cargo nuevo y no se registra gestión.
+- **Descargas:** ampliación = PDF de la solicitud (lo arma la API). Resto = "Gestión" y "Autorización", armados en el navegador con `exportConcursoDocs.ts` desde datos dim (`GET /api/v1/dim-gestiones-concurso/:id/documentos`). "Autorización" queda deshabilitado hasta que existe la fecha de autorización.
+- **Tabla vacía hoy:** la migración no hace backfill. Se llena con las gestiones nuevas.
+- **Migración `20261222000000_dim_gestiones_concurso`: escrita, SIN aplicar.** Se aplica con el OK de Jorge.
+- **Pregunta abierta para Jorge:** tras confirmar una gestión el sistema sigue yendo a `/cargos/concurso`. Se mantuvo el comportamiento actual. ¿Queremos que vuelva a esta tabla?
+- **Fase 2:** migrar "Baja de cargo" a `dim_*` y recién ahí borrar el módulo bajas legacy y el modo legacy de `NuevaBajaPage`. No se tocaron.
+- **Vacantes de cobertura sin documento de alta:** de 2.290 vacantes (`dim_cargos` Vigente, sub-estado Vacante) solo 261 (11,4 %) llegan a un `doc_respald_alta` (9 por actividad, 261 por `dim_mapeo_cargo.id_sial_rol`, 5 por `dim_concurso.id_sial_rol_baja`, unión = 261). Las otras 2.029 generan la gestión con documento de origen vacío.
 ### Hecho el 3/12
 
 | Tema                              | Qué quedó                                                                                                                                                                                                                                           | Dónde                                                                |
@@ -618,6 +629,13 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 ## Para Agustín
 
 > Rama `jorge` a partir de `e9086e6`. Leer esto antes de mergear o de tocar los archivos de abajo.
+### Documentos de inicio de concursos (rama `feat/documentos-inicio-concursos`)
+Detalle de producto en "Estado al 3/12 (tarde)". Archivos web:
+- **Creados:** `apps/web/src/modules/cargos/lib/gestionesConcurso.ts` y `gestionesConcurso.test.ts` (tipos, etiquetas, adaptador dim → `getCasoCph`/`getCasoCeetps`, disponibilidad de descargas) y `apps/web/src/modules/cargos/hooks/useGestionesConcurso.ts`.
+- **Tocados:** `pages/AltaPorBajaPage.tsx` (reescrita), `components/CargosLayout.tsx` (nombre de la pestaña), `pages/NuevaBajaPage.tsx` (se quitó la precarga `?codigoCargo=`), `apps/web/src/shared/lib/exportConcursoDocs.ts` (se agregó `exportGestionDocumento`; `getCasoCph` y `getCasoCeetps` no cambian).
+- **Borrados:** `hooks/useBajas.ts` y `hooks/useBandejaConcursos.ts` (sin importadores). `useDimIncidencias.ts` conserva sus exports.
+- **Migración sin aplicar:** `20261222000000_dim_gestiones_concurso`. Hay que aplicarla antes de desplegar este código.
+- **Cambia para el usuario:** la pestaña muestra gestiones y no bajas SIAL; se pierde el botón "Gestión de cargo" por fila y la precarga del cargo en el wizard.
 
 ### D2: operaciones sobre cargos existentes (rama `d2-operaciones-cargo`, 2026-12-03)
 
