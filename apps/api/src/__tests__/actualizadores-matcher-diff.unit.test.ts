@@ -181,3 +181,10 @@ describe('resolverFilas: último recurso por código de cargo', () => {
     expect(r[0]).toMatchObject({ estado: 'existente', concursoId: 'k4' })
   })
 })
+
+describe('TIPIFICADOR 1 que es solo etiqueta ("CARGO POU")', () => {
+  it('en un concurso existente no cambia el motivo', () => {
+    const cambios = calcularCambios(fila({ motivoOrigen: 'ampliacion', motivoInferido: true }), conc({ motivoOrigen: 'baja' }))
+    expect(cambios.find((c) => c.campo === 'motivo_origen')).toBeUndefined()
+  })
+})

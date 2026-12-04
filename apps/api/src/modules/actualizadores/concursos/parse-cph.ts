@@ -16,10 +16,18 @@ export const MAPEO_ORIGEN_CPH: Array<{ patron: RegExp; motivo: MotivoOrigen }> =
   { patron: /^ampliacion\s*\d{4}$/, motivo: 'ampliacion' },
   { patron: /^obras?\s*\d{4}$/, motivo: 'ampliacion' },
   { patron: /^cobertura dotacion\s*\d{4}$/, motivo: 'ampliacion' },
-  { patron: /^cargo pou$/, motivo: 'retencion' },
-  { patron: /^art\.?\s*48\s*\d{4}$/, motivo: 'retencion' },
-  { patron: /^bajada odoo$/, motivo: 'retencion' },
 ]
+
+/**
+ * Valores del TIPIFICADOR 1 que son solo etiquetas (decisión de Jorge, 2026-12-04): no definen el motivo.
+ * El motivo sale de lo que declara el concurso: con baja declarada => baja; sin baja => ampliación.
+ * En un concurso existente no se cambia el motivo (motivoInferido).
+ */
+const ORIGENES_SOLO_ETIQUETA = [/^cargo pou$/, /^art\.?\s*48\s*\d{4}$/, /^bajada odoo$/]
+export function esOrigenSoloEtiqueta(valor: unknown): boolean {
+  const k = normClave(valor)
+  return k !== null && ORIGENES_SOLO_ETIQUETA.some((r) => r.test(k))
+}
 
 export function motivoOrigenCph(valor: unknown): MotivoOrigen | null {
   const k = normClave(valor)
@@ -106,7 +114,9 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
     if (!sigla && !eeConcurso && !eeBaja) return
     if (estado === null && !eeConcurso) return
     const origenCrudo = normTexto(celda(f, c.origen))
-    const motivoOrigen = motivoOrigenCph(origenCrudo)
+    const soloEtiqueta = esOrigenSoloEtiqueta(origenCrudo)
+    const declaraBaja = /\d{3,}/.test(eeBaja ?? '') || !!normTexto(celda(f, c.cargoBaja))
+    const motivoOrigen = soloEtiqueta ? (declaraBaja ? 'baja' : 'ampliacion') : motivoOrigenCph(origenCrudo)
     const subEstado = normClave(celda(f, c.subEstado))
     filas.push({
       origen: 'cph',
@@ -116,6 +126,7 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
       motivoOrigen,
       origenCrudo,
       origenDesconocido: motivoOrigen === null,
+      motivoInferido: soloEtiqueta,
       eeBaja,
       idSialRolBaja: normTexto(celda(f, c.cargoBaja)),
       eeConcurso,

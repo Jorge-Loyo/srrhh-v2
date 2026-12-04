@@ -43,6 +43,7 @@ export function calcularCambios(
   for (const { campo, fila: kf, existente: ke } of campos) {
     const nuevo = fila[kf]
     if (vacio(nuevo)) continue
+    if (campo === 'motivo_origen' && fila.motivoInferido) continue
     const anterior = existente[ke]
     if (campo === 'etapa' && typeof anterior === 'number' && typeof nuevo === 'number' && nuevo <= anterior) continue
     if (sonIguales(campo, anterior, nuevo)) continue

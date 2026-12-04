@@ -15,6 +15,8 @@ export interface FilaConcursoNormalizada {
   motivoOrigen: MotivoOrigen | null
   origenCrudo: string | null
   origenDesconocido: boolean
+  /** El motivo se dedujo (el TIPIFICADOR 1 era solo una etiqueta): no cambia el motivo de un concurso existente. */
+  motivoInferido?: boolean
   eeBaja: string | null
   idSialRolBaja: string | null
   eeConcurso: string | null

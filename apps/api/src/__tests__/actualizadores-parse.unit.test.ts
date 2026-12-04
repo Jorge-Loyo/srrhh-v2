@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createRequire } from 'node:module'
-import { parsearCph, motivoOrigenCph, etapaCph } from '../modules/actualizadores/concursos/parse-cph.js'
+import { parsearCph, motivoOrigenCph, etapaCph, esOrigenSoloEtiqueta } from '../modules/actualizadores/concursos/parse-cph.js'
 import { parsearCeetps, estadoCeetps } from '../modules/actualizadores/concursos/parse-ceetps.js'
 
 const require = createRequire(import.meta.url)
@@ -73,9 +73,12 @@ describe('parsearCph', () => {
     expect(motivoOrigenCph('Ampliacion 2024')).toBe('ampliacion')
     expect(motivoOrigenCph('Obras 2023')).toBe('ampliacion')
     expect(motivoOrigenCph('Cobertura Dotacion 2025')).toBe('ampliacion')
-    expect(motivoOrigenCph('CARGO POU')).toBe('retencion')
-    expect(motivoOrigenCph('Art. 48 2024')).toBe('retencion')
-    expect(motivoOrigenCph('Bajada Odoo')).toBe('retencion')
+    // Solo etiquetas (decisión 2026-12-04): el motivo sale de lo que declara el concurso, no de este valor.
+    expect(motivoOrigenCph('CARGO POU')).toBeNull()
+    expect(esOrigenSoloEtiqueta('CARGO POU')).toBe(true)
+    expect(esOrigenSoloEtiqueta('Art. 48 2024')).toBe(true)
+    expect(esOrigenSoloEtiqueta('Bajada Odoo')).toBe(true)
+    expect(esOrigenSoloEtiqueta('Bajas 2025')).toBe(false)
     expect(motivoOrigenCph('???')).toBeNull()
   })
 
