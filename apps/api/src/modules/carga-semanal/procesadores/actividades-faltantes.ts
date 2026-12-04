@@ -25,8 +25,6 @@ export interface ActividadAAbrir {
   origenCodigo: 'ultima_actividad' | 'mapeo' | 'sin_codigo'
   /** Sin cÃ³digo y gestionable: queda vacÃ­o y se genera una incidencia. */
   conIncidencia: boolean
-  /** Qué justifica abrirla: documento de respaldo del puesto y/o concurso abierto cargado desde los Excel. */
-  justificacion: Justificacion
 }
 
 export interface Justificacion {
@@ -36,8 +34,6 @@ export interface Justificacion {
   concurso: string | null
 }
 
-/** Puesto que no se abrió por no tener justificación (ni documento ni concurso abierto). */
-export interface PuestoSinJustificar { idSialRol: string; categoria: CategoriaSinAbierta }
 
 type Db = Pick<typeof prisma, '$queryRaw' | 'dimActividadHechos' | 'dimIncidencia'>
 
@@ -99,7 +95,6 @@ export async function justificarPuestos(puestos: PuestoEnPadron[], db: Db = pris
 export async function planificarActividadesFaltantes(
   puestos: PuestoEnPadron[],
   db: Db = prisma,
-  sinJustificar: PuestoSinJustificar[] = [],
 ): Promise<ActividadAAbrir[]> {
   const porId = new Map(puestos.filter((p) => p.idSialRol).map((p) => [p.idSialRol, p]))
   const ids = [...porId.keys()]
@@ -113,19 +108,7 @@ export async function planificarActividadesFaltantes(
   }
   const sinAbierta = ids.filter((id) => !abiertas.has(id))
   if (!sinAbierta.length) return []
-  const categorias = await clasificarSinAbierta(sinAbierta, db)
-  const candidatos = sinAbierta.filter((id) => categorias.get(id) !== 'historial_cerrado')
-  if (!candidatos.length) return []
-  // Solo se abre con justificación: documento de respaldo O concurso abierto. Sin ninguna, no se inventa.
-  const justif = await justificarPuestos(candidatos.map((id) => porId.get(id)!), db)
-  const faltantes = candidatos.filter((id) => {
-    const j = justif.get(id)
-    const ok = !!j && (!!j.documento || !!j.concurso)
-    if (!ok) sinJustificar.push({ idSialRol: id, categoria: categorias.get(id)! })
-    return ok
-  })
-  if (!faltantes.length) return []
-
+  const faltantes = sinAbierta
   const ultimoCodigo = new Map<string, string>()
   for (let i = 0; i < faltantes.length; i += LOTE) {
     const r = await db.dimActividadHechos.findMany({
@@ -159,7 +142,6 @@ export async function planificarActividadesFaltantes(
       situacionRevista: p.situacionRevista,
       codigoCargo,
       origenCodigo: ultimo ? 'ultima_actividad' : map ? 'mapeo' : 'sin_codigo',
-      justificacion: justif.get(id)!,
       conIncidencia: codigoCargo === null && !!p.efector && !!clasif.get(id),
     }
   })
