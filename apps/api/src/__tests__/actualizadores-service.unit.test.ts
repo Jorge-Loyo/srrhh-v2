@@ -30,6 +30,7 @@ vi.mock('../shared/prisma.js', () => ({
   prisma: {
     dimActualizadorSesion, dimActualizadorArchivo, dimActualizadorItem, dimConcurso, dimConcursoCph, dimConcursoCeetps,
     dimEfectores, dimTiposCargos, dimEspecialidades, dimPuestos, dimMapeoCargo, dimActividadHechos, $transaction,
+    $executeRaw: vi.fn(async () => 0),
   },
 }))
 

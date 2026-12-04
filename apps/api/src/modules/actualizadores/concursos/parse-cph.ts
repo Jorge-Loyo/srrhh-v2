@@ -118,6 +118,8 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
     const declaraBaja = /\d{3,}/.test(eeBaja ?? '') || !!normTexto(celda(f, c.cargoBaja))
     const motivoOrigen = soloEtiqueta ? (declaraBaja ? 'baja' : 'ampliacion') : motivoOrigenCph(origenCrudo)
     const subEstado = normClave(celda(f, c.subEstado))
+    // q-desierto: el concurso vuelve a no iniciado en la etapa 1 (decisión de Jorge), aunque el ESTADO diga suspendido.
+    const estadoFinal = subEstado === 'q-desierto' ? 'no_iniciado' : estado
     filas.push({
       origen: 'cph',
       hoja: HOJA_CPH,
@@ -132,7 +134,7 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
       eeConcurso,
       eeBajaCompleto: eeBaja ? normTexto(celda(f, c.eeBaja)) : null,
       eeConcursoCompleto: eeConcurso ? normTexto(celda(f, c.eeConcurso)) : null,
-      estado,
+      estado: estadoFinal,
       sinEstado: estado === null,
       noProspera: false,
       subEstado,

@@ -437,7 +437,19 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
       { timeout: TIMEOUT_TX_MS, maxWait: 10_000 },
     )
   }
+  // Fase 4: un concurso suspendido (p-suspendido) es un concurso cancelado: su cargo vacante pasa a No vigente.
+  // Un cargo con una persona activa no se toca. Idempotente.
+  if (origen === 'cph') await cargosDeSuspendidosANoVigente()
   return { altas: nuevos.length, modificados: modificados.length, etiquetas: etiquetasAsignadas }
+}
+
+async function cargosDeSuspendidosANoVigente(): Promise<void> {
+  await prisma.$executeRaw(Prisma.sql`
+    UPDATE dim_cargos c SET estado = 'No vigente', sub_estado = NULL
+    FROM dim_concurso k JOIN dim_concurso_cph p ON p.concurso_id = k.id
+    WHERE k.codigo_cargo = c.codigo_cargo AND k.estado = 'suspendido' AND p.sub_estado = 'p-suspendido'
+      AND c.estado IN ('Vigente', 'En validación') AND c.sub_estado = 'Vacante'
+      AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos a WHERE a.codigo_cargo = c.codigo_cargo AND a.fecha_hasta IS NULL)`)
 }
 
 /** Guarda ee_baja / ee_concurso con el texto completo del Excel cuando es el mismo expediente que el guardado. */

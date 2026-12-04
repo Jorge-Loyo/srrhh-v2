@@ -151,3 +151,9 @@ describe('parsearCeetps', () => {
     expect(() => parsearCeetps(libro({ 'ENFERMERIA 2.0': [grupos, H_CEETPS] }))).toThrow(/TECNICOS 2\.0/)
   })
 })
+
+describe('q-desierto', () => {
+  it('etapaCph de q-desierto es 1', () => {
+    expect(etapaCph('q-desierto', null)).toBe(1)
+  })
+})
