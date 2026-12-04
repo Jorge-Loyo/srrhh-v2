@@ -885,53 +885,26 @@ export function ConcursosListaTab({
                             })()}
                           </td>
                           <td className="px-4 py-3 text-xs">
-                            {(() => {
-                              const r = respaldatoria(c)
-                              if (columnaRespaldatoria === 'concurso') {
-                                return (
-                                  <div className="flex flex-col gap-0.5">
-                                    <span className="font-mono text-gray-800">
-                                      {c.eeConcurso ?? '—'}
-                                    </span>
-                                    <div className="flex items-center gap-1">
-                                      <span className="font-mono text-gray-400 text-[10px]">
-                                        {r.expediente ?? (r.tipo === 'Cobertura' ? 'Sin doc.' : '—')}
-                                      </span>
-                                      <span
-                                        className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${r.badgeClass}`}
-                                      >
-                                        {r.tipo}
-                                      </span>
-                                    </div>
-                                  </div>
-                                )
-                              }
-                              return (
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-gray-500">
-                                    {r.expediente ?? (r.tipo === 'Cobertura' ? 'Sin doc.' : '—')}
-                                  </span>
-                                  <span
-                                    className={`inline-flex items-center rounded px-2 py-0.5 font-medium ${r.badgeClass}`}
-                                  >
-                                    {r.tipo}
-                                  </span>
-                                </div>
-                              )
-                            })()}
+                            {/* Solo el documento, tal como está registrado. En la vista de concursos: el EE de concurso. */}
+                            <span className="font-mono text-gray-700 whitespace-nowrap">
+                              {columnaRespaldatoria === 'concurso'
+                                ? (c.eeConcurso?.trim() || '')
+                                : (respaldatoria(c).expediente ?? '')}
+                            </span>
                           </td>
                           <td className="px-4 py-3 text-gray-600 text-xs">
-                            {c.puestoSolicitado ?? c.concurso?.cargo?.literalPuesto ?? '—'}
+                            {capitalizar(c.puestoSolicitado ?? c.concurso?.cargo?.literalPuesto) || '—'}
                           </td>
                           <td className="px-4 py-3 text-gray-600 text-xs">
-                            {c.especialidadSolicitada ??
-                              c.concurso?.cargo?.especialidadLegacy ??
-                              c.concurso?.cargo?.especialidad ??
-                              '—'}
+                            {capitalizar(
+                              c.especialidadSolicitada ??
+                                c.concurso?.cargo?.especialidadLegacy ??
+                                c.concurso?.cargo?.especialidad,
+                            ) || '—'}
                           </td>
                           <td className="px-4 py-3 text-gray-600">{c.hospital?.sigla ?? '—'}</td>
                           <td className="px-4 py-3 text-gray-600 text-xs">
-                            {c.concurso?.cargo?.descripcionRepa ?? c.concurso?.cargo?.codigoRepa ?? '—'}
+                            {capitalizar(c.concurso?.cargo?.descripcionRepa ?? c.concurso?.cargo?.codigoRepa) || '—'}
                           </td>
                           <td className="px-4 py-3">
                             <EtapaStepper
@@ -939,7 +912,7 @@ export function ConcursosListaTab({
                               etapa={(c as ConcursoCph & { etapa?: number }).etapa}
                             />
                           </td>
-                          <td className="px-4 py-3 text-gray-600">{subEstadoLabel(c.subEstado)}</td>
+                          <td className="px-4 py-3 text-gray-600">{capitalizar(subEstadoLabel(c.subEstado))}</td>
                           <td className="px-4 py-3">
                             <EtiquetasControl
                               entidad={esCeetps ? 'concurso_ceetps' : 'concurso_cph'}
