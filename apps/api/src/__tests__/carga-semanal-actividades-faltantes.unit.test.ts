@@ -55,21 +55,23 @@ describe('actividades faltantes de puestos presentes en el padrón', () => {
     await abrirActividadesFaltantes(plan, d('2026-12-01'), db)
     expect(creadas).toEqual([expect.objectContaining({ idSialRol: 'R1', codigoCargo: 'CPH-X-00001', fechaHasta: null })])
   })
-  it('un puesto con historial cerrado con fecha real también queda con una abierta', async () => {
+  it('no reabre un puesto con historial cerrado con fecha real', async () => {
     mapeo.clear()
     const { db } = fakeDb([{ id: 1, idSialRol: 'R6', codigoCargo: 'A-1', fechaDesde: d('2025-01-01'), fechaHasta: d('2026-03-01') }])
-    expect(await planificarActividadesFaltantes([puesto('R6')], db)).toEqual([expect.objectContaining({ idSialRol: 'R6', codigoCargo: 'A-1' })])
+    expect(await planificarActividadesFaltantes([puesto('R6')], db)).toEqual([])
   })
-  it('un puesto sin documento ni concurso abierto también se abre', async () => {
+  it('sin documento ni concurso abierto no se abre y queda informado', async () => {
     mapeo.clear(); conDoc()
     const { db } = fakeDb([])
-    expect(await planificarActividadesFaltantes([puesto('R7')], db)).toEqual([expect.objectContaining({ idSialRol: 'R7', codigoCargo: null })])
+    const sin: { idSialRol: string }[] = []
+    expect(await planificarActividadesFaltantes([puesto('R7')], db, sin as never)).toEqual([])
+    expect(sin).toEqual([expect.objectContaining({ idSialRol: 'R7' })])
   })
   it('no duplica el puesto que ya tiene actividad abierta', async () => {
     mapeo.clear()
     const { db, creadas } = fakeDb([{ id: 1, idSialRol: 'R2', codigoCargo: 'A-1', fechaDesde: d('2026-01-01'), fechaHasta: null }])
     expect(await planificarActividadesFaltantes([puesto('R2')], db)).toEqual([])
-    await abrirActividadesFaltantes([{ idSialRol: 'R2', cuil: null, situacionRevista: null, codigoCargo: 'A-1', origenCodigo: 'ultima_actividad', conIncidencia: false }], d('2026-12-01'), db)
+    await abrirActividadesFaltantes([{ idSialRol: 'R2', cuil: null, situacionRevista: null, codigoCargo: 'A-1', origenCodigo: 'ultima_actividad', conIncidencia: false, justificacion: { documento: 'x', documentoColumna: 'doc_respald_alta', concurso: null } }], d('2026-12-01'), db)
     expect(creadas).toEqual([])
   })
   it('sin actividad previa usa el mapeo; un número de carrera no vale como código', async () => {
