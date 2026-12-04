@@ -7,6 +7,7 @@ import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
+import { abrirActividadesFaltantes, crearIncidenciasFaltantes, planificarActividadesFaltantes, type PuestoEnPadron, type PuestoSinJustificar } from './actividades-faltantes.js'
 import { codigosMapeoPorRol, normalizarRevistaParaCarga } from './mapeo-msgc.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
 
@@ -572,36 +573,8 @@ export async function aplicarCambiosCargosSalud(
     })
   }
 
-  // Puestos eliminados sin actividad previa: abrir y cerrar en el mismo momento
-  // (registra que existieron en el padrón aunque nunca se procesó su apertura)
-  const idsEliminadosSinActividad = eliminadosPuestos.filter((id) => {
-    if (delResol[id] === 'mantener') return false
-    // solo los que siguen sin actividad tras el updateMany anterior
-    return true
-  })
-  if (idsEliminadosSinActividad.length > 0) {
-    const conActividad = await prisma.dimActividadHechos.findMany({
-      where: { idSialRol: { in: idsEliminadosSinActividad } },
-      select: { idSialRol: true },
-    })
-    const conActividadSet = new Set(conActividad.map((r) => r.idSialRol))
-    const sinActividad = idsEliminadosSinActividad.filter((id) => !conActividadSet.has(id))
-    if (sinActividad.length > 0) {
-      console.log(`[cargos-salud] registrando ${sinActividad.length} puestos eliminados sin actividad previa...`)
-      const registros = sinActividad.map((id) => ({
-        idSialRol:        id,
-        cuil:             null as string | null,
-        situacionRevista: null as string | null,
-        codigoCargo:      null as string | null,
-        fechaDesde:       fechaCorte,
-        fechaHasta:       fechaCorte,
-      }))
-      for (let i = 0; i < registros.length; i += LOTE) {
-        await prisma.dimActividadHechos.createMany({ data: registros.slice(i, i + LOTE) })
-      }
-    }
-  }
-
+  // Un puesto eliminado sin actividad previa no genera actividad: abrirla y cerrarla el mismo día
+  // no aporta historial y, si el puesto vuelve al padrón, lo dejaba sin actividad abierta.
   // M2/M3: el código del mapeo MSGC manda cuando el id_sial_rol figura en él.
   const codigoMapeo = await codigosMapeoPorRol(nuevosPuestos)
   // Códigos del mapeo ya ocupados en dim_cargos: se resuelven antes de armar actividades y cargos.
@@ -661,6 +634,26 @@ export async function aplicarCambiosCargosSalud(
     }
   }
 
+  // Puestos que están en este padrón y siguen sin actividad abierta (reaparecidos o con actividad cerrada)
+  // y están justificados (documento de respaldo o concurso abierto), se abre una con el código de su
+  // última actividad, del mapeo MSGC o vacío. Solo sin actividad previa o con cerradas el mismo día.
+  {
+    const puestosPadron: PuestoEnPadron[] = filas.map((f) => ({
+      idSialRol: f.idSialRol, cuil: f.cuil || null, situacionRevista: f.sitRev, codigoRegistro: f.codReg,
+      literalPuesto: f.litPuesto, especialidad: f.especialidad, efector: f.sigla,
+    }))
+    const sinJustificar: PuestoSinJustificar[] = []
+    const plan = await planificarActividadesFaltantes(puestosPadron, prisma, sinJustificar)
+    if (sinJustificar.length > 0) {
+      // Observación: no se abre actividad sin documento de respaldo ni concurso abierto.
+      console.warn(`[cargos-salud] ${sinJustificar.length} puestos sin actividad abierta y sin documento ni concurso abierto; no se abre actividad: ${sinJustificar.slice(0, 50).map((x) => x.idSialRol).join(', ')}${sinJustificar.length > 50 ? ' …' : ''}`)
+    }
+    if (plan.length > 0) {
+      const abiertas = await abrirActividadesFaltantes(plan, fechaCorte)
+      const incidencias = await crearIncidenciasFaltantes(plan, new Map(puestosPadron.map((p) => [p.idSialRol, p])), sesionId)
+      console.log(`[cargos-salud] actividades abiertas para puestos sin actividad: ${abiertas} (incidencias ${incidencias})`)
+    }
+  }
   // 8.1 — Puestos nuevos: gestionables → dim_incidencias, no gestionables → dim_cargos
   if (nuevosPuestos.length > 0) {
 
