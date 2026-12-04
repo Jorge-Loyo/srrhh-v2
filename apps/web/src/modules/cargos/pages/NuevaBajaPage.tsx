@@ -1,12 +1,10 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, Link, useParams, useSearchParams } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, Link, useSearchParams } from 'react-router-dom'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
-import { escalafonLabel } from '@/shared/lib/escalafonLabel'
 import { hospitalLabel } from '@/shared/lib/hospitalLabel'
-import type { Baja, Cargo, CargoDetail, CodigoRegistro, Hospital, PaginatedResponse } from '@srrhh/types'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
-import { buscarCargosDim, crearAltaPorBajaDim, type CargoDim } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
+import { buscarCargosDim, crearAltaPorBajaDim, guardarBorradorDim, type CargoDim } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 import {
   OPCIONES_ORIGEN, OPCIONES_MOTIVO_BAJA,
   CEETPS_CODIGOS, origenToMotivoConcurso,
@@ -16,13 +14,10 @@ import { useCadenaRetencion } from '@/modules/retenciones/hooks/useCadenaRetenci
 import { CadenaRetencionTree } from '@/modules/retenciones/components/CadenaRetencionTree'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import { ComboBuscable } from '@/shared/components/selectores/ComboBuscable'
-import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 
 type Paso = 1 | 2 | 3
 
-// B-17: el flujo con concurso (Alta por Baja / Cobertura Dotación) busca en dim_cargos. Las bajas sin
-// concurso y la edición de borradores siguen con el buscador legacy (deuda: destino de la tabla `bajas`).
-// Retención de Cargo (B-16) también va por dim: crea el remplazante R- y el concurso sobre él. El modal y el formulario trabajan sobre esta vista común.
+// B-17: el flujo Alta por Baja / Retención / Cobertura Dotación busca en dim_cargos.
 interface FilaCargo {
   key: string
   codigo: string
@@ -34,25 +29,7 @@ interface FilaCargo {
   personaDeBaja: boolean
   enValidacion: boolean
   subEstado: 'ocupado' | 'concurso' | 'vacante'
-  legacy?: Cargo
-  dim?: CargoDim
-}
-
-function filaLegacy(c: Cargo): FilaCargo {
-  const sub = c.subEstado ?? (c.ocupado ? 'ocupado' : 'vacante')
-  return {
-    key: c.id,
-    codigo: c.codigo ?? '',
-    idSial: c.idSial ?? null,
-    sigla: c.hospital?.sigla ?? '',
-    puesto: c.literalPuesto ?? '',
-    especialidad: c.especialidadPuesto?.nombre ?? c.especialidadLegacy ?? c.especialidad ?? '',
-    persona: c.personaOcupante?.apellidoNombre ?? '',
-    personaDeBaja: false,
-    enValidacion: c.estado === 'validacion_vacante',
-    subEstado: sub === 'ocupado' ? 'ocupado' : sub === 'concurso' ? 'concurso' : 'vacante',
-    legacy: c,
-  }
+  dim: CargoDim
 }
 
 function filaDim(c: CargoDim): FilaCargo {
@@ -74,14 +51,10 @@ function filaDim(c: CargoDim): FilaCargo {
 
 function ModalBuscarCargo({
   origen,
-  modoDim,
-  onSeleccionar,
   onSeleccionarDim,
   onCerrar,
 }: {
   origen: string
-  modoDim: boolean
-  onSeleccionar: (c: Cargo) => void
   onSeleccionarDim: (c: CargoDim) => void
   onCerrar: () => void
 }) {
@@ -98,7 +71,6 @@ function ModalBuscarCargo({
 
   const [hospitalId, setHospitalId] = useState('')
   const [codigoRegistroId, setCodigoRegistroId] = useState('')
-  const [estadoFiltro, setEstadoFiltro] = useState('')
   const [situacionRevista, setSituacionRevista] = useState(esRetencion ? 'retencion de cargo' : '')
   const [busqueda, setBusqueda] = useState('')
   const [personaBusq, setPersonaBusq] = useState('')
@@ -108,26 +80,11 @@ function ModalBuscarCargo({
   // Cobertura Dotación: la carrera se elige entre los códigos válidos para
   // estos concursos (37 y 23). Default = 37.
   const [codigoCobertura, setCodigoCobertura] = useState('37')
-  // Catálogos: en modo dim salen de dim_efectores / dim_carreras (id = sigla / código de registro);
-  // en modo legacy, de los catálogos de siempre (solo se piden en ese modo).
-  const { data: hospitalesLegacy } = useQuery({
-    queryKey: ['hospitales'],
-    enabled: !modoDim,
-    queryFn: async () => (await apiClient.get<{ data: Hospital[] }>('/api/v1/hospitales')).data.data,
-  })
-  const { data: codigosLegacy } = useQuery({
-    queryKey: ['codigos-registro'],
-    enabled: !modoDim,
-    queryFn: async () => (await apiClient.get<{ data: CodigoRegistro[] }>('/api/v1/codigos-registro')).data.data,
-  })
+  // Catálogos dim
   const { data: efectoresDim } = useDimEfectores()
   const { data: carrerasDim } = useDimCarreras()
-  const hospitales: { id: string; sigla: string; nombre: string }[] | undefined = modoDim
-    ? efectoresDim?.map((e) => ({ id: e.sigla, sigla: e.sigla, nombre: e.nombre ?? e.sigla }))
-    : hospitalesLegacy?.map((h) => ({ id: h.id, sigla: h.sigla, nombre: h.nombre }))
-  const codigosRegistro: { id: string; codigo: string; literal: string }[] | undefined = modoDim
-    ? carrerasDim?.map((c) => ({ id: c.codigoRegistro, codigo: c.codigoRegistro, literal: c.litCodReg ?? '' }))
-    : codigosLegacy?.map((c) => ({ id: c.id, codigo: c.codigo, literal: c.literal }))
+  const hospitales: { id: string; sigla: string; nombre: string }[] | undefined = efectoresDim?.map((e) => ({ id: e.sigla, sigla: e.sigla, nombre: e.nombre ?? e.sigla }))
+  const codigosRegistro: { id: string; codigo: string; literal: string }[] | undefined = carrerasDim?.map((c) => ({ id: c.codigoRegistro, codigo: c.codigoRegistro, literal: c.litCodReg ?? '' }))
 
   // Códigos de registro válidos para Cobertura Dotación (37 y 23). El operador
   // elige cuál; el buscador trae vacantes del código seleccionado.
@@ -162,72 +119,14 @@ function ModalBuscarCargo({
   }
 
   const activoCobertura = !!(codigoRegCoberturaSel && (hospitalId || puestoCob || especialidadCob))
-  const activoDefault = !!(hospitalId || codigoRegistroId || estadoFiltro || situacionRevista || busqueda.length >= 2 || personaBusq.length >= 2)
+  const activoDefault = !!(hospitalId || codigoRegistroId || busqueda.length >= 2 || personaBusq.length >= 2)
   const activo = esCobertura ? activoCobertura : activoDefault
 
   const { data, isLoading, isError } = useQuery({
     queryKey: esCobertura
       ? ['cargo-modal-baja-cobertura', hospitalId, codigoRegCoberturaSel?.id, puestoCob, especialidadCob]
-      : ['cargo-modal-baja', hospitalId, codigoRegistroId, estadoFiltro, situacionRevista, busqueda, personaBusq],
-    enabled: activo && !modoDim,
-    placeholderData: (prev) => prev,
-    queryFn: async () => {
-      if (esCobertura) {
-        // Vacante = cargo vigente SIN ocupante (ocupado=false). Siempre POU +
-        // código de registro elegido (37 o 23). Puesto/especialidad filtran
-        // server-side.
-        const res = await apiClient.get<PaginatedResponse<Cargo>>('/api/v1/cargos', {
-          params: {
-            limit: 40,
-            estado: 'vigente',
-            ocupado: 'false',
-            ...(codigoRegCoberturaSel && { codigoRegistroId: codigoRegCoberturaSel.id }),
-            ...(hospitalId && { hospitalId }),
-            ...(puestoCob && { literalPuesto: puestoCob }),
-            ...(especialidadCob && { especialidad: especialidadCob }),
-          },
-        })
-        return res.data.data
-      }
-      const comunes = {
-        ...(hospitalId && { hospitalId }),
-        ...(codigoRegistroId && { codigoRegistroId }),
-        ...(situacionRevista && { situacionRevista }),
-        ...(busqueda.length >= 2 && { search: busqueda }),
-        ...(personaBusq.length >= 2 && { personaSearch: personaBusq }),
-      }
-      // Retención de Cargo: el filtro de estado del cargo no se muestra; siempre
-      // se traen cargos vigentes (es donde la persona retiene el cargo).
-      if (esRetencion) {
-        const res = await apiClient.get<PaginatedResponse<Cargo>>('/api/v1/cargos', {
-          params: { limit: 40, estado: 'vigente', ...comunes },
-        })
-        return res.data.data
-      }
-      // Si el usuario eligió un estado, se consulta solo ese. Si no, se mantiene
-      // el comportamiento por defecto: vigentes + en validación.
-      if (estadoFiltro) {
-        const res = await apiClient.get<PaginatedResponse<Cargo>>('/api/v1/cargos', {
-          params: { limit: 40, estado: estadoFiltro, ...comunes },
-        })
-        return res.data.data
-      }
-      const [r1, r2] = await Promise.all([
-        apiClient.get<PaginatedResponse<Cargo>>('/api/v1/cargos', {
-          params: { limit: 30, estado: 'vigente', ...comunes },
-        }),
-        apiClient.get<PaginatedResponse<Cargo>>('/api/v1/cargos', {
-          params: { limit: 10, estado: 'validacion_vacante', ...comunes },
-        }),
-      ])
-      return [...r1.data.data, ...r2.data.data]
-    },
-  })
-
-  // Modo dim: mismos filtros que el buscador legacy, contra GET /api/v1/dim-incidencias/cargos.
-  const dimQ = useQuery({
-    queryKey: ['cargo-modal-baja-dim', esCobertura, hospitalId, codigoRegistroId, codigoCobertura, estadoFiltro, situacionRevista, busqueda, personaBusq, puestoCob, especialidadCob],
-    enabled: activo && modoDim,
+      : ['cargo-modal-baja', hospitalId, codigoRegistroId, busqueda, personaBusq],
+    enabled: activo,
     placeholderData: (prev) => prev,
     queryFn: () =>
       buscarCargosDim(
@@ -243,18 +142,17 @@ function ModalBuscarCargo({
             }
           : {
               limit: 40,
+              estado: esRetencion ? 'vigente' : 'validacion_vacante',
               ...(hospitalId && { efector: hospitalId }),
               ...(codigoRegistroId && { codigoRegistro: codigoRegistroId }),
-              ...(estadoFiltro && { estado: estadoFiltro }),
-              ...(situacionRevista && { situacionRevista }),
               ...(busqueda.length >= 2 && { search: busqueda }),
               ...(personaBusq.length >= 2 && { personaSearch: personaBusq }),
             },
       ),
   })
-  const filas: FilaCargo[] = modoDim ? (dimQ.data ?? []).map(filaDim) : (data ?? []).map(filaLegacy)
-  const cargando = modoDim ? dimQ.isLoading : isLoading
-  const fallo = modoDim ? dimQ.isError : isError
+  const filas: FilaCargo[] = (data ?? []).map(filaDim)
+  const cargando = isLoading
+  const fallo = isError
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onCerrar} />
@@ -353,35 +251,6 @@ function ModalBuscarCargo({
                 <input autoFocus type="text" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Código, ID SIAL, puesto, especialidad..." className="input h-9 w-full text-sm" />
                 <input type="text" value={personaBusq} onChange={(e) => setPersonaBusq(e.target.value)} placeholder="Nombre o CUIL de la persona..." className="input h-9 w-full text-sm" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                {/* En Retención de Cargo el estado del cargo no se elige: siempre vigente. */}
-                {!esRetencion && (
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Estado del cargo</label>
-                    <select value={estadoFiltro} onChange={(e) => setEstadoFiltro(e.target.value)} className="input h-9 w-full text-sm">
-                      <option value="">Vigentes + en validación</option>
-                      <option value="vigente">Vigente</option>
-                      <option value="validacion_vacante">En validación</option>
-                      <option value="no_vigente">No vigente</option>
-                    </select>
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Estado de la persona en el puesto</label>
-                  {/* En Retención de Cargo queda fija en "retención de cargo" (única opción posible). */}
-                  <select
-                    value={situacionRevista}
-                    onChange={(e) => setSituacionRevista(e.target.value)}
-                    disabled={esRetencion}
-                    className="input h-9 w-full text-sm disabled:bg-gray-50 disabled:text-gray-600 disabled:cursor-not-allowed"
-                  >
-                    {!esRetencion && <option value="">Todos</option>}
-                    {!esRetencion && <option value="activo">Activo</option>}
-                    {!esRetencion && <option value="comision">Comisión</option>}
-                    <option value="retencion de cargo">Retención de cargo</option>
-                  </select>
-                </div>
-              </div>
             </>
           )}
         </div>
@@ -415,7 +284,7 @@ function ModalBuscarCargo({
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filas.map((c) => (
-                  <tr key={c.key} onClick={() => (c.dim ? onSeleccionarDim(c.dim) : onSeleccionar(c.legacy!))} className="cursor-pointer hover:bg-blue-50 transition-colors">
+                  <tr key={c.key} onClick={() => onSeleccionarDim(c.dim!)} className="cursor-pointer hover:bg-blue-50 transition-colors">
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-700 whitespace-nowrap">{c.codigo || '—'}</td>
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-600 whitespace-nowrap">{c.idSial ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-2.5 text-xs text-gray-600 whitespace-nowrap">{c.sigla || '—'}</td>
@@ -491,28 +360,6 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
-// ── Derivar campos desde CargoDetail ─────────────────────────────────────────
-function derivarDesdeCargo(det: CargoDetail) {
-  const persona = det.ocupacionActual?.persona ?? det.historial?.[0]?.persona ?? null
-  const escalafon = det.codigoRegistro?.literal ?? det.escalafon?.nombre ?? ''
-  const codigo = (det.codigo ?? '').toUpperCase()
-  const uni = (det.unificadorPuesto ?? '').toLowerCase()
-  const pouPof = codigo.includes('POF') ? 'POF'
-    : codigo.includes('POU') ? 'POU'
-    : uni.includes('planta') ? 'POF'
-    : uni.includes('guardia') ? 'POU'
-    : ''
-  return {
-    cuil: persona?.cuil ?? '',
-    nombreApellido: persona?.apellidoNombre ?? '',
-    codigoRegistro: det.codigoRegistro?.codigo ?? '37',
-    escalafon,
-    pouPof,
-    puesto: det.literalPuesto ?? '',
-    especialidad: det.especialidadPuesto?.nombre ?? det.especialidadLegacy ?? det.especialidad ?? '',
-  }
-}
-
 function derivarDesdeCargoDim(c: CargoDim) {
   const codigo = c.codigoCargo.toUpperCase()
   return {
@@ -529,25 +376,17 @@ function derivarDesdeCargoDim(c: CargoDim) {
 // ── Página principal ──────────────────────────────────────────────────────────
 export function NuevaBajaPage() {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
-  const { bajaId } = useParams<{ bajaId?: string }>()
-  const modoEdicion = !!bajaId
-  const sinConcurso = searchParams.get('sinConcurso') === '1'
 
   // ── wizard ──
   const [paso, setPaso] = useState<Paso>(1)
 
-  // ── cargo seleccionado ──
-  const [cargo, setCargo] = useState<CargoDetail | null>(null)
-  // B-17: cargo elegido en el flujo con concurso (dim_cargos). `cargo` queda null en ese modo.
+  // ── cargo seleccionado (solo dim) ──
   const [cargoDim, setCargoDim] = useState<CargoDim | null>(null)
   const [cargandoCargo, setCargandoCargo] = useState(false)
   const [modalAbierto, setModalAbierto] = useState(false)
 
-  // S18-8: alerta de cascada — si el cargo forma parte de una cadena de
-  // retención activa, avisar antes de confirmar la baja
-  const { data: cadenaRetencion } = useCadenaRetencion(cargoDim?.codigoCargo ?? cargo?.codigo ?? undefined, paso === 3)
+  const { data: cadenaRetencion } = useCadenaRetencion(cargoDim?.codigoCargo ?? undefined, paso === 3)
 
   // ── campos derivados del cargo (readonly) ──
   const [cuil, setCuil] = useState('')
@@ -571,9 +410,7 @@ export function NuevaBajaPage() {
   // Si viene, se inicializa con ese valor y el dropdown queda bloqueado.
   const origenFijado = searchParams.get('origen') ?? ''
   const [origen, setOrigen] = useState(origenFijado)
-  // Flujo con concurso sobre dim_cargos. Quedan en legacy: bajas sin concurso (?sinConcurso=1) y edición de
-  // borradores.
-  const modoDim = !modoEdicion && !sinConcurso
+  const [borradorId, setBorradorId] = useState<string | null>(null)
   const [exBaja, setExBaja] = useState('')
   const [partida, setPartida] = useState('')
   const [fechaBaja, setFechaBaja] = useState('')   // siempre ISO yyyy-mm-dd en el input
@@ -586,10 +423,8 @@ export function NuevaBajaPage() {
   const [fechaPaseParalelo, setFechaPaseParalelo] = useState('')  // ISO
   const [observaciones, setObservaciones] = useState('')
 
-  // ── paso 2 ──
-  const [generaConcurso, setGeneraConcurso] = useState<boolean | null>(null)
-  // Cuando no genera concurso: destino del cargo
-  const [destinoCargo, setDestinoCargo] = useState<'vigente_vacante' | 'no_vigente'>('no_vigente')
+  // ── paso 2 eliminado: siempre genera concurso ──
+  const generaConcurso = true
 
   // ── UI ──
   const [guardando, setGuardando] = useState(false)
@@ -601,68 +436,11 @@ export function NuevaBajaPage() {
   // previa y, si el usuario acepta, se ejecuta la acción diferida guardada acá.
   const [avisoDiferidos, setAvisoDiferidos] = useState<null | (() => void)>(null)
   const hayCamposDiferidosPendientes = !docRespaldatoria || !fechaPaseParalelo
-  // Ejecuta `accion` directo si no hay pendientes; si los hay, muestra el aviso.
   function conAvisoDiferidos(accion: () => void) {
-    if (hayCamposDiferidosPendientes) {
-      setAvisoDiferidos(() => accion)
-    } else {
-      accion()
-    }
+    if (hayCamposDiferidosPendientes) setAvisoDiferidos(() => accion)
+    else accion()
   }
 
-  // ── cargar baja existente (modo edición) ──
-  const { data: bajaExistente } = useQuery({
-    queryKey: ['baja-editar', bajaId],
-    enabled: modoEdicion,
-    queryFn: async () => {
-      const res = await apiClient.get<{ data: Baja }>(`/api/v1/bajas/${bajaId}`)
-      return res.data.data
-    },
-  })
-
-  useEffect(() => {
-    if (!bajaExistente) return
-    setOrigen(bajaExistente.tipificadorOrigen ?? '')
-    setExBaja(bajaExistente.eeBaja ?? '')
-    setPartida(bajaExistente.partidaPresupuestaria ?? '')
-    setDocRespaldatoria(bajaExistente.docRespaldatoria ?? '')
-    setMotivo(bajaExistente.motivo ?? '')
-    setObservaciones(bajaExistente.observaciones ?? '')
-    if (bajaExistente.fechaBaja) {
-      // fechaBaja viene como ISO string desde la API
-      setFechaBaja(bajaExistente.fechaBaja.slice(0, 10))
-    }
-    if (bajaExistente.fechaPaseParalelo) {
-      setFechaPaseParalelo(bajaExistente.fechaPaseParalelo.slice(0, 10))
-    }
-    if ((bajaExistente as any).cargaHoraria) {
-      setCargaHoraria(String((bajaExistente as any).cargaHoraria))
-    }
-    // Restaurar decisión genera_concurso del borrador
-    if (typeof bajaExistente.generaConcurso === 'boolean') {
-      setGeneraConcurso(bajaExistente.generaConcurso)
-    }
-    if (bajaExistente.cargoId) {
-      setCargandoCargo(true)
-      apiClient.get<{ data: CargoDetail }>(`/api/v1/cargos/${bajaExistente.cargoId}`)
-        .then((res) => {
-          const det = res.data.data
-          aplicarCargo(det)
-          // Si la baja ya tenía especialidad guardada y el cargo la trae VACÍA,
-          // preseleccionarla en el campo editable (aplicarCargo dejó el estado
-          // en editable porque el cargo no la trae). Si el cargo sí la trae,
-          // aplicarCargo ya la mostró readonly y no se pisa.
-          const delCargo = det.especialidadPuesto?.nombre ?? det.especialidadLegacy ?? det.especialidad ?? ''
-          if (!delCargo && bajaExistente.especialidad) {
-            setEspecialidad(bajaExistente.especialidad)
-          }
-        })
-        .finally(() => setCargandoCargo(false))
-    }
-  }, [bajaExistente])
-
-  // Si el origen vino fijado por el modal "Gestión de Cargos", aplicar su lógica
-  // (ej. "Cobertura Dotación" fuerza el motivo) una sola vez al montar.
   useEffect(() => {
     if (origenFijado) handleOrigenChange(origenFijado)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -670,9 +448,7 @@ export function NuevaBajaPage() {
 
   const codigoNum = Number(codigoRegistro)
   const esCeetps = CEETPS_CODIGOS.includes(codigoNum)
-  // Origen "Retención de Cargo": label de fecha y motivo fijo/bloqueado.
   const esRetencion = origen === 'Retención de Cargo'
-  // Vista común del cargo elegido (dim o legacy) para el encabezado, el paso 3 y las validaciones.
   const cargoSel = cargoDim
     ? {
         codigo: cargoDim.codigoCargo,
@@ -685,50 +461,10 @@ export function NuevaBajaPage() {
           : null,
         escalafon: cargoDim.carrera ?? '',
       }
-    : cargo
-      ? {
-          codigo: cargo.codigo ?? '',
-          sigla: cargo.hospital?.sigla ?? '',
-          puesto: cargo.literalPuesto ?? '',
-          especialidad: cargo.especialidad ?? '',
-          enValidacion: cargo.estado === 'validacion_vacante',
-          persona: cargo.ocupacionActual?.persona ?? cargo.historial?.[0]?.persona ?? null,
-          escalafon: escalafonLabel(cargo.escalafon?.nombre ?? ''),
-        }
-      : null
-
-  // Refresca solo las etiquetas del cargo tras asignar/quitar una, sin pisar los
-  // campos derivados (algunos editables como CUIL/nombre en alta manual).
-  async function refrescarEtiquetasCargo() {
-    if (!cargo) return
-    try {
-      const res = await apiClient.get<{ data: CargoDetail }>(`/api/v1/cargos/${cargo.id}`)
-      const det = res.data.data
-      setCargo((prev) => (prev ? { ...prev, etiquetas: det.etiquetas ?? [] } : prev))
-    } catch {
-      // Silencioso: el EtiquetasControl ya muestra su propio toast en error de
-      // asignación/quita; un fallo de refresco no debe bloquear el formulario.
-    }
-  }
-
-  function aplicarCargo(det: CargoDetail) {
-    const d = derivarDesdeCargo(det)
-    setCargo(det)
-    setCuil(d.cuil)
-    setNombreApellido(d.nombreApellido)
-    setCodigoRegistro(d.codigoRegistro)
-    setEscalfon(d.escalafon)
-    setPouPof(d.pouPof)
-    setPuesto(d.puesto)
-    setEspecialidad(d.especialidad)
-    // Si el cargo trajo especialidad, el campo queda readonly; si vino vacía,
-    // habilitamos la edición (elegir entre las especialidades del puesto).
-    setEspecialidadVinoDelCargo(!!d.especialidad)
-  }
+    : null
 
   function aplicarCargoDim(c: CargoDim) {
     const d = derivarDesdeCargoDim(c)
-    setCargo(null)
     setCargoDim(c)
     setCuil(d.cuil)
     setNombreApellido(d.nombreApellido)
@@ -737,9 +473,7 @@ export function NuevaBajaPage() {
     setPouPof(d.pouPof)
     setPuesto(d.puesto)
     setEspecialidad(d.especialidad)
-    // Autocompletar EX Baja desde el expediente de baja del puesto anterior (si no hay uno ya cargado)
     if (c.docRespBaja && !exBaja) setExBaja(c.docRespBaja)
-    // En dim la especialidad es la del cargo (queda en el concurso): no se edita.
     setEspecialidadVinoDelCargo(true)
   }
 
@@ -747,28 +481,6 @@ export function NuevaBajaPage() {
     setModalAbierto(false)
     setError('')
     aplicarCargoDim(c)
-  }
-
-
-  async function seleccionarCargo(c: Cargo) {
-    setModalAbierto(false)
-    setCargandoCargo(true)
-    setError('')
-    try {
-      const res = await apiClient.get<{ data: CargoDetail }>(`/api/v1/cargos/${c.id}`)
-      const det = res.data.data
-      if (!det || !det.id) {
-        setError(`Respuesta inesperada del servidor al cargar cargo ${c.id}`)
-        return
-      }
-      setCargoDim(null)
-      aplicarCargo(det)
-    } catch (e: any) {
-      const msg = e?.response?.data?.message ?? e?.message ?? 'Error desconocido'
-      setError(`No se pudo cargar el cargo: ${msg}`)
-    } finally {
-      setCargandoCargo(false)
-    }
   }
 
   function handleOrigenChange(v: string) {
@@ -789,122 +501,47 @@ export function NuevaBajaPage() {
 
   const paso1Valido = !!(cargoSel && fechaBaja && motivo && origen)
   function avanzar() {
-    if (modoDim) {
-      // En el flujo dim siempre se genera concurso: no hay paso 2.
-      setGeneraConcurso(true)
-      setPaso(3)
-    } else if (sinConcurso) {
-      setGeneraConcurso(false)
-      setPaso(3)
-    } else {
-      setPaso(2)
-    }
-  }
-
-  // ── body compartido para POST/PATCH ──
-  function buildBody(conConcurso: boolean): Record<string, unknown> {
-    return {
-      cargoId: cargo!.id,
-      hospitalId: cargo!.hospitalId,
-      personaId: cargo!.ocupacionActual?.personaId ?? cargo!.historial?.[0]?.personaId ?? undefined,
-      fechaBaja: fechaBaja || undefined,
-      motivo: motivo || undefined,
-      tipoBaja: motivo || undefined,
-      tipificadorOrigen: origen || undefined,
-      eeBaja: exBaja || undefined,
-      partida: partida || undefined,
-      docRespaldatoria: docRespaldatoria || undefined,
-      fechaPaseParalelo: fechaPaseParalelo || undefined,
-      cargaHoraria: cargaHoraria ? Number(cargaHoraria) : undefined,
-      observaciones: observaciones || undefined,
-      especialidad: especialidad || undefined,
-      generaConcurso: conConcurso,
-      ...(conConcurso && {
-        // Propaga el tipo elegido en "Origen" al concurso que se genera.
-        // tipoConcurso NO se manda: se define en Etapa 1 del concurso.
-        motivoConcurso: origenToMotivoConcurso(origen),
-      }),
-      ...(!conConcurso && { destinoCargo }),
-    }
+    setPaso(3)
   }
 
   const mutCrear = useMutation({
-    mutationFn: async (conConcurso: boolean) => {
-      if (modoDim && cargoDim) {
-        // B-17: el concurso se crea en dim_concurso (+ cph/ceetps), sin tocar bajas/cargos legacy.
-        return crearAltaPorBajaDim({
-          codigoCargo: cargoDim.codigoCargo,
-          motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | 'retencion_de_cargo' | undefined) ?? 'alta_por_baja',
-          ...(esRetencion && { periodoDesde: periodoDesde || undefined, periodoHasta: periodoHasta || undefined }),
-          fechaBaja,
-          eeBaja: exBaja || undefined,
-          docRespaldatoria: docRespaldatoria || undefined,
-          fechaPaseParalelo: fechaPaseParalelo || undefined,
-          partida: partida || undefined,
-          cargaHoraria: cargaHoraria ? Number(cargaHoraria) : undefined,
-          tipoBaja: motivo || undefined,
-          motivo: motivo || undefined,
-          observaciones: observaciones || undefined,
-        }) as unknown as Baja
-      }
-      const body = buildBody(conConcurso)
-      if (modoEdicion) {
-        // Sale del borrador → confirmada directamente
-        const res = await apiClient.patch<{ data: Baja }>(`/api/v1/bajas/${bajaId}`, { ...body, estado: 'confirmada' })
-        return res.data.data
-      }
-      const res = await apiClient.post<{ data: Baja }>('/api/v1/bajas', body)
-      return res.data.data
-    },
-  })
-
-  const mutBorrador = useMutation({
-    mutationFn: async () => {
-      // Borrador: solo datos del paso 1, sin tocar generaConcurso ni tipoConcurso
-      // El usuario todavía no decidió si genera concurso (eso es paso 2)
-      const body: Record<string, unknown> = {
-        cargoId: cargo!.id,
-        hospitalId: cargo!.hospitalId,
-        personaId: cargo!.ocupacionActual?.personaId ?? cargo!.historial?.[0]?.personaId ?? undefined,
-        fechaBaja: fechaBaja || undefined,
-        motivo: motivo || undefined,
-        tipoBaja: motivo || undefined,
-        tipificadorOrigen: origen || undefined,
+    mutationFn: () =>
+      crearAltaPorBajaDim({
+        codigoCargo: cargoDim!.codigoCargo,
+        motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | 'retencion_de_cargo' | undefined) ?? 'alta_por_baja',
+        ...(esRetencion && { periodoDesde: periodoDesde || undefined, periodoHasta: periodoHasta || undefined }),
+        fechaBaja,
         eeBaja: exBaja || undefined,
-        partida: partida || undefined,
         docRespaldatoria: docRespaldatoria || undefined,
         fechaPaseParalelo: fechaPaseParalelo || undefined,
+        partida: partida || undefined,
         cargaHoraria: cargaHoraria ? Number(cargaHoraria) : undefined,
+        tipoBaja: motivo || undefined,
+        motivo: motivo || undefined,
         observaciones: observaciones || undefined,
-        especialidad: especialidad || undefined,
-        estado: 'resolucion_a_la_firma',
-        // Si ya pasó por paso 2 y decidió, preservar la decisión
-        ...(generaConcurso !== null && {
-          generaConcurso,
-          ...(generaConcurso && { motivoConcurso: origenToMotivoConcurso(origen) }),
-          ...(!generaConcurso && { destinoCargo }),
-        }),
-      }
-      if (modoEdicion) {
-        const res = await apiClient.patch<{ data: Baja }>(`/api/v1/bajas/${bajaId}`, body)
-        return res.data.data
-      }
-      const res = await apiClient.post<{ data: Baja }>('/api/v1/bajas', body)
-      return res.data.data
-    },
+      }),
   })
 
   async function guardarBorrador() {
-    if (!cargo) return
+    if (!cargoDim) return
     setGuardando(true); setError(''); setGuardadoOk(false)
     try {
-      const baja = await mutBorrador.mutateAsync()
+      const result = await guardarBorradorDim({
+        codigoCargo: cargoDim.codigoCargo,
+        motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | 'retencion_de_cargo' | undefined) ?? 'alta_por_baja',
+        fechaBaja: fechaBaja || undefined,
+        eeBaja: exBaja || undefined,
+        docRespaldatoria: docRespaldatoria || undefined,
+        fechaPaseParalelo: fechaPaseParalelo || undefined,
+        partida: partida || undefined,
+        cargaHoraria: cargaHoraria ? Number(cargaHoraria) : undefined,
+        tipoBaja: motivo || undefined,
+        motivo: motivo || undefined,
+        observaciones: observaciones || undefined,
+      }, borradorId ?? undefined)
+      setBorradorId(result.id)
       setGuardadoOk(true)
       setTimeout(() => setGuardadoOk(false), 3000)
-      if (!modoEdicion) {
-        const qs = sinConcurso ? '?sinConcurso=1' : ''
-        navigate(`/cargos/baja/${baja.id}/editar${qs}`)
-      }
     } catch {
       setError('No se pudo guardar el borrador.')
     } finally {
@@ -912,44 +549,12 @@ export function NuevaBajaPage() {
     }
   }
 
-  // Anular borrador: solo disponible en modo edición sobre una baja en
-  // 'resolucion_a_la_firma'. Lleva la baja a 'anulada' sin tocar el cargo.
-  const puedeAnular = modoEdicion && (bajaExistente?.estado as string | undefined) === 'resolucion_a_la_firma'
-
-  const mutAnular = useMutation({
-    mutationFn: async () => {
-      const res = await apiClient.post<{ data: Baja }>(`/api/v1/bajas/${bajaId}/anular`)
-      return res.data.data
-    },
-  })
-
-  async function anular() {
-    if (!bajaId) return
-    if (!window.confirm('¿Anular esta baja? El borrador quedará anulado y el cargo no se modifica.')) return
-    setGuardando(true); setError('')
-    try {
-      await mutAnular.mutateAsync()
-      queryClient.invalidateQueries({ queryKey: ['bajas'] })
-      navigate('/cargos/alta-por-baja')
-    } catch (e: any) {
-      const msg = e?.response?.data?.message ?? e?.message ?? ''
-      setError(msg || 'No se pudo anular la baja. Intentá de nuevo.')
-    } finally {
-      setGuardando(false)
-    }
-  }
-
-  async function confirmar(conConcurso: boolean) {
+  async function confirmar() {
     if (!cargoSel) return
     setGuardando(true); setError('')
     try {
-      await mutCrear.mutateAsync(conConcurso)
-      if (conConcurso) {
-        // El concurso nace sin tipo (se define en Etapa 1): ir a la bandeja
-        navigate('/cargos/concurso')
-      } else {
-        navigate(sinConcurso ? '/cargos/baja' : '/cargos/alta-por-baja')
-      }
+      await mutCrear.mutateAsync()
+      navigate('/cargos/alta-por-baja')
     } catch (e: any) {
       const status = e?.response?.status
       const data = e?.response?.data
@@ -957,9 +562,8 @@ export function NuevaBajaPage() {
         ? Object.values<string[]>(data.error.details).flat().join(' · ')
         : ''
       const msg = detalle || data?.message || data?.error?.message || e?.message || ''
-      // 409: ya existe concurso abierto para este cargo
-      if (status === 409 && conConcurso) {
-        navigate('/cargos/concurso')
+      if (status === 409) {
+        navigate('/cargos/alta-por-baja')
         return
       }
       setError(msg || 'No se pudo registrar la baja. Intentá de nuevo.')
@@ -968,15 +572,13 @@ export function NuevaBajaPage() {
     }
   }
 
-  const volverUrl = sinConcurso ? '/cargos/baja' : '/cargos/alta-por-baja'
+  const volverUrl = '/cargos/alta-por-baja'
 
   return (
     <>
       {modalAbierto && (
         <ModalBuscarCargo
           origen={origen}
-          modoDim={modoDim}
-          onSeleccionar={seleccionarCargo}
           onSeleccionarDim={seleccionarCargoDim}
           onCerrar={() => setModalAbierto(false)}
         />
@@ -1019,22 +621,16 @@ export function NuevaBajaPage() {
         {/* breadcrumb */}
         <div className="flex items-center gap-2 text-sm">
           <Link to={volverUrl} className="text-secondary hover:underline">
-            ← {sinConcurso ? 'Baja de Cargos' : 'Gestión de Cargos'}
+            ← Gestión de Cargos
           </Link>
           <span className="text-gray-300">/</span>
-          <span className="text-gray-500">{modoEdicion ? 'Editar Baja' : 'Nueva Baja'}</span>
+          <span className="text-gray-500">Nueva Baja</span>
         </div>
 
         {/* stepper */}
         <div className="flex items-center">
-          {(sinConcurso || modoDim
-            ? ['Datos de la baja', 'Confirmación']
-            : ['Datos de la baja', '¿Genera concurso?', 'Confirmación']
-          ).map((label, i, arr) => {
-            // mapear índice visual al paso real
-            const pasoReal: Paso = sinConcurso || modoDim
-              ? ([1, 3] as Paso[])[i]
-              : ([1, 2, 3] as Paso[])[i]
+          {(['Datos de la baja', 'Confirmación']).map((label, i, arr) => {
+            const pasoReal: Paso = ([1, 3] as Paso[])[i]
             const activo = paso === pasoReal
             const completo = paso > pasoReal
             return (
@@ -1058,9 +654,7 @@ export function NuevaBajaPage() {
         {paso === 1 && (
           <div className="bg-white rounded-lg shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100">
-              <h1 className="font-primary text-lg font-bold text-gray-900">
-                {modoEdicion ? 'Editar baja' : 'Datos de la baja'}
-              </h1>
+              <h1 className="font-primary text-lg font-bold text-gray-900">Datos de la baja</h1>
               <p className="text-sm text-gray-500 mt-0.5">Completá todos los campos del formulario</p>
             </div>
 
@@ -1072,7 +666,7 @@ export function NuevaBajaPage() {
                     <select
                       value={origen}
                       onChange={(e) => handleOrigenChange(e.target.value)}
-                      disabled={!!origenFijado || modoEdicion}
+                      disabled={!!origenFijado}
                       className="input h-10 w-full disabled:bg-gray-100 disabled:text-gray-600 disabled:cursor-not-allowed"
                     >
                       <option value="">Seleccioná...</option>
@@ -1124,20 +718,7 @@ export function NuevaBajaPage() {
                   </div>
                 ) : null}
 
-                {/* Etiquetas del cargo — disponibles en cualquier formulario que
-                    gestione un cargo. Solo se muestran cuando hay un cargo
-                    seleccionado. */}
-                {cargo && !cargandoCargo && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-gray-500">Etiquetas:</span>
-                    <EtiquetasControl
-                      entidad="cargo"
-                      entidadId={cargo.id}
-                      asignadas={cargo.etiquetas ?? []}
-                      onCambio={refrescarEtiquetasCargo}
-                    />
-                  </div>
-                )}
+                {/* Etiquetas eliminadas: dim_cargos no tiene etiquetas en este flujo */}
 
                 {!cargandoCargo && !cargoSel && (
                   <button
@@ -1157,10 +738,9 @@ export function NuevaBajaPage() {
                     <input
                       type="text"
                       value={cuil}
-                      readOnly={!!cargoSel}
-                      onChange={(e) => setCuil(e.target.value.replace(/\D/g, '').slice(0, 11))}
-                      placeholder="20123456789"
-                      className={`input h-10 w-full ${cargoSel ? 'bg-gray-50 text-gray-600' : ''}`}
+                      readOnly
+                      placeholder="Se completa al seleccionar cargo"
+                      className="input h-10 w-full bg-gray-50 text-gray-600"
                     />
                   </Field>
                   <div className="sm:col-span-2">
@@ -1168,9 +748,9 @@ export function NuevaBajaPage() {
                       <input
                         type="text"
                         value={nombreApellido}
-                        readOnly={!!cargoSel}
-                        onChange={(e) => setNombreApellido(e.target.value)}
-                        className={`input h-10 w-full ${cargoSel ? 'bg-gray-50 text-gray-600' : ''}`}
+                        readOnly
+                        placeholder="Se completa al seleccionar cargo"
+                        className="input h-10 w-full bg-gray-50 text-gray-600"
                       />
                     </Field>
                   </div>
@@ -1183,7 +763,7 @@ export function NuevaBajaPage() {
                   <Field label="POU/POF">
                     <ReadonlyInput value={pouPof} />
                   </Field>
-                  <Field label="Puesto" required>
+                  <Field label="Puesto">
                     <ReadonlyInput value={puesto} />
                   </Field>
                   <Field label="Especialidad">
@@ -1227,7 +807,7 @@ export function NuevaBajaPage() {
                       className="input h-10 w-full"
                     />
                   </Field>
-                  {esRetencion && modoDim && (
+                  {esRetencion && (
                     <>
                       <Field label="Período desde (solo conducción)">
                         <input type="date" value={periodoDesde} onChange={(e) => setPeriodoDesde(e.target.value)} className="input h-10 w-full" />
@@ -1292,16 +872,6 @@ export function NuevaBajaPage() {
 
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                {puedeAnular && (
-                  <button
-                    type="button"
-                    disabled={guardando}
-                    onClick={anular}
-                    className="px-4 h-10 rounded-lg border-2 border-danger text-danger text-sm font-semibold hover:bg-danger hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Anular baja
-                  </button>
-                )}
                 <p className="text-xs text-gray-400">
                   {[!cargoSel && 'Asigná un cargo', !fechaBaja && 'Completá la fecha', !motivo && 'Seleccioná un motivo'].filter(Boolean).join(' · ')}
                 </p>
@@ -1309,104 +879,13 @@ export function NuevaBajaPage() {
               <div className="flex items-center gap-2">
                 {guardadoOk && <span className="text-sm text-green-600 font-medium">✓ Guardado</span>}
                 {error && <span className="text-sm text-danger">{error}</span>}
-                {modoEdicion && (
-                  <button className="btn-outline" onClick={() => navigate(volverUrl)}>← Volver</button>
-                )}
-                {/* Alta por Baja con concurso (dim): sin borrador, no se crea la baja legacy. */}
-                {!modoDim && (
-                  <button className="btn-outline" disabled={!cargo || guardando} onClick={() => conAvisoDiferidos(guardarBorrador)}>
-                    {guardando ? 'Guardando...' : 'Guardar borrador'}
-                  </button>
-                )}
+                <button className="btn-outline" disabled={!cargoDim || guardando} onClick={() => conAvisoDiferidos(guardarBorrador)}>
+                  {guardando ? 'Guardando...' : 'Guardar borrador'}
+                </button>
                 <button className="btn-primary" disabled={!paso1Valido} onClick={() => conAvisoDiferidos(avanzar)}>
                   Continuar →
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── PASO 2 ── */}
-        {paso === 2 && (
-          <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-100">
-              <h2 className="font-primary text-lg font-bold text-gray-900">¿Esta baja genera concurso?</h2>
-              {cargo && (
-                <p className="text-sm text-gray-500 mt-0.5">
-                  Cargo <strong className="font-mono">{cargo.codigo}</strong> — {cargo.hospital?.sigla} · {cargo.literalPuesto}
-                </p>
-              )}
-            </div>
-            <div className="p-6 space-y-3">
-              {[
-                { val: true,  titulo: 'Sí, genera concurso', desc: `Se registra la baja y se abre el seguimiento del concurso para el cargo ${cargo?.codigo ?? ''}. El tipo (CPH o CEETPS) se define en la Etapa 1 del concurso.` },
-                { val: false, titulo: 'No, solo registrar la baja', desc: 'La baja queda registrada sin generar concurso.' },
-              ].map(({ val, titulo, desc }) => (
-                <button
-                  key={String(val)}
-                  type="button"
-                  onClick={() => setGeneraConcurso(val)}
-                  className={[
-                    'w-full text-left p-4 rounded-lg border-2 transition-colors',
-                    generaConcurso === val
-                      ? val ? 'border-secondary bg-blue-50' : 'border-gray-500 bg-gray-50'
-                      : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50',
-                  ].join(' ')}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className={[
-                      'w-5 h-5 rounded-full border-2 shrink-0 mt-0.5 flex items-center justify-center',
-                      generaConcurso === val
-                        ? val ? 'border-secondary bg-secondary' : 'border-gray-600 bg-gray-600'
-                        : 'border-gray-300',
-                    ].join(' ')}>
-                      {generaConcurso === val && <span className="w-2 h-2 rounded-full bg-white" />}
-                    </span>
-                    <div>
-                      <p className="font-semibold text-gray-900">{titulo}</p>
-                      <p className="text-sm text-gray-500 mt-0.5">{desc}</p>
-                    </div>
-                  </div>
-                </button>
-              ))}
-              {generaConcurso === false && (
-                <div className="mt-2 pl-2 space-y-2">
-                  <p className="text-xs font-semibold text-gray-600">¿Cómo queda el cargo?</p>
-                  {[
-                    { val: 'no_vigente' as const, titulo: 'No vigente', desc: 'El cargo se da de baja definitivamente.' },
-                    { val: 'vigente_vacante' as const, titulo: 'Vigente vacante', desc: 'El cargo sigue activo pero sin ocupante (ej. se cubrirá por designación directa).' },
-                  ].map(({ val, titulo, desc }) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setDestinoCargo(val)}
-                      className={[
-                        'w-full text-left p-3 rounded-lg border-2 transition-colors',
-                        destinoCargo === val ? 'border-navy bg-navy/5' : 'border-gray-200 hover:border-gray-300',
-                      ].join(' ')}
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className={[
-                          'w-4 h-4 rounded-full border-2 shrink-0 mt-0.5 flex items-center justify-center',
-                          destinoCargo === val ? 'border-navy bg-navy' : 'border-gray-300',
-                        ].join(' ')}>
-                          {destinoCargo === val && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                        </span>
-                        <div>
-                          <p className="font-semibold text-sm text-gray-900">{titulo}</p>
-                          <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
-              <button className="btn-outline" onClick={() => setPaso(1)}>← Volver</button>
-              <button className="btn-primary" disabled={generaConcurso === null} onClick={() => setPaso(3)}>
-                Continuar →
-              </button>
             </div>
           </div>
         )}
@@ -1448,19 +927,6 @@ export function NuevaBajaPage() {
                 {fechaPaseParalelo && <Row label="F. pase paralelo"  value={fechaPaseParalelo} />}
                 {observaciones     && <Row label="Observaciones"     value={observaciones} />}
               </div>
-              <div className={[
-                'rounded-lg p-4 flex items-start gap-3',
-                generaConcurso ? 'bg-blue-50 border border-blue-200' : 'bg-gray-50 border border-gray-200',
-              ].join(' ')}>
-                <span className="text-xl">{generaConcurso ? '⚖️' : '📋'}</span>
-                <p className={`font-semibold text-sm ${generaConcurso ? 'text-blue-800' : 'text-gray-700'}`}>
-                  {generaConcurso
-                    ? 'Se registrará la baja y se abrirá el seguimiento del concurso. El tipo (CPH o CEETPS) se define en la Etapa 1.'
-                    : destinoCargo === 'vigente_vacante'
-                      ? 'Se registrará la baja sin generar concurso. El cargo quedará vigente vacante.'
-                      : 'Se registrará la baja sin generar concurso. El cargo pasará a no vigente.'}
-                </p>
-              </div>
 
               {/* S18-8: alerta de cascada — cadena de retención activa sobre este cargo */}
               {cadenaRetencion && cadenaRetencion.nodos.length > 1 && (
@@ -1479,13 +945,13 @@ export function NuevaBajaPage() {
               )}
             </div>
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
-              <button className="btn-outline" disabled={guardando} onClick={() => setPaso(sinConcurso || modoDim ? 1 : 2)}>
+              <button className="btn-outline" disabled={guardando} onClick={() => setPaso(1)}>
                 ← Volver
               </button>
               <div className="flex items-center gap-3">
                 {error && <span className="text-sm text-danger">{error}</span>}
-                <button className="btn-primary" disabled={guardando} onClick={() => confirmar(generaConcurso === true)}>
-                  {guardando ? 'Registrando...' : generaConcurso ? 'Registrar baja e iniciar concurso →' : 'Registrar baja'}
+                <button className="btn-primary" disabled={guardando} onClick={confirmar}>
+                  {guardando ? 'Registrando...' : 'Registrar baja e iniciar concurso →'}
                 </button>
               </div>
             </div>

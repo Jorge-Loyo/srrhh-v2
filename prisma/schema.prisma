@@ -2526,6 +2526,7 @@ model PouEspecialidadMapeo {
 // CEETPS: no_iniciado → autorizado → en_proceso → finalizado | suspendido
 // 'suspendido' cubre tanto el CPH suspendido/desierto como el CEETPS desierto.
 enum DimEstadoConcurso {
+  borrador
   no_iniciado
   autorizado
   activo

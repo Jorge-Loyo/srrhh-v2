@@ -73,6 +73,23 @@ export type DimCargosQuery = z.infer<typeof dimCargosQuerySchema>
 
 // B-17: Alta por Baja con concurso. `retencion_de_cargo` (B-16) crea antes el remplazante R- y el concurso va sobre él:
 // usa docRespaldatoria como documento de respaldo de la retención y periodoDesde/periodoHasta si el cargo es de conducción.
+export const borradorAltaPorBajaBodySchema = z.object({
+  codigoCargo:       z.string().trim().min(1).max(30),
+  motivoConcurso:    z.enum(['alta_por_baja', 'cobertura_dotacion', 'nuevo_cargo', 'retencion_de_cargo']).default('alta_por_baja'),
+  fechaBaja:         fechaIso.optional(),
+  eeBaja:            z.string().trim().max(150).optional(),
+  docRespaldatoria:  z.string().trim().max(500).optional(),
+  fechaPaseParalelo: fechaIso.optional().or(z.literal('')),
+  partida:           z.string().trim().max(100).optional(),
+  cargaHoraria:      z.coerce.number().int().min(1).max(99).optional(),
+  tipoBaja:          z.string().trim().max(100).optional(),
+  motivo:            z.string().trim().max(500).optional(),
+  observaciones:     z.string().trim().max(2000).optional(),
+  periodoDesde:      fechaIso.optional(),
+  periodoHasta:      fechaIso.optional(),
+})
+export type BorradorAltaPorBajaBody = z.infer<typeof borradorAltaPorBajaBodySchema>
+
 export const altaPorBajaBodySchema = z.object({
   codigoCargo:       z.string().trim().min(1).max(30),
   motivoConcurso:    z.enum(['alta_por_baja', 'cobertura_dotacion', 'nuevo_cargo', 'retencion_de_cargo']).default('alta_por_baja'),

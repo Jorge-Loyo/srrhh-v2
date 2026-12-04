@@ -9,6 +9,7 @@ import {
   dimConcursosQuerySchema,
   paginadoQuerySchema,
   dimCargosQuerySchema,
+  borradorAltaPorBajaBodySchema,
   altaPorBajaBodySchema,
 } from './dim-incidencias.schema.js'
 import {
@@ -22,6 +23,7 @@ import {
   getDesaparicionSinBajaService,
   getCamposCambiadosService,
   getBloqueadosService,
+  guardarBorradorDimService,
   altaPorBajaService,
   listDimCargosService,
 } from './dim-incidencias.service.js'
@@ -130,6 +132,16 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const body = altaPorBajaBodySchema.parse(request.body)
       return reply.code(201).send({ data: await altaPorBajaService(body, (request.user as { id: string }).id) })
+    },
+  )
+  // Borrador: crea (sin id) o actualiza (con id) un dim_concurso en estado 'borrador'
+  app.put(
+    '/alta-por-baja/borrador',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { id } = (request.query as { id?: string })
+      const body = borradorAltaPorBajaBodySchema.parse(request.body)
+      return reply.send({ data: await guardarBorradorDimService(body, id) })
     },
   )
   // ── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────

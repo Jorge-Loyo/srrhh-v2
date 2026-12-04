@@ -469,6 +469,12 @@ export interface AltaPorBajaBody {
   periodoHasta?: string
 }
 
+export async function guardarBorradorDim(body: Omit<AltaPorBajaBody, 'fechaBaja'> & { fechaBaja?: string }, id?: string): Promise<{ id: string }> {
+  const params = id ? `?id=${id}` : ''
+  const res = await apiClient.put<{ data: { id: string } }>(`/api/v1/dim-incidencias/alta-por-baja/borrador${params}`, body)
+  return res.data.data
+}
+
 export async function crearAltaPorBajaDim(body: AltaPorBajaBody): Promise<{ id: string }> {
   const res = await apiClient.post<{ data: { id: string } }>('/api/v1/dim-incidencias/alta-por-baja', body)
   return res.data.data

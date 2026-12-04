@@ -9,7 +9,7 @@ import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
 import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-gestiones-concurso/gestiones.registro.js'
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
-import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
+import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, BorradorAltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
 // `dim_concurso` guarda el puesto y la especialidad por id (tipoCargoid / especialidadId),
@@ -711,6 +711,43 @@ export async function getBloqueadosService(q: PaginadoQuery) {
 }
 
 // ─── B-17: Alta por Baja con concurso (solo tablas dim_*) ─────────────────────
+
+export async function guardarBorradorDimService(body: BorradorAltaPorBajaBody, id?: string) {
+  const data = {
+    codigoCargo:           body.codigoCargo,
+    motivoOrigen:          body.motivoConcurso,
+    eeBaja:                body.eeBaja ?? null,
+    observaciones:         [body.motivo, body.observaciones].filter(Boolean).join(' — ') || null,
+    estado:                'borrador' as const,
+    // extras que viven en el padre dim_concurso
+    docRespaldatoria:      body.docRespaldatoria ?? null,
+    fechaPaseParalelo:     body.fechaPaseParalelo ? new Date(body.fechaPaseParalelo) : null,
+    partidaPresupuestaria: body.partida ?? null,
+    cargaHoraria:          body.cargaHoraria ?? null,
+    tipoBaja:              body.tipoBaja ?? null,
+    ...(body.fechaBaja && { fechaBajaManual: new Date(body.fechaBaja) }),
+  }
+  if (id) {
+    const existing = await prisma.dimConcurso.findUnique({ where: { id }, select: { id: true, estado: true } })
+    if (!existing) throw AppError.notFound('Borrador no encontrado')
+    if (existing.estado !== 'borrador') throw AppError.badRequest('Solo se pueden editar borradores')
+    return prisma.dimConcurso.update({ where: { id }, data })
+  }
+  // Resolver efector y codigoRegistro desde dim_cargos para crear el registro
+  const cargo = await prisma.dimCargos.findUnique({
+    where:  { codigoCargo: body.codigoCargo },
+    select: { efector: true, codigoRegistro: true },
+  })
+  if (!cargo) throw AppError.notFound(`Cargo ${body.codigoCargo} no encontrado en dim_cargos`)
+  return prisma.dimConcurso.create({
+    data: {
+      ...data,
+      tipo:           'cph',   // placeholder; se resuelve al confirmar
+      efector:        cargo.efector ?? '',
+      codigoRegistro: cargo.codigoRegistro ?? '',
+    },
+  })
+}
 
 export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: string | null = null) {
   return prisma.$transaction(async (tx) => {
