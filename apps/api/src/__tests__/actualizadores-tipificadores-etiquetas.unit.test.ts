@@ -59,3 +59,15 @@ describe('asignarEtiquetasTx', () => {
     expect(tx.etiqueta.findMany).not.toHaveBeenCalled()
   })
 })
+
+describe('esAnalisisHuerfano', async () => {
+  const { esAnalisisHuerfano } = await import('../modules/actualizadores/actualizadores.service.js')
+  const ahora = Date.parse('2026-12-04T18:00:00Z')
+  it('procesando hace más de 30 minutos es huérfano', () => {
+    expect(esAnalisisHuerfano({ estado: 'procesando', createdAt: '2026-12-04T17:20:00Z' }, ahora)).toBe(true)
+  })
+  it('procesando reciente o en otro estado no lo es', () => {
+    expect(esAnalisisHuerfano({ estado: 'procesando', createdAt: '2026-12-04T17:45:00Z' }, ahora)).toBe(false)
+    expect(esAnalisisHuerfano({ estado: 'pendiente_confirmacion', createdAt: '2026-12-04T10:00:00Z' }, ahora)).toBe(false)
+  })
+})

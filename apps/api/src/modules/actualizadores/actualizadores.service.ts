@@ -222,7 +222,26 @@ export async function generarPreview(sesionId: string): Promise<void> {
 
 // ─── Consultas ─────────────────────────────────────────────────────────────────
 
+/** Un análisis que sigue en "procesando" después de este tiempo se cortó (la API se reinició, p. ej. por un deploy). */
+export const MINUTOS_ANALISIS_HUERFANO = 30
+export function esAnalisisHuerfano(sesion: { estado: string; createdAt: Date | string }, ahora = Date.now()): boolean {
+  return sesion.estado === 'procesando' && ahora - new Date(sesion.createdAt).getTime() > MINUTOS_ANALISIS_HUERFANO * 60_000
+}
+/** Pasa a "error" los análisis huérfanos, con un mensaje que indica volver a subir los archivos. */
+async function marcarAnalisisHuerfanos(): Promise<void> {
+  const limite = new Date(Date.now() - MINUTOS_ANALISIS_HUERFANO * 60_000)
+  await prisma.dimActualizadorSesion.updateMany({
+    where: { estado: 'procesando', createdAt: { lt: limite } },
+    data: {
+      estado: 'error',
+      errorMsg: 'El análisis se interrumpió (la API se reinició). Descartá esta sesión y volvé a subir los archivos.',
+      informe: aJson({ analisisInterrumpido: true }),
+      finalizadoAt: new Date(),
+    },
+  })
+}
 export async function listarSesiones(q: { estado?: string; limit: number; offset: number }) {
+  await marcarAnalisisHuerfanos()
   const where = { tipo: 'concursos', ...(q.estado ? { estado: q.estado } : {}) }
   const [total, data] = await Promise.all([
     prisma.dimActualizadorSesion.count({ where }),
@@ -235,6 +254,7 @@ export async function listarSesiones(q: { estado?: string; limit: number; offset
 }
 
 export async function getSesion(id: string) {
+  await marcarAnalisisHuerfanos()
   const sesion = await prisma.dimActualizadorSesion.findUnique({
     where: { id },
     include: { archivos: { select: { id: true, origen: true, filename: true, sha256: true, filas: true, estado: true } } },
@@ -486,6 +506,9 @@ export async function confirmarSesion(sesionId: string, _usuarioId?: string) {
   if (!sesion) throw AppError.notFound('Sesión no encontrada')
   // Se puede confirmar una sesión pendiente, reintentar una que terminó en error (solo aplica lo que
   // falta) o retomar una confirmación huérfana (la API se reinició a mitad).
+  if ((sesion.informe as Record<string, unknown> | null)?.analisisInterrumpido) {
+    throw AppError.badRequest('El análisis de esta sesión se interrumpió: descartala y volvé a subir los archivos')
+  }
   const reintentable = sesion.estado === 'pendiente_confirmacion' || sesion.estado === 'error' || esConfirmacionHuerfana(sesion)
   if (!reintentable) {
     throw AppError.badRequest(`La sesión no se puede confirmar (estado: ${sesion.estado})`)

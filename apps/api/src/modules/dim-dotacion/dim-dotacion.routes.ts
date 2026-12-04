@@ -12,6 +12,10 @@ import {
   listDimPuestosService,
 } from './dim-dotacion.service.js'
 
+// Catálogos (efectores, carreras, puestos): los usan también los filtros de Gestión de Cargos,
+// así que alcanza con dotacion:ver o cargos:ver.
+const requirePermisoCatalogo = requirePermiso([{ modulo: 'dotacion', accion: 'ver' }, { modulo: 'cargos', accion: 'ver' }])
+
 export async function dimDotacionRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
 
@@ -66,7 +70,7 @@ export async function dimDotacionRoutes(app: FastifyInstance) {
    */
   app.get(
     '/efectores',
-    { preHandler: requirePermiso({ modulo: 'dotacion', accion: 'ver' }) },
+    { preHandler: requirePermisoCatalogo },
     async (_request, reply) => {
       const data = await listDimEfectoresService()
       return reply.send({ data })
@@ -80,7 +84,7 @@ export async function dimDotacionRoutes(app: FastifyInstance) {
    */
   app.get(
     '/carreras',
-    { preHandler: requirePermiso({ modulo: 'dotacion', accion: 'ver' }) },
+    { preHandler: requirePermisoCatalogo },
     async (_request, reply) => {
       const data = await listDimCarrerasService()
       return reply.send({ data })
@@ -94,7 +98,7 @@ export async function dimDotacionRoutes(app: FastifyInstance) {
    */
   app.get(
     '/puestos',
-    { preHandler: requirePermiso({ modulo: 'dotacion', accion: 'ver' }) },
+    { preHandler: requirePermisoCatalogo },
     async (request, reply) => {
       const { efector, codigoRegistro } = request.query as {
         efector?: string
