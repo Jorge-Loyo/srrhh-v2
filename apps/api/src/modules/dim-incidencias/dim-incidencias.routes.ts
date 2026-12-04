@@ -32,12 +32,22 @@ import {
  * Selector de cargos del wizard de /cargos/alta: además de dim_incidencias:ver, lo puede usar quien crea
  * solicitudes de alta, pero solo con universo=pou|estructura. Sin universo sigue pidiendo dim_incidencias:ver.
  */
+// Las pestañas de Gestión de Cargos usan estos endpoints sin dar acceso a Incidencias MSGC:
+// alcanza con el permiso de la pestaña (o el de dim_incidencias, como antes).
+const PERMISO_TAB_COBERTURA = { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }
+const PERMISO_TAB_CONCURSO  = { modulo: 'cargos', accion: 'tab:concurso' }
+export const requirePermisoConcursos = requirePermiso([{ modulo: 'dim_incidencias', accion: 'ver' }, PERMISO_TAB_CONCURSO])
+export const requirePermisoGestionAltaPorBaja = requirePermiso([{ modulo: 'dim_incidencias', accion: 'gestionar' }, PERMISO_TAB_COBERTURA])
+
 export function requirePermisoListadoCargos(request: FastifyRequest, reply: FastifyReply) {
   const universo = (request.query as { universo?: string } | undefined)?.universo
   const permisos = [{ modulo: 'dim_incidencias', accion: 'ver' }]
   if (universo === 'pou' || universo === 'estructura') permisos.push({ modulo: 'solicitudes-alta', accion: 'crear' })
+  // Sin universo: buscador del asistente de Alta por Baja (pestaña Cobertura de vacantes).
+  else permisos.push(PERMISO_TAB_COBERTURA)
   return requirePermiso(permisos)(request, reply)
 }
+
 export async function dimIncidenciasRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
 
@@ -100,7 +110,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
 
   app.get(
     '/concursos',
-    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    { preHandler: requirePermisoConcursos },
     async (request, reply) => {
       const query = dimConcursosQuerySchema.parse(request.query)
       return reply.send(await listDimConcursosService(query))
@@ -109,7 +119,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
 
   app.get(
     '/concursos/:id',
-    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    { preHandler: requirePermisoConcursos },
     async (request, reply) => {
       const { id } = request.params as { id: string }
       if (!id?.trim()) throw AppError.badRequest('id requerido')
@@ -128,7 +138,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
   )
   app.post(
     '/alta-por-baja',
-    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    { preHandler: requirePermisoGestionAltaPorBaja },
     async (request, reply) => {
       const body = altaPorBajaBodySchema.parse(request.body)
       return reply.code(201).send({ data: await altaPorBajaService(body, (request.user as { id: string }).id) })
@@ -137,7 +147,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
   // Borrador: crea (sin id) o actualiza (con id) un dim_concurso en estado 'borrador'
   app.put(
     '/alta-por-baja/borrador',
-    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    { preHandler: requirePermisoGestionAltaPorBaja },
     async (request, reply) => {
       const { id } = (request.query as { id?: string })
       const body = borradorAltaPorBajaBodySchema.parse(request.body)

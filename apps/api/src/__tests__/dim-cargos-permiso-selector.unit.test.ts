@@ -65,3 +65,33 @@ describe('resto de /dim-incidencias — sigue exigiendo dim_incidencias', () => 
     expect(servicios.listDimIncidenciasService).not.toHaveBeenCalled()
   })
 })
+describe('pestañas de Gestión de Cargos — permiso de la pestaña alcanza (rol Supervisión de Concursos)', () => {
+  async function send(method: 'POST' | 'PUT', url: string) {
+    const app = Fastify()
+    await app.register(dimIncidenciasRoutes, { prefix: '/api/v1/dim-incidencias' })
+    const res = await app.inject({ method, url: `/api/v1/dim-incidencias${url}`, payload: {} })
+    await app.close()
+    return res
+  }
+  it('cargos:tab:concurso lista y abre concursos', async () => {
+    permisosDelRol.lista = [{ modulo: 'cargos', accion: 'tab:concurso' }]
+    expect((await get('/concursos')).statusCode).toBe(200)
+    expect((await get('/concursos/abc')).statusCode).toBe(200)
+  })
+  it('cargos:tab:concurso NO abre incidencias ni análisis', async () => {
+    permisosDelRol.lista = [{ modulo: 'cargos', accion: 'tab:concurso' }]
+    for (const url of ['/', '/analisis', '/analisis/bloqueados', '/cargos']) expect((await get(url)).statusCode).toBe(403)
+  })
+  it('cargos:tab:cobertura-vacantes usa el buscador sin universo y pasa el permiso de alta por baja y borrador', async () => {
+    permisosDelRol.lista = [{ modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]
+    expect((await get('/cargos')).statusCode).toBe(200)
+    // El body vacío no valida (400): lo que importa es que no es 403.
+    expect((await send('POST', '/alta-por-baja')).statusCode).not.toBe(403)
+    expect((await send('PUT', '/alta-por-baja/borrador')).statusCode).not.toBe(403)
+    expect((await get('/')).statusCode).toBe(403)
+  })
+  it('sin el permiso de la pestaña, alta por baja sigue dando 403', async () => {
+    permisosDelRol.lista = [{ modulo: 'cargos', accion: 'tab:concurso' }]
+    expect((await send('POST', '/alta-por-baja')).statusCode).toBe(403)
+  })
+})
