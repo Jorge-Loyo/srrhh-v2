@@ -420,6 +420,7 @@ export interface CargoDim {
   especialidad: string | null
   estado: string | null
   subEstado: string | null
+  docRespBaja: string | null
   /** Ocupante actual o, si el cargo quedó sin ocupante, el último período (vigente=false). */
   ocupante: {
     idSialRol: string

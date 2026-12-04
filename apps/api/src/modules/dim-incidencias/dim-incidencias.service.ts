@@ -915,17 +915,31 @@ export async function listDimCargosService(q: DimCargosQuery) {
     })
   }
 
-  const rows = cargos.map((c) => ({
-    codigoCargo:    c.codigoCargo,
-    efector:        c.efector,
-    codigoRegistro: c.codigoRegistro,
-    carrera:        c.dimCarrera?.litCodReg ?? null,
-    puesto:         c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy ?? null,
-    especialidad:   c.dimEspecialidad?.nombre ?? c.especialidadLegacy ?? null,
-    estado:         c.estado,
-    subEstado:      c.subEstado,
-    ocupante:       ocupantePorCargo.get(c.codigoCargo) ?? null,
-  }))
+  // docRespBaja: expediente de baja del puesto del ocupante representante
+  const idSialRoles = [...new Set([...ocupantePorCargo.values()].map((o) => o.idSialRol))]
+  const puestosBaja = idSialRoles.length
+    ? await prisma.dimPuestos.findMany({
+        where:  { idSialRol: { in: idSialRoles } },
+        select: { idSialRol: true, docRespBaja: true },
+      })
+    : []
+  const docRespBajaPorRol = new Map(puestosBaja.map((p) => [p.idSialRol, p.docRespBaja]))
+
+  const rows = cargos.map((c) => {
+    const ocupante = ocupantePorCargo.get(c.codigoCargo) ?? null
+    return {
+      codigoCargo:    c.codigoCargo,
+      efector:        c.efector,
+      codigoRegistro: c.codigoRegistro,
+      carrera:        c.dimCarrera?.litCodReg ?? null,
+      puesto:         c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy ?? null,
+      especialidad:   c.dimEspecialidad?.nombre ?? c.especialidadLegacy ?? null,
+      estado:         c.estado,
+      subEstado:      c.subEstado,
+      ocupante,
+      docRespBaja:    ocupante ? (docRespBajaPorRol.get(ocupante.idSialRol) ?? null) : null,
+    }
+  })
   if (!q.universo) return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
   // D2: el wizard arma la solicitud con ids de catálogo (hospital, escalafón, puesto); se resuelven
   // desde los datos del propio cargo dim (sigla del efector, código de registro y nombre del puesto).

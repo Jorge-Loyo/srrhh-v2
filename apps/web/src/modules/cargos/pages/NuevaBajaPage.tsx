@@ -738,6 +738,8 @@ export function NuevaBajaPage() {
     setPouPof(d.pouPof)
     setPuesto(d.puesto)
     setEspecialidad(d.especialidad)
+    // Autocompletar EX Baja desde el expediente de baja del puesto anterior (si no hay uno ya cargado)
+    if (c.docRespBaja && !exBaja) setExBaja(c.docRespBaja)
     // En dim la especialidad es la del cargo (queda en el concurso): no se edita.
     setEspecialidadVinoDelCargo(true)
   }
