@@ -1,9 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ConcursoCph, ConcursoCphFilters, PaginatedResponse } from '@srrhh/types'
 import { apiClient } from '@/shared/lib/api-client'
-import { useHospitales } from '@/shared/hooks/useCatalogos'
 import type { DimConcursosResponse } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 
+// Filtros propios de la bandeja dim_*, además de los de ConcursoCphFilters.
+export interface FiltrosDim {
+  /** Filtro rápido por tipo de concurso (dim_concurso.tipo). */
+  tipo?: 'cph' | 'ceetps'
+  /** Carrera: dim_carreras.codigo_registro. */
+  carrera?: string
+  /** Puesto: dim_tipos_cargos.id. */
+  tipoCargoId?: number
+  /** Especialidad: dim_especialidades.id. */
+  especialidadId?: number
+}
 const NOMBRES_CARRERA = [
   'nueva carrera profesional hospitalaria',
   'nueva carrera enfermería',
@@ -32,7 +42,7 @@ function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
     cargoId:                       c.codigoCargo ?? '',
     hospitalId:                    c.efector,
     estado:                        c.estado as ConcursoCph['estado'],
-    subEstado:                     c.cph?.subEstado ?? null,
+    subEstado:                     c.cph?.subEstado ?? c.ceetps?.subEstado ?? null,
     subEstado3:                    c.cph?.subEstado3 ?? null,
     especialidadSolicitada:        c.especialidad ?? null,
     puestoSolicitado:              puesto,
@@ -72,10 +82,10 @@ function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
     fechaDispoDesierta:            null,
     cantidadCargos:                1,
     personaDesignadaId:            null,
-    designadoRefCuil:              null,
-    designadoRefNombre:            null,
+    designadoRefCuil:              c.cph?.designadoRefCuil ?? null,
+    designadoRefNombre:            c.cph?.designadoRefNombre ?? null,
     designadoRefIdSialRol:         null,
-    suspendido:                    false,
+    suspendido:                    c.cph?.suspendido ?? c.ceetps?.suspendido ?? false,
     ifacs:                         null,
     insal:                         null,
     insalAceptado:                 null,
@@ -114,18 +124,17 @@ function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
       } as ConcursoCph['concurso']['cargo'],
       persona: null,
     } as ConcursoCph['concurso'],
-    etiquetas: [],
+    // dim_etiquetas_concurso → etiquetas planas que espera EtiquetasControl
+    etiquetas: (c.etiquetas ?? []).map((e) => ({ id: e.etiqueta.id, nombre: e.etiqueta.nombre, color: e.etiqueta.color })),
+    // dim_concurso.etapa: el stepper lo resuelve con pasoConcurso (sub-estado + etapa)
+    etapa: c.etapa ?? null,
     tipoConcurso: c.tipo,
   } as unknown as ConcursoCph
 }
 
-export function useBandejaGestionDim(filters: ConcursoCphFilters) {
-  const { data: hospitales } = useHospitales()
-
+export function useBandejaGestionDim(filters: ConcursoCphFilters & FiltrosDim) {
   return useQuery({
-    // hospitales en el queryKey: re-ejecuta cuando el catálogo carga y los
-    // ids de hospital ya se pueden resolver a siglas
-    queryKey: ['bandeja-gestion-dim', filters, hospitales?.map((h) => h.id)],
+    queryKey: ['bandeja-gestion-dim', filters],
     queryFn: async () => {
       const params: Record<string, string | number> = {
         page:  filters.page  ?? 1,
@@ -137,15 +146,14 @@ export function useBandejaGestionDim(filters: ConcursoCphFilters) {
       if (filters.especialidad) params.especialidad = filters.especialidad
       if (filters.puesto)       params.puesto       = filters.puesto
 
-      // hospitalIds son UUIDs legacy → resolver a siglas para el backend dim
-      if (filters.hospitalIds) {
-        const ids = filters.hospitalIds.split(',')
-        const siglas = ids
-          .map((id) => hospitales?.find((h) => h.id === id)?.sigla)
-          .filter((s): s is string => !!s)
-        if (siglas.length) params.efectorIds = siglas.join(',')
-      }
-
+      // hospitalIds: en esta bandeja son siglas de dim_efectores (CSV), tal cual las espera la API
+      if (filters.hospitalIds)    params.efectorIds     = filters.hospitalIds
+      if (filters.tipo)           params.tipo           = filters.tipo
+      if (filters.carrera)        params.codigoRegistro = filters.carrera
+      if (filters.tipoCargoId)    params.tipoCargoId    = filters.tipoCargoId
+      if (filters.especialidadId) params.especialidadId = filters.especialidadId
+      if (filters.ordenarPor)     params.ordenarPor     = filters.ordenarPor
+      if (filters.orden)          params.orden          = filters.orden
       // origen → motivoOrigen
       // origen → tipo de origen (la API lo traduce a los motivos del Actualizador y del sistema)
       const origen = filters.origen as string | undefined
@@ -176,5 +184,25 @@ export function useBandejaGestionDim(filters: ConcursoCphFilters) {
       return paginado
     },
     placeholderData: (prev) => prev,
+  })
+}
+
+export interface DimConcursosCatalogos {
+  carreras: { codigoRegistro: string; litCodReg: string }[]
+  puestos: { id: number; nombre: string; codigoRegistro: string }[]
+  especialidades: { id: number; nombre: string; tipoCargoid: number }[]
+  efectores: { sigla: string; nombre: string | null }[]
+}
+
+// Catálogos de los filtros (carrera, puesto, especialidad, siglas): solo lo que usan los concursos dim_*.
+export function useConcursosDimCatalogos(habilitado = true) {
+  return useQuery({
+    queryKey: ['dim-concursos-catalogos'],
+    enabled: habilitado,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: DimConcursosCatalogos }>('/api/v1/dim-incidencias/concursos/catalogos')
+      return res.data.data
+    },
   })
 }

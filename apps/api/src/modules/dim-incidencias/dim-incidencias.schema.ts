@@ -43,6 +43,13 @@ export const dimConcursosQuerySchema = z.object({
   search:            z.string().trim().min(1).optional(),
   especialidad:      z.string().trim().min(1).optional(),
   puesto:            z.string().trim().min(1).optional(),
+  // Filtros avanzados por catálogo dim: puesto (dim_tipos_cargos) y especialidad (dim_especialidades) por id.
+  // La carrera se filtra con `codigoRegistro` (dim_carreras).
+  tipoCargoId:       z.coerce.number().int().positive().optional(),
+  especialidadId:    z.coerce.number().int().positive().optional(),
+  // Orden: 'fecha_ee_concurso' = fecha de alta del concurso (created_at), 'fecha_baja' = fecha de baja del hijo CPH/CEETPS.
+  ordenarPor:        z.enum(['fecha_ee_concurso', 'fecha_baja']).default('fecha_ee_concurso'),
+  orden:             z.enum(['asc', 'desc']).default('desc'),
   fechaBajaDesde:    z.string().trim().min(1).optional(),
   fechaBajaHasta:    z.string().trim().min(1).optional(),
   fechaConcursoDesde: z.string().trim().min(1).optional(),

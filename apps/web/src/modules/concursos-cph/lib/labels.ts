@@ -41,6 +41,7 @@ export const SUB_ESTADO_OPTIONS: { value: string; label: string }[] = [
   { value: 'a-autzn', label: 'A — Autorización' },
   { value: 'b-sorteo jur', label: 'B — Sorteo de jurado' },
   { value: 'c-dispo de llamado', label: 'C — Dispo de llamado' },
+  { value: 'c2-inscripcion ex', label: 'C2 — Inscripción / examen' },
   { value: 'd-examen publicado', label: 'D — Publicación Examen' },
   { value: 'e-orden de merito', label: 'E — Orden de mérito' },
   { value: 'f-ifacs', label: 'F — IFACS' },
@@ -53,6 +54,7 @@ export const SUB_ESTADO_OPTIONS: { value: string; label: string }[] = [
   { value: 'm-reso a la firma', label: 'M — Reso a la firma' },
   { value: 'n-designado', label: 'N — Designado' },
   { value: 'o-alta sial', label: 'O — Alta SIAL' },
+  { value: 'p-suspendido', label: 'P — Suspendido' },
   { value: 'q-desierto', label: 'Q — Desierto' },
 ]
 
@@ -72,8 +74,21 @@ export const SUB_ESTADO_3_OPTIONS: { value: string; label: string }[] = [
 // interno (minúscula). Fallback al valor crudo si no está catalogado, '—' si null.
 const SUB_ESTADO_LABEL = new Map(SUB_ESTADO_OPTIONS.map((o) => [o.value, o.label]))
 const SUB_ESTADO_3_LABEL = new Map(SUB_ESTADO_3_OPTIONS.map((o) => [o.value, o.label]))
+// Formato único del sub-estado en pantalla: "X — Texto" con la primera letra en mayúscula y las siglas
+// conocidas en mayúsculas. Sirve para CPH ("f-ifacs" → "F — IFACS") y CEETPS numerado
+// ("2 - autorizado" → "2 — Autorizado", "6 - tad" → "6 — TAD"). Sin prefijo: "No iniciado".
+const SIGLAS_SUB_ESTADO = new Set(['tad', 'ifacs', 'insal', 'ite', 'sial', 'om', 'ee'])
+export function formatearSubEstado(v: string | null | undefined): string {
+  const s = (v ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+  if (!s) return '—'
+  const m = /^([a-z]?\d*)\s*-\s*(.+)$/.exec(s)
+  const palabras = (m ? m[2]! : s).split(' ').map((p) => (SIGLAS_SUB_ESTADO.has(p) ? p.toUpperCase() : p))
+  const texto = palabras.join(' ')
+  const cuerpo = texto.charAt(0).toUpperCase() + texto.slice(1)
+  return m && m[1] ? `${m[1].toUpperCase()} — ${cuerpo}` : cuerpo
+}
 export const subEstadoLabel = (v: string | null | undefined): string =>
-  v ? (SUB_ESTADO_LABEL.get(v) ?? v) : '—'
+  v ? (SUB_ESTADO_LABEL.get(v.trim().toLowerCase()) ?? formatearSubEstado(v)) : '—'
 export const subEstado3Label = (v: string | null | undefined): string =>
   v ? (SUB_ESTADO_3_LABEL.get(v) ?? v) : '—'
 

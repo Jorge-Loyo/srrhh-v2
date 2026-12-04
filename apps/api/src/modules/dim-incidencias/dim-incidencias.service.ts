@@ -395,6 +395,68 @@ const MOTIVOS_POR_TIPO_ORIGEN: Record<'alta_por_baja' | 'ampliacion' | 'retencio
   cobertura:     ['cobertura_dotacion'],
 }
 
+// Clave AAAA-número de un expediente: "EX-2026-27159655- -GCABA-HGAP" y "2026-27159655" dan la misma clave.
+const RE_CLAVE_EXPEDIENTE = /(\d{4})-0*(\d+)/
+export function claveExpediente(texto: string): string | null {
+  const m = RE_CLAVE_EXPEDIENTE.exec(texto)
+  return m ? `${m[1]}-${m[2]}` : null
+}
+/** Condiciones OR del buscador de concursos: expedientes, persona de la baja y persona designada. */
+async function condicionesBusqueda(search: string): Promise<Prisma.DimConcursoWhereInput[]> {
+  const ci = (v: string) => ({ contains: v, mode: 'insensitive' as const })
+  const condiciones: Prisma.DimConcursoWhereInput[] = [
+    { efector:        ci(search) },
+    { codigoCargo:    ci(search) },
+    { especialidad:   { is: { nombre: ci(search) } } },
+    { tipoCargo:      { is: { nombre: ci(search) } } },
+    { observaciones:  ci(search) },
+    // expedientes tal cual se escribieron (parcial, número suelto, otros formatos)
+    { eeConcurso: ci(search) },
+    { eeBaja:     ci(search) },
+    // persona designada (CPH: referencia + persona; CEETPS: persona)
+    { cph:    { is: { OR: [
+      { designadoRefNombre: ci(search) },
+      { designadoRefCuil:   { contains: search } },
+      { personaDesignada:   { is: { OR: [{ apellidoNombre: ci(search) }, { cuil: { contains: search } }] } } },
+    ] } } },
+    { ceetps: { is: { personaDesignada: { is: { OR: [{ apellidoNombre: ci(search) }, { cuil: { contains: search } }] } } } } },
+  ]
+  // Expediente en cualquier formato (completo o corto): se compara la parte AAAA-número de columna y texto.
+  const clave = claveExpediente(search)
+  if (clave) {
+    const ids = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT id::text AS id FROM dim_concurso
+      WHERE array_to_string(regexp_match(ee_concurso, '(\\d{4})-0*(\\d+)'), '-') = ${clave}
+         OR array_to_string(regexp_match(ee_baja,     '(\\d{4})-0*(\\d+)'), '-') = ${clave}`)
+    if (ids.length) condiciones.push({ id: { in: ids.map((r) => r.id) } })
+  }
+  // Persona que ocupaba el cargo: id_sial_rol_baja → dim_actividad_hechos.cuil → dim_personas
+  if (search.length >= 3) {
+    const personas = await prisma.dimPersonas.findMany({
+      where:  { OR: [{ apellidoNombre: ci(search) }, { cuil: { contains: search } }] },
+      select: { cuil: true },
+      take:   500,
+    })
+    if (personas.length) {
+      const actividad = await prisma.dimActividadHechos.findMany({
+        where:    { cuil: { in: personas.map((p) => p.cuil) } },
+        select:   { idSialRol: true },
+        distinct: ['idSialRol'],
+        take:     5000,
+      })
+      if (actividad.length) condiciones.push({ idSialRolBaja: { in: actividad.map((a) => a.idSialRol) } })
+    }
+  }
+  return condiciones
+}
+function ordenConcursos(q: DimConcursosQuery): Prisma.DimConcursoOrderByWithRelationInput[] {
+  const dir = q.orden
+  if (q.ordenarPor === 'fecha_baja') {
+    const nulosAlFinal = { sort: dir, nulls: 'last' as const }
+    return [{ cph: { fechaBaja: nulosAlFinal } }, { ceetps: { fechaBaja: nulosAlFinal } }, { createdAt: dir }, { id: 'asc' }]
+  }
+  return [{ createdAt: dir }, { id: 'asc' }]
+}
 export async function listDimConcursosService(q: DimConcursosQuery) {
   // efectorIds: lista separada por comas de siglas (OR), tiene prioridad sobre efector
   const efectores = q.efectorIds ? q.efectorIds.split(',').map((s) => s.trim()).filter(Boolean) : null
@@ -405,6 +467,13 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
   const fechaConcursoDesde = q.fechaConcursoDesde ? new Date(q.fechaConcursoDesde) : null
   const fechaConcursoHasta = q.fechaConcursoHasta ? new Date(q.fechaConcursoHasta) : null
 
+  const and: Prisma.DimConcursoWhereInput[] = []
+  if (q.search) and.push({ OR: await condicionesBusqueda(q.search) })
+  // fecha de baja: vive en dim_concurso_cph y dim_concurso_ceetps (hijos)
+  if (fechaBajaDesde || fechaBajaHasta) {
+    const rango = { ...(fechaBajaDesde && { gte: fechaBajaDesde }), ...(fechaBajaHasta && { lte: fechaBajaHasta }) }
+    and.push({ OR: [{ cph: { fechaBaja: rango } }, { ceetps: { fechaBaja: rango } }] })
+  }
   const where: Prisma.DimConcursoWhereInput = {
     ...(q.tipo           && { tipo:           q.tipo }),
     ...(q.estado         && { estado:         q.estado as DimEstadoConcurso }),
@@ -412,16 +481,6 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
     ...(q.codigoRegistro && { codigoRegistro: q.codigoRegistro }),
     ...(q.motivoOrigen   && { motivoOrigen:   q.motivoOrigen }),
     ...(q.tipoOrigen     && { motivoOrigen:   { in: MOTIVOS_POR_TIPO_ORIGEN[q.tipoOrigen] } }),
-    // search: busca en efector, codigoCargo, especialidad, literalPuesto, observaciones
-    ...(q.search && {
-      OR: [
-        { efector:        { contains: q.search, mode: 'insensitive' as const } },
-        { codigoCargo:    { contains: q.search, mode: 'insensitive' as const } },
-        { especialidad:   { is: { nombre: { contains: q.search, mode: 'insensitive' as const } } } },
-        { tipoCargo:      { is: { nombre: { contains: q.search, mode: 'insensitive' as const } } } },
-        { observaciones:  { contains: q.search, mode: 'insensitive' as const } },
-      ],
-    }),
     ...(q.especialidad && { especialidad: { is: { nombre: { contains: q.especialidad, mode: 'insensitive' as const } } } }),
     ...(q.puesto       && { tipoCargo:    { is: { nombre: { contains: q.puesto,       mode: 'insensitive' as const } } } }),
     // fecha de concurso (createdAt)
@@ -431,20 +490,15 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
         ...(fechaConcursoHasta && { lte: fechaConcursoHasta }),
       },
     }),
-    // fecha de baja: ahora vive en dim_concurso_cph y dim_concurso_ceetps (hijo)
-    // pero ee_baja ya está en el padre; el filtro de fecha sigue en el hijo
-    ...((fechaBajaDesde || fechaBajaHasta) && {
-      OR: [
-        { cph:    { fechaBaja: { ...(fechaBajaDesde && { gte: fechaBajaDesde }), ...(fechaBajaHasta && { lte: fechaBajaHasta }) } } },
-        { ceetps: { fechaBaja: { ...(fechaBajaDesde && { gte: fechaBajaDesde }), ...(fechaBajaHasta && { lte: fechaBajaHasta }) } } },
-      ],
-    }),
+    ...(q.tipoCargoId    && { tipoCargoid:    q.tipoCargoId }),
+    ...(q.especialidadId && { especialidadId: q.especialidadId }),
+    // search y fecha de baja son cada uno un OR: se combinan con AND para que no se pisen
+    ...(and.length && { AND: and }),
   }
-
   const [rows, total] = await Promise.all([
     prisma.dimConcurso.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: ordenConcursos(q),
       skip:  (q.page - 1) * q.limit,
       take:  q.limit,
       include: {
@@ -483,6 +537,33 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
   return { rows: enriched, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }
 
+/** Catálogos para los filtros de la bandeja de concursos: solo lo que usan los concursos de dim_concurso. */
+export async function listDimConcursosCatalogosService() {
+  const usados = await prisma.dimConcurso.findMany({ distinct: ['codigoRegistro'], select: { codigoRegistro: true } })
+  const [carreras, puestos, especialidades, efectores] = await Promise.all([
+    prisma.dimCarreras.findMany({
+      where:   { codigoRegistro: { in: usados.map((u) => u.codigoRegistro) } },
+      select:  { codigoRegistro: true, litCodReg: true },
+      orderBy: { litCodReg: 'asc' },
+    }),
+    prisma.dimTiposCargos.findMany({
+      where:   { concursos: { some: {} } },
+      select:  { id: true, nombre: true, codigoRegistro: true },
+      orderBy: { nombre: 'asc' },
+    }),
+    prisma.dimEspecialidades.findMany({
+      where:   { concursos: { some: {} } },
+      select:  { id: true, nombre: true, tipoCargoid: true },
+      orderBy: { nombre: 'asc' },
+    }),
+    prisma.dimEfectores.findMany({
+      where:   { concursos: { some: {} } },
+      select:  { sigla: true, nombre: true },
+      orderBy: { sigla: 'asc' },
+    }),
+  ])
+  return { carreras, puestos, especialidades, efectores }
+}
 export async function getDimConcursoService(id: string) {
   const c = await prisma.dimConcurso.findUnique({
     where: { id },

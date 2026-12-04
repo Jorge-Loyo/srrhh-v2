@@ -637,6 +637,13 @@ Detalle de producto en "Estado al 3/12 (tarde)". Archivos web:
 - **Migración sin aplicar:** `20261222000000_dim_gestiones_concurso`. Hay que aplicarla antes de desplegar este código.
 - **Cambia para el usuario:** la pestaña muestra gestiones y no bajas SIAL; se pierde el botón "Gestión de cargo" por fila y la precarga del cargo en el wizard.
 
+### Gestión de Concursos `/cargos/concurso` (rama `feat/concursos-gestion`)
+Pedido de Jorge: botones CPH/CEETPS, etiquetas de `dim_etiquetas_concurso`, buscador por expedientes y personas, filtros Carrera/Puesto/Especialidad, paso y sub-estado correctos, columna "Expediente de concurso", orden y siglas desde `dim_efectores`.
+- **Web tocados:** `modules/concursos-cph/components/ConcursosListaTab.tsx` (prop nueva `fuente="dim"`; sin el campo Especialidad de la barra; stepper recibe `{paso, minimo}`), `modules/concursos-cph/lib/etapas.ts` (se agrega `pasoConcurso`, `etapaActual` no cambia) y `etapas.test.ts`, `lib/labels.ts` (`formatearSubEstado`, `p-suspendido` y `c2-inscripcion ex` en `SUB_ESTADO_OPTIONS`), `modules/cargos/hooks/useBandejaGestionDim.ts` (etiquetas, etapa, sub-estado CEETPS, siglas, filtros nuevos, hook `useConcursosDimCatalogos`), `modules/cargos/pages/BandejaConcursosPage.tsx`, `modules/dim-incidencias/hooks/useDimIncidencias.ts` (tipos), `shared/hooks/useEtiquetas.ts` (invalida `bandeja-gestion-dim`).
+- **Cambia para las otras pantallas:** el encabezado "Respaldatoria" pasa a "Expediente de concurso" donde `columnaRespaldatoria="concurso"`; el campo "Especialidad..." de la barra superior se quitó en todas las pantallas que usan `ConcursosListaTab`; `subEstadoLabel` da formato único también a valores no catalogados.
+- **Paso (1 a 5):** CPH por sub-estado a…q; CEETPS por el número ("2 - autorizado" = 2, "3 - dispo llamado" = 2, "4 - ifacs" y "5 - insal" = 4, "6 - tad", "7 - dispo designación" y "8 - finalizado" = 5). `q-desierto` = paso 1.
+- **Falta en la base:** `p-suspendido` no dice en qué paso estaba; el Excel lo dice en ETAPA TABLERO, pero `dim_concurso` solo guarda `etapa` 1 o 2. Con etapa 1 se muestra paso 1; con etapa 2 no se resalta ningún paso (solo se marca el 1 como hecho). Propuesta: columna `etapa_tablero` en `dim_concurso` que cargue el Actualizador, y mapear sorteo = 2, inscrip/examen/para dispo/o.m. = 3, tad/adj./firma/apto médico/informe final/notif. agente/alta en sial = 5.
+- **Fecha de expediente:** `dim_concurso` no tiene fecha de expediente; el orden usa `created_at`.
 ### D2: operaciones sobre cargos existentes (rama `d2-operaciones-cargo`, 2026-12-03)
 
 Decisión de Jorge: las cuatro operaciones no se bloquean, se hacen funcionar. Reglas aprobadas en `.agents/tasks/d2-operaciones-cargo/reglas.md` (v3, puntos 1-4 de la sección 8 aprobados).

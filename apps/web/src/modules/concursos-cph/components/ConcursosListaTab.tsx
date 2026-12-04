@@ -31,7 +31,8 @@ import {
 import { apiClient } from '@/shared/lib/api-client'
 import { EstadoConcursoCeetps } from '@srrhh/types'
 import { ESTADO_LABEL as ESTADO_LABEL_CEETPS } from '@/modules/concursos-ceetps/lib/labels'
-import { etapaActual } from '../lib/etapas'
+import { etapaActual, pasoConcurso, type PasoConcurso } from '../lib/etapas'
+import { useConcursosDimCatalogos, type FiltrosDim } from '@/modules/cargos/hooks/useBandejaGestionDim'
 
 export const LIMIT = 50
 
@@ -114,15 +115,19 @@ const ETAPAS = [
 
 // Mini-stepper de 5 pasos para la columna "Etapa". El paso actual se resalta,
 // los anteriores van con check, los siguientes en gris.
-// Las filas CEETPS traen la etapa ya resuelta (`etapa`, la deriva el back); las
-// CPH la derivan del sub-estado.
-function EtapaStepper({ subEstado, etapa }: { subEstado: string | null; etapa?: number }) {
-  const actual = etapa ?? etapaActual(subEstado)
+// `paso` null = la base no dice en qué paso está (p. ej. suspendido): se marcan como hechos los pasos
+// anteriores a `minimo` y ninguno queda resaltado.
+function EtapaStepper({ paso, minimo }: PasoConcurso) {
+  const actual = paso ?? 0
+  const sinPaso = paso === null
   return (
-    <div className="flex items-center gap-1">
+    <div
+      className="flex items-center gap-1"
+      title={sinPaso ? 'Paso exacto no registrado en la base' : undefined}
+    >
       {ETAPAS.map((titulo, idx) => {
         const num = idx + 1
-        const completa = num < actual
+        const completa = sinPaso ? num < (minimo ?? 1) : num < actual
         const esActual = num === actual
         return (
           <span
@@ -175,6 +180,9 @@ export interface ConcursosListaTabProps {
   // true en /concursos/cph: oculta la Etapa 1 del filtro (el backend ya la
   // excluye con soloEtapa1Superada, así que elegirla devolvería siempre vacío).
   ocultarEtapa1?: boolean
+  // 'dim': datos de dim_* (bandeja /cargos/concurso): etiquetas sobre dim_etiquetas_concurso, siglas de dim_efectores,
+  // filtro rápido CPH/CEETPS y filtros avanzados Carrera/Puesto/Especialidad de los catálogos dim.
+  fuente?: 'legacy' | 'dim'
 }
 
 // Tab "Concursos": el listado principal (filtros + tabla + etiquetado masivo).
@@ -187,8 +195,10 @@ export function ConcursosListaTab({
   variante = 'cph',
   columnaRespaldatoria = 'origen',
   ocultarEtapa1 = false,
+  fuente = 'legacy',
 }: ConcursosListaTabProps = {}) {
   const esCeetps = variante === 'ceetps'
+  const esDim = fuente === 'dim'
   const [search, setSearch] = useState('')
   const [especialidad, setEspecialidad] = useState('')
   // Filtro multi-sigla (efector): ids de hospital seleccionados. [] = todas.
@@ -209,6 +219,11 @@ export function ConcursosListaTab({
   // backend — el back sigue filtrando por `puesto` (nombre string).
   const [puestoCargoId, setPuestoCargoId] = useState('')
   const [conduccion, setConduccion] = useState<'' | 'true' | 'false'>('')
+  // Filtros de la bandeja dim_*: tipo rápido (CPH/CEETPS) y catálogos Carrera / Puesto / Especialidad.
+  const [tipoRapido, setTipoRapido] = useState<'' | 'cph' | 'ceetps'>('')
+  const [carreraDim, setCarreraDim] = useState('')
+  const [puestoDimId, setPuestoDimId] = useState('')
+  const [especialidadDimId, setEspecialidadDimId] = useState('')
   const [etiquetasFiltro, setEtiquetasFiltro] = useState<string[]>([]) // nombres de etiqueta
   // Ordenamiento por fecha. DEFAULT: fecha de expediente, descendente (más
   // reciente primero), alineado con el default del backend.
@@ -278,13 +293,17 @@ export function ConcursosListaTab({
     }
   }
 
-  const filters: ConcursoCphFilters = {
+  const filters: ConcursoCphFilters & FiltrosDim = {
     page,
     limit: LIMIT,
     ...(searchDebounced && { search: searchDebounced }),
     ...(especialidadDebounced && { especialidad: especialidadDebounced }),
     ...(puestoDebounced && { puesto: puestoDebounced }),
     ...(conduccion && { conduccion: conduccion === 'true' }),
+    ...(esDim && tipoRapido && { tipo: tipoRapido }),
+    ...(esDim && carreraDim && { carrera: carreraDim }),
+    ...(esDim && puestoDimId && { tipoCargoId: Number(puestoDimId) }),
+    ...(esDim && especialidadDimId && { especialidadId: Number(especialidadDimId) }),
     ...(hospitalIds.length && { hospitalIds: hospitalIds.join(',') }),
     ...(estado && { estado: estado as EstadoConcursoCph }),
     ...(subEstado && { subEstado }),
@@ -314,6 +333,12 @@ export function ConcursosListaTab({
 
   const { data, isLoading, isFetching, isError } = useData(filters)
   const { data: hospitales } = useHospitales()
+  const { data: catalogosDim } = useConcursosDimCatalogos(esDim)
+  // Puestos y especialidades de los catálogos dim, acotados por la carrera / el puesto elegidos.
+  const puestosDim = (catalogosDim?.puestos ?? []).filter((p) => !carreraDim || p.codigoRegistro === carreraDim)
+  const especialidadesDim = (catalogosDim?.especialidades ?? []).filter((e) =>
+    puestoDimId ? e.tipoCargoid === Number(puestoDimId) : puestosDim.some((p) => p.id === e.tipoCargoid),
+  )
 
   // Catálogo de puestos CPH para el autocompletar del filtro "Puesto".
   // Se acota al escalafón CPH (igual que el wizard y FiltrosCatalogo): sin
@@ -536,20 +561,11 @@ export function ConcursosListaTab({
         <div className="flex flex-wrap gap-3">
           <input
             type="text"
-            placeholder="Buscar por expediente, persona, observaciones..."
+            placeholder="Buscar por expediente de concurso o de baja, persona que ocupaba el cargo o persona designada..."
             value={search}
             onChange={(e) => resetPage(setSearch)(e.target.value)}
             className="h-10 px-3 border border-gray-300 rounded flex-1 min-w-[240px] focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
           />
-          {!esCeetps && (
-            <input
-              type="text"
-              placeholder="Especialidad..."
-              value={especialidad}
-              onChange={(e) => resetPage(setEspecialidad)(e.target.value)}
-              className="h-10 px-3 border border-gray-300 rounded min-w-[180px] focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
-            />
-          )}
           {/* Multi-sigla: varios efectores a la vez (OR/IN). El value guarda
               ids de hospital; formatOption muestra "SIGLA — Nombre". Sin
               selección muestra "Todas las siglas"; con selección el propio
@@ -557,10 +573,14 @@ export function ConcursosListaTab({
           <MultiSelectDropdown
             label="Todas las siglas"
             value={hospitalIds}
-            options={hospitales?.map((h) => h.id) ?? []}
+            options={esDim ? (catalogosDim?.efectores.map((e) => e.sigla) ?? []) : (hospitales?.map((h) => h.id) ?? [])}
             onChange={resetPage(setHospitalIds)}
             className="min-w-[220px]"
             formatOption={(id) => {
+              if (esDim) {
+                const e = catalogosDim?.efectores.find((x) => x.sigla === id)
+                return e?.nombre ? `${e.sigla} — ${e.nombre}` : id
+              }
               const h = hospitales?.find((x) => x.id === id)
               return h ? hospitalLabel(h) : id
             }}
@@ -569,6 +589,22 @@ export function ConcursosListaTab({
 
         {/* Filtro rápido por estado (4 botones) + filtros avanzados */}
         <div className="flex flex-wrap items-center gap-2">
+          {esDim &&
+            (['cph', 'ceetps'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => resetPage(setTipoRapido)(tipoRapido === t ? '' : t)}
+                aria-pressed={tipoRapido === t}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                  tipoRapido === t
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-white text-gray-700 border-gray-400 hover:border-primary hover:text-primary'
+                }`}
+              >
+                {t === 'cph' ? 'CPH' : 'CEETPS'}
+              </button>
+            ))}
           {(esCeetps
             ? Object.values(EstadoConcursoCeetps)
             : Object.values(EstadoConcursoCph)
@@ -635,7 +671,10 @@ export function ConcursosListaTab({
               fechaBajaHasta ||
               fechaEeConcursoDesde ||
               fechaEeConcursoHasta ||
-              etiquetasFiltro.length > 0) && (
+              etiquetasFiltro.length > 0 ||
+              carreraDim ||
+              puestoDimId ||
+              especialidadDimId) && (
               <span className="bg-secondary/20 text-secondary text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
                 {[
                   etapa !== '',
@@ -645,6 +684,9 @@ export function ConcursosListaTab({
                   fechaBajaHasta,
                   fechaEeConcursoDesde,
                   fechaEeConcursoHasta,
+                  carreraDim,
+                  puestoDimId,
+                  especialidadDimId,
                 ].filter(Boolean).length + (etiquetasFiltro.length > 0 ? 1 : 0)}
               </span>
             )}
@@ -675,6 +717,30 @@ export function ConcursosListaTab({
                 setEspecialidad('')
               },
             })
+          if (tipoRapido)
+            chips.push({ label: `Tipo: ${tipoRapido === 'cph' ? 'CPH' : 'CEETPS'}`, onClear: () => resetPage(setTipoRapido)('') })
+          if (carreraDim)
+            chips.push({
+              label: `Carrera: ${catalogosDim?.carreras.find((x) => x.codigoRegistro === carreraDim)?.litCodReg ?? carreraDim}`,
+              onClear: () => {
+                setPuestoDimId('')
+                setEspecialidadDimId('')
+                resetPage(setCarreraDim)('')
+              },
+            })
+          if (puestoDimId)
+            chips.push({
+              label: `Puesto: ${capitalizar(catalogosDim?.puestos.find((x) => String(x.id) === puestoDimId)?.nombre) || puestoDimId}`,
+              onClear: () => {
+                setEspecialidadDimId('')
+                resetPage(setPuestoDimId)('')
+              },
+            })
+          if (especialidadDimId)
+            chips.push({
+              label: `Especialidad: ${capitalizar(catalogosDim?.especialidades.find((x) => String(x.id) === especialidadDimId)?.nombre) || especialidadDimId}`,
+              onClear: () => resetPage(setEspecialidadDimId)(''),
+            })
           if (conduccion)
             chips.push({
               label: conduccion === 'true' ? 'Cargo de conducción' : 'Cargo de ejecución',
@@ -684,7 +750,7 @@ export function ConcursosListaTab({
           hospitalIds.forEach((id) => {
             const h = hospitales?.find((x) => x.id === id)
             chips.push({
-              label: `Sigla: ${h ? hospitalLabel(h) : id}`,
+              label: `Sigla: ${esDim ? id : h ? hospitalLabel(h) : id}`,
               onClear: () => resetPage(setHospitalIds)(hospitalIds.filter((x) => x !== id)),
             })
           })
@@ -801,6 +867,10 @@ export function ConcursosListaTab({
                   setFechaEeConcursoDesde('')
                   setFechaEeConcursoHasta('')
                   setEtiquetasFiltro([])
+                  setTipoRapido('')
+                  setCarreraDim('')
+                  setPuestoDimId('')
+                  setEspecialidadDimId('')
                   setPage(1)
                 }}
                 className="text-xs text-gray-500 underline hover:text-gray-700"
@@ -844,7 +914,9 @@ export function ConcursosListaTab({
                       )}
                       <th className="px-3 py-3 font-semibold w-8" title="Estado" />
                       <th className="px-4 py-3 font-semibold">Motivo</th>
-                      <th className="px-4 py-3 font-semibold">Respaldatoria</th>
+                      <th className="px-4 py-3 font-semibold">
+                        {columnaRespaldatoria === 'concurso' ? 'Expediente de concurso' : 'Respaldatoria'}
+                      </th>
                       <th className="px-4 py-3 font-semibold">Puesto</th>
                       <th className="px-4 py-3 font-semibold">Especialidad</th>
                       <th className="px-4 py-3 font-semibold">Hospital</th>
@@ -908,15 +980,20 @@ export function ConcursosListaTab({
                           </td>
                           <td className="px-4 py-3">
                             <EtapaStepper
-                              subEstado={c.subEstado}
-                              etapa={(c as ConcursoCph & { etapa?: number }).etapa}
+                              {...(esDim
+                                ? pasoConcurso({
+                                    tipo: (c as ConcursoCph & { tipoConcurso?: string }).tipoConcurso,
+                                    subEstado: c.subEstado,
+                                    etapa: (c as ConcursoCph & { etapa?: number | null }).etapa,
+                                  })
+                                : { paso: (c as ConcursoCph & { etapa?: number }).etapa ?? etapaActual(c.subEstado) })}
                             />
                           </td>
-                          <td className="px-4 py-3 text-gray-600">{capitalizar(subEstadoLabel(c.subEstado))}</td>
+                          <td className="px-4 py-3 text-gray-600">{subEstadoLabel(c.subEstado)}</td>
                           <td className="px-4 py-3">
                             <EtiquetasControl
-                              entidad={esCeetps ? 'concurso_ceetps' : 'concurso_cph'}
-                              entidadId={c.id}
+                              entidad={esDim ? 'dim_concurso' : esCeetps ? 'concurso_ceetps' : 'concurso_cph'}
+                              entidadId={esDim ? (c.concursoId ?? c.id) : c.id}
                               asignadas={c.etiquetas ?? []}
                               variant="compacto"
                             />
@@ -1121,7 +1198,7 @@ export function ConcursosListaTab({
               </section>
               )}
 
-              {!esCeetps && (
+              {!esCeetps && !esDim && (
               <section>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
                   Puesto
@@ -1143,7 +1220,7 @@ export function ConcursosListaTab({
               </section>
               )}
 
-              {!esCeetps && (
+              {!esCeetps && !esDim && (
               <section>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
                   Especialidad del puesto
@@ -1166,6 +1243,56 @@ export function ConcursosListaTab({
               </section>
               )}
 
+              {esDim && (
+                <>
+              <section>
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                  Carrera
+                </p>
+                <ComboBuscable
+                  modo="unico"
+                  label=""
+                  options={(catalogosDim?.carreras ?? []).map((x) => ({ value: x.codigoRegistro, label: capitalizar(x.litCodReg) }))}
+                  selected={carreraDim ? [carreraDim] : []}
+                  onChange={(v) => {
+                    setPuestoDimId('')
+                    setEspecialidadDimId('')
+                    resetPage(setCarreraDim)(v[0] ?? '')
+                  }}
+                  placeholder="Todas las carreras"
+                />
+              </section>
+              <section>
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                  Puesto
+                </p>
+                <ComboBuscable
+                  modo="unico"
+                  label=""
+                  options={puestosDim.map((x) => ({ value: String(x.id), label: capitalizar(x.nombre) }))}
+                  selected={puestoDimId ? [puestoDimId] : []}
+                  onChange={(v) => {
+                    setEspecialidadDimId('')
+                    resetPage(setPuestoDimId)(v[0] ?? '')
+                  }}
+                  placeholder="Todos los puestos"
+                />
+              </section>
+              <section>
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                  Especialidad
+                </p>
+                <ComboBuscable
+                  modo="unico"
+                  label=""
+                  options={especialidadesDim.map((x) => ({ value: String(x.id), label: capitalizar(x.nombre) }))}
+                  selected={especialidadDimId ? [especialidadDimId] : []}
+                  onChange={(v) => resetPage(setEspecialidadDimId)(v[0] ?? '')}
+                  placeholder="Todas las especialidades"
+                />
+              </section>
+                </>
+              )}
               <section>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
                   Fecha de baja
@@ -1251,6 +1378,9 @@ export function ConcursosListaTab({
                 fechaBajaHasta ||
                 fechaEeConcursoDesde ||
                 fechaEeConcursoHasta ||
+                carreraDim ||
+                puestoDimId ||
+                especialidadDimId ||
                 etiquetasFiltro.length > 0) && (
                 <button
                   onClick={() => {
@@ -1269,6 +1399,9 @@ export function ConcursosListaTab({
                     resetPage(setFechaEeConcursoDesde)('')
                     setFechaEeConcursoHasta('')
                     resetPage(setEtiquetasFiltro)([])
+                    setCarreraDim('')
+                    setPuestoDimId('')
+                    setEspecialidadDimId('')
                   }}
                   className="flex-1 btn-outline text-danger border-danger hover:bg-danger/5"
                 >

@@ -65,6 +65,7 @@ function invalidarPorEntidad(
       queryClient.invalidateQueries({ queryKey: ['dim-concurso-detalle'], exact: false })
       break
     case 'dim_concurso':
+      queryClient.invalidateQueries({ queryKey: ['bandeja-gestion-dim'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['dim-concursos'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['dim-concurso-detalle'], exact: false })
       break

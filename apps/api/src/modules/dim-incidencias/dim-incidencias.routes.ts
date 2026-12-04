@@ -19,6 +19,7 @@ import {
   getDimIncidenciaContextoService,
   getAnalisisCargaService,
   listDimConcursosService,
+  listDimConcursosCatalogosService,
   getDimConcursoService,
   getDesaparicionSinBajaService,
   getCamposCambiadosService,
@@ -117,6 +118,11 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     },
   )
 
+  app.get(
+    '/concursos/catalogos',
+    { preHandler: requirePermisoConcursos },
+    async (_request, reply) => reply.send({ data: await listDimConcursosCatalogosService() }),
+  )
   app.get(
     '/concursos/:id',
     { preHandler: requirePermisoConcursos },

@@ -53,6 +53,9 @@ export interface DimConcursoCph {
   fechaAutorizacion: string | null
   tipoGestion: string | null
   subEstado: string | null
+  suspendido?: boolean
+  designadoRefCuil?: string | null
+  designadoRefNombre?: string | null
   /** El backend todavía no los envía: se leen solo si llegan (link al wizard legacy). */
   subEstado3?: string | null
   concursoCphLegacyId?: string | null
@@ -68,6 +71,7 @@ export interface DimConcursoCeetps {
   fechaAutorizacion: string | null
   tipoGestion: string | null
   subEstado: string | null
+  suspendido?: boolean
   concursoCeetpsLegacyId?: string | null
 }
 
@@ -81,6 +85,8 @@ export interface DimConcurso {
   especialidad: string | null
   codigoCargo: string | null
   estado: string
+  /** dim_concurso.etapa: la fija el Actualizador (1 o 2; CEETPS puede traer 3..5). */
+  etapa?: number | null
   eeBaja: string | null
   eeCreacion?: string | null
   docRespaldatoria?: string | null
