@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
+import { normExpediente } from './concursos/normalizar.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { parsearCph } from './concursos/parse-cph.js'
 import { parsearCeetps } from './concursos/parse-ceetps.js'
@@ -356,8 +358,8 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
           codigoCargo: cortar(p.codigoCargo, 30),
           estado: p.estado,
           etapa: p.etapa ?? null,
-          eeBaja: p.eeBaja ?? null,
-          eeConcurso: p.eeConcurso ?? null,
+          eeBaja: cortar(p.eeBajaCompleto ?? p.eeBaja, 150) ?? null,
+          eeConcurso: cortar(p.eeConcursoCompleto ?? p.eeConcurso, 150) ?? null,
           idSialRolBaja: p.idSialRolBaja ?? null,
           codigoCargoMapeo: p.codigoCargoMapeo ?? null,
           // sesionId queda null: no pertenece a una sesión de carga semanal
@@ -401,6 +403,11 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
     where: { archivoId, categoria: { in: ['modificado', 'sin_cambios'] }, concursoId: { not: null } },
     select: { concursoId: true, payload: true },
   })
+  // Fase 3a: expedientes con el formato completo del Excel en los concursos existentes (mismo expediente,
+  // distinto formato: la comparación ya los consideró iguales). Solo cambia el texto guardado.
+  for (const tanda of trozos(existentesConTip, LOTE_UPDATES * 5)) {
+    await actualizarFormatoExpedientes(tanda)
+  }
   const conTipificadores = existentesConTip.filter((it) => Array.isArray(it.payload?.tipificadores) && it.payload.tipificadores.length)
   for (const tanda of trozos(conTipificadores, LOTE_UPDATES * 5)) {
     etiquetasAsignadas += await prisma.$transaction(
@@ -409,6 +416,29 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
     )
   }
   return { altas: nuevos.length, modificados: modificados.length, etiquetas: etiquetasAsignadas }
+}
+
+/** Guarda ee_baja / ee_concurso con el texto completo del Excel cuando es el mismo expediente que el guardado. */
+async function actualizarFormatoExpedientes(items: { concursoId: string; payload: any }[]): Promise<void> {
+  const ids: string[] = []
+  const bajas: (string | null)[] = []
+  const concursos: (string | null)[] = []
+  for (const it of items) {
+    const p = it.payload ?? {}
+    const eb = p.eeBajaCompleto && normExpediente(p.eeBajaCompleto) === p.eeBaja ? cortar(p.eeBajaCompleto, 150) : null
+    const ec = p.eeConcursoCompleto && normExpediente(p.eeConcursoCompleto) === p.eeConcurso ? cortar(p.eeConcursoCompleto, 150) : null
+    if (!eb && !ec) continue
+    ids.push(it.concursoId); bajas.push(eb ?? null); concursos.push(ec ?? null)
+  }
+  if (!ids.length) return
+  await prisma.$executeRaw(Prisma.sql`
+    UPDATE dim_concurso d SET
+      ee_baja     = coalesce(v.eb, d.ee_baja),
+      ee_concurso = coalesce(v.ec, d.ee_concurso),
+      updated_at  = now()
+    FROM (SELECT unnest(${ids}::uuid[]) AS id, unnest(${bajas}::text[]) AS eb, unnest(${concursos}::text[]) AS ec) v
+    WHERE d.id = v.id
+      AND (d.ee_baja IS DISTINCT FROM coalesce(v.eb, d.ee_baja) OR d.ee_concurso IS DISTINCT FROM coalesce(v.ec, d.ee_concurso))`)
 }
 
 /**

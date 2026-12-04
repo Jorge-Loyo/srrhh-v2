@@ -18,6 +18,10 @@ export interface FilaConcursoNormalizada {
   eeBaja: string | null
   idSialRolBaja: string | null
   eeConcurso: string | null
+  /** Expedientes tal como vienen en el Excel (formato completo, p. ej. EX-2026-27159655- -GCABA-HGAP). Se guardan así;
+   *  la comparación usa eeBaja / eeConcurso (forma corta AAAA-número). */
+  eeBajaCompleto: string | null
+  eeConcursoCompleto: string | null
   estado: EstadoConcursoArchivo | null
   /** Estado vacío o no reconocido. */
   sinEstado: boolean

@@ -81,6 +81,8 @@ export function parsearCeetps(buffer: Buffer): FilaConcursoNormalizada[] {
         eeBaja,
         idSialRolBaja: normTexto(celda(f, c.cargo)),
         eeConcurso,
+        eeBajaCompleto: eeBaja ? normTexto(celda(f, c.eeBaja)) : null,
+        eeConcursoCompleto: eeConcurso ? normTexto(celda(f, c.eeConcurso)) : null,
         estado,
         sinEstado: estado === null && !noProspera,
         noProspera,

@@ -119,6 +119,8 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
       eeBaja,
       idSialRolBaja: normTexto(celda(f, c.cargoBaja)),
       eeConcurso,
+      eeBajaCompleto: eeBaja ? normTexto(celda(f, c.eeBaja)) : null,
+      eeConcursoCompleto: eeConcurso ? normTexto(celda(f, c.eeConcurso)) : null,
       estado,
       sinEstado: estado === null,
       noProspera: false,
