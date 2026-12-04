@@ -83,3 +83,39 @@ export async function transformarCargoDeConcursoTx(
   })
   return { cargoOrigen: origen.codigoCargo, cargoNuevo }
 }
+
+export interface ResultadoDivision {
+  cargoOrigen: string
+  /** [principal, hermano] */
+  cargosNuevos: [string, string]
+}
+
+/**
+ * División 1 -> 2 (diseño 8.3): el origen pasa a No vigente y se crean dos cargos ENF-ATP-. El primero
+ * lo recibe el concurso principal y el segundo el hermano. Mismas precondiciones que la transformación.
+ */
+export async function dividirCargoDeConcursoTx(
+  tx: Prisma.TransactionClient,
+  concursoId: string,
+  codigoCargoOrigen: string,
+  destino: DestinoTransformacion,
+): Promise<ResultadoDivision> {
+  if (destino.codigoRegistro !== '87') throw AppError.conflict('La división en 2 cargos ENF-ATP es solo para la carrera 87')
+  const primero = await transformarCargoDeConcursoTx(tx, concursoId, codigoCargoOrigen, { ...destino, prefijoElegido: 'ENF-ATP' })
+  const origen = await resolverCargoOrigen(tx, codigoCargoOrigen)
+  const segundo = await insertarCargoDimTx(tx, {
+    codigoRegistro: destino.codigoRegistro,
+    efector: destino.efector,
+    modalidad: origen.modalidad === 'POU' ? 'POU' : 'POF',
+    literalPuesto: destino.literalPuesto,
+    especialidad: destino.especialidadNombre,
+    tipoCargoid: destino.tipoCargoId,
+    especialidadId: destino.especialidadId,
+    subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
+    conConcurso: false,
+    codigoRegistroId: null,
+    expediente: null,
+    prefijo: 'ENF-ATP',
+  })
+  return { cargoOrigen: primero.cargoOrigen, cargosNuevos: [primero.cargoNuevo, segundo] }
+}

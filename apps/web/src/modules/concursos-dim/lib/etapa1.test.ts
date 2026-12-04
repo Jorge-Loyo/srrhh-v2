@@ -76,6 +76,19 @@ describe('armarBody', () => {
   })
 })
 
+describe('división en 2 cargos ENF-ATP', () => {
+  it('exige el segundo expediente, distinto del primero', () => {
+    const f = { ...formInicial(concurso()), dividir: true }
+    expect(erroresDeCompletitud(f, cat)).toEqual(['Cargá el segundo expediente de concurso'])
+    expect(erroresDeCompletitud({ ...f, expediente2: 'EX-1' }, cat)).toEqual(['Los dos expedientes de concurso deben ser distintos'])
+    expect(erroresDeCompletitud({ ...f, expediente2: 'EX-2' }, cat)).toEqual([])
+  })
+  it('arma division con los dos expedientes y no manda transformar', () => {
+    const c = concurso()
+    const f = { ...formInicial(c), dividir: true, expediente2: ' EX-2 ', transformar: true, prefijo: 'ENF-ATP' }
+    expect(armarBody(f, c)).toEqual({ version: c.version, eeConcurso: 'EX-1', division: { expedientes: ['EX-1', 'EX-2'] } })
+  })
+})
 describe('motivoSoloLectura', () => {
   const p = { puedeEditar: true, esSgrasv: false }
   it('editable en etapa 1', () => expect(motivoSoloLectura(concurso(), p)).toBeNull())

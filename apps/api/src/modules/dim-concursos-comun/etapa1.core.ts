@@ -52,6 +52,8 @@ export interface EstadoEtapa1 {
   especialidadId: number | null
 }
 
+/** Único prefijo de la división (diseño 8.3). */
+export const PREFIJO_DIVISION = 'ENF-ATP'
 export interface PropuestaEtapa1 {
   eeConcurso: string
   ifAutorizacion?: string | null
@@ -61,10 +63,12 @@ export interface PropuestaEtapa1 {
   especialidadId?: number | null
   motivoCambioEspecialidad?: string
   transformar?: { prefijo: string }
+  /** División 1 → 2 (ENF- → dos ENF-ATP-): los dos expedientes de concurso; el primero es eeConcurso. */
+  division?: { expedientes: [string, string] }
 }
 
 export interface CambioEtapa1 {
-  campo: 'eeConcurso' | 'ifAutorizacion' | 'efector' | 'codigoRegistro' | 'tipoCargoId' | 'especialidadId' | 'transformacion'
+  campo: 'eeConcurso' | 'ifAutorizacion' | 'efector' | 'codigoRegistro' | 'tipoCargoId' | 'especialidadId' | 'transformacion' | 'division'
   de: string | number | null
   a: string | number | null
 }
@@ -125,14 +129,15 @@ export function evaluarEtapa1(p: PropuestaEtapa1, ctx: ContextoEvaluacion): Eval
     const cr = p.codigoRegistro ?? a.codigoRegistro
     const permitidos = prefijosPermitidos({ cr, literalPuesto: ctx.literalPuestoPropuesto, prefijoOrigen })
     const prefijoOrigenValido = permitidos.includes(prefijoOrigen.replace(/^R-/, ''))
-    const pedido = p.transformar?.prefijo
+    const pedido = p.division ? PREFIJO_DIVISION : p.transformar?.prefijo
     const prefijoDistinto = !!pedido && pedido !== prefijoOrigen
     const hay =
-      carreraCambia || efectorCambia || prefijoDistinto || ((puestoCambia || espCambia) && !prefijoOrigenValido)
+      !!p.division || carreraCambia || efectorCambia || prefijoDistinto || ((puestoCambia || espCambia) && !prefijoOrigenValido)
     if (hay) {
       const prefijoNuevo = pedido ?? (prefijoOrigenValido && !carreraCambia ? prefijoOrigen : (permitidos[0] ?? null))
       transformacion = { cargoOrigen: ctx.cargo.codigoCargo, prefijoOrigen, prefijoNuevo }
       cambios.push({ campo: 'transformacion', de: prefijoOrigen, a: prefijoNuevo })
+      if (p.division) cambios.push({ campo: 'division', de: null, a: p.division.expedientes.join(' / ') })
     }
   }
 
@@ -162,6 +167,12 @@ export interface DatosBloqueo {
   otroConcursoAbiertoId: string | null
   /** Hay transformación pedida. */
   hayTransformacion: boolean
+  /** Se pidió dividir el cargo en 2 (ENF-ATP). */
+  hayDivision?: boolean
+  /** El concurso ya fue dividido (tiene hermanos) o es hermano de otro. */
+  yaDividido?: boolean
+  /** Los 2 expedientes ya los usa otro concurso. */
+  expedienteRepetido?: string | null
   cambiaCarrera: boolean
   tieneDatosDeEtapas: boolean
   cargoOcupado: boolean
@@ -186,8 +197,18 @@ export function bloqueosEtapa1(d: DatosBloqueo): BloqueoEtapa1[] {
   if (d.cambiaCarrera && d.tieneDatosDeEtapas) {
     b.push({ codigo: 'carrera_con_datos', mensaje: 'No se puede cambiar de carrera: el concurso ya tiene jurado, inscriptos, orden de mérito o desiertos' })
   }
+  if (d.hayDivision) {
+    if (!d.cargoEnDim) b.push({ codigo: 'division_sin_cargo', mensaje: 'El concurso no tiene un cargo en dim_cargos: no se puede dividir' })
+    if (d.yaDividido) b.push({ codigo: 'ya_dividido', mensaje: 'El concurso ya fue dividido o es hermano de otro: no se vuelve a dividir' })
+    if (d.expedienteRepetido) b.push({ codigo: 'expediente_repetido', mensaje: `El expediente ${d.expedienteRepetido} ya lo usa otro concurso` })
+  }
   if (d.hayTransformacion && d.cargoOcupado) {
     b.push({ codigo: 'cargo_ocupado', mensaje: `El cargo ${d.codigoCargo} tiene ocupante: no se puede transformar` })
   }
   return b
+}
+
+/** Concurso al que se cuelgan jurado, inscriptos y orden de mérito: el principal si es hermano (diseño 8.3). */
+export function concursoIdEfectivo(c: { id: string; concursoPrincipalId?: string | null }): string {
+  return c.concursoPrincipalId ?? c.id
 }

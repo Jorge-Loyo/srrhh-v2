@@ -54,6 +54,12 @@ export interface ConcursoDimDetalle {
   historialAutorizaciones: PasoAutorizacion[]
   esNoConcursable: boolean
   otroConcursoAbierto: { id: string } | null
+  /** División 1 → 2: jurado, inscriptos y orden de mérito son los del principal. */
+  division?: {
+    esHermano: boolean
+    principal: { id: string; codigoCargo: string | null; eeConcurso: string | null } | null
+    hermanos: { id: string; codigoCargo: string | null; eeConcurso: string | null }[]
+  }
   cargoNoVigente: boolean
   cph: Record<string, unknown> | null
   ceetps: Record<string, unknown> | null
@@ -69,6 +75,9 @@ export interface FormEtapa1 {
   motivoCambioEspecialidad: string
   transformar: boolean
   prefijo: string
+  /** División 1 → 2 (ENF- → dos ENF-ATP-): el segundo expediente de concurso. */
+  dividir: boolean
+  expediente2: string
 }
 
 export interface BodyEtapa1 {
@@ -81,12 +90,13 @@ export interface BodyEtapa1 {
   especialidadId?: number | null
   motivoCambioEspecialidad?: string
   transformar?: { prefijo: string }
+  division?: { expedientes: [string, string] }
 }
 
 export interface EvaluacionEtapa1 {
   cambios: { campo: string; de: unknown; a: unknown }[]
   autorizacion: 'ninguna' | 'sgrasv' | 'sgrasv_director'
-  transformacion: { cargoOrigen: string; prefijoOrigen: string; prefijoNuevo: string | null; cambiaTipoConcurso: boolean } | null
+  transformacion: { cargoOrigen: string; prefijoOrigen: string; prefijoNuevo: string | null; cambiaTipoConcurso: boolean; division?: { prefijo: string; expedientes: string[] } | null } | null
   requiereMotivoCambioEspecialidad: boolean
   bloqueos: { codigo: string; mensaje: string }[]
   completaEtapa1: boolean
@@ -104,6 +114,8 @@ export function formInicial(c: ConcursoDimDetalle): FormEtapa1 {
     motivoCambioEspecialidad: '',
     transformar: false,
     prefijo: '',
+    dividir: false,
+    expediente2: '',
   }
 }
 
@@ -124,6 +136,7 @@ export function aplicarCambio(cat: CatalogosEtapa1, f: FormEtapa1, parche: Parti
     if (!puestosDeCarrera(cat, n.codigoRegistro).some((p) => p.id === n.tipoCargoId)) n.tipoCargoId = null
     n.transformar = false
     n.prefijo = ''
+    if (n.codigoRegistro !== '87') n.dividir = false
   }
   if (parche.tipoCargoId !== undefined && parche.tipoCargoId !== f.tipoCargoId) {
     if (!especialidadesDePuesto(cat, n.tipoCargoId).some((e) => e.id === n.especialidadId)) n.especialidadId = null
@@ -141,6 +154,10 @@ export function erroresDeCompletitud(f: FormEtapa1, cat: CatalogosEtapa1): strin
   if (f.tipoCargoId == null) e.push('Elegí el puesto')
   else if (especialidadesDePuesto(cat, f.tipoCargoId).length > 0 && f.especialidadId == null) e.push('Elegí la especialidad')
   if (f.transformar && !f.prefijo) e.push('Elegí el prefijo del cargo nuevo')
+  if (f.dividir) {
+    if (!f.expediente2.trim()) e.push('Cargá el segundo expediente de concurso')
+    else if (f.expediente2.trim() === f.eeConcurso.trim()) e.push('Los dos expedientes de concurso deben ser distintos')
+  }
   return e
 }
 
@@ -154,7 +171,8 @@ export function armarBody(f: FormEtapa1, c: ConcursoDimDetalle): BodyEtapa1 {
   if (f.tipoCargoId != null && f.tipoCargoId !== inicial.tipoCargoId) b.tipoCargoId = f.tipoCargoId
   if (f.especialidadId !== inicial.especialidadId) b.especialidadId = f.especialidadId
   if (f.motivoCambioEspecialidad.trim()) b.motivoCambioEspecialidad = f.motivoCambioEspecialidad.trim()
-  if (f.transformar && f.prefijo) b.transformar = { prefijo: f.prefijo }
+  if (f.dividir) b.division = { expedientes: [b.eeConcurso, f.expediente2.trim()] }
+  else if (f.transformar && f.prefijo) b.transformar = { prefijo: f.prefijo }
   return b
 }
 
@@ -166,6 +184,7 @@ export const ETIQUETA_CAMPO: Record<string, string> = {
   tipoCargoId: 'Puesto',
   especialidadId: 'Especialidad',
   transformacion: 'Prefijo del código del cargo',
+  division: 'División en 2 cargos ENF-ATP (expedientes)',
 }
 
 export const TEXTO_AUTORIZACION: Record<EvaluacionEtapa1['autorizacion'], string> = {

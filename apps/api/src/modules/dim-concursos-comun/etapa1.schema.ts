@@ -15,8 +15,16 @@ export const etapa1BodySchema = z
     especialidadId: z.number().int().positive().nullable().optional(),
     motivoCambioEspecialidad: texto(2000).optional(),
     transformar: z.object({ prefijo: texto(20) }).strict().optional(),
+    division: z.object({ expedientes: z.tuple([texto(150), texto(150)]) }).strict().optional(),
   })
   .strict()
+  .superRefine((b, ctx) => {
+    if (!b.division) return
+    const [e1, e2] = b.division.expedientes
+    if (b.transformar) ctx.addIssue({ code: 'custom', path: ['division'], message: 'La división no se combina con la transformación' })
+    if (e1 === e2) ctx.addIssue({ code: 'custom', path: ['division', 'expedientes'], message: 'Los dos expedientes deben ser distintos' })
+    if (e1 !== b.eeConcurso) ctx.addIssue({ code: 'custom', path: ['division', 'expedientes', 0], message: 'El primer expediente es el expediente de concurso del formulario' })
+  })
 
 export type Etapa1Body = z.infer<typeof etapa1BodySchema>
 

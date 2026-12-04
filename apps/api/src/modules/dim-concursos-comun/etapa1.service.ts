@@ -13,6 +13,7 @@ import {
   prefijoDeCodigo,
   prefijosPermitidos,
   transformarCargoDeConcursoTx,
+  dividirCargoDeConcursoTx,
 } from '../../shared/transformacionCargo.js'
 import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
 import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
@@ -23,6 +24,7 @@ import {
   etapaDeSubEstado,
   evaluarEtapa1,
   normalizarSigla,
+  PREFIJO_DIVISION,
   type BloqueoEtapa1,
   type EvaluacionEtapa1,
   type PropuestaEtapa1,
@@ -205,6 +207,13 @@ async function resolverPropuesta(db: Db, c: ConcursoCompleto, p: PropuestaEtapa1
     const act = await db.dimActividadHechos.findFirst({ where: { codigoCargo: cargo.codigoCargo, fechaHasta: null }, select: { id: true } })
     cargoOcupado = !!act || cargo.subEstado === DIM_CARGO_SUB_ESTADO.OCUPADO
   }
+  let yaDividido = false
+  let expedienteRepetido: string | null = null
+  if (p.division) {
+    yaDividido = c.concursoPrincipalId != null || (await db.dimConcurso.count({ where: { concursoPrincipalId: c.id } })) > 0
+    const repetido = await db.dimConcurso.findFirst({ where: { id: { not: c.id }, eeConcurso: { in: p.division.expedientes.map((e) => e.trim()) } }, select: { eeConcurso: true } })
+    expedienteRepetido = repetido?.eeConcurso ?? null
+  }
   const bloqueos = bloqueosEtapa1({
     estado: c.estado,
     subEstado: hija.subEstado,
@@ -212,6 +221,9 @@ async function resolverPropuesta(db: Db, c: ConcursoCompleto, p: PropuestaEtapa1
     cargoEnDim: cargo ? { codigoCargo: cargo.codigoCargo, estado: cargo.estado } : null,
     otroConcursoAbiertoId: otro?.id ?? null,
     hayTransformacion,
+    hayDivision: !!p.division,
+    yaDividido,
+    expedienteRepetido,
     cambiaCarrera: carreraCambia,
     tieneDatosDeEtapas: tieneDatos,
     cargoOcupado,
@@ -219,6 +231,13 @@ async function resolverPropuesta(db: Db, c: ConcursoCompleto, p: PropuestaEtapa1
   })
   if (hayTransformacion && !evaluacion.transformacion!.prefijoNuevo) {
     bloqueos.push({ codigo: 'sin_prefijo', mensaje: `Sin prefijo de código válido para la carrera ${crProp}` })
+  }
+  if (p.division) {
+    const origenValido = crActual === '87' || crActual === '85'
+    if (crProp !== '87' || !origenValido || !/enfermer/i.test(puestoNombre ?? '') || tipo !== 'ceetps' || tipoConcursoDestino !== 'ceetps') {
+      bloqueos.push({ codigo: 'division_invalida', mensaje: 'La división en 2 cargos ENF-ATP es solo para enfermería de la carrera 87 (origen carrera 87 u 85)' })
+    }
+    if (!enEtapa1) bloqueos.push({ codigo: 'division_fuera_etapa1', mensaje: 'La división solo se pide en la caratulación (etapa 1)' })
   }
   if (p.transformar && cargo) {
     const permitidos = prefijosPermitidos({ cr: crProp, literalPuesto: puestoNombre ?? '', prefijoOrigen: prefijoDeCodigo(cargo.codigoCargo) })
@@ -263,6 +282,7 @@ function propuestaDeBody(b: Etapa1Body): PropuestaEtapa1 {
     especialidadId: b.especialidadId,
     motivoCambioEspecialidad: b.motivoCambioEspecialidad,
     transformar: b.transformar,
+    division: b.division,
   }
 }
 
@@ -277,7 +297,7 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
         include: { dimTipoCargo: { select: { nombre: true } }, dimEspecialidad: { select: { nombre: true } } },
       })
     : null
-  const [carrera, gestionable, otro, ocupante, auts] = await Promise.all([
+  const [carrera, gestionable, otro, ocupante, auts, vinculados] = await Promise.all([
     prisma.dimCarreras.findUnique({ where: { codigoRegistro: c.codigoRegistro } }),
     prisma.dimGestionables.findUnique({ where: { codigoRegistro: c.codigoRegistro } }),
     c.codigoCargo ? concursoAbiertoDeCargo(prisma, c.codigoCargo, c.id) : Promise.resolve(null),
@@ -289,6 +309,10 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
         resueltoPor: { select: { nombre: true, apellido: true, username: true } },
         solicitadoPor: { select: { nombre: true, apellido: true, username: true } },
       },
+    }),
+    prisma.dimConcurso.findMany({
+      where: { OR: [{ concursoPrincipalId: id }, ...(c.concursoPrincipalId ? [{ id: c.concursoPrincipalId }, { concursoPrincipalId: c.concursoPrincipalId, id: { not: id } }] : [])] },
+      select: { id: true, codigoCargo: true, eeConcurso: true, concursoPrincipalId: true },
     }),
   ])
   const persona = await personaDeLaBaja(c.idSialRolBaja, c.codigoCargo)
@@ -344,6 +368,12 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
     documentoOrigen: c.motivoOrigen === 'nuevo_cargo' ? c.eeCreacion : c.eeBaja,
     autorizacion: { pendiente, ultimaRechazada: rechazada },
     historialAutorizaciones: historial,
+    /** División 1 -> 2: principal (si es hermano) y hermanos. Jurado, inscriptos y OM son los del principal. */
+    division: {
+      esHermano: c.concursoPrincipalId != null,
+      principal: vinculados.find((v) => v.id === c.concursoPrincipalId) ?? null,
+      hermanos: vinculados.filter((v) => v.id !== c.concursoPrincipalId),
+    },
     esNoConcursable: esCargoNoConcursable(c.codigoCargo),
     otroConcursoAbierto: otro,
     cargoNoVigente: !!cargo && cargo.estado !== DIM_CARGO_ESTADO.VIGENTE && cargo.estado !== DIM_CARGO_ESTADO.EN_VALIDACION,
@@ -411,6 +441,7 @@ export async function evaluarEtapa1Service(tipo: TipoConcursoDim, id: string, bo
           prefijoOrigen: r.evaluacion.transformacion.prefijoOrigen,
           prefijoNuevo: r.evaluacion.transformacion.prefijoNuevo,
           cambiaTipoConcurso: r.tipoConcursoDestino !== tipo,
+          division: body.division ? { prefijo: PREFIJO_DIVISION, expedientes: body.division.expedientes } : null,
         }
       : null,
     requiereMotivoCambioEspecialidad: r.requiereMotivo,
@@ -605,7 +636,26 @@ export async function aplicarEtapa1Tx(
     especialidadId: r.especialidadIdPropuesta,
   }
   const tr = r.evaluacion.transformacion
-  if (tr && c.codigoCargo) {
+  const div = p.division
+  let cargoHermano: string | null = null
+  if (div && c.codigoCargo) {
+    const res = await dividirCargoDeConcursoTx(tx, concursoId, c.codigoCargo, {
+      efector: r.efectorPropuesto,
+      codigoRegistro: r.codigoRegistroPropuesto,
+      tipoCargoId: r.tipoCargoIdPropuesto,
+      especialidadId: r.especialidadIdPropuesta,
+      literalPuesto: r.puestoNombre,
+      especialidadNombre: r.especialidadNombre,
+    })
+    cargoHermano = res.cargosNuevos[1]
+    dataPadre.codigoCargo = res.cargosNuevos[0]
+    dataPadre.eeConcurso = div.expedientes[0].trim()
+    dataPadre.observaciones = [
+      c.observaciones,
+      `Cargo ${res.cargoOrigen} pasó a No vigente; dividido en ${res.cargosNuevos.join(' y ')} (etapa 1${autorizacionId ? `, autorización ${autorizacionId}` : ''}).`,
+    ].filter(Boolean).join('\n')
+    await tx.dimGestionConcurso.updateMany({ where: { codigoCargo: res.cargoOrigen }, data: { codigoCargo: res.cargosNuevos[0] } })
+  } else if (tr && c.codigoCargo) {
     const res = await transformarCargoDeConcursoTx(tx, concursoId, c.codigoCargo, {
       efector: r.efectorPropuesto,
       codigoRegistro: r.codigoRegistroPropuesto,
@@ -658,6 +708,15 @@ export async function aplicarEtapa1Tx(
       })
     }
     await tx.dimConcurso.update({ where: { id: concursoId }, data: dataPadre })
+    if (div && cargoHermano) {
+      await crearHermanoTx(tx, c, {
+        codigoCargo: cargoHermano, ee: div.expedientes[1].trim(), efector: r.efectorPropuesto, codigoRegistro: r.codigoRegistroPropuesto,
+        tipoCargoId: r.tipoCargoIdPropuesto, especialidadId: r.especialidadIdPropuesta,
+        estado: dataPadre.estado as Prisma.DimConcursoUncheckedCreateInput['estado'], etapa: dataPadre.etapa as number,
+        sub, ifa, fechaAut, puesto: r.puestoNombre, cambioEsp, motivo,
+        observaciones: `Hermano de ${c.codigoCargo ?? concursoId}: cargo dividido en 2 ENF-ATP, comparte sorteo y orden de mérito con el concurso principal ${concursoId}.`,
+      })
+    }
   } else {
     // Cambio de carrera entre CPH y CEETPS: cambia el tipo y la fila hija (sin jurado ni inscriptos: ya validado).
     await cambiarTipoConcursoTx(tx, c, destino, { sub, ee, ifa, fechaAut, puesto: r.puestoNombre, especialidad: r.especialidadNombre, cambioEsp, motivo })
@@ -666,6 +725,50 @@ export async function aplicarEtapa1Tx(
   }
   await cerrarTareasDeConcurso(tx as typeof prisma, concursoId)
   void usuarioId
+}
+
+/** Concurso hermano de la división (diseño 8.3): datos comunes copiados, jurado/inscriptos/OM quedan en el principal. */
+async function crearHermanoTx(
+  tx: Prisma.TransactionClient,
+  c: ConcursoCompleto,
+  v: {
+    codigoCargo: string; ee: string; efector: string; codigoRegistro: string; tipoCargoId: number | null; especialidadId: number | null
+    estado: Prisma.DimConcursoUncheckedCreateInput['estado']; etapa: number; sub: string | null; ifa: string | null; fechaAut: Date | null
+    puesto: string | null; cambioEsp: boolean; motivo: string | null; observaciones: string
+  },
+) {
+  const hija = hijaDe(c)
+  const nuevo = await tx.dimConcurso.create({
+    data: {
+      tipo: c.tipo, motivoOrigen: c.motivoOrigen, efector: v.efector, codigoRegistro: v.codigoRegistro,
+      tipoCargoid: v.tipoCargoId, especialidadId: v.especialidadId, codigoCargo: v.codigoCargo,
+      estado: v.estado, etapa: v.etapa, eeBaja: c.eeBaja, eeCreacion: c.eeCreacion, eeConcurso: v.ee,
+      idSialRolBaja: c.idSialRolBaja, sesionId: c.sesionId, observaciones: v.observaciones,
+      concursoPrincipalId: c.id,
+    },
+    select: { id: true },
+  })
+  await tx.dimConcursoCeetps.create({
+    data: {
+      concursoId: nuevo.id, expedienteConcurso: v.ee, fechaBaja: hija.fechaBaja, ifAutorizacion: v.ifa, fechaAutorizacion: v.fechaAut,
+      tipoGestion: hija.tipoGestion, subEstado: v.sub, puestoSolicitado: v.puesto, cambioEspecialidad: v.cambioEsp,
+      docCambioEspecialidad: v.cambioEsp ? v.motivo?.slice(0, 500) ?? null : null, pendienteAutorizacion: false,
+    },
+  })
+  const etiquetas = await tx.dimEtiquetaConcurso.findMany({ where: { concursoId: c.id }, select: { etiquetaId: true } })
+  if (etiquetas.length > 0) {
+    await tx.dimEtiquetaConcurso.createMany({ data: etiquetas.map((e) => ({ etiquetaId: e.etiquetaId, concursoId: nuevo.id })), skipDuplicates: true })
+  }
+  const g = await tx.dimGestionConcurso.findUnique({ where: { concursoId: c.id } })
+  if (g) {
+    await tx.dimGestionConcurso.create({
+      data: {
+        tipo: g.tipo, usuarioId: g.usuarioId, codigoCargo: v.codigoCargo, efector: v.efector, codigoRegistro: v.codigoRegistro,
+        puesto: g.puesto, especialidad: g.especialidad, documentoOrigen: g.documentoOrigen, cantidad: 1, concursoId: nuevo.id,
+      },
+    })
+  }
+  return nuevo.id
 }
 
 async function cambiarTipoConcursoTx(

@@ -1912,6 +1912,10 @@ model DimConcurso {
   ceetps              DimConcursoCeetps?
   etiquetas           DimEtiquetaConcurso[]
   desiertos           DimConcursoDesierto[]
+  /// División 1 -> 2 (diseño 8.3): NULL = suelto o principal; con valor = hermano de ese principal.
+  concursoPrincipalId String?            @map("concurso_principal_id") @db.Uuid
+  principal           DimConcurso?       @relation("DimConcursoHermanos", fields: [concursoPrincipalId], references: [id], onDelete: SetNull)
+  hermanos            DimConcurso[]      @relation("DimConcursoHermanos")
   gestionConcurso     DimGestionConcurso?
   integrantesDesignadosCph    DimOrdenMeritoIntegranteCph[]    @relation("DimIntegranteDesignadoEn")
   integrantesDesignadosCeetps DimOrdenMeritoIntegranteCeetps[] @relation("DimIntegranteDesignadoEnCeetps")
@@ -1920,6 +1924,7 @@ model DimConcurso {
   @@index([sesionId])
   @@index([etapa])
   @@index([idSialRolBaja])
+  @@index([concursoPrincipalId], map: "dim_concurso_principal_idx")
   @@map("dim_concurso")
 }
 

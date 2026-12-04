@@ -34,7 +34,13 @@ export function ConfirmarCambiosModal({ evaluacion, guardando, error, onConfirma
                 ))}
               </ul>
             )}
-            {t && (
+            {t?.division && (
+              <p className="text-sm bg-amber-50 border border-amber-200 rounded p-3">
+                El cargo <b>{t.cargoOrigen}</b> pasará a No vigente y se crearán <b>2 cargos {t.division.prefijo}-</b>, con los expedientes de concurso{' '}
+                <b>{t.division.expedientes[0]}</b> y <b>{t.division.expedientes[1]}</b>. Los dos concursos comparten sorteo y orden de mérito.
+              </p>
+            )}
+            {t && !t.division && (
               <p className="text-sm bg-amber-50 border border-amber-200 rounded p-3">
                 El cargo <b>{t.cargoOrigen}</b> pasará a No vigente y se creará un cargo nuevo con prefijo <b>{t.prefijoNuevo}-</b>
                 {t.cambiaTipoConcurso ? '. El concurso cambia de tipo (CPH ↔ CEETPS).' : '.'}
