@@ -1,14 +1,14 @@
 /**
- * Abre una actividad para los puestos del último padrón (dim_puestos.padron_exist máximo) sin ninguna actividad o con solo actividades cerradas el mismo día, con la misma regla
- * que el procesador de carga semanal (procesadores/actividades-faltantes.ts): código de su última actividad,
- * si no el del mapeo MSGC, si no vacío (con incidencia si es gestionable). Nunca el número de carrera.
+ * Abre una actividad para los puestos del Ãºltimo padrÃ³n (dim_puestos.padron_exist mÃ¡ximo) sin ninguna actividad o con solo actividades cerradas el mismo dÃ­a, con la misma regla
+ * que el procesador de carga semanal (procesadores/actividades-faltantes.ts): cÃ³digo de su Ãºltima actividad,
+ * si no el del mapeo MSGC, si no vacÃ­o (con incidencia si es gestionable). Nunca el nÃºmero de carrera.
  *
  *   cd apps/api
  *   DATABASE_URL=... npx tsx scripts/abrir-actividades-puestos-sin-actividad.ts                     # DRY-RUN
  *   DATABASE_URL=... npx tsx scripts/abrir-actividades-puestos-sin-actividad.ts --apply --host=<parte del host>
  *
  * Dry-run: solo lectura; escribe el informe en .agents/tasks/dim-wizard-etapa1/informe_dryrun_117.md.
- * --apply: respaldo CSV de lo que se va a crear, una transacción, control final.
+ * --apply: respaldo CSV de lo que se va a crear, una transacciÃ³n, control final.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -45,17 +45,18 @@ async function main() {
     throw new Error('--apply exige --host=<parte del host> contenido en DATABASE_URL')
   }
 
-  // Criterio: puestos con padron_exist = la fecha m�s reciente de dim_puestos y sin actividad abierta.
+  // Criterio: puestos con padron_exist = la fecha más reciente de dim_puestos y sin actividad abierta.
   // (No se usa el snapshot del archivo: incluye filas que ya tuvieron baja.)
   const maxPadron = await prisma.$queryRaw<{ max: Date }[]>(Prisma.sql`SELECT max(padron_exist) AS max FROM dim_puestos`)
   const fechaPadron = maxPadron[0]?.max
   if (!fechaPadron) throw new Error('dim_puestos no tiene padron_exist')
   const puestos = await prisma.$queryRaw<PuestoEnPadron[]>(Prisma.sql`
     SELECT pu.id_sial_rol AS "idSialRol",
-           (SELECT a.cuil FROM dim_actividad_hechos a WHERE a.id_sial_rol = pu.id_sial_rol AND a.cuil IS NOT NULL
-            ORDER BY a.fecha_desde DESC, a.id DESC LIMIT 1) AS cuil,
-           (SELECT a.situacion_revista FROM dim_actividad_hechos a WHERE a.id_sial_rol = pu.id_sial_rol
-            ORDER BY a.fecha_desde DESC, a.id DESC LIMIT 1) AS "situacionRevista",
+           -- CUIL y situación de revista del padrón (último snapshot del puesto), no de una actividad histórica.
+           (SELECT sn.cuil FROM dim_carga_padron_snapshot sn WHERE sn.id_sial_rol = pu.id_sial_rol
+            ORDER BY sn.fecha_corte DESC LIMIT 1) AS cuil,
+           (SELECT sn.situacion_revista FROM dim_carga_padron_snapshot sn WHERE sn.id_sial_rol = pu.id_sial_rol
+            ORDER BY sn.fecha_corte DESC LIMIT 1) AS "situacionRevista",
            pu.codigo_registro AS "codigoRegistro", pu.literal_puesto AS "literalPuesto",
            pu.especialidad, pu.efector
     FROM dim_puestos pu
@@ -101,7 +102,7 @@ async function main() {
     justifica: a.justificacion.documento && a.justificacion.concurso ? 'ambos' : a.justificacion.documento ? 'documento' : 'concurso abierto',
   }))
   const tablaAB = (cat: string) => [
-    `| id_sial_rol | carrera | efector | puesto | c�digo de cargo | origen | incidencia | justifica | documento | concurso abierto |`,
+    `| id_sial_rol | carrera | efector | puesto | código de cargo | origen | incidencia | justifica | documento | concurso abierto |`,
     `|---|---|---|---|---|---|---|---|---|---|`,
     ...filasAB.filter((f) => f.categoria === cat).map((f) => `| ${f.id_sial_rol} | ${esc(f.carrera)} | ${esc(f.efector)} | ${esc(f.puesto)} | ${f.codigo_cargo} | ${f.origen_codigo} | ${f.incidencia} | ${f.justifica} | ${esc(f.documento)} | ${esc(f.concurso)} |`),
   ]
@@ -109,32 +110,32 @@ async function main() {
   const nB = filasAB.filter((f) => f.categoria === 'cerradas_mismo_dia').length
   const conOtra = [...detalleC.values()].filter((d) => d.otraAbierta).length
   const lineas = [
-    `# Dry-run: actividades para puestos del padr�n sin actividad abierta`,
+    `# Dry-run: actividades para puestos del padrón sin actividad abierta`,
     ``,
-    `- Base: ${host}. Solo lectura, no se escribi� nada.`,
-    `- Criterio: dim_puestos.padron_exist = ${fechaPadron.toISOString().slice(0, 10)} (el m�s reciente) y sin ninguna actividad abierta: ${puestos.length} puestos.`,
+    `- Base: ${host}. Solo lectura, no se escribió nada.`,
+    `- Criterio: dim_puestos.padron_exist = ${fechaPadron.toISOString().slice(0, 10)} (el más reciente) y sin ninguna actividad abierta: ${puestos.length} puestos.`,
     `- Regla (decidida por Jorge): se abre solo si el puesto tiene documento de respaldo (doc_respald_alta, si no sr_doc_respald, si no doc_resp) O un concurso abierto (no_iniciado, autorizado, activo) cargado desde los Excel (id_sial_rol_baja, o persona designada con el CUIL del puesto). Sin ninguno no se abre.`,
-    `- Candidatas por categor�a: (a) sin ninguna actividad: ${candidatos.filter((p) => categorias.get(p.idSialRol) === 'sin_actividad').length}. (b) solo cerradas el mismo d�a: ${candidatos.filter((p) => categorias.get(p.idSialRol) === 'cerradas_mismo_dia').length}. Se abren: (a) ${nA}, (b) ${nB}.`,
+    `- Candidatas por categoría: (a) sin ninguna actividad: ${candidatos.filter((p) => categorias.get(p.idSialRol) === 'sin_actividad').length}. (b) solo cerradas el mismo día: ${candidatos.filter((p) => categorias.get(p.idSialRol) === 'cerradas_mismo_dia').length}. Se abren: (a) ${nA}, (b) ${nB}.`,
     `- Candidatas (a)+(b): ${candidatos.length}. Con documento: ${nDoc}. Con concurso abierto: ${nConc}. Con ambos: ${nAmbos}. Sin ninguno (no se abren): ${sinJustificar.length}.`,
-    `- Variante exigiendo documento Y concurso: ${nAmbos} se abrir�an. Variante vigente (uno u otro): ${plan.length}.`,
+    `- Variante exigiendo documento Y concurso: ${nAmbos} se abrirían. Variante vigente (uno u otro): ${plan.length}.`,
     `- (c) Con historial cerrado con fecha real: **${idsC.length}** (${conOtra} con la persona en otra actividad abierta). No se abren; las decide Jorge.`,
-    `- Candidatas (a)+(b) con c�digo: ${plan.filter((a) => a.codigoCargo).length}; sin c�digo: ${plan.filter((a) => !a.codigoCargo).length} (con incidencia: ${plan.filter((a) => a.conIncidencia).length}).`,
-    `- Fecha desde de las actividades nuevas: la del d�a en que se aplique.`,
+    `- Candidatas (a)+(b) con código: ${plan.filter((a) => a.codigoCargo).length}; sin código: ${plan.filter((a) => !a.codigoCargo).length} (con incidencia: ${plan.filter((a) => a.conIncidencia).length}).`,
+    `- Fecha desde de las actividades nuevas: la del día en que se aplique.`,
     ``,
     `## (a) Sin ninguna actividad`, ``, ...tablaAB('sin_actividad'), ``,
-    `## (b) Solo cerradas el mismo d�a`, ``, ...tablaAB('cerradas_mismo_dia'), ``,
+    `## (b) Solo cerradas el mismo día`, ``, ...tablaAB('cerradas_mismo_dia'), ``,
     `## Candidatas sin documento ni concurso abierto (no se abren)`, ``,
-    `| id_sial_rol | categor�a | carrera | efector | puesto |`,
+    `| id_sial_rol | categoría | carrera | efector | puesto |`,
     `|---|---|---|---|---|`,
     ...sinJustificar.map((x) => { const p = porId.get(x.idSialRol)!; return `| ${x.idSialRol} | ${x.categoria} | ${esc(p.codigoRegistro)} | ${esc(p.efector)} | ${esc(p.literalPuesto)} |` }),
     ``,
     `## (c) Historial cerrado con fecha real (no se abren)`, ``,
-    `| id_sial_rol | carrera | efector | puesto | fecha de la �ltima baja | motivo | otra actividad abierta de la persona |`,
+    `| id_sial_rol | carrera | efector | puesto | fecha de la última baja | motivo | otra actividad abierta de la persona |`,
     `|---|---|---|---|---|---|---|`,
     ...idsC.map((id) => {
       const p = porId.get(id)!
       const d = detalleC.get(id)
-      return `| ${id} | ${esc(p.codigoRegistro)} | ${esc(p.efector)} | ${esc(p.literalPuesto)} | ${d?.fecha ?? ''} | ${esc(d?.motivo)} | ${d?.otraAbierta ? 's�' : 'no'} |`
+      return `| ${id} | ${esc(p.codigoRegistro)} | ${esc(p.efector)} | ${esc(p.literalPuesto)} | ${d?.fecha ?? ''} | ${esc(d?.motivo)} | ${d?.otraAbierta ? 'sí' : 'no'} |`
     }),
     ``,
   ]
@@ -143,7 +144,7 @@ async function main() {
   writeFileSync(INFORME, lineas.join('\n'))
   console.log(lineas.slice(0, 14).join('\n'))
   console.log(`Informe: ${INFORME}`)
-  if (!APPLY) { console.log('DRY-RUN: no se escribió nada.'); return }
+  if (!APPLY) { console.log('DRY-RUN: no se escribiÃ³ nada.'); return }
 
   mkdirSync(BACKUPS, { recursive: true })
   writeFileSync(`${BACKUPS}${FECHA}_actividades_puestos_sin_actividad_propuesta.csv`, csv(filas))
