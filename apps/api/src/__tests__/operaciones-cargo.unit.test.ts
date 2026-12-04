@@ -13,6 +13,8 @@ const dimCargos = { findUnique: fn(), findFirst: fn(), findMany: fn(), create: f
 const dimActividadHechos = { findFirst: fn(), updateMany: fn() }
 const dimConcurso = { findFirst: fn(), findMany: fn(), createManyAndReturn: fn() }
 const dimConcursoCph = { createMany: fn() }
+const dimGestionConcurso = { upsert: fn(), updateMany: fn() }
+const dimCarreras = { findUnique: fn() }
 const dimConcursoCeetps = { createMany: fn() }
 const dimPouOcupacion = { findFirst: fn() }
 const dimTiposCargos = { findFirst: fn() }
@@ -31,7 +33,7 @@ const puestoCargo = { findMany: fn() }
 const especialidadPuesto = { findMany: fn() }
 
 const db = {
-  dimCargos, dimActividadHechos, dimConcurso, dimConcursoCph, dimConcursoCeetps, dimPouOcupacion,
+  dimCargos, dimActividadHechos, dimConcurso, dimConcursoCph, dimGestionConcurso, dimCarreras, dimConcursoCeetps, dimPouOcupacion,
   dimTiposCargos, dimEspecialidades, dimGestionables, dimOrganigrama, codigoRegistro, dimSolicitudAlta,
   dimAutorizacion, role, usuario, cargo, hospital, escalafon, puestoCargo, especialidadPuesto,
   $executeRaw: fn(),
@@ -98,6 +100,9 @@ beforeEach(() => {
   dimConcurso.findMany.mockResolvedValue([])
   dimConcurso.createManyAndReturn.mockResolvedValue([{ id: 'conc1' }])
   dimConcursoCph.createMany.mockResolvedValue({ count: 1 })
+  dimGestionConcurso.upsert.mockResolvedValue({ id: 'g1' })
+  dimGestionConcurso.updateMany.mockResolvedValue({ count: 1 })
+  dimCarreras.findUnique.mockResolvedValue({ codigoRegistro: '37' })
   dimPouOcupacion.findFirst.mockResolvedValue({ id: 'pou1' })
   dimTiposCargos.findFirst.mockResolvedValue({ id: 8 })
   dimEspecialidades.findFirst.mockResolvedValue(null)

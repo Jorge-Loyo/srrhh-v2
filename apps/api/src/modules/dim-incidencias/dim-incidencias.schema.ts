@@ -90,8 +90,3 @@ export const altaPorBajaBodySchema = z.object({
 })
 export type AltaPorBajaBody = z.infer<typeof altaPorBajaBodySchema>
 
-export const camposBajaBodySchema = z.object({
-  docRespaldatoria:  z.string().trim().max(500).optional(),
-  fechaPaseParalelo: fechaIso.optional().or(z.literal('')),
-})
-export type CamposBajaBody = z.infer<typeof camposBajaBodySchema>

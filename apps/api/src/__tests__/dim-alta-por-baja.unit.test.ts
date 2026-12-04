@@ -4,13 +4,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // modelos dim*: cualquier acceso a baja/cargo/concurso (legacy) lanza.
 const dim = {
   dimCargos: { findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn() },
-  dimActividadHechos: { findMany: vi.fn() },
+  dimActividadHechos: { findMany: vi.fn(), findFirst: vi.fn() },
   dimPersonas: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
   dimGestionables: { findUnique: vi.fn() },
   dimConcurso: { findFirst: vi.fn(), create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   dimConcursoCph: { create: vi.fn() },
   dimConcursoCeetps: { create: vi.fn() },
+  dimGestionConcurso: { create: vi.fn() },
+  dimPuestos: { findUnique: vi.fn(), findMany: vi.fn() },
+  dimMapeoCargo: { findFirst: vi.fn() },
 }
 const LEGACY = ['baja', 'cargo', 'concurso', 'concursoCph', 'ocupacion', 'persona', 'hospital', 'codigoRegistro']
 const prismaMock: Record<string, unknown> = new Proxy(dim as Record<string, unknown>, {
@@ -21,8 +24,10 @@ const prismaMock: Record<string, unknown> = new Proxy(dim as Record<string, unkn
   },
 })
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
+const registrarRetencionTx = vi.hoisted(() => vi.fn())
+vi.mock('../modules/retenciones/retenciones.service.js', () => ({ registrarRetencionTx }))
 
-const { altaPorBajaService, actualizarCamposBajaConcursoService, listDimCargosService } = await import(
+const { altaPorBajaService, listDimCargosService } = await import(
   '../modules/dim-incidencias/dim-incidencias.service.js'
 )
 
@@ -46,7 +51,12 @@ beforeEach(() => {
   dim.dimCargos.findUnique.mockResolvedValue(cargo)
   dim.dimGestionables.findUnique.mockResolvedValue({ codigoRegistro: '37', tipoConcurso: 'CPH' })
   dim.dimConcurso.findFirst.mockResolvedValue(null)
-  dim.dimConcurso.create.mockResolvedValue({ id: 'c1', tipo: 'cph' })
+  dim.dimConcurso.create.mockResolvedValue({ id: 'c1', tipo: 'cph', codigoCargo: 'CPH-00010', efector: 'HGAIP', codigoRegistro: '37' })
+  dim.dimGestionConcurso.create.mockResolvedValue({ id: 'g1' })
+  dim.dimActividadHechos.findFirst.mockResolvedValue(null)
+  dim.dimMapeoCargo.findFirst.mockResolvedValue(null)
+  dim.dimPuestos.findUnique.mockResolvedValue(null)
+  dim.dimPuestos.findMany.mockResolvedValue([])
 })
 
 describe('altaPorBajaService (B-17)', () => {
@@ -58,7 +68,7 @@ describe('altaPorBajaService (B-17)', () => {
     // el mock lanza si se accede a cualquiera de ellos (LEGACY), asi que llegar aca prueba que no se uso.
   })
   it('crea dimConcurso + dimConcursoCph para una carrera CPH, con fecha_baja y ee_baja', async () => {
-    const r = await altaPorBajaService(body)
+    const r = await altaPorBajaService(body, 'u1')
     expect(r).toMatchObject({ id: 'c1' })
     const data = dim.dimConcurso.create.mock.calls[0]![0].data
     expect(data).toMatchObject({
@@ -103,23 +113,68 @@ describe('altaPorBajaService (B-17)', () => {
   })
 })
 
-describe('actualizarCamposBajaConcursoService (B-17)', () => {
-  it('404 si el concurso no existe', async () => {
-    dim.dimConcurso.findUnique.mockResolvedValue(null)
-    await expect(actualizarCamposBajaConcursoService('x', { docRespaldatoria: 'a' })).rejects.toMatchObject({ statusCode: 404 })
+describe('gestión de inicio de concurso (documentos de inicio)', () => {
+  beforeEach(() => {
+    dim.dimCargos.findUnique.mockResolvedValue({ ...cargo, dimTipoCargo: { nombre: 'Médico' }, dimEspecialidad: { nombre: 'Cardiología' } })
   })
-
-  it('actualiza docRespaldatoria y fechaPaseParalelo', async () => {
-    dim.dimConcurso.findUnique.mockResolvedValue({ id: 'c1' })
-    dim.dimConcurso.update.mockResolvedValue({ id: 'c1' })
-    await actualizarCamposBajaConcursoService('c1', { docRespaldatoria: 'a.pdf', fechaPaseParalelo: '2026-12-10' })
-    expect(dim.dimConcurso.update).toHaveBeenCalledWith({
-      where: { id: 'c1' },
-      data: { docRespaldatoria: 'a.pdf', fechaPaseParalelo: new Date('2026-12-10') },
+  it('alta_por_baja: una gestión con el EE de la baja, el usuario y el concurso', async () => {
+    await altaPorBajaService(body, 'u1')
+    expect(dim.dimGestionConcurso.create).toHaveBeenCalledTimes(1)
+    expect(dim.dimGestionConcurso.create).toHaveBeenCalledWith({
+      data: {
+        tipo: 'alta_por_baja', usuarioId: 'u1', codigoCargo: 'CPH-00010', efector: 'HGAIP', codigoRegistro: '37',
+        puesto: 'Médico', especialidad: 'Cardiología', documentoOrigen: 'EX-2026-1-GCABA', concursoId: 'c1',
+      },
     })
   })
+  it('retencion_de_cargo: el documento de origen es el de respaldo (cargo R- ya creado en la misma tx)', async () => {
+    registrarRetencionTx.mockResolvedValue({ remplazante: { codigoCargo: 'R-CPH-00010' } })
+    dim.dimConcurso.create.mockResolvedValue({ id: 'c3', tipo: 'cph', codigoCargo: 'R-CPH-00010', efector: 'HGAIP', codigoRegistro: '37' })
+    await altaPorBajaService({ ...body, motivoConcurso: 'retencion_de_cargo' }, 'u1')
+    const data = dim.dimGestionConcurso.create.mock.calls[0]![0].data
+    expect(data).toMatchObject({ tipo: 'retencion_de_cargo', usuarioId: 'u1', codigoCargo: 'R-CPH-00010', documentoOrigen: 'doc.pdf', concursoId: 'c3' })
+  })
+  it('retención sin documento de respaldo sigue dando 400 y no escribe', async () => {
+    await expect(
+      altaPorBajaService({ ...body, motivoConcurso: 'retencion_de_cargo', docRespaldatoria: undefined }, 'u1'),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(dim.dimConcurso.create).not.toHaveBeenCalled()
+    expect(dim.dimGestionConcurso.create).not.toHaveBeenCalled()
+  })
+  it('cobertura_dotacion: el documento sale de dim_puestos.doc_respald_alta por la actividad del cargo', async () => {
+    dim.dimActividadHechos.findFirst.mockResolvedValue({ idSialRol: 'R1' })
+    dim.dimPuestos.findUnique.mockResolvedValue({ docRespaldAlta: '  EX-ALTA-9  ' })
+    await altaPorBajaService({ ...body, motivoConcurso: 'cobertura_dotacion' }, 'u1')
+    expect(dim.dimPuestos.findUnique).toHaveBeenCalledWith({ where: { idSialRol: 'R1' }, select: { docRespaldAlta: true } })
+    expect(dim.dimGestionConcurso.create.mock.calls[0]![0].data).toMatchObject({
+      tipo: 'cobertura_dotacion', usuarioId: 'u1', documentoOrigen: 'EX-ALTA-9',
+    })
+  })
+  it('cobertura_dotacion: cae al mapeo cuando la actividad no tiene documento', async () => {
+    dim.dimActividadHechos.findFirst.mockResolvedValue({ idSialRol: 'R1' })
+    dim.dimMapeoCargo.findFirst.mockResolvedValue({ idSialRol: 'R2' })
+    dim.dimPuestos.findUnique.mockImplementation(async ({ where }: { where: { idSialRol: string } }) =>
+      where.idSialRol === 'R2' ? { docRespaldAlta: 'EX-MAPEO' } : { docRespaldAlta: null })
+    await altaPorBajaService({ ...body, motivoConcurso: 'cobertura_dotacion' }, 'u1')
+    expect(dim.dimGestionConcurso.create.mock.calls[0]![0].data.documentoOrigen).toBe('EX-MAPEO')
+  })
+  it('cobertura_dotacion: cae al id_sial_rol_baja del concurso (tercer camino)', async () => {
+    dim.dimConcurso.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      where.idSialRolBaja ? { idSialRolBaja: 'R3' } : null)
+    dim.dimPuestos.findUnique.mockImplementation(async ({ where }: { where: { idSialRol: string } }) =>
+      where.idSialRol === 'R3' ? { docRespaldAlta: 'EX-BAJA' } : null)
+    await altaPorBajaService({ ...body, motivoConcurso: 'cobertura_dotacion' }, 'u1')
+    expect(dim.dimGestionConcurso.create.mock.calls[0]![0].data.documentoOrigen).toBe('EX-BAJA')
+  })
+  it('cobertura_dotacion sin puesto con documento: documentoOrigen null y no falla', async () => {
+    await expect(altaPorBajaService({ ...body, motivoConcurso: 'cobertura_dotacion' }, 'u1')).resolves.toMatchObject({ id: 'c1' })
+    expect(dim.dimGestionConcurso.create.mock.calls[0]![0].data.documentoOrigen).toBeNull()
+  })
+  it('si falla el insert de la gestión se rechaza la transacción', async () => {
+    dim.dimGestionConcurso.create.mockRejectedValue(new Error('falla insert'))
+    await expect(altaPorBajaService(body, 'u1')).rejects.toThrow('falla insert')
+  })
 })
-
 describe('listDimCargosService (B-17)', () => {
   const fila = {
     codigoCargo: 'CPH-00010', efector: 'HGAIP', codigoRegistro: '37', estado: 'Vigente', subEstado: 'Ocupado',

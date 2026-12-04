@@ -973,6 +973,7 @@ model DimSolicitudAlta {
   hospital             Hospital                @relation(fields: [hospitalId], references: [id])
   puestoCargo          PuestoCargo             @relation(fields: [puestoCargoId], references: [id])
   solicitadoPor        Usuario?                @relation("SolicitudAltaSolicitadaPor", fields: [solicitadoPorId], references: [id])
+  gestionesConcurso    DimGestionConcurso[]
 
   @@index([hospitalId])
   @@index([estado])
@@ -1065,6 +1066,7 @@ model Usuario {
   dimDesiertoRegistrados    DimConcursoDesierto[] @relation("DimDesiertoRegistradoPor")
   dimSorteosConfirmados     DimSorteoJuradoCph[]  @relation("DimSorteoConfirmadoPor")
   dimSorteosGenerados       DimSorteoJuradoCph[]  @relation("DimSorteoGeneradoPor")
+  gestionesConcurso         DimGestionConcurso[]  @relation("GestionConcursoUsuario")
 
   @@map("dim_usuarios")
 }
@@ -1466,6 +1468,7 @@ model DimEfectores {
   incidencias        DimIncidencia[]
   concursos          DimConcurso[]
   usuarioEfectores   DimUsuarioEfector[]
+  gestionesConcurso  DimGestionConcurso[]
 
   @@map("dim_efectores")
 }
@@ -1480,6 +1483,7 @@ model DimCarreras {
   tiposCargos    DimTiposCargos[]
   listaPuestos   DimListaPuestos[]
   gestionable    DimGestionables?
+  gestionesConcurso DimGestionConcurso[]
 
   @@map("dim_carreras")
 }
@@ -1906,6 +1910,7 @@ model DimConcurso {
   ceetps              DimConcursoCeetps?
   etiquetas           DimEtiquetaConcurso[]
   desiertos           DimConcursoDesierto[]
+  gestionConcurso     DimGestionConcurso?
   integrantesDesignadosCph    DimOrdenMeritoIntegranteCph[]    @relation("DimIntegranteDesignadoEn")
   integrantesDesignadosCeetps DimOrdenMeritoIntegranteCeetps[] @relation("DimIntegranteDesignadoEnCeetps")
   @@index([tipo, estado])
@@ -1916,6 +1921,39 @@ model DimConcurso {
   @@map("dim_concurso")
 }
 
+/// Gestiones desde el sistema que inician un concurso (pantalla "Documentos de inicio de concursos").
+/// alta_por_baja / retencion_de_cargo / cobertura_dotacion nacen con el concurso; ampliacion nace
+/// al autorizar el director y completa codigo_cargo / concurso_id cuando resuelve SGRASV.
+model DimGestionConcurso {
+  id               String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tipo             DimTipoGestionConcurso
+  usuarioId        String?                @map("usuario_id") @db.Uuid
+  codigoCargo      String?                @map("codigo_cargo") @db.VarChar(30)
+  efector          String                 @db.VarChar(20)
+  codigoRegistro   String?                @map("codigo_registro") @db.VarChar(10)
+  puesto           String?                @db.VarChar(200)
+  especialidad     String?                @db.VarChar(200)
+  documentoOrigen  String?                @map("documento_origen") @db.VarChar(500)
+  cantidad         Int                    @default(1)
+  concursoId       String?                @unique @map("concurso_id") @db.Uuid
+  solicitudAltaId  String?                @unique @map("solicitud_alta_id") @db.Uuid
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  usuario          Usuario?               @relation("GestionConcursoUsuario", fields: [usuarioId], references: [id], onDelete: SetNull)
+  efectorRel       DimEfectores           @relation(fields: [efector], references: [sigla])
+  carrera          DimCarreras?           @relation(fields: [codigoRegistro], references: [codigoRegistro])
+  concurso         DimConcurso?           @relation(fields: [concursoId], references: [id], onDelete: SetNull)
+  solicitudAlta    DimSolicitudAlta?      @relation(fields: [solicitudAltaId], references: [id], onDelete: SetNull)
+  @@index([createdAt(sort: Desc)])
+  @@index([efector, codigoRegistro])
+  @@index([tipo])
+  @@map("dim_gestiones_concurso")
+}
+enum DimTipoGestionConcurso {
+  alta_por_baja
+  ampliacion
+  retencion_de_cargo
+  cobertura_dotacion
+}
 // ── Actualizadores (concursos): mapeo de cargos y sesiones de comparación ──
 model DimMapeoCargo {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

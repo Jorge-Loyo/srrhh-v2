@@ -14,7 +14,10 @@ import { esAdmin } from '../../shared/esAdmin.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import type { AutorizacionesQuery } from './autorizaciones.schema.js'
 import { parsearMarcadorOperacion, type MarcadorOperacion } from '../solicitudes-alta/marcador-operacion.js'
-import { ejecutarOperacionCargoTx, crearAltaNuevaDimTx, type ResultadoOperacion } from '../solicitudes-alta/operaciones-cargo.js'
+import {
+  ejecutarOperacionCargoTx, crearAltaNuevaDimTx, resolverCargoOrigen, cargoTieneOcupante, type ResultadoOperacion,
+} from '../solicitudes-alta/operaciones-cargo.js'
+import { registrarGestionAmpliacionTx, completarGestionAmpliacionTx } from '../dim-gestiones-concurso/gestiones.registro.js'
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 
@@ -631,6 +634,7 @@ async function _aprobarAltaCargo(
     // decisión de Jorge). El director solo crea la autorización de SGRASV; el cargo se crea cuando
     // aprueba SGRASV.
     if (aut.resolverPorRolSlug === 'director') {
+      await _registrarAmpliacionTx(tx, solicitud, null, resueltoPorId)
       return { operacion: { autorizacion: await _encadenarSgrasvTx(tx, aut), ejecutada: null } }
     }
     // Si la solicitud no trae CR (altas previas a la deducción por carrera), se deduce de la
@@ -661,6 +665,7 @@ async function _aprobarAltaCargo(
       where: { id: aut.referenciaId },
       data:  { estado: 'aprobada', cargosCreadosCodigos: alta.codigos, ...(crDerivado ? { codigoRegistroId: crDerivado.id } : {}) },
     })
+    await completarGestionAmpliacionTx(tx, solicitud.id, alta.codigos)
     if (alta.concursosSinTipo > 0) {
       logger.warn(
         { autorizacionId: aut.id, solicitudId: solicitud.id, cargos: alta.concursosSinTipo },
@@ -718,6 +723,38 @@ async function _aprobarAltaCargo(
   return respuesta
 }
 
+// Documento de inicio de concurso de una ampliación: se registra cuando el director autoriza.
+// Alta nueva siempre. D2: pou_modificar (el cargo origen no puede tener ocupante: 409) y pou_a_pof solo
+// si el cargo queda vacante; pou_eliminar y editar_estructura no inician concurso.
+async function _registrarAmpliacionTx(
+  tx: Prisma.TransactionClient,
+  solicitud: {
+    id: string; expediente: string | null; literalPuesto: string; especialidad: string | null; cantidad: number
+    escalafonId: string; codigoRegistroId: string | null; codigoRegistro: { codigo: string } | null; hospital: { sigla: string }
+  },
+  marcador: MarcadorOperacion | null,
+  directorId: string,
+) {
+  if (marcador) {
+    if (marcador.operacion !== 'pou_modificar' && marcador.operacion !== 'pou_a_pof') return
+    const origen = await resolverCargoOrigen(tx, marcador.origenRef)
+    const ocupado = await cargoTieneOcupante(tx, origen)
+    if (marcador.operacion === 'pou_modificar' && ocupado) throw AppError.conflict(`El cargo ${origen.codigoCargo} tiene ocupante`)
+    if (marcador.operacion === 'pou_a_pof' && ocupado) return
+  }
+  const crDerivado = solicitud.codigoRegistroId
+    ? null
+    : await resolverCrPorCarrera(tx as unknown as CrPorCarreraDb, solicitud.escalafonId, solicitud.literalPuesto)
+  await registrarGestionAmpliacionTx(tx, {
+    id: solicitud.id,
+    expediente: solicitud.expediente,
+    literalPuesto: solicitud.literalPuesto,
+    especialidad: solicitud.especialidad,
+    cantidad: solicitud.cantidad,
+    codigoRegistro: solicitud.codigoRegistro?.codigo ?? crDerivado?.codigo ?? null,
+    efector: solicitud.hospital.sigla,
+  }, directorId)
+}
 // ─── D2: aprobar una operación sobre un cargo existente ─────────────────────
 // Cadena: el paso del director (solo si el origen tenía concurso abierto al crear la solicitud)
 // crea la autorización de SGRASV y no ejecuta nada; la de SGRASV ejecuta la operación.
@@ -751,12 +788,13 @@ async function _encadenarSgrasvTx(
 async function _aprobarOperacionCargoTx(
   tx: Prisma.TransactionClient,
   aut: { id: string; referenciaId: string; resolverPorRolSlug?: string; solicitadoPorId: string | null },
-  solicitud: { id: string; literalPuesto: string; especialidad: string | null; codigoRegistroId: string | null; expediente: string | null },
+  solicitud: Parameters<typeof _registrarAmpliacionTx>[1],
   marcador: MarcadorOperacion,
   resueltoPorId: string,
 ): Promise<{ autorizacion: unknown; ejecutada: ResultadoOperacion | null }> {
   if (aut.resolverPorRolSlug === 'director') {
     // La solicitud sigue pendiente hasta que resuelva SGRASV.
+    await _registrarAmpliacionTx(tx, solicitud, marcador, resueltoPorId)
     return { autorizacion: await _encadenarSgrasvTx(tx, aut), ejecutada: null }
   }
   const ejecutada = await ejecutarOperacionCargoTx(tx, {
@@ -770,6 +808,7 @@ async function _aprobarOperacionCargoTx(
     where: { id: solicitud.id },
     data:  { estado: 'aprobada', cargosCreadosCodigos: ejecutada.codigosCreados },
   })
+  await completarGestionAmpliacionTx(tx, solicitud.id, ejecutada.codigosCreados)
   return { autorizacion: await tx.dimAutorizacion.findUnique({ where: { id: aut.id } }), ejecutada }
 }
 

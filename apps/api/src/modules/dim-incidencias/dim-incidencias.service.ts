@@ -7,8 +7,9 @@ import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
 import { normalizarSituacionRevista } from '../../shared/situacionRevista.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
+import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-gestiones-concurso/gestiones.registro.js'
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
-import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, CamposBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
+import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
 // `dim_concurso` guarda el puesto y la especialidad por id (tipoCargoid / especialidadId),
@@ -711,7 +712,7 @@ export async function getBloqueadosService(q: PaginadoQuery) {
 
 // ─── B-17: Alta por Baja con concurso (solo tablas dim_*) ─────────────────────
 
-export async function altaPorBajaService(body: AltaPorBajaBody) {
+export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: string | null = null) {
   return prisma.$transaction(async (tx) => {
     const observaciones = [body.motivo, body.observaciones].filter(Boolean).join(' — ') || undefined
     const extras = {
@@ -741,7 +742,7 @@ export async function altaPorBajaService(body: AltaPorBajaBody) {
       })
       if (abierto) throw AppError.conflict(`El cargo ${codigoCargo} ya tiene un concurso abierto`)
     }
-    return crearConcursoDimTx(tx, {
+    const concurso = await crearConcursoDimTx(tx, {
       codigoCargo,
       motivoOrigen:  body.motivoConcurso,
       observaciones,
@@ -749,22 +750,24 @@ export async function altaPorBajaService(body: AltaPorBajaBody) {
       fechaBaja:     new Date(body.fechaBaja),
       extras,
     })
+    // Documento de inicio del concurso, en la misma transacción: si falla el insert no queda concurso.
+    // alta por baja = EE de la baja; retención = documento de respaldo; cobertura = documento de alta del puesto.
+    // 'nuevo_cargo' no es del wizard: no genera gestión.
+    const tipo = body.motivoConcurso
+    if (tipo !== 'nuevo_cargo') {
+      await registrarGestionConcursoTx(tx, {
+        tipo,
+        usuarioId,
+        concurso,
+        documentoOrigen:
+          tipo === 'alta_por_baja' ? body.eeBaja ?? null
+          : tipo === 'retencion_de_cargo' ? body.docRespaldatoria ?? null
+          : await resolverDocRespaldAltaTx(tx, concurso.codigoCargo),
+      })
+    }
+    return concurso
   }, { timeout: 20000 })
 }
-export async function actualizarCamposBajaConcursoService(id: string, body: CamposBajaBody) {
-  const c = await prisma.dimConcurso.findUnique({ where: { id }, select: { id: true } })
-  if (!c) throw AppError.notFound('Concurso no encontrado')
-  return prisma.dimConcurso.update({
-    where: { id },
-    data: {
-      ...(body.docRespaldatoria !== undefined && { docRespaldatoria: body.docRespaldatoria || null }),
-      ...(body.fechaPaseParalelo !== undefined && {
-        fechaPaseParalelo: body.fechaPaseParalelo ? new Date(body.fechaPaseParalelo) : null,
-      }),
-    },
-  })
-}
-
 // Estados del buscador del wizard (vocabulario legacy) → valores de dim_cargos.estado (B-15)
 const ESTADO_DIM: Record<string, string> = {
   vigente:            DIM_CARGO_ESTADO.VIGENTE,

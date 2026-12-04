@@ -10,7 +10,6 @@ import {
   paginadoQuerySchema,
   dimCargosQuerySchema,
   altaPorBajaBodySchema,
-  camposBajaBodySchema,
 } from './dim-incidencias.schema.js'
 import {
   listDimIncidenciasService,
@@ -24,7 +23,6 @@ import {
   getCamposCambiadosService,
   getBloqueadosService,
   altaPorBajaService,
-  actualizarCamposBajaConcursoService,
   listDimCargosService,
 } from './dim-incidencias.service.js'
 
@@ -131,17 +129,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
     async (request, reply) => {
       const body = altaPorBajaBodySchema.parse(request.body)
-      return reply.code(201).send({ data: await altaPorBajaService(body) })
-    },
-  )
-  app.patch(
-    '/concursos/:id/campos-baja',
-    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
-    async (request, reply) => {
-      const { id } = request.params as { id: string }
-      if (!id?.trim()) throw AppError.badRequest('id requerido')
-      const body = camposBajaBodySchema.parse(request.body)
-      return reply.send({ data: await actualizarCamposBajaConcursoService(id, body) })
+      return reply.code(201).send({ data: await altaPorBajaService(body, (request.user as { id: string }).id) })
     },
   )
   // ── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────

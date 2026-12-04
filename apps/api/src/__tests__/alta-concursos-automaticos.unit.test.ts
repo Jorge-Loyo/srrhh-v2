@@ -81,6 +81,7 @@ function crearTx() {
     dimTiposCargos: { findFirst: vi.fn(async () => null) },
     dimEspecialidades: { findFirst: vi.fn(async () => null) },
     dimConcurso: {
+      findFirst: vi.fn(async () => (db.concursos.length ? { id: 'conc1' } : null)),
       findMany: vi.fn(async () => (ctx.concursoAbierto ? db.cargos.map((c) => ({ codigoCargo: c.codigoCargo })) : [])),
       createManyAndReturn: vi.fn(async ({ data }: { data: FilaConcurso[] }) => {
         db.llamadasConcurso++
@@ -89,6 +90,7 @@ function crearTx() {
         return data.map((_, i) => ({ id: `conc${db.concursos.length - data.length + i + 1}` }))
       }),
     },
+    dimGestionConcurso: { updateMany: vi.fn(async () => ({ count: 1 })) },
     dimConcursoCph: { createMany: vi.fn(async ({ data }: { data: unknown[] }) => { db.cph += data.length }) },
     dimConcursoCeetps: { createMany: vi.fn(async ({ data }: { data: unknown[] }) => { db.ceetps += data.length }) },
     dimOrganigrama: { findUnique: vi.fn(async () => null) },
