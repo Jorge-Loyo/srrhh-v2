@@ -387,6 +387,14 @@ export async function getAnalisisCargaService(sesionId?: string) {
 
 // ─── Concursos ───────────────────────────────────────────────────────────────
 
+// Motivos de dim_concurso por tipo de origen: vocabulario del Actualizador y del sistema.
+const MOTIVOS_POR_TIPO_ORIGEN: Record<'alta_por_baja' | 'ampliacion' | 'retencion' | 'cobertura', string[]> = {
+  alta_por_baja: ['baja', 'alta_por_baja', 'baja_gestionable'],
+  ampliacion:    ['ampliacion', 'nuevo_cargo', 'puesto_nuevo_gestionable'],
+  retencion:     ['retencion', 'retencion_de_cargo'],
+  cobertura:     ['cobertura_dotacion'],
+}
+
 export async function listDimConcursosService(q: DimConcursosQuery) {
   // efectorIds: lista separada por comas de siglas (OR), tiene prioridad sobre efector
   const efectores = q.efectorIds ? q.efectorIds.split(',').map((s) => s.trim()).filter(Boolean) : null
@@ -403,6 +411,7 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
     ...(efectores        ? { efector: { in: efectores } } : q.efector ? { efector: q.efector } : {}),
     ...(q.codigoRegistro && { codigoRegistro: q.codigoRegistro }),
     ...(q.motivoOrigen   && { motivoOrigen:   q.motivoOrigen }),
+    ...(q.tipoOrigen     && { motivoOrigen:   { in: MOTIVOS_POR_TIPO_ORIGEN[q.tipoOrigen] } }),
     // search: busca en efector, codigoCargo, especialidad, literalPuesto, observaciones
     ...(q.search && {
       OR: [

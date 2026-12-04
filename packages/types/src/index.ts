@@ -1613,7 +1613,7 @@ export interface ConcursoCphFilters {
   puesto?: string
   // true = cargo de conducción (jefaturas/dirección), false = ejecución
   conduccion?: boolean
-  origen?: 'baja' | 'ampliacion' | 'cobertura'
+  origen?: 'baja' | 'ampliacion' | 'retencion' | 'cobertura'
   // CSV de ids de etiqueta — un concurso matchea si tiene al menos una.
   etiquetaIds?: string
   // Etapa 5: concursos con persona elegida del orden de mérito

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { tipoOrigenConcurso, ORIGEN_LABEL, ORIGEN_BADGE } from '../lib/origenConcurso'
 import { Link } from 'react-router-dom'
 import { EstadoConcursoCph, esEscalafonCph } from '@srrhh/types'
 import type { ConcursoCph, ConcursoCphFilters, PaginatedResponse } from '@srrhh/types'
@@ -78,27 +79,28 @@ function concursoDetalleHref(c: ConcursoCph, variante: 'cph' | 'ceetps' = 'cph')
 //  - Ampliación: cargo nuevo con expediente de alta cargado (cargo.expediente)
 //  - Cobertura: cargo sin baja ni expediente de alta (cobertura de dotación, sin doc)
 function respaldatoria(c: ConcursoCph): {
-  tipo: 'Baja' | 'Ampliación' | 'Cobertura'
+  tipo: 'Baja' | 'Ampliación' | 'Retención' | 'Cobertura'
   expediente: string | null
   badgeClass: string
 } {
-  const eeBaja = c.eeBaja?.trim()
-  if (eeBaja) {
-    return {
-      tipo: 'Baja',
-      expediente: eeBaja,
-      badgeClass: 'bg-orange-100 text-orange-800',
-    }
+  // El tipo sale del motivo de origen del concurso (dim_concurso.motivo_origen).
+  const extra = c as ConcursoCph & { eeCreacion?: string | null; docRespaldatoria?: string | null }
+  const eeBaja = c.eeBaja?.trim() || null
+  const eeCreacion = extra.eeCreacion?.trim() || null
+  const docResp = extra.docRespaldatoria?.trim() || null
+  const tipo = tipoOrigenConcurso(c.concurso?.motivoConcurso)
+  if (tipo === 'alta_por_baja') return { tipo: 'Baja', expediente: eeBaja, badgeClass: ORIGEN_BADGE.alta_por_baja }
+  if (tipo === 'retencion') return { tipo: 'Retención', expediente: docResp ?? eeBaja, badgeClass: ORIGEN_BADGE.retencion }
+  if (tipo === 'ampliacion') {
+    // El Actualizador guarda el expediente de creación en ee_baja.
+    return { tipo: 'Ampliación', expediente: eeCreacion ?? eeBaja ?? c.concurso?.cargo?.expediente ?? null, badgeClass: ORIGEN_BADGE.ampliacion }
   }
-  // alta_por_baja sin expediente cargado: es una baja, solo falta el doc
-  if (c.concurso?.motivoConcurso === 'alta_por_baja') {
-    return { tipo: 'Baja', expediente: null, badgeClass: 'bg-orange-100 text-orange-800' }
-  }
+  if (tipo === 'cobertura') return { tipo: 'Cobertura', expediente: docResp ?? eeBaja, badgeClass: ORIGEN_BADGE.cobertura }
+  // Motivo desconocido: criterio anterior por documentos.
+  if (eeBaja) return { tipo: 'Baja', expediente: eeBaja, badgeClass: ORIGEN_BADGE.alta_por_baja }
   const expCargo = c.concurso?.cargo?.expediente
-  if (expCargo) {
-    return { tipo: 'Ampliación', expediente: expCargo, badgeClass: 'bg-blue-100 text-blue-700' }
-  }
-  return { tipo: 'Cobertura', expediente: null, badgeClass: 'bg-purple-100 text-purple-800' }
+  if (expCargo) return { tipo: 'Ampliación', expediente: expCargo, badgeClass: ORIGEN_BADGE.ampliacion }
+  return { tipo: 'Cobertura', expediente: null, badgeClass: ORIGEN_BADGE.cobertura }
 }
 
 // Las 5 etapas del concurso CPH (mismas que el wizard).
@@ -196,7 +198,7 @@ export function ConcursosListaTab({
   // Filtro por ETAPA (1..5 del stepper), reemplaza al viejo filtro por
   // subEstado3. '' = todas. Filtra por sub_estado vía el param `etapa` al back.
   const [etapa, setEtapa] = useState<'' | 1 | 2 | 3 | 4 | 5>('')
-  const [origen, setOrigen] = useState<'' | 'baja' | 'ampliacion' | 'cobertura'>('')
+  const [origen, setOrigen] = useState<'' | 'baja' | 'ampliacion' | 'retencion' | 'cobertura'>('')
   const [motivoConcurso, setMotivoConcurso] = useState<'' | 'alta_por_baja' | 'nuevo_cargo'>('')
   // Etapa 5: '' = todos, 'true' = con persona / validados, 'false' = sin.
   const [personaOm, setPersonaOm] = useState<'' | 'true' | 'false'>('')
@@ -877,12 +879,9 @@ export function ConcursosListaTab({
                           </td>
                           <td className="px-4 py-3">
                             {(() => {
-                              const m = c.concurso?.motivoConcurso
-                              if (m === 'nuevo_cargo') return <span className="badge-info text-xs">Nuevo cargo</span>
-                              if (m === 'alta_por_baja') return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">Alta por baja</span>
-                              if (m === 'cobertura_dotacion') return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">Cobertura</span>
-                              if (m === 'retencion_de_cargo') return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">Retención</span>
-                              return null
+                              const t = tipoOrigenConcurso(c.concurso?.motivoConcurso)
+                              if (!t) return <span className="text-gray-300">—</span>
+                              return <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${ORIGEN_BADGE[t]}`}>{ORIGEN_LABEL[t]}</span>
                             })()}
                           </td>
                           <td className="px-4 py-3 text-xs">
@@ -1098,13 +1097,14 @@ export function ConcursosListaTab({
                 <select
                   value={origen}
                   onChange={(e) =>
-                    resetPage(setOrigen)(e.target.value as '' | 'baja' | 'ampliacion' | 'cobertura')
+                    resetPage(setOrigen)(e.target.value as '' | 'baja' | 'ampliacion' | 'retencion' | 'cobertura')
                   }
                   className="w-full h-10 px-3 border border-gray-300 rounded text-sm focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
                 >
                   <option value="">Toda respaldatoria</option>
                   <option value="baja">Baja</option>
                   <option value="ampliacion">Ampliación</option>
+                  <option value="retencion">Retención de cargo</option>
                   <option value="cobertura">Cobertura de dotación</option>
                 </select>
               </section>

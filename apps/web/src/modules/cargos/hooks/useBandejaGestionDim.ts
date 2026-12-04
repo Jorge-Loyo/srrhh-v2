@@ -39,6 +39,8 @@ function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
     puestoCargoSolicitadoId:       null,
     especialidadPuestoSolicitadaId: null,
     eeBaja:                        c.eeBaja ?? null,
+    eeCreacion:                    c.eeCreacion ?? null,
+    docRespaldatoria:              c.docRespaldatoria ?? null,
     fechaBaja:                     c.cph?.fechaBaja ?? c.ceetps?.fechaBaja ?? null,
     eeConcurso:                    c.eeConcurso ?? null,
     fechaEeConcurso:               c.fechaEeConcurso ?? null,
@@ -145,8 +147,10 @@ export function useBandejaGestionDim(filters: ConcursoCphFilters) {
       }
 
       // origen → motivoOrigen
-      if (filters.origen === 'baja') params.motivoOrigen = 'alta_por_baja'
-      else if (filters.origen === 'ampliacion' || filters.origen === 'cobertura') params.motivoOrigen = 'nuevo_cargo'
+      // origen → tipo de origen (la API lo traduce a los motivos del Actualizador y del sistema)
+      const origen = filters.origen as string | undefined
+      if (origen === 'baja') params.tipoOrigen = 'alta_por_baja'
+      else if (origen === 'ampliacion' || origen === 'retencion' || origen === 'cobertura') params.tipoOrigen = origen
 
       // rangos de fecha
       if (filters.fechaBajaDesde)       params.fechaBajaDesde     = filters.fechaBajaDesde

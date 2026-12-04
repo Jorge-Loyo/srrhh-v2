@@ -82,6 +82,8 @@ export interface DimConcurso {
   codigoCargo: string | null
   estado: string
   eeBaja: string | null
+  eeCreacion?: string | null
+  docRespaldatoria?: string | null
   eeConcurso: string | null
   fechaEeConcurso: string | null
   fechaInicio: string | null

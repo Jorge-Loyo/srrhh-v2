@@ -38,6 +38,8 @@ export const dimConcursosQuerySchema = z.object({
   efectorIds:        z.string().trim().min(1).optional(),
   codigoRegistro:    z.string().trim().min(1).optional(),
   motivoOrigen:      z.enum(['alta_por_baja', 'nuevo_cargo']).optional(),
+  // tipoOrigen agrupa los motivos del Actualizador (baja/ampliacion/retencion) y del sistema
+  tipoOrigen:        z.enum(['alta_por_baja', 'ampliacion', 'retencion', 'cobertura']).optional(),
   search:            z.string().trim().min(1).optional(),
   especialidad:      z.string().trim().min(1).optional(),
   puesto:            z.string().trim().min(1).optional(),
