@@ -36,6 +36,8 @@ export interface FilaConcursoNormalizada {
   etapa: 1 | 2 | null
   /** CEETPS: 'TIPIFICADOR / OBRA / SERVICIO' (informativo). */
   tipificadorObraServicio: string | null
+  /** Todos los tipificadores formales de la fila: se cargan como etiquetas del concurso. */
+  tipificadores: string[]
   // Los completa el service (FEAT-002) con consultas a la BD; el parseo no los conoce.
   tipoCargoId?: number | null
   especialidadId?: number | null

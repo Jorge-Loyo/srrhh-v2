@@ -1,7 +1,7 @@
 // Parseo del Excel "GO CONCURSOS ENF-TEC-SERV": hojas 'ENFERMERIA 2.0', 'TECNICOS 2.0' y
 // 'SERVICIOS 2.0'. Fila 1 = grupos, fila 2 = encabezado real. Solo campos de etapa 1.
 import { celda, leerHoja } from './hojas.js'
-import { normClave, normExpediente, normTexto, parseFecha } from './normalizar.js'
+import { normClave, normExpediente, normTexto, parseFecha, tipificadoresFormales } from './normalizar.js'
 import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from './tipos.js'
 
 export const HOJAS_CEETPS = ['ENFERMERIA 2.0', 'TECNICOS 2.0', 'SERVICIOS 2.0']
@@ -47,7 +47,8 @@ export function parsearCeetps(buffer: Buffer): FilaConcursoNormalizada[] {
     const c = {
       estado: hoja.col('ESTADO CONCURSO'),
       sigla: hoja.col('SIGLA EFECTOR', 'SIGLA'),
-      tipObra: hoja.col('TIPIFICADOR / OBRA / SERVICIO'),
+      tipObra: hoja.col('TIPIFICADOR / OBRA / SERVICIO', 'TIPIFICADOR / OBRRA / SERVICIO'),
+      tipPestana: hoja.col('TIPIFICADOR PESTAÑA', 'TIPIFICADOR PESTANA'),
       eeConcurso: hoja.col('EXPEDIENTE CONCURSO'),
       tipificador: hoja.col('TIPIFICADOR'),
       puestoSol: hoja.col('PUESTO SOLICITADO'),
@@ -94,6 +95,7 @@ export function parsearCeetps(buffer: Buffer): FilaConcursoNormalizada[] {
         codigoSeguimiento: null,
         etapa: numero !== null && numero >= 2 ? 2 : estado !== null ? 1 : null,
         tipificadorObraServicio: normTexto(celda(f, c.tipObra)),
+        tipificadores: tipificadoresFormales(celda(f, c.tipificador), celda(f, c.tipObra), celda(f, c.tipPestana)),
       })
     })
   }

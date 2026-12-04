@@ -1,7 +1,7 @@
 // Parseo del Excel "Seguimiento Concursos CPH": solo la hoja 'Base de Concursos',
 // encabezado en la fila 1. Se leen solo campos de etapa 1 (decisión F).
 import { celda, leerHoja } from './hojas.js'
-import { normClave, normExpediente, normTexto, parseBool, parseFecha } from './normalizar.js'
+import { normClave, normExpediente, normTexto, parseBool, parseFecha, tipificadoresFormales } from './normalizar.js'
 import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from './tipos.js'
 
 export const HOJA_CPH = 'Base de Concursos'
@@ -76,6 +76,9 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
   const c = {
     sigla: hoja.col('SIGLA'),
     origen: hoja.col('TIPIFICADOR 1 (ORIGEN)'),
+    tip2: hoja.col('TIPIFICADOR 2'),
+    tip3: hoja.col('TIPIFICADOR 3'),
+    tipAgrupado: hoja.col('TIPIFICADOR AGRUPADO'),
     estado: hoja.col('ESTADO'),
     subEstado: hoja.col('SUB ESTADO'),
     cambioEsp: hoja.col('CAMBIO ESPECIALIDAD'),
@@ -130,6 +133,7 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
       codigoSeguimiento: codigoSeguimiento(celda(f, c.idCargo), celda(f, c.cargos20)),
       etapa: etapaCph(subEstado, celda(f, c.etapaTablero)),
       tipificadorObraServicio: null,
+      tipificadores: tipificadoresFormales(celda(f, c.origen), celda(f, c.tip2), celda(f, c.tip3), celda(f, c.tipAgrupado)),
     })
   })
   return filas

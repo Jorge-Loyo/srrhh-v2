@@ -178,9 +178,17 @@ describe('confirmarSesion', () => {
 
   it('solo lee ítems nuevo/modificado con aplicar=true (no ambiguos ni no_actualizados)', async () => {
     await confirmarSesion('s1')
-    for (const [{ where }] of dimActualizadorItem.findMany.mock.calls as any[]) {
+    // Lectura para aplicar: solo nuevo/modificado con aplicar=true. La otra lectura es la de etiquetas
+    // (tipificadores), que solo agrega etiquetas a concursos existentes y no aplica cambios.
+    const lecturas = dimActualizadorItem.findMany.mock.calls.map(([arg]: any[]) => arg.where)
+    const paraAplicar = lecturas.filter((w: any) => w.aplicar !== undefined)
+    expect(paraAplicar.length).toBeGreaterThan(0)
+    for (const where of paraAplicar) {
       expect(where.aplicar).toBe(true)
       expect(where.categoria).toEqual({ in: ['nuevo', 'modificado'] })
+    }
+    for (const where of lecturas.filter((w: any) => w.aplicar === undefined)) {
+      expect(where.categoria).toEqual({ in: ['modificado', 'sin_cambios'] })
     }
   })
 
@@ -225,7 +233,8 @@ describe('confirmarSesion', () => {
     })
     const r = await confirmarSesion('s1')
     expect(r.estado).toBe('completado')
-    const leidos = dimActualizadorItem.findMany.mock.calls.map((c: any[]) => c[0].where.archivoId)
+    // Solo se lee el archivo pendiente (para aplicar y para sus etiquetas); el ya aplicado no se toca.
+    const leidos = [...new Set(dimActualizadorItem.findMany.mock.calls.map((c: any[]) => c[0].where.archivoId))]
     expect(leidos).toEqual(['a-cph'])
   })
 

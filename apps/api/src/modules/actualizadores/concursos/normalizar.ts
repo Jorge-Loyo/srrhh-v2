@@ -140,3 +140,35 @@ export function sonIguales(campo: string, a: unknown, b: unknown): boolean {
       return normClave(a) === normClave(b)
   }
 }
+
+// Tipificadores → etiquetas del concurso. Se descartan los valores que no son formales: vacíos, guiones,
+// "No Hallado", números sueltos (CUIL, montos), fechas, encabezados repetidos y marcadores de planilla.
+const TIPIFICADORES_INFORMALES = new Set([
+  'no hallado', 'n/a', 'na', 'sin dato', 'sin datos', 'periodo', 'vacante', 'x', 'ok',
+  'cuil baja', 'nombre baja', 'fecha baja', 'servicio', 'estado', 'sub estado',
+])
+export function tipificadorFormal(v: unknown): string | null {
+  if (v instanceof Date) return null
+  const s = normTexto(v)
+  if (s === null) return null
+  const k = normClave(s)!
+  if (TIPIFICADORES_INFORMALES.has(k)) return null
+  if (k.startsWith('tipificador')) return null
+  if (/^[\d\s.,/-]+$/.test(s)) return null // CUIL, números, fechas escritas
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return null
+  return s.length > 100 ? s.slice(0, 100).trim() : s
+}
+/** Tipificadores formales de una fila, sin repetidos (se comparan sin acentos ni mayúsculas). */
+export function tipificadoresFormales(...valores: unknown[]): string[] {
+  const out: string[] = []
+  const vistos = new Set<string>()
+  for (const v of valores) {
+    const t = tipificadorFormal(v)
+    if (!t) continue
+    const k = normClave(t)!
+    if (vistos.has(k)) continue
+    vistos.add(k)
+    out.push(t)
+  }
+  return out
+}

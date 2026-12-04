@@ -328,13 +328,14 @@ export function esConfirmacionHuerfana(sesion: { estado: string; informe?: unkno
  * cada tanda en su propia transacción. Cada ítem aplicado queda con aplicar=false EN LA MISMA transacción,
  * así un reintento solo aplica lo que faltó (sin duplicar altas).
  */
-async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise<{ altas: number; modificados: number }> {
+async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise<{ altas: number; modificados: number; etiquetas: number }> {
   const items: any[] = await prisma.dimActualizadorItem.findMany({
     where: { archivoId, aplicar: true, categoria: { in: ['nuevo', 'modificado'] } },
     orderBy: { filaOrigen: 'asc' },
   })
   const nuevos = items.filter((i) => i.categoria === 'nuevo')
   const modificados = items.filter((i) => i.categoria === 'modificado')
+  let etiquetasAsignadas = 0
 
   // Fase 1: altas
   if (nuevos.length) {
@@ -374,6 +375,7 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
       for (const lote of trozos(padres, LOTE)) await tx.dimConcurso.createMany({ data: lote })
       const modeloHijo = origen === 'cph' ? tx.dimConcursoCph : tx.dimConcursoCeetps
       for (const lote of trozos(hijos, LOTE)) await modeloHijo.createMany({ data: lote })
+      etiquetasAsignadas += await asignarEtiquetasTx(tx, nuevos.map((it, i) => ({ concursoId: padres[i].id, tipificadores: it.payload?.tipificadores })))
       await tx.dimActualizadorItem.updateMany({ where: { id: { in: nuevos.map((i) => i.id) } }, data: { aplicar: false } })
     }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
   }
@@ -393,7 +395,56 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
       await tx.dimActualizadorItem.updateMany({ where: { id: { in: tanda.map((i) => i.id) } }, data: { aplicar: false } })
     }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
   }
-  return { altas: nuevos.length, modificados: modificados.length }
+  // Fase 3: tipificadores → etiquetas en los concursos que ya existían (modificados y sin cambios).
+  // Idempotente: solo agrega; las etiquetas que ya tiene el concurso (o que se cargaron a mano) quedan.
+  const existentesConTip: any[] = await prisma.dimActualizadorItem.findMany({
+    where: { archivoId, categoria: { in: ['modificado', 'sin_cambios'] }, concursoId: { not: null } },
+    select: { concursoId: true, payload: true },
+  })
+  const conTipificadores = existentesConTip.filter((it) => Array.isArray(it.payload?.tipificadores) && it.payload.tipificadores.length)
+  for (const tanda of trozos(conTipificadores, LOTE_UPDATES * 5)) {
+    etiquetasAsignadas += await prisma.$transaction(
+      (tx: any) => asignarEtiquetasTx(tx, tanda.map((it) => ({ concursoId: it.concursoId, tipificadores: it.payload?.tipificadores }))),
+      { timeout: TIMEOUT_TX_MS, maxWait: 10_000 },
+    )
+  }
+  return { altas: nuevos.length, modificados: modificados.length, etiquetas: etiquetasAsignadas }
+}
+
+/**
+ * Asigna como etiquetas los tipificadores de cada concurso. Reutiliza la etiqueta si ya existe (se compara
+ * sin acentos ni mayúsculas) y si no la crea. Devuelve cuántas asignaciones nuevas hizo.
+ */
+export async function asignarEtiquetasTx(
+  tx: any,
+  pares: { concursoId: string; tipificadores?: unknown }[],
+): Promise<number> {
+  const validos = pares
+    .map((p) => ({ concursoId: p.concursoId, nombres: Array.isArray(p.tipificadores) ? (p.tipificadores as unknown[]).filter((t): t is string => typeof t === 'string' && t.trim() !== '') : [] }))
+    .filter((p) => p.concursoId && p.nombres.length)
+  if (!validos.length) return 0
+  const clave = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const catalogo: { id: string; nombre: string }[] = await tx.etiqueta.findMany({ select: { id: true, nombre: true } })
+  const porClave = new Map(catalogo.map((e) => [clave(e.nombre), e.id]))
+  const faltan = new Map<string, string>()
+  for (const p of validos) for (const n of p.nombres) if (!porClave.has(clave(n)) && !faltan.has(clave(n))) faltan.set(clave(n), n.trim())
+  if (faltan.size) {
+    await tx.etiqueta.createMany({ data: [...faltan.values()].map((nombre) => ({ nombre })), skipDuplicates: true })
+    const nuevas: { id: string; nombre: string }[] = await tx.etiqueta.findMany({ where: { nombre: { in: [...faltan.values()] } }, select: { id: true, nombre: true } })
+    for (const e of nuevas) porClave.set(clave(e.nombre), e.id)
+  }
+  const filas: { etiquetaId: string; concursoId: string }[] = []
+  for (const p of validos) {
+    const ids = new Set<string>()
+    for (const n of p.nombres) { const id = porClave.get(clave(n)); if (id) ids.add(id) }
+    for (const etiquetaId of ids) filas.push({ etiquetaId, concursoId: p.concursoId })
+  }
+  let creadas = 0
+  for (const lote of trozos(filas, LOTE)) {
+    const r = await tx.dimEtiquetaConcurso.createMany({ data: lote, skipDuplicates: true })
+    creadas += r?.count ?? 0
+  }
+  return creadas
 }
 
 /** Aplica la sesión: una transacción por archivo, altas primero y luego updates. */
