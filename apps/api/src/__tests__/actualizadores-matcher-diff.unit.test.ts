@@ -147,3 +147,37 @@ describe('soloSistema', () => {
     expect(r.map((x) => x.id)).toEqual(['b'])
   })
 })
+
+describe('resolverFilas: textos que no son expedientes ("CARGO POU")', () => {
+  it('CPH sin EE concurso real se encuentra por código de cargo aunque la base tenga "CARGO POU" como EE', () => {
+    const r = resolverFilas(
+      [fila({ eeConcurso: null, eeBaja: 'CARGOPOU', idSialRolBaja: null, codigoSeguimiento: 'CPH-G-06972' })],
+      [conc({ id: 'k1', eeConcurso: 'CARGO POU', eeBaja: 'CARGO POU', codigoCargo: 'CPH-G-06972' })],
+    )
+    expect(r[0]).toMatchObject({ estado: 'existente', concursoId: 'k1' })
+  })
+})
+
+describe('resolverFilas: último recurso por código de cargo', () => {
+  it('CPH con EE concurso nuevo encuentra el concurso abierto sin EE del mismo cargo (no crea otro)', () => {
+    const r = resolverFilas(
+      [fila({ eeConcurso: '2026-54389190', eeBaja: '2026-48887702', idSialRolBaja: '001055783-1', codigoCargoMapeo: 'CPH-G-01216' })],
+      [conc({ id: 'k2', eeConcurso: null, eeBaja: '2026-48887702', idSialRolBaja: null, codigoCargo: 'CPH-G-01216', estado: 'no_iniciado' })],
+    )
+    expect(r[0]).toMatchObject({ estado: 'existente', concursoId: 'k2' })
+  })
+  it('un concurso finalizado del mismo cargo no se reutiliza', () => {
+    const r = resolverFilas(
+      [fila({ eeConcurso: '2026-1', codigoCargoMapeo: 'CPH-P-1' })],
+      [conc({ id: 'k3', eeConcurso: null, codigoCargo: 'CPH-P-1', estado: 'finalizado' })],
+    )
+    expect(r[0].estado).toBe('nuevo')
+  })
+  it('CEETPS: cargo con concurso abierto sin EE concurso se reutiliza', () => {
+    const r = resolverFilas(
+      [fila({ origen: 'ceetps', eeConcurso: '2026-53533961', eeBaja: '2026-53205111', codigoCargoMapeo: 'ENF-10177' })],
+      [conc({ id: 'k4', tipo: 'ceetps', eeConcurso: null, eeBaja: null, codigoCargo: 'ENF-10177', estado: 'autorizado' })],
+    )
+    expect(r[0]).toMatchObject({ estado: 'existente', concursoId: 'k4' })
+  })
+})

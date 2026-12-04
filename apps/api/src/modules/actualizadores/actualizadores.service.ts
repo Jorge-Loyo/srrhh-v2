@@ -140,9 +140,11 @@ export async function generarPreview(sesionId: string): Promise<void> {
       const [puestos, mapeo, actividad] = await Promise.all([
         prisma.dimPuestos.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, puestoHasta: true } }),
         prisma.dimMapeoCargo.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, codigoCargo: true } }),
+        // Cargo del puesto de la baja: la actividad abierta y, si no hay, la última cerrada (la baja deja ese cargo).
         prisma.dimActividadHechos.findMany({
-          where: { idSialRol: { in: lote }, fechaHasta: null, codigoCargo: { not: null } },
+          where: { idSialRol: { in: lote }, codigoCargo: { not: null } },
           select: { idSialRol: true, codigoCargo: true },
+          orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
         }),
       ])
       for (const p of puestos as any[]) bajasPorIdSialRol.set(p.idSialRol, { puestoHasta: p.puestoHasta ?? null })
