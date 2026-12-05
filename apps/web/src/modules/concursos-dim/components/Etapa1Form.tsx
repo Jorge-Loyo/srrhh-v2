@@ -39,7 +39,6 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
   const especialidades = especialidadesDePuesto(catalogos, form.tipoCargoId)
   const puestoElegido = puestos.find((p) => p.id === form.tipoCargoId)
   const puedeDividir = form.codigoRegistro === '87' && /enfermer/i.test(puestoElegido?.nombre ?? '') && !concurso.division?.esHermano && (concurso.division?.hermanos.length ?? 0) === 0
-  const prefijos = puestoElegido?.prefijosPermitidos ?? []
   const esNuevoCargo = concurso.motivoOrigen === 'nuevo_cargo'
   const baja = concurso.baja
   return (
@@ -99,38 +98,18 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
         </Campo>
       </section>
 
-      {concurso.cargo && !soloLectura && (
+      {concurso.cargo && !soloLectura && puedeDividir && (
         <section className="rounded-lg border border-gray-200 p-4 space-y-2">
           <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-            <input type="checkbox" checked={form.transformar}
-              onChange={(e) => cambiar({ dividir: false, expediente2: '', transformar: e.target.checked, prefijo: e.target.checked ? (prefijos.find((p) => p === 'ENF-ATP') ?? prefijos[0] ?? '') : '' })} />
-            Transformar el cargo (el actual pasa a No vigente y se crea uno nuevo)
+            <input type="checkbox" checked={form.dividir}
+              onChange={(e) => cambiar({ dividir: e.target.checked, expediente2: '', transformar: false, prefijo: '' })} />
+            Dividir en 2 cargos ENF-ATP (un expediente de concurso por cargo)
           </label>
-          {form.transformar && (
-            <Campo etiqueta="Prefijo del código del cargo nuevo">
-              <select className={CLS} value={form.prefijo} onChange={(e) => cambiar({ prefijo: e.target.value })}>
-                <option value="">Elegí el prefijo</option>
-                {prefijos.map((p) => <option key={p} value={p}>{p}-</option>)}
-              </select>
+          {form.dividir && (
+            <Campo etiqueta="Segundo expediente de concurso *">
+              <input className={CLS} value={form.expediente2} maxLength={150} onChange={(e) => cambiar({ expediente2: e.target.value })} />
             </Campo>
           )}
-          {puedeDividir && (
-            <>
-              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                <input type="checkbox" checked={form.dividir}
-                  onChange={(e) => cambiar({ dividir: e.target.checked, expediente2: '', ...(e.target.checked ? { transformar: false, prefijo: '' } : {}) })} />
-                Dividir en 2 cargos ENF-ATP (un expediente de concurso por cargo)
-              </label>
-              {form.dividir && (
-                <Campo etiqueta="Segundo expediente de concurso *">
-                  <input className={CLS} value={form.expediente2} maxLength={150} onChange={(e) => cambiar({ expediente2: e.target.value })} />
-                </Campo>
-              )}
-            </>
-          )}
-          <p className="text-xs text-gray-500">
-            Cambiar el efector o la carrera transforma el cargo siempre. El cargo nuevo no hereda etiquetas ni repartición.
-          </p>
         </section>
       )}
     </div>
