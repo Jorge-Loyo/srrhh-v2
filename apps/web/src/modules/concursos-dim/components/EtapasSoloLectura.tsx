@@ -1,3 +1,4 @@
+import { capitalizar } from '@/shared/lib/utils'
 import type { ConcursoDimDetalle } from '../lib/etapa1'
 
 // Campos de la fila hija (dim_concurso_cph / dim_concurso_ceetps) que se muestran en cada etapa.
@@ -24,7 +25,7 @@ function mostrar(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
   if (typeof v === 'boolean') return v ? 'Sí' : 'No'
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleDateString('es-AR', { timeZone: 'UTC' })
-  return String(v)
+  return capitalizar(String(v))
 }
 
 /** Etapas 2 a 5 en solo lectura: todavía se editan desde la carga semanal / Actualizadores. */

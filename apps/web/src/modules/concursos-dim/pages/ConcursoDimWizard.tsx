@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 import { useToast } from '@/shared/components/ui/useToast'
+import { capitalizar } from '@/shared/lib/utils'
 import { AutorizacionBanner } from '../components/AutorizacionBanner'
 import { ConfirmarCambiosModal } from '../components/ConfirmarCambiosModal'
 import { DocumentosPanel } from '../components/DocumentosPanel'
@@ -119,10 +120,10 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
           <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
             <div className="min-w-0 flex-1">
               <h1 className="font-primary text-xl font-bold leading-tight text-gray-900">
-                {concurso.codigoCargo ?? 'Sin cargo'} — {concurso.puesto?.nombre ?? 'sin puesto'}
+                {concurso.codigoCargo ?? 'Sin cargo'} — {capitalizar(concurso.puesto?.nombre) || 'Sin puesto'}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className={CHIP}>🏥 {concurso.efector}{concurso.efectorRel?.nombre ? ` — ${concurso.efectorRel.nombre}` : ''}</span>
+                <span className={CHIP}>🏥 {concurso.efector}{concurso.efectorRel?.nombre ? ` — ${capitalizar(concurso.efectorRel.nombre)}` : ''}</span>
                 {especialidad && <span className={CHIP}>🩺 {especialidad}</span>}
                 <span className={CHIP}>📋 {concurso.carrera?.litCodReg ?? concurso.codigoRegistro}</span>
                 {concurso.eeConcurso && <span className={`${CHIP} font-mono`}>{concurso.eeConcurso}</span>}
@@ -149,7 +150,7 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
                 )}
                 {concurso.cargo && (
                   <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600">
-                    Cargo: {concurso.cargo.estado ?? '—'} / {concurso.cargo.subEstado ?? '—'}
+                    Cargo: {capitalizar(concurso.cargo.estado) || '—'} / {capitalizar(concurso.cargo.subEstado) || '—'}
                   </span>
                 )}
               </div>

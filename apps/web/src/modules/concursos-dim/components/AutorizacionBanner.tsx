@@ -1,3 +1,4 @@
+import { capitalizar } from '@/shared/lib/utils'
 import { useState } from 'react'
 import { useAprobarAutorizacion, useRechazarAutorizacion } from '@/modules/autorizaciones/hooks/useAutorizaciones'
 import { mensajeDeError } from '../hooks/useConcursoDim'
@@ -52,7 +53,7 @@ export function AutorizacionBanner({ concurso, puedeResolverSgrasv, puedeResolve
       {pendiente.cambios.length > 0 && (
         <ul className="list-disc pl-5">
           {pendiente.cambios.map((c) => (
-            <li key={c.campo}>{ETIQUETA_CAMPO[c.campo] ?? c.campo}: {String(c.de ?? '—')} → {String(c.a ?? '—')}</li>
+            <li key={c.campo}>{ETIQUETA_CAMPO[c.campo] ?? c.campo}: {capitalizar(String(c.de ?? '—'))} → {capitalizar(String(c.a ?? '—'))}</li>
           ))}
         </ul>
       )}

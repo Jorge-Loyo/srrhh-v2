@@ -1,3 +1,4 @@
+import { capitalizar } from '@/shared/lib/utils'
 import {
   aplicarCambio, especialidadesDePuesto, puestosDeCarrera,
   type CatalogosEtapa1, type ConcursoDimDetalle, type FormEtapa1,
@@ -18,7 +19,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string | null | un
   return (
     <div>
       <p className="text-xs text-gray-500">{etiqueta}</p>
-      <p className="text-sm text-gray-900">{valor || '—'}</p>
+      <p className="text-sm text-gray-900">{capitalizar(valor) || '—'}</p>
     </div>
   )
 }
@@ -57,7 +58,7 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
           <Dato etiqueta="Partida presupuestaria" valor={baja.partidaPresupuestaria} />
           <Dato etiqueta="Carga horaria" valor={baja.cargaHoraria != null ? String(baja.cargaHoraria) : null} />
           <Dato etiqueta="Fecha de pase paralelo" valor={fecha(baja.fechaPaseParalelo)} />
-          <Dato etiqueta="Estado del cargo" valor={concurso.cargo ? `${concurso.cargo.estado ?? '—'} / ${concurso.cargo.subEstado ?? '—'}` : null} />
+          <Dato etiqueta="Estado del cargo" valor={concurso.cargo ? `${capitalizar(concurso.cargo.estado) || '—'} / ${capitalizar(concurso.cargo.subEstado) || '—'}` : null} />
         </div>
       </section>
 
@@ -73,27 +74,27 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
         <Campo etiqueta="Efector *">
           <select className={CLS} value={form.efector} disabled={soloLectura} onChange={(e) => cambiar({ efector: e.target.value })}>
             {!catalogos.efectores.some((e) => e.sigla === form.efector) && <option value={form.efector}>{form.efector}</option>}
-            {catalogos.efectores.map((e) => <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${e.nombre}` : ''}</option>)}
+            {catalogos.efectores.map((e) => <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${capitalizar(e.nombre)}` : ''}</option>)}
           </select>
         </Campo>
         <Campo etiqueta="Carrera *">
           <select className={CLS} value={form.codigoRegistro} disabled={soloLectura} onChange={(e) => cambiar({ codigoRegistro: e.target.value })}>
             {!catalogos.carreras.some((c) => c.codigoRegistro === form.codigoRegistro) && <option value={form.codigoRegistro}>{form.codigoRegistro}</option>}
-            {catalogos.carreras.map((c) => <option key={c.codigoRegistro} value={c.codigoRegistro}>{c.codigoRegistro} — {c.litCodReg} ({c.tipoConcurso.toUpperCase()})</option>)}
+            {catalogos.carreras.map((c) => <option key={c.codigoRegistro} value={c.codigoRegistro}>{c.codigoRegistro} — {capitalizar(c.litCodReg)} ({c.tipoConcurso.toUpperCase()})</option>)}
           </select>
         </Campo>
         <Campo etiqueta="Puesto *">
           <select className={CLS} value={form.tipoCargoId ?? ''} disabled={soloLectura}
             onChange={(e) => cambiar({ tipoCargoId: e.target.value ? Number(e.target.value) : null })}>
             <option value="">Elegí el puesto</option>
-            {puestos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            {puestos.map((p) => <option key={p.id} value={p.id}>{capitalizar(p.nombre)}</option>)}
           </select>
         </Campo>
         <Campo etiqueta={`Especialidad del concurso${especialidades.length > 0 ? ' *' : ''}`}>
           <select className={CLS} value={form.especialidadId ?? ''} disabled={soloLectura || especialidades.length === 0}
             onChange={(e) => cambiar({ especialidadId: e.target.value ? Number(e.target.value) : null })}>
             <option value="">{especialidades.length === 0 ? 'El puesto no tiene especialidades' : 'Elegí la especialidad'}</option>
-            {especialidades.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+            {especialidades.map((e) => <option key={e.id} value={e.id}>{capitalizar(e.nombre)}</option>)}
           </select>
         </Campo>
       </section>

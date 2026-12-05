@@ -1,7 +1,8 @@
+import { capitalizar } from '@/shared/lib/utils'
 import { useState } from 'react'
 import { ETIQUETA_CAMPO, TEXTO_AUTORIZACION, type EvaluacionEtapa1 } from '../lib/etapa1'
 
-const valor = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v))
+const valor = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : capitalizar(String(v)))
 
 interface Props {
   evaluacion: EvaluacionEtapa1
