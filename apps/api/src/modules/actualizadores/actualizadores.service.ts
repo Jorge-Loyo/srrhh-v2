@@ -5,6 +5,7 @@ import { normExpediente } from './concursos/normalizar.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { parsearCph } from './concursos/parse-cph.js'
 import { parsearCeetps } from './concursos/parse-ceetps.js'
+import { recalcularSubEstadoCeetpsTx } from './concursos/subEstadoCeetps.js'
 import { resolverFilas } from './concursos/matcher.js'
 import { clasificarFila, soloSistema, type BajaPuesto } from './concursos/diff.js'
 import type {
@@ -399,6 +400,8 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
       for (const lote of trozos(padres, LOTE)) await tx.dimConcurso.createMany({ data: lote })
       const modeloHijo = origen === 'cph' ? tx.dimConcursoCph : tx.dimConcursoCeetps
       for (const lote of trozos(hijos, LOTE)) await modeloHijo.createMany({ data: lote })
+      // CEETPS: el sub-estado se calcula con los datos cargados (no viene en el Excel).
+      if (origen === 'ceetps') await recalcularSubEstadoCeetpsTx(tx, padres.map((p) => p.id as string))
       etiquetasAsignadas += await asignarEtiquetasTx(tx, nuevos.map((it, i) => ({ concursoId: padres[i].id, tipificadores: it.payload?.tipificadores })))
       await tx.dimActualizadorItem.updateMany({ where: { id: { in: nuevos.map((i) => i.id) } }, data: { aplicar: false } })
     }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
@@ -416,6 +419,7 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
           await modeloHijo.updateMany({ where: { concursoId: it.concursoId }, data: { ...hijo, updatedAt: new Date() } })
         }
       }
+      if (origen === 'ceetps') await recalcularSubEstadoCeetpsTx(tx, tanda.map((i) => i.concursoId as string))
       await tx.dimActualizadorItem.updateMany({ where: { id: { in: tanda.map((i) => i.id) } }, data: { aplicar: false } })
     }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
   }

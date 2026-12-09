@@ -58,7 +58,6 @@ export function parsearCeetps(buffer: Buffer): FilaConcursoNormalizada[] {
       puestoBaja: hoja.col('PUESTO BAJA'),
       espBaja: hoja.col('ESPECIALIDAD BAJA'),
       fechaBaja: hoja.col('FECHA DE BAJA / AMPLIACION'),
-      subEstado: hoja.col('SUB ESTADO'),
     }
     hoja.filas.forEach((f, i) => {
       const { estado, noProspera, numero } = estadoCeetps(celda(f, c.estado))
@@ -87,7 +86,8 @@ export function parsearCeetps(buffer: Buffer): FilaConcursoNormalizada[] {
         estado,
         sinEstado: estado === null && !noProspera,
         noProspera,
-        subEstado: normClave(celda(f, c.subEstado)),
+        // El sub-estado de CEETPS no viene en el Excel: se calcula con los datos cargados (subEstadoCeetps.ts).
+        subEstado: null,
         fechaBaja: parseFecha(celda(f, c.fechaBaja)),
         escalafon: null,
         puestoSolicitado: normTexto(celda(f, c.puestoSol)) ?? puestoBaja,
