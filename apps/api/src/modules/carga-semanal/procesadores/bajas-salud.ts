@@ -10,6 +10,7 @@ import { normalizarCodRegistro } from './codRegistro.js'
 import { avisarFueraDeCatalogo, cargarCatalogosCarga, siglaConocida } from './catalogosCarga.js'
 import { DESDE_INCIDENCIAS_BAJA, bajaSinCubrir, cargosQuePasanAVacante, filtrarBajasNuevas } from './bajasNuevas.js'
 import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
+import { normalizarSigla } from './siglaEfector.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -77,7 +78,7 @@ function parsearFila(row: Record<string, unknown>): FilaBaja {
     sexo:           str(row['SEXO']),
     codRep:         str(row['COD_REP']),
     descRep:        str(row['DESC_REP']),
-    sigla:          str(row['SIGLA']),
+    sigla:          normalizarSigla(row['SIGLA']),
     codReg:         normalizarCodRegistro(row['COD_REG']),
     litCodReg:      str(row['LIT_COD_REG']),
     puesto:         str(row['PUESTO']),

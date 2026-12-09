@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { prisma } from '../../../shared/prisma.js'
 import { normalizarTexto } from '@srrhh/utils'
+import { normalizarSigla } from './siglaEfector.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -47,7 +48,7 @@ function num(v: unknown): number | null {
 }
 
 function parsearFilaBase(row: Record<string, unknown>): FilaPouBase | null {
-  const sigla       = str(row['SIGLA'])
+  const sigla       = normalizarSigla(row['SIGLA'])
   const perfil      = norm(row['PERFIL'])
   const especialidad = norm(row['ESPECIALIDAD'])
   if (!sigla || !perfil || !especialidad) return null

@@ -3,6 +3,7 @@ import { normalizarTexto } from '@srrhh/normalizacion'
 import { prisma } from '../../../shared/prisma.js'
 import { marcarSesionCompletada } from '../carga-semanal.service.js'
 import { ORIGEN_NODO_MANUAL } from '../../organigrama/estructura.service.js'
+import { normalizarSigla } from './siglaEfector.js'
 import {
   esFilaArea,
   inferirUniversoTotalizador,
@@ -47,7 +48,7 @@ function str(v: unknown): string | null {
 function parsearFila(row: Record<string, unknown>, i: number): FilaArbol | null {
   const tipo   = str(row['TIPO'])
   const codRep = str(row['COD_REP'])
-  const sigla  = str(row['SIGLA'])
+  const sigla  = normalizarSigla(row['SIGLA'])
   const path   = str(row['PATH'])
   const pathN  = str(row['PATH_NOMBRES'])
 

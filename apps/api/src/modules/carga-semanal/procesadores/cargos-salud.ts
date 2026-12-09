@@ -12,6 +12,7 @@ import { avisarFueraDeCatalogo, cargarCatalogosCarga, carreraConocida, siglaCono
 import { abrirActividadesFaltantes, crearIncidenciasFaltantes, planificarActividadesFaltantes, type PuestoEnPadron, type PuestoSinJustificar } from './actividades-faltantes.js'
 import { codigosMapeoPorRol, normalizarRevistaParaCarga } from './mapeo-msgc.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
+import { normalizarSigla } from './siglaEfector.js'
 
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
@@ -114,7 +115,7 @@ function parsearFila(row: Record<string, unknown>): FilaCargo {
     numDoc:           str(row['NUM_DOC']),
     codRep:           str(row['COD_REP']),
     descRep:          str(row['DESC_REP']),
-    sigla:            str(row['SIGLA']),
+    sigla:            normalizarSigla(row['SIGLA']),
     escalafon:        norm(row['ESCALAFON']),
     sitRev:           normalizarRevistaParaCarga(row['SIT_REV']),
     jcat:             str(row['JCAT']),
