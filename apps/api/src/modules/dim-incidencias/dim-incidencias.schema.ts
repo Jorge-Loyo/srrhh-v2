@@ -16,6 +16,8 @@ export const paginadoQuerySchema = z.object({
   limit:          z.coerce.number().int().min(1).max(200).default(50),
   efector:        z.string().trim().min(1).optional(),
   codigoRegistro: z.string().trim().min(1).optional(),
+  // Búsqueda libre (por ahora la usa solo Puestos sin cargo).
+  buscar:         z.string().trim().min(1).max(100).optional(),
 })
 
 export type PaginadoQuery = z.infer<typeof paginadoQuerySchema>

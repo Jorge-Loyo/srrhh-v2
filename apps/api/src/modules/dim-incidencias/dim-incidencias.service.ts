@@ -861,10 +861,26 @@ export interface FilaPuestoSinCargo {
   motivo: MotivoSinCargo
 }
 
+/** Búsqueda por nombre de la persona, documento de alta, id_sial_rol o CUIL (4+ dígitos). */
+function busqueda(buscar: string | undefined): Prisma.Sql {
+  if (!buscar) return Prisma.empty
+  const texto = `%${buscar}%`
+  const digitos = buscar.replace(/\D/g, '')
+  const porCuil = digitos.length >= 4 ? Prisma.sql`OR a.cuil LIKE ${`%${digitos}%`}` : Prisma.empty
+  return Prisma.sql`AND (
+    pu.doc_respald_alta ILIKE ${texto}
+    OR pu.id_sial_rol ILIKE ${texto}
+    OR EXISTS (
+      SELECT 1 FROM dim_actividad_hechos a LEFT JOIN dim_personas p ON p.cuil = a.cuil
+      WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL
+        AND (p.apellido_nombre ILIKE ${texto} ${porCuil})))`
+}
+
 export async function getPuestosSinCargoService(q: PaginadoQuery) {
   const filtros = Prisma.sql`
     ${q.efector ? Prisma.sql`AND pu.efector = ${q.efector}` : Prisma.empty}
-    ${q.codigoRegistro ? Prisma.sql`AND pu.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}`
+    ${q.codigoRegistro ? Prisma.sql`AND pu.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}
+    ${busqueda(q.buscar)}`
   const base = Prisma.sql`
     FROM dim_puestos pu
     WHERE pu.padron_exist = (SELECT max(padron_exist) FROM dim_puestos)

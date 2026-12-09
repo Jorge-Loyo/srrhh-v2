@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { capitalizar } from '@/shared/lib/utils'
+import { capitalizar, capitalizarEtiqueta } from '@/shared/lib/utils'
+import { useDebounce } from '@/shared/hooks/useDebounce'
 import {
   useDesaparicionSinBaja,
   useCamposCambiados,
@@ -251,24 +252,45 @@ const COLOR_MOTIVO_SIN_CARGO: Record<string, string> = {
   codigo_inexistente: 'bg-purple-50 text-purple-700 border-purple-200',
 }
 /** Puestos del último padrón de Cargos Salud que el sistema todavía no vinculó a un cargo de dim_cargos. */
+/** Nombre de persona con mayúscula inicial en cada palabra ("PEREZ, JUAN" → "Perez, Juan"). */
+function nombrePersona(n: string | null | undefined): string {
+  if (!n) return ''
+  return n.toLocaleLowerCase('es').replace(/(^|[\s,(-])(\p{L})/gu, (_m, sep: string, l: string) => sep + l.toLocaleUpperCase('es'))
+}
 export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
-  const q = usePuestosSinCargo(filtros)
+  const [texto, setTexto] = useState('')
+  const buscar = useDebounce(texto.trim(), 300)
+  const q = usePuestosSinCargo({ ...filtros, buscar: buscar || undefined })
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
-      <p className="px-4 py-2 text-xs text-gray-500 border-b">
-        Puestos vigentes en la última carga de Cargos Salud que todavía no tienen un cargo asignado en el sistema.
-      </p>
+      <div className="px-4 py-2 border-b flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          value={texto}
+          onChange={(e) => { setTexto(e.target.value); onPage(1) }}
+          placeholder="Buscar por nombre, documento de alta, id_sial_rol o CUIL"
+          className="w-full max-w-md border rounded px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <p className="text-xs text-gray-500">
+          Puestos vigentes en la última carga de Cargos Salud que todavía no tienen un cargo asignado en el sistema.
+        </p>
+      </div>
       <div className="flex-1 overflow-auto">
-        <Estado cargando={q.isLoading} error={q.isError} vacio={!!q.data && !q.data.rows.length} mensajeVacio="Todos los puestos vigentes tienen cargo asignado." />
+        <Estado
+          cargando={q.isLoading}
+          error={q.isError}
+          vacio={!!q.data && !q.data.rows.length}
+          mensajeVacio={buscar ? 'No hay puestos sin cargo que coincidan con la búsqueda.' : 'Todos los puestos vigentes tienen cargo asignado.'}
+        />
         {!!q.data?.rows.length && (
-          <Tabla cabeceras={['id_sial_rol', 'Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Desde', 'Doc. de alta', 'Motivo', '']}>
+          <Tabla cabeceras={['Id SIAL rol', 'Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Desde', 'Doc. de alta', 'Motivo', '']}>
             {q.data.rows.map((r) => (
               <tr key={r.idSialRol} className="hover:bg-gray-50">
                 <td className="px-3 py-2 font-mono text-xs">{r.idSialRol}</td>
                 <td className="px-3 py-2">{capitalizar(r.literalPuesto) || '—'}{r.especialidad && <span className="text-gray-400"> · {capitalizar(r.especialidad)}</span>}</td>
-                <td className="px-3 py-2 text-xs text-gray-600">{r.codigoRegistro ? `CR ${r.codigoRegistro}` : '—'}{r.litCodReg && <span className="text-gray-400"> · {r.litCodReg}</span>}</td>
-                <td className="px-3 py-2 text-xs"><span className="font-mono">{r.efector ?? '—'}</span>{r.efectorNombre && r.efectorNombre !== r.efector && <span className="text-gray-400"> · {r.efectorNombre}</span>}</td>
-                <td className="px-3 py-2 text-xs">{r.apellidoNombre ?? '—'}{r.cuil && <span className="block text-gray-400 font-mono">{r.cuil}</span>}</td>
+                <td className="px-3 py-2 text-xs text-gray-600">{r.codigoRegistro ? `CR ${r.codigoRegistro}` : '—'}{r.litCodReg && <span className="text-gray-400"> · {capitalizarEtiqueta(r.litCodReg)}</span>}</td>
+                <td className="px-3 py-2 text-xs"><span className="font-mono">{r.efector ?? '—'}</span>{r.efectorNombre && r.efectorNombre !== r.efector && <span className="text-gray-400"> · {capitalizarEtiqueta(r.efectorNombre)}</span>}</td>
+                <td className="px-3 py-2 text-xs">{nombrePersona(r.apellidoNombre) || '—'}{r.cuil && <span className="block text-gray-400 font-mono">{r.cuil}</span>}</td>
                 <td className="px-3 py-2 text-xs">{capitalizar(r.situacionRevista) || '—'}</td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap">{fecha(r.actividadDesde ?? r.puestoDesde)}</td>
                 <td className="px-3 py-2 text-xs font-mono text-gray-600">{r.docRespaldAlta ?? '—'}</td>

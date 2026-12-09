@@ -333,6 +333,7 @@ export interface FiltrosAnalisis {
   limit: number
   efector?: string
   codigoRegistro?: string
+  buscar?: string
 }
 
 export interface SesionesComparadas {
@@ -401,6 +402,7 @@ function useAnalisis<T>(ruta: string, filtros: FiltrosAnalisis) {
       const params: Record<string, string | number> = { page: filtros.page, limit: filtros.limit }
       if (filtros.efector) params.efector = filtros.efector
       if (filtros.codigoRegistro) params.codigoRegistro = filtros.codigoRegistro
+      if (filtros.buscar) params.buscar = filtros.buscar
       const res = await apiClient.get<{ data: PaginaAnalisis<T> }>(`/api/v1/dim-incidencias/analisis/${ruta}`, { params })
       return res.data.data
     },
