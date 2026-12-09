@@ -3,6 +3,7 @@ import {
   useDimIncidencias,
   useIniciarConcurso,
   useDescartarIncidencia,
+  usePuestosSinCargo,
   LABEL_TIPO_INCIDENCIA,
   type DimIncidencia,
   type TipoIncidencia,
@@ -10,14 +11,14 @@ import {
 } from '../hooks/useDimIncidencias'
 import { useDimEfectores, useDimCarreras } from '../../dotacion/hooks/useDimDotacion'
 import { PanelContexto } from '../components/PanelContexto'
-import { TabDesaparicion, TabCamposCambiados, TabBloqueados } from '../components/AnalisisIncidencias'
+import { TabDesaparicion, TabCamposCambiados, TabBloqueados, TabPuestosSinCargo } from '../components/AnalisisIncidencias'
 
 // Las 5 vistas del módulo. Las dos primeras son incidencias de la carga con acciones;
 // las otras tres son análisis del padrón (solo lectura).
 type Vista = 'puestos_nuevos' | 'bajas' | 'desaparicion' | 'campos' | 'bloqueados'
 
 const VISTAS: { key: Vista; label: string; tipo?: TipoIncidencia }[] = [
-  { key: 'puestos_nuevos', label: 'Puestos nuevos sin cargo', tipo: 'puesto_nuevo_gestionable' },
+  { key: 'puestos_nuevos', label: 'Puestos sin cargo' },
   { key: 'bajas',          label: 'Bajas sin concurso',       tipo: 'baja_gestionable' },
   { key: 'desaparicion',   label: 'Desaparición sin baja SIAL' },
   { key: 'campos',         label: 'Cambios de campos' },
@@ -131,6 +132,7 @@ export function DimIncidenciasPage() {
   const { data: dataDescartada } = useDimIncidencias({ page: 1, limit: 1, estado: 'descartada' })
   const { data: cantNuevos } = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente', tipo: 'puesto_nuevo_gestionable' })
   const { data: cantBajas }  = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente', tipo: 'baja_gestionable' })
+  const { data: cantSinCargo } = usePuestosSinCargo({ page: 1, limit: 1 })
 
   const vistaActual = VISTAS.find((v) => v.key === vista)!
   const tipo = vistaActual.tipo
@@ -183,7 +185,7 @@ export function DimIncidenciasPage() {
         <h1 className="text-xl font-semibold text-gray-900 mb-4">Incidencias</h1>
         <div className="flex gap-1 -mb-px overflow-x-auto">
           {VISTAS.map((v) => {
-            const cant = v.key === 'puestos_nuevos' ? cantNuevos?.total : v.key === 'bajas' ? cantBajas?.total : undefined
+            const cant = v.key === 'puestos_nuevos' ? cantSinCargo?.total : v.key === 'bajas' ? cantBajas?.total : undefined
             return (
               <button key={v.key} onClick={() => handleVista(v.key)}
                 className={`px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${vista === v.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
@@ -239,6 +241,7 @@ export function DimIncidenciasPage() {
         {esIncidencia && data && <span className="ml-auto text-xs text-gray-400">{data.total} incidencias</span>}
       </div>
 
+      {vista === 'puestos_nuevos' && <TabPuestosSinCargo filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'desaparicion' && <TabDesaparicion filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'campos'       && <TabCamposCambiados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'bloqueados'   && <TabBloqueados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
@@ -282,12 +285,6 @@ export function DimIncidenciasPage() {
           </div>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 select-none">
-            {tab === 'pendiente' && vista === 'puestos_nuevos' && !data?.rows.length && (
-              <div className="rounded-lg border border-blue-200 bg-blue-50 px-5 py-3 max-w-sm text-center">
-                <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-1">Carga actual</p>
-                <p className="text-sm text-blue-800">No hay puestos nuevos gestionables pendientes. Las incidencias de la carga están en <strong>Bajas sin concurso</strong>.</p>
-              </div>
-            )}
             <p className="text-gray-300 text-sm">Seleccioná una incidencia para ver el detalle</p>
           </div>
         )}

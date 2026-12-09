@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from 'react'
+import { capitalizar } from '@/shared/lib/utils'
 import {
   useDesaparicionSinBaja,
   useCamposCambiados,
   useBloqueados,
+  usePuestosSinCargo,
   LABEL_CAMPO_PADRON,
+  LABEL_MOTIVO_SIN_CARGO,
   type FiltrosAnalisis,
   type PaginaAnalisis,
   type SesionesComparadas,
@@ -237,6 +240,49 @@ export function TabBloqueados({ filtros, onPage }: PropsTab) {
         )}
       </div>
       {seleccionado && <PanelBloqueado puesto={seleccionado} onClose={() => setSeleccionado(null)} />}
+      </div>
+      {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
+    </div>
+  )
+}
+const COLOR_MOTIVO_SIN_CARGO: Record<string, string> = {
+  sin_codigo:         'bg-amber-50 text-amber-700 border-amber-200',
+  sin_actividad:      'bg-red-50 text-red-700 border-red-200',
+  codigo_inexistente: 'bg-purple-50 text-purple-700 border-purple-200',
+}
+/** Puestos del último padrón de Cargos Salud que el sistema todavía no vinculó a un cargo de dim_cargos. */
+export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
+  const q = usePuestosSinCargo(filtros)
+  return (
+    <div className="flex flex-col flex-1 overflow-hidden">
+      <p className="px-4 py-2 text-xs text-gray-500 border-b">
+        Puestos vigentes en la última carga de Cargos Salud que todavía no tienen un cargo asignado en el sistema.
+      </p>
+      <div className="flex-1 overflow-auto">
+        <Estado cargando={q.isLoading} error={q.isError} vacio={!!q.data && !q.data.rows.length} mensajeVacio="Todos los puestos vigentes tienen cargo asignado." />
+        {!!q.data?.rows.length && (
+          <Tabla cabeceras={['id_sial_rol', 'Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Desde', 'Doc. de alta', 'Motivo', '']}>
+            {q.data.rows.map((r) => (
+              <tr key={r.idSialRol} className="hover:bg-gray-50">
+                <td className="px-3 py-2 font-mono text-xs">{r.idSialRol}</td>
+                <td className="px-3 py-2">{capitalizar(r.literalPuesto) || '—'}{r.especialidad && <span className="text-gray-400"> · {capitalizar(r.especialidad)}</span>}</td>
+                <td className="px-3 py-2 text-xs text-gray-600">{r.codigoRegistro ? `CR ${r.codigoRegistro}` : '—'}{r.litCodReg && <span className="text-gray-400"> · {r.litCodReg}</span>}</td>
+                <td className="px-3 py-2 text-xs"><span className="font-mono">{r.efector ?? '—'}</span>{r.efectorNombre && r.efectorNombre !== r.efector && <span className="text-gray-400"> · {r.efectorNombre}</span>}</td>
+                <td className="px-3 py-2 text-xs">{r.apellidoNombre ?? '—'}{r.cuil && <span className="block text-gray-400 font-mono">{r.cuil}</span>}</td>
+                <td className="px-3 py-2 text-xs">{capitalizar(r.situacionRevista) || '—'}</td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap">{fecha(r.actividadDesde ?? r.puestoDesde)}</td>
+                <td className="px-3 py-2 text-xs font-mono text-gray-600">{r.docRespaldAlta ?? '—'}</td>
+                <td className="px-3 py-2">
+                  <span className={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${COLOR_MOTIVO_SIN_CARGO[r.motivo] ?? ''}`}>
+                    {LABEL_MOTIVO_SIN_CARGO[r.motivo] ?? r.motivo}
+                  </span>
+                  {r.motivo === 'codigo_inexistente' && r.codigoCargo && <span className="block text-[10px] font-mono text-gray-400">{r.codigoCargo}</span>}
+                </td>
+                <td className="px-3 py-2 text-right"><BotonCopiar texto={r.idSialRol} /></td>
+              </tr>
+            ))}
+          </Tabla>
+        )}
       </div>
       {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
     </div>

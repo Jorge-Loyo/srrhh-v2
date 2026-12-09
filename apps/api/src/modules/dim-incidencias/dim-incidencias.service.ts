@@ -838,6 +838,70 @@ export async function getBloqueadosService(q: PaginadoQuery) {
   return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }
 
+// ─── Puestos del padrón vigente sin cargo ────────────────────────────────────
+// Puestos del último padrón de Cargos Salud que no tienen una actividad abierta con un
+// código de cargo existente en dim_cargos: el sistema todavía no les asignó cargo.
+export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente'
+
+export interface FilaPuestoSinCargo {
+  idSialRol: string
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  litCodReg: string | null
+  efector: string | null
+  efectorNombre: string | null
+  situacionRevista: string | null
+  puestoDesde: Date | null
+  docRespaldAlta: string | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  actividadDesde: Date | null
+  motivo: MotivoSinCargo
+}
+
+export async function getPuestosSinCargoService(q: PaginadoQuery) {
+  const filtros = Prisma.sql`
+    ${q.efector ? Prisma.sql`AND pu.efector = ${q.efector}` : Prisma.empty}
+    ${q.codigoRegistro ? Prisma.sql`AND pu.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}`
+  const base = Prisma.sql`
+    FROM dim_puestos pu
+    WHERE pu.padron_exist = (SELECT max(padron_exist) FROM dim_puestos)
+      AND NOT EXISTS (
+        SELECT 1 FROM dim_actividad_hechos a JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
+        WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL)
+      ${filtros}`
+  const [rows, conteo] = await Promise.all([
+    prisma.$queryRaw<FilaPuestoSinCargo[]>(Prisma.sql`
+      SELECT pu.id_sial_rol AS "idSialRol", pu.literal_puesto AS "literalPuesto", pu.especialidad,
+             pu.codigo_registro AS "codigoRegistro", ca.lit_cod_reg AS "litCodReg",
+             pu.efector, ef.nombre AS "efectorNombre", pu.situacion_revista AS "situacionRevista",
+             pu.puesto_desde AS "puestoDesde", pu.doc_respald_alta AS "docRespaldAlta",
+             act.cuil, per.apellido_nombre AS "apellidoNombre", act.codigo_cargo AS "codigoCargo",
+             act.fecha_desde AS "actividadDesde",
+             CASE WHEN act.id_sial_rol IS NULL THEN 'sin_actividad'
+                  WHEN act.codigo_cargo IS NULL THEN 'sin_codigo'
+                  ELSE 'codigo_inexistente' END AS motivo
+      FROM (
+        SELECT pu.* ${base}
+        ORDER BY pu.efector NULLS LAST, pu.codigo_registro, pu.id_sial_rol
+        LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}
+      ) pu
+      LEFT JOIN LATERAL (
+        SELECT a.id_sial_rol, a.cuil, a.codigo_cargo, a.fecha_desde FROM dim_actividad_hechos a
+        WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL
+        ORDER BY a.fecha_desde DESC LIMIT 1) act ON true
+      LEFT JOIN dim_carreras ca ON ca.codigo_registro = pu.codigo_registro
+      LEFT JOIN dim_efectores ef ON ef.sigla = pu.efector
+      LEFT JOIN dim_personas per ON per.cuil = act.cuil
+      ORDER BY pu.efector NULLS LAST, pu.codigo_registro, pu.id_sial_rol`),
+    prisma.$queryRaw<{ total: number }[]>(Prisma.sql`SELECT count(*)::int AS total ${base}`),
+  ])
+  const total = conteo[0]?.total ?? 0
+  return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+}
+
 // ─── B-17: Alta por Baja con concurso (solo tablas dim_*) ─────────────────────
 
 export async function guardarBorradorDimService(body: BorradorAltaPorBajaBody, id?: string) {

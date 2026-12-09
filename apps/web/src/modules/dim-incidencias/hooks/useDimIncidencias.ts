@@ -411,6 +411,32 @@ export const useDesaparicionSinBaja = (f: FiltrosAnalisis) => useAnalisis<FilaDe
 export const useCamposCambiados     = (f: FiltrosAnalisis) => useAnalisis<FilaCamposCambiados>('campos-cambiados', f)
 export const useBloqueados          = (f: FiltrosAnalisis) => useAnalisis<FilaBloqueado>('bloqueados', f)
 
+/** Puesto del último padrón de Cargos Salud sin cargo en dim_cargos. */
+export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente'
+export interface FilaPuestoSinCargo {
+  idSialRol: string
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  litCodReg: string | null
+  efector: string | null
+  efectorNombre: string | null
+  situacionRevista: string | null
+  puestoDesde: string | null
+  docRespaldAlta: string | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  actividadDesde: string | null
+  motivo: MotivoSinCargo
+}
+export const LABEL_MOTIVO_SIN_CARGO: Record<MotivoSinCargo, string> = {
+  sin_codigo:         'Actividad sin código de cargo',
+  sin_actividad:      'Sin actividad abierta',
+  codigo_inexistente: 'Código que no existe en cargos',
+}
+export const usePuestosSinCargo = (f: FiltrosAnalisis) => useAnalisis<FilaPuestoSinCargo>('puestos-sin-cargo', f)
+
 export const LABEL_CAMPO_PADRON: Record<CambioCampo['campo'], string> = {
   situacionRevista: 'Situación de revista',
   codigoRegistro:   'Código de registro',

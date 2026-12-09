@@ -24,6 +24,7 @@ import {
   getDesaparicionSinBajaService,
   getCamposCambiadosService,
   getBloqueadosService,
+  getPuestosSinCargoService,
   guardarBorradorDimService,
   altaPorBajaService,
   listDimCargosService,
@@ -182,6 +183,15 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     },
   )
 
+  // ── Puestos del padrón vigente sin cargo en dim_cargos ──────────────────
+  app.get(
+    '/analisis/puestos-sin-cargo',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = paginadoQuerySchema.parse(request.query)
+      return reply.send({ data: await getPuestosSinCargoService(query) })
+    },
+  )
   // ── I-J5: Bloqueados ─────────────────────────────────────────────────────
 
   app.get(
