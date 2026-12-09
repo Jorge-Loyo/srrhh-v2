@@ -24,14 +24,14 @@ export async function resumenCargosDimService(f: { efector?: string; codigoRegis
 }
 
 /**
- * Catálogos de los filtros de /cargos: todos los efectores y carreras que tienen cargos, y todos los
+ * Catálogos de los filtros de /cargos: los efectores activos y las carreras que tienen cargos, y todos los
  * puestos y especialidades activos (no solo los de concursos, como el catálogo de la etapa 1).
  */
 export async function catalogosCargosDimService() {
   const [conCargos, carrerasConCargos, efectores, carreras, puestos, especialidades] = await Promise.all([
     prisma.dimCargos.groupBy({ by: ['efector'] }),
     prisma.dimCargos.groupBy({ by: ['codigoRegistro'] }),
-    prisma.dimEfectores.findMany({ select: { sigla: true, nombre: true }, orderBy: { sigla: 'asc' } }),
+    prisma.dimEfectores.findMany({ where: { activo: true }, select: { sigla: true, nombre: true }, orderBy: { sigla: 'asc' } }),
     prisma.dimCarreras.findMany({ select: { codigoRegistro: true, litCodReg: true }, orderBy: { codigoRegistro: 'asc' } }),
     prisma.dimTiposCargos.findMany({ where: { activo: true }, select: { id: true, nombre: true, codigoRegistro: true }, orderBy: { nombre: 'asc' } }),
     prisma.dimEspecialidades.findMany({ where: { activo: true }, select: { id: true, nombre: true, tipoCargoid: true }, orderBy: { nombre: 'asc' } }),

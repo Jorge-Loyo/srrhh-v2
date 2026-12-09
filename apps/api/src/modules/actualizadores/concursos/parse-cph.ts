@@ -1,5 +1,6 @@
 // Parseo del Excel "Seguimiento Concursos CPH": solo la hoja 'Base de Concursos',
 // encabezado en la fila 1. Se leen solo campos de etapa 1 (decisión F).
+import { dimEtapaDeSubEstado } from '../../dim-concursos-cph/dim-concursosCph.calc.js'
 import { celda, leerHoja } from './hojas.js'
 import { normClave, normExpediente, normTexto, parseBool, parseFecha, tipificadoresFormales } from './normalizar.js'
 import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from './tipos.js'
@@ -55,13 +56,15 @@ const SUBESTADOS_ETAPA_2 = new Set([
 ])
 
 /**
- * Etapa (1 o 2) según SUB ESTADO y, si éste no alcanza (p-suspendido, vacío), ETAPA TABLERO.
- * Pasó la etapa 1 => 2. 'q-desierto' vuelve a etapa 1 (SUBESTADOS_CONCURSO_CPH.md).
+ * Etapa (1 a 5) según SUB ESTADO, con la misma regla que el wizard (dimEtapaDeSubEstado); si el
+ * sub-estado no alcanza (p-suspendido, vacío), ETAPA TABLERO. 'q-desierto' vuelve a etapa 1.
  */
-export function etapaCph(subEstado: unknown, etapaTablero: unknown): 1 | 2 | null {
+export function etapaCph(subEstado: unknown, etapaTablero: unknown): 1 | 2 | 3 | 4 | 5 | null {
   const s = normClave(subEstado)
   if (s !== null) {
     if (SUBESTADOS_ETAPA_1.has(s) || s === 'q-desierto') return 1
+    const e = dimEtapaDeSubEstado(s)
+    if (e > 1) return e
     if (SUBESTADOS_ETAPA_2.has(s)) return 2
   }
   const t = normClave(etapaTablero)

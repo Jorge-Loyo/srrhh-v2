@@ -39,7 +39,8 @@ export interface FilaConcursoNormalizada {
   cambioEspecialidad: boolean | null
   /** Código de seguimiento CPH-G-nnn / CPH-P-nnn (solo CPH). */
   codigoSeguimiento: string | null
-  etapa: 1 | 2 | null
+  /** Etapa 1 a 5 según el sub-estado (el Actualizador nunca la baja: ver diff.ts). */
+  etapa: 1 | 2 | 3 | 4 | 5 | null
   /** CEETPS: 'TIPIFICADOR / OBRA / SERVICIO' (informativo). */
   tipificadorObraServicio: string | null
   /** Todos los tipificadores formales de la fila: se cargan como etiquetas del concurso. */

@@ -1,5 +1,6 @@
 // Parseo del Excel "GO CONCURSOS ENF-TEC-SERV": hojas 'ENFERMERIA 2.0', 'TECNICOS 2.0' y
 // 'SERVICIOS 2.0'. Fila 1 = grupos, fila 2 = encabezado real. Solo campos de etapa 1.
+import { etapaDeSubEstado } from '../../dim-concursos-comun/etapa1.core.js'
 import { celda, leerHoja } from './hojas.js'
 import { normClave, normExpediente, normTexto, parseFecha, tipificadoresFormales } from './normalizar.js'
 import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from './tipos.js'
@@ -95,7 +96,8 @@ export function parsearCeetps(buffer: Buffer): FilaConcursoNormalizada[] {
         especialidadBaja: normTexto(celda(f, c.espBaja)),
         cambioEspecialidad: null,
         codigoSeguimiento: null,
-        etapa: numero !== null && numero >= 2 ? 2 : estado !== null ? 1 : null,
+        // Etapa por el número del estado ("6 - tad" = etapa 5), con la regla del wizard; nunca menos de 2 si ya se autorizó.
+        etapa: numero !== null && numero >= 2 ? (Math.max(2, etapaDeSubEstado('ceetps', `${numero} -`)) as 2 | 3 | 4 | 5) : estado !== null ? 1 : null,
         tipificadorObraServicio: normTexto(celda(f, c.tipObra)),
         tipificadores: tipificadoresFormales(celda(f, c.tipificador), celda(f, c.tipObra), celda(f, c.tipPestana)),
       })

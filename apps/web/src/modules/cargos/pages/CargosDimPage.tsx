@@ -51,8 +51,9 @@ export function CargosDimPage() {
   const personaSearch = useDebounce(persona.trim(), 300)
 
   const { data: cat } = useCatalogosCargosDim()
-  const puestos = useMemo(() => (cat?.puestos ?? []).filter((p) => !codigoRegistro || p.codigoRegistro === codigoRegistro), [cat, codigoRegistro])
-  const especialidades = useMemo(() => (cat?.especialidades ?? []).filter((e) => (puestoId ? e.tipoCargoid === Number(puestoId) : puestos.some((p) => p.id === e.tipoCargoid))), [cat, puestoId, puestos])
+  // En cadena: el puesto se elige después de la carrera y la especialidad después del puesto.
+  const puestos = useMemo(() => (codigoRegistro ? (cat?.puestos ?? []).filter((p) => p.codigoRegistro === codigoRegistro) : []), [cat, codigoRegistro])
+  const especialidades = useMemo(() => (puestoId ? (cat?.especialidades ?? []).filter((e) => e.tipoCargoid === Number(puestoId)) : []), [cat, puestoId])
   const puestoNombre = cat?.puestos.find((p) => String(p.id) === puestoId)?.nombre
   const especialidadNombre = cat?.especialidades.find((e) => String(e.id) === especialidadId)?.nombre
 
@@ -122,12 +123,12 @@ export function CargosDimPage() {
             <option value="">Todas las carreras</option>
             {(cat?.carreras ?? []).map((c) => <option key={c.codigoRegistro} value={c.codigoRegistro}>CR {c.codigoRegistro} — {capitalizarEtiqueta(c.litCodReg)}</option>)}
           </select>
-          <select className={SELECT} value={puestoId} onChange={(e) => { reset(setPuestoId)(e.target.value); setEspecialidadId('') }}>
-            <option value="">Todos los puestos</option>
+          <select className={SELECT} value={puestoId} disabled={!codigoRegistro} title={codigoRegistro ? undefined : 'Elegí primero la carrera'} onChange={(e) => { reset(setPuestoId)(e.target.value); setEspecialidadId('') }}>
+            <option value="">{codigoRegistro ? 'Todos los puestos' : 'Puesto (elegí la carrera)'}</option>
             {puestos.map((p) => <option key={p.id} value={p.id}>{capitalizar(p.nombre)}</option>)}
           </select>
-          <select className={SELECT} value={especialidadId} onChange={(e) => reset(setEspecialidadId)(e.target.value)} disabled={!especialidades.length}>
-            <option value="">Todas las especialidades</option>
+          <select className={SELECT} value={especialidadId} onChange={(e) => reset(setEspecialidadId)(e.target.value)} disabled={!especialidades.length} title={puestoId ? undefined : 'Elegí primero el puesto'}>
+            <option value="">{!puestoId ? 'Especialidad (elegí el puesto)' : especialidades.length ? 'Todas las especialidades' : 'El puesto no tiene especialidades'}</option>
             {especialidades.map((e) => <option key={e.id} value={e.id}>{capitalizar(e.nombre)}</option>)}
           </select>
           <select className={SELECT} value={estado} onChange={(e) => reset(setEstado)(e.target.value)}>
@@ -168,7 +169,7 @@ export function CargosDimPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-navy">
                 <tr>
-                  {['Cargo', 'Puesto', 'Carrera', 'Efector', 'Modalidad', 'Estado', 'Ocupante', 'Situación'].map((h) => <th key={h} className={TH}>{h}</th>)}
+                  {['Cargo', 'Puesto', 'Carrera', 'Efector', 'Estado', 'Ocupante', 'Situación'].map((h) => <th key={h} className={TH}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -186,7 +187,6 @@ export function CargosDimPage() {
                         {r.carrera && <p className="mt-1 text-xs text-gray-600">{capitalizarEtiqueta(r.carrera)}</p>}
                       </td>
                       <td className="px-4 py-3 align-top font-mono text-xs font-semibold text-gray-800">{r.efector ?? '—'}</td>
-                      <td className="px-4 py-3 align-top text-xs text-gray-700">{r.modalidad ?? '—'}</td>
                       <td className="px-4 py-3 align-top">
                         <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${colorEstado(r.estado)}`}>{r.estado ?? '—'}</span>
                         {r.subEstado && <p className="mt-1 text-xs text-gray-500">{r.subEstado}</p>}

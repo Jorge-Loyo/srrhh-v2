@@ -85,6 +85,9 @@ describe('parsearCph', () => {
   it('etapa según sub estado y etapa tablero', () => {
     expect(etapaCph('a-caratulado', null)).toBe(1)
     expect(etapaCph('b-sorteo jur', null)).toBe(2)
+    expect(etapaCph('e-orden de merito', null)).toBe(3)
+    expect(etapaCph('f-ifacs', null)).toBe(4)
+    expect(etapaCph('j-apto med', null)).toBe(5)
     expect(etapaCph('p-suspendido', 'VALID. VACAN')).toBe(1)
     expect(etapaCph('p-suspendido', 'EXAMEN')).toBe(2)
     expect(etapaCph(null, null)).toBeNull()
@@ -141,7 +144,7 @@ describe('parsearCeetps', () => {
 
   it('estados y orígenes', () => {
     const filas = parsearCeetps(buf)
-    expect(filas[2]).toMatchObject({ estado: 'finalizado', motivoOrigen: 'ampliacion', etapa: 2 })
+    expect(filas[2]).toMatchObject({ estado: 'finalizado', motivoOrigen: 'ampliacion', etapa: 5 })
     expect(filas[3]).toMatchObject({ estado: 'activo', origenDesconocido: true, origenCrudo: 'No Hallado' })
     expect(estadoCeetps('7 - Dispo Designación').estado).toBe('activo')
     expect(estadoCeetps('').estado).toBeNull()

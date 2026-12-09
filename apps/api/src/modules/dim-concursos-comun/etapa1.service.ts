@@ -229,6 +229,8 @@ async function resolverPropuesta(db: Db, c: ConcursoCompleto, p: PropuestaEtapa1
     cargoOcupado,
     suspendidoOFinalizado: cerrado,
   })
+  // Completada la etapa 1, sus datos no se modifican (nadie, tampoco SGRASV): evita ediciones fuera de etapa.
+  if (!enEtapa1) bloqueos.push({ codigo: 'etapa1_completa', mensaje: 'La etapa 1 ya está completa: sus datos no se pueden modificar' })
   if (hayTransformacion && !evaluacion.transformacion!.prefijoNuevo) {
     bloqueos.push({ codigo: 'sin_prefijo', mensaje: `Sin prefijo de código válido para la carrera ${crProp}` })
   }
