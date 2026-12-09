@@ -1110,12 +1110,16 @@ export async function listDimCargosService(q: DimCargosQuery) {
   if (q.efector)        and.push({ efector: q.efector })
   if (q.codigoRegistro) and.push({ codigoRegistro: q.codigoRegistro })
   if (q.codigoCargo) and.push({ codigoCargo: q.codigoCargo })
-  if (q.estado) {
+  if (q.estado === 'todos') {
+    // sin filtro de estado: incluye No vigente
+  } else if (q.estado) {
     and.push({ estado: { equals: ESTADO_DIM[q.estado] ?? q.estado, mode: 'insensitive' } })
   } else if (!q.codigoCargo) {
     and.push({ estado: { in: [DIM_CARGO_ESTADO.VIGENTE, DIM_CARGO_ESTADO.EN_VALIDACION] } })
   }
   if (q.soloVacantes) and.push({ subEstado: { equals: 'vacante', mode: 'insensitive' } })
+  if (q.subEstado)    and.push({ subEstado: { equals: q.subEstado, mode: 'insensitive' } })
+  if (q.modalidad)    and.push({ modalidad: { equals: q.modalidad, mode: 'insensitive' } })
   if (q.universo === 'pou') and.push({ modalidad: 'POU' })
   if (q.universo === 'estructura') {
     and.push({ OR: [...[...PREFIJOS_CONDUCCION].map((p) => ({ codigoCargo: { startsWith: `${p}-` } })), { codigoRegistro: { in: [...CR_SIEMPRE_CONDUCCION] } }] })
@@ -1187,6 +1191,7 @@ export async function listDimCargosService(q: DimCargosQuery) {
       carrera:        c.dimCarrera?.litCodReg ?? null,
       puesto:         c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy ?? null,
       especialidad:   c.dimEspecialidad?.nombre ?? c.especialidadLegacy ?? null,
+      modalidad:      c.modalidad,
       estado:         c.estado,
       subEstado:      c.subEstado,
       ocupante,

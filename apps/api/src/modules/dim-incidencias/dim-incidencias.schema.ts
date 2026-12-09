@@ -77,6 +77,9 @@ export const dimCargosQuerySchema = z.object({
   especialidad:     z.string().trim().min(1).optional(),
   situacionRevista: z.string().trim().min(1).optional(),
   soloVacantes:     z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  // Listado de /cargos: sub-estado (Ocupado / Vacante) y modalidad (POF / POU). estado='todos' incluye No vigente.
+  subEstado:        z.string().trim().min(1).optional(),
+  modalidad:        z.string().trim().min(1).optional(),
   /** D2: selector de operaciones sobre cargos existentes. 'pou' = modalidad POU; 'estructura' = conducción. */
   universo:         z.enum(['pou', 'estructura']).optional(),
 })

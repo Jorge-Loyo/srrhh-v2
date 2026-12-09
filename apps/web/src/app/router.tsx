@@ -42,7 +42,8 @@ const ReportesPage = lazy(() => import('../modules/reportes/pages/ReportesPage')
 const TokensPage = lazy(() => import('../modules/tokens/pages/TokensPage').then((m) => ({ default: m.TokensPage })))
 const AuditoriaPage = lazy(() => import('../modules/auditoria/pages/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage })))
 const PersonaDetailPanel = lazy(() => import('../modules/personas/pages/PersonaDetailPanel').then((m) => ({ default: m.PersonaDetailPanel })))
-const CargosPage = lazy(() => import('../modules/cargos/pages/CargosPage').then((m) => ({ default: m.CargosPage })))
+// /cargos lee dim_cargos (CargosDimPage); CargosPage (tabla legacy `cargos`) queda sin ruta.
+const CargosDimPage = lazy(() => import('../modules/cargos/pages/CargosDimPage').then((m) => ({ default: m.CargosDimPage })))
 const CargoDetailPanel = lazy(() => import('../modules/cargos/pages/CargoDetailPanel').then((m) => ({ default: m.CargoDetailPanel })))
 const CargosLayout = lazy(() => import('../modules/cargos/components/CargosLayout').then((m) => ({ default: m.CargosLayout })))
 const AltaCargosPage = lazy(() => import('../modules/cargos/pages/AltaCargosPage').then((m) => ({ default: m.AltaCargosPage })))
@@ -209,7 +210,7 @@ export const router = createBrowserRouter([
             children: [
               {
                 element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:ver-cargos' }} />,
-                children: [{ path: 'cargos', element: <CargosPage /> }],
+                children: [{ path: 'cargos', element: <CargosDimPage /> }],
               },
               {
                 element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:alta-cargo' }} />,

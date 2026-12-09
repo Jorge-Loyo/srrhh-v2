@@ -6,9 +6,24 @@ import { AppError } from '../../shared/errors/AppError.js'
 import { cargosQuerySchema, createCargoSchema, patchCargoSchema, altasQuerySchema, nuevosCargosQuerySchema, cargosExportQuerySchema } from './cargos.schema.js'
 import { listCargosService, listPuestosCargosService, getCargoByIdService, createCargoService, listAltasService, exportCargosService } from './cargos.service.js'
 import { listNuevosCargosService } from './nuevos-cargos.service.js'
+import { catalogosCargosDimService, resumenCargosDimService } from './cargos-dim.service.js'
+import { listDimCargosService } from '../dim-incidencias/dim-incidencias.service.js'
+import { dimCargosQuerySchema } from '../dim-incidencias/dim-incidencias.schema.js'
 
 export async function cargosRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
+
+  // ── Listado de cargos sobre dim_cargos (pestaña Ver cargos) ───────────────
+  const VER_CARGOS = { preHandler: requirePermiso([{ modulo: 'cargos', accion: 'ver' }, { modulo: 'cargos', accion: 'tab:ver-cargos' }]) }
+  app.get('/dim', VER_CARGOS, async (request, reply) => {
+    const q = dimCargosQuerySchema.parse(request.query)
+    return reply.send(await listDimCargosService({ ...q, universo: undefined }))
+  })
+  app.get('/dim/resumen', VER_CARGOS, async (request, reply) => {
+    const q = request.query as { efector?: string; codigoRegistro?: string }
+    return reply.send({ data: await resumenCargosDimService({ efector: q.efector || undefined, codigoRegistro: q.codigoRegistro || undefined }) })
+  })
+  app.get('/dim/catalogos', VER_CARGOS, async (_request, reply) => reply.send({ data: await catalogosCargosDimService() }))
 
   // GET /puestos — catálogo PuestoCargo (con especialidades anidadas) por escalafón
   app.get('/puestos', async (request, reply) => {
