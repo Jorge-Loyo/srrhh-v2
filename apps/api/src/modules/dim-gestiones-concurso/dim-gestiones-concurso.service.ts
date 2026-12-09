@@ -113,7 +113,7 @@ export async function armarDocumentosDeConcurso(
     where: { id: concursoId },
     include: {
       cph: true, ceetps: true,
-      efectorRel:   { select: { sigla: true, nombre: true } },
+      efectorRel:   { select: { sigla: true, nombre: true, nombreCompleto: true } },
       tipoCargo:    { select: { nombre: true } },
       especialidad: { select: { nombre: true } },
     },
@@ -150,7 +150,8 @@ export async function armarDocumentosDeConcurso(
   return {
     concursoTipo:           c.tipo,
     motivoOrigen:           c.motivoOrigen,
-    efector:                c.efectorRel,
+    // Los documentos usan el nombre completo del efector ("HGACD - Hospital General de Agudos ...").
+    efector:                c.efectorRel && { sigla: c.efectorRel.sigla, nombre: c.efectorRel.nombreCompleto || c.efectorRel.nombre },
     codigoRegistro:         c.codigoRegistro,
     puesto,
     especialidad,

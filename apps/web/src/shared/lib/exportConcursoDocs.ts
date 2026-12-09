@@ -143,7 +143,6 @@ export function getCasoCph(data: ConcursoCph): Caso {
     ['Tipo', baja?.tipoBaja],
     ['Código de Registro', codigoRegistro],
     ['Fecha de Baja', vFecha(data.fechaBaja)],
-    ['Autorización', vFecha(data.fechaAutorizacion)],
   ]
 
   // 3 — Suplente de guardia: no pasa por Hacienda → solo Autorización, con el
@@ -453,9 +452,8 @@ export function getCasoCeetps(data: ConcursoCeetps): Caso {
 }
 
 // ─── PDF: render genérico por caso ─────────────────────────────────────────────
-// valorColor: en el cuadro rojo (BAJA/AMPLIACIÓN/etc.) el valor de cada campo
-// va en rojo, igual que el header — en el cuadro verde (AUTORIZACIÓN) va en
-// negro. Confirmado por muestreo de píxeles en FORMULARIOS X CASO.
+// valorColor: los valores van en negro en todos los cuadros (pedido DGAYDRH, dic-2026);
+// solo el encabezado lleva el color del cuadro.
 function pdfSeccion(
   doc: jsPDF,
   y: number,
@@ -536,7 +534,7 @@ function renderCasoPdf(seccion: Seccion, tipo: 'validacion' | 'autorizacion', fi
   }
 
   y = pdfParrafo(doc, y, seccion.intro, { fontSize: 10, color: INK }) + 4
-  y = pdfSeccion(doc, y, seccion.boxTitulo, RED, seccion.campos, RED) + 8
+  y = pdfSeccion(doc, y, seccion.boxTitulo, RED, seccion.campos) + 8
   y = pdfParrafo(doc, y, seccion.cierre)
 
   if (seccion.camposVerde) {
@@ -874,8 +872,7 @@ const BORDE_NONE = () => ({
   insideVertical: { style: BorderStyle.NONE, size: 0, color: 'auto' },
 })
 
-// valorColorHex: en el cuadro rojo el valor de cada campo va en rojo, igual
-// que el header — en el verde va en negro (ver comentario en pdfSeccion).
+// valorColorHex: los valores van en negro en todos los cuadros (ver pdfSeccion).
 function wordTabla(cabecera: string, fillHex: string, filas: Campo[], valorColorHex = '000000') {
   return new Table({
     width: { size: 5000, type: WidthType.PERCENTAGE },
@@ -999,7 +996,7 @@ async function renderCasoWord(
       spacingBefore: tipo === 'autorizacion' ? 280 : 0,
     }),
   )
-  children.push(wordTabla(seccion.boxTitulo, 'CC0000', seccion.campos, 'CC0000'))
+  children.push(wordTabla(seccion.boxTitulo, 'CC0000', seccion.campos))
   children.push(...wordParrafos(seccion.cierre, { color: '000000', spacingBefore: 280 }))
   if (seccion.camposVerde) {
     children.push(wordTabla('AUTORIZACIÓN', '38761D', seccion.camposVerde))
