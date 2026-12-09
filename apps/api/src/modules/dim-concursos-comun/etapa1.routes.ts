@@ -20,7 +20,8 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
   // Ver el concurso: el permiso del módulo o la pestaña Concurso de Gestión de Cargos
   // (/cargos/concurso, rol de supervisión de concursos). Editar sigue pidiendo el del módulo.
   const VER = { preHandler: requirePermiso([{ modulo, accion: 'ver' }, { modulo: 'cargos', accion: 'tab:concurso' }]) }
-  const EDITAR = { preHandler: requirePermiso({ modulo, accion: 'editar' }) }
+  // Editar la etapa 1 es de Gestión de Cargos; CPH / CEETPS manejan las etapas posteriores.
+  const EDITAR = { preHandler: requirePermiso({ modulo: 'cargos', accion: 'concurso:etapa1' }) }
 
   app.get('/catalogos', VER, async (_req, reply) => reply.send({ data: await getCatalogosEtapa1() }))
 
