@@ -9,6 +9,7 @@ import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
 import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-gestiones-concurso/gestiones.registro.js'
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, BorradorAltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
@@ -887,9 +888,10 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
       AND NOT EXISTS (
         SELECT 1 FROM dim_actividad_hechos a JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
         WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL)
+      AND pu.codigo_registro IN (SELECT codigo_registro FROM dim_gestionables WHERE activo)
       ${filtros}`
-  const [rows, conteo] = await Promise.all([
-    prisma.$queryRaw<FilaPuestoSinCargo[]>(Prisma.sql`
+  // Son pocos cientos: se traen todos, se deja solo lo que gestionamos y se pagina en memoria.
+  const todas = await prisma.$queryRaw<FilaPuestoSinCargo[]>(Prisma.sql`
       SELECT pu.id_sial_rol AS "idSialRol", pu.literal_puesto AS "literalPuesto", pu.especialidad,
              pu.codigo_registro AS "codigoRegistro", ca.lit_cod_reg AS "litCodReg",
              pu.efector, ef.nombre AS "efectorNombre", pu.situacion_revista AS "situacionRevista",
@@ -901,8 +903,6 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
                   ELSE 'codigo_inexistente' END AS motivo
       FROM (
         SELECT pu.* ${base}
-        ORDER BY pu.efector NULLS LAST, pu.codigo_registro, pu.id_sial_rol
-        LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}
       ) pu
       LEFT JOIN LATERAL (
         SELECT a.id_sial_rol, a.cuil, a.codigo_cargo, a.fecha_desde FROM dim_actividad_hechos a
@@ -911,10 +911,14 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
       LEFT JOIN dim_carreras ca ON ca.codigo_registro = pu.codigo_registro
       LEFT JOIN dim_efectores ef ON ef.sigla = pu.efector
       LEFT JOIN dim_personas per ON per.cuil = act.cuil
-      ORDER BY pu.efector NULLS LAST, pu.codigo_registro, pu.id_sial_rol`),
-    prisma.$queryRaw<{ total: number }[]>(Prisma.sql`SELECT count(*)::int AS total ${base}`),
-  ])
-  const total = conteo[0]?.total ?? 0
+      ORDER BY pu.efector NULLS LAST, pu.codigo_registro, pu.id_sial_rol`)
+  // Mismo criterio que la carga semanal: el CR 83 solo se gestiona en los puestos del Anexo II.
+  const clasif = await clasificarGestionablesBulk(
+    todas.map((r) => ({ id: r.idSialRol, codigoRegistro: r.codigoRegistro, literalPuesto: r.literalPuesto })),
+  )
+  const gestionadas = todas.filter((r) => clasif.get(r.idSialRol))
+  const total = gestionadas.length
+  const rows = gestionadas.slice((q.page - 1) * q.limit, q.page * q.limit)
   return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }
 

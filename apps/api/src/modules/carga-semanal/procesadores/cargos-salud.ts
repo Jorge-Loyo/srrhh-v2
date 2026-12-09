@@ -397,7 +397,7 @@ export function resolverCodigosNuevos(ids: string[], codigoMapeo: Map<string, st
  */
 export async function asignarCodigosCargoAutomatico(
   ids: string[],
-  mapaFilas: Map<string, FilaCargo>,
+  mapaFilas: Map<string, Pick<FilaCargo, 'codReg' | 'litPuesto'>>,
   codigoFinal: Map<string, string>,
   db: Pick<typeof prisma, '$queryRaw'> = prisma,
 ): Promise<void> {
@@ -702,6 +702,12 @@ export async function aplicarCambiosCargosSalud(
       await prisma.dimCargos.createMany({ data: cargosNuevos.slice(i, i + LOTE), skipDuplicates: true })
     }
     console.log(`[cargos-salud] gestionables OK`)
+  }
+  // Actividades abiertas sin cargo de carreras no gestionadas: cargo automático.
+  {
+    const { proponerCargosAutomaticosSinCodigo, aplicarCargosAutomaticosSinCodigo } = await import("./cargoAutomaticoSinCodigo.js")
+    const vinculadas = await aplicarCargosAutomaticosSinCodigo(await proponerCargosAutomaticosSinCodigo())
+    console.log(`[cargos-salud] cargos automáticos para actividades sin cargo (carreras no gestionadas): ${vinculadas}`)
   }
 
   // Snapshot

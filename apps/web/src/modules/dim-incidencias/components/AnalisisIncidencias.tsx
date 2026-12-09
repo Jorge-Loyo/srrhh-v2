@@ -7,7 +7,6 @@ import {
   useBloqueados,
   usePuestosSinCargo,
   LABEL_CAMPO_PADRON,
-  LABEL_MOTIVO_SIN_CARGO,
   type FiltrosAnalisis,
   type PaginaAnalisis,
   type SesionesComparadas,
@@ -246,65 +245,95 @@ export function TabBloqueados({ filtros, onPage }: PropsTab) {
     </div>
   )
 }
-const COLOR_MOTIVO_SIN_CARGO: Record<string, string> = {
-  sin_codigo:         'bg-amber-50 text-amber-700 border-amber-200',
-  sin_actividad:      'bg-red-50 text-red-700 border-red-200',
-  codigo_inexistente: 'bg-purple-50 text-purple-700 border-purple-200',
-}
-/** Puestos del último padrón de Cargos Salud que el sistema todavía no vinculó a un cargo de dim_cargos. */
 /** Nombre de persona con mayúscula inicial en cada palabra ("PEREZ, JUAN" → "Perez, Juan"). */
 function nombrePersona(n: string | null | undefined): string {
   if (!n) return ''
   return n.toLocaleLowerCase('es').replace(/(^|[\s,(-])(\p{L})/gu, (_m, sep: string, l: string) => sep + l.toLocaleUpperCase('es'))
 }
+const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
+/**
+ * Puestos del último padrón de Cargos Salud, de carreras que gestionamos, que el sistema todavía no
+ * vinculó a un cargo de dim_cargos. Los de carreras no gestionadas reciben cargo automático en la carga.
+ */
 export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
   const [texto, setTexto] = useState('')
   const buscar = useDebounce(texto.trim(), 300)
   const q = usePuestosSinCargo({ ...filtros, buscar: buscar || undefined })
   return (
-    <div className="flex flex-col flex-1 overflow-hidden">
-      <div className="px-4 py-2 border-b flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          value={texto}
-          onChange={(e) => { setTexto(e.target.value); onPage(1) }}
-          placeholder="Buscar por nombre, documento de alta, id_sial_rol o CUIL"
-          className="w-full max-w-md border rounded px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-        <p className="text-xs text-gray-500">
-          Puestos vigentes en la última carga de Cargos Salud que todavía no tienen un cargo asignado en el sistema.
+    <div className="flex flex-col flex-1 overflow-hidden bg-gray-50">
+      <div className="px-6 py-4 flex flex-wrap items-center gap-4">
+        <div className="relative w-full max-w-md">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden>🔍</span>
+          <input
+            type="search"
+            value={texto}
+            onChange={(e) => { setTexto(e.target.value); onPage(1) }}
+            placeholder="Buscar por nombre, documento de alta, id SIAL rol o CUIL"
+            className="w-full h-10 pl-9 pr-3 rounded-lg border border-gray-300 bg-white text-sm shadow-sm focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/30"
+          />
+        </div>
+        <p className="text-sm text-gray-600">
+          Puestos vigentes de las carreras que gestionamos que todavía no tienen cargo asignado.
         </p>
-      </div>
-      <div className="flex-1 overflow-auto">
-        <Estado
-          cargando={q.isLoading}
-          error={q.isError}
-          vacio={!!q.data && !q.data.rows.length}
-          mensajeVacio={buscar ? 'No hay puestos sin cargo que coincidan con la búsqueda.' : 'Todos los puestos vigentes tienen cargo asignado.'}
-        />
-        {!!q.data?.rows.length && (
-          <Tabla cabeceras={['Id SIAL rol', 'Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Desde', 'Doc. de alta', 'Motivo', '']}>
-            {q.data.rows.map((r) => (
-              <tr key={r.idSialRol} className="hover:bg-gray-50">
-                <td className="px-3 py-2 font-mono text-xs">{r.idSialRol}</td>
-                <td className="px-3 py-2">{capitalizar(r.literalPuesto) || '—'}{r.especialidad && <span className="text-gray-400"> · {capitalizar(r.especialidad)}</span>}</td>
-                <td className="px-3 py-2 text-xs text-gray-600">{r.codigoRegistro ? `CR ${r.codigoRegistro}` : '—'}{r.litCodReg && <span className="text-gray-400"> · {capitalizarEtiqueta(r.litCodReg)}</span>}</td>
-                <td className="px-3 py-2 text-xs"><span className="font-mono">{r.efector ?? '—'}</span>{r.efectorNombre && r.efectorNombre !== r.efector && <span className="text-gray-400"> · {capitalizarEtiqueta(r.efectorNombre)}</span>}</td>
-                <td className="px-3 py-2 text-xs">{nombrePersona(r.apellidoNombre) || '—'}{r.cuil && <span className="block text-gray-400 font-mono">{r.cuil}</span>}</td>
-                <td className="px-3 py-2 text-xs">{capitalizar(r.situacionRevista) || '—'}</td>
-                <td className="px-3 py-2 text-xs whitespace-nowrap">{fecha(r.actividadDesde ?? r.puestoDesde)}</td>
-                <td className="px-3 py-2 text-xs font-mono text-gray-600">{r.docRespaldAlta ?? '—'}</td>
-                <td className="px-3 py-2">
-                  <span className={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${COLOR_MOTIVO_SIN_CARGO[r.motivo] ?? ''}`}>
-                    {LABEL_MOTIVO_SIN_CARGO[r.motivo] ?? r.motivo}
-                  </span>
-                  {r.motivo === 'codigo_inexistente' && r.codigoCargo && <span className="block text-[10px] font-mono text-gray-400">{r.codigoCargo}</span>}
-                </td>
-                <td className="px-3 py-2 text-right"><BotonCopiar texto={r.idSialRol} /></td>
-              </tr>
-            ))}
-          </Tabla>
+        {q.data && (
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-white">
+            {q.data.total} {q.data.total === 1 ? 'puesto' : 'puestos'}
+          </span>
         )}
+      </div>
+      <div className="flex-1 overflow-auto px-6 pb-4">
+        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+          <Estado
+            cargando={q.isLoading}
+            error={q.isError}
+            vacio={!!q.data && !q.data.rows.length}
+            mensajeVacio={buscar ? 'No hay puestos sin cargo que coincidan con la búsqueda.' : 'Todos los puestos vigentes tienen cargo asignado.'}
+          />
+          {!!q.data?.rows.length && (
+            <table className="min-w-full text-sm">
+              <thead className="bg-navy sticky top-0 z-10">
+                <tr>
+                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Desde', 'Doc. de alta', 'Motivo'].map((h) => (
+                    <th key={h} className={TH}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {q.data.rows.map((r) => (
+                  <tr key={r.idSialRol} className="border-b border-gray-200 last:border-b-0 odd:bg-white even:bg-gray-50 hover:bg-primary/10 transition-colors">
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-semibold text-gray-900">{capitalizar(r.literalPuesto) || '—'}</p>
+                      {r.especialidad && <p className="text-xs text-gray-500">{capitalizar(r.especialidad)}</p>}
+                      <p className="mt-0.5 font-mono text-[11px] text-gray-400">{r.idSialRol}</p>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      {r.codigoRegistro && (
+                        <span className="inline-flex rounded-md bg-secondary/10 px-2 py-0.5 text-xs font-semibold text-secondary-dark">CR {r.codigoRegistro}</span>
+                      )}
+                      {r.litCodReg && <p className="mt-1 text-xs text-gray-600">{capitalizarEtiqueta(r.litCodReg)}</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-mono text-xs font-semibold text-gray-800">{r.efector ?? '—'}</p>
+                      {r.efectorNombre && r.efectorNombre !== r.efector && <p className="text-xs text-gray-500">{capitalizarEtiqueta(r.efectorNombre)}</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <p className="text-gray-900">{nombrePersona(r.apellidoNombre) || '—'}</p>
+                      {r.cuil && <p className="font-mono text-[11px] text-gray-400">CUIL {r.cuil}</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top text-xs text-gray-700">{capitalizar(r.situacionRevista) || '—'}</td>
+                    <td className="px-4 py-3 align-top text-xs text-gray-700 whitespace-nowrap">{fecha(r.actividadDesde ?? r.puestoDesde)}</td>
+                    <td className="px-4 py-3 align-top font-mono text-xs text-gray-700">{r.docRespaldAlta ?? '—'}</td>
+                    <td className="px-4 py-3 align-top">
+                      <span className="inline-flex whitespace-nowrap rounded-full border border-primary-dark bg-primary/30 px-2.5 py-0.5 text-[11px] font-semibold text-gray-900">
+                        Puesto sin Cargo
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
       {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
     </div>
