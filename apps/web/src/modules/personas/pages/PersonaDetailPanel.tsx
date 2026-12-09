@@ -3,7 +3,7 @@ import { CadenaMandoPanel } from '@/modules/cadena-mando/CadenaMandoPanel'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import type { OcupacionConCargo, PersonaDetail } from '@srrhh/types'
 import { usePersona, usePersonaBajasSial } from '../hooks/usePersonas'
-import { capitalizarEtiqueta } from '@/shared/lib/utils'
+import { capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
 
 function formatFecha(iso: string | null | undefined): string | null {
   if (!iso) return null
@@ -113,7 +113,7 @@ export function PersonaDetailPanel() {
         </div>
         <div className="bg-navy px-6 py-5 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-white text-xl font-bold leading-tight">{p.apellidoNombre}</h1>
+            <h1 className="text-white text-xl font-bold leading-tight">{nombrePersona(p.apellidoNombre)}</h1>
             <p className="text-white/70 text-sm mt-0.5">CUIL {p.cuil}</p>
             {cargoVigente && (
               <>

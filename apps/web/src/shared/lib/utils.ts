@@ -22,6 +22,17 @@ export function capitalizar(texto: string | null | undefined): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
+// Nombre de persona con mayúscula inicial en cada palabra y el resto en minúscula:
+// "ABACA,LEILA INGRID" → "Abaca, Leila Ingrid". Solo presentación: no cambia el dato guardado.
+export function nombrePersona(n: string | null | undefined): string {
+  if (!n) return ''
+  return n
+    .trim()
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('es')
+    .replace(/(^|[\s,(-])(\p{L})/gu, (_m, sep: string, l: string) => sep + l.toLocaleUpperCase('es'))
+}
 // Palabras cortas de enlace que van en minúscula (salvo si son la 1ª palabra).
 const PALABRAS_MINUSCULA = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'o', 'u', 'en', 'a'])
 

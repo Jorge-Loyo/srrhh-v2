@@ -11,7 +11,7 @@ import {
   serializarGrupos,
 } from '@/shared/components/filtros/FiltrosCatalogoUniones'
 import { escalafonLabel } from '@/shared/lib/escalafonLabel'
-import { capitalizar } from '@/shared/lib/utils'
+import { capitalizar, nombrePersona } from '@/shared/lib/utils'
 import { usePersonas, usePersonasCatalogos, useCatalogoFiltrosPersonas } from '../hooks/usePersonas'
 
 const LIMIT = 50
@@ -385,7 +385,7 @@ export function PersonasPage() {
                 <tbody className="divide-y divide-gray-100">
                   {data.data.map((p) => (
                     <tr key={p.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 font-medium text-gray-800">{p.apellidoNombre}</td>
+                      <td className="px-4 py-3 font-medium text-gray-800">{nombrePersona(p.apellidoNombre)}</td>
                       <td className="px-4 py-3 text-gray-600">{p.cuil}</td>
                       <td className="px-4 py-3 text-gray-600">{p.numeroDoc ?? '—'}</td>
                       <td className="px-4 py-3 text-gray-600">{p.idSial ?? '—'}</td>

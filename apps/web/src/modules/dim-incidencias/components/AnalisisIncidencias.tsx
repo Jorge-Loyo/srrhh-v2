@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { capitalizar, capitalizarEtiqueta } from '@/shared/lib/utils'
+import { capitalizar, capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import {
   useDesaparicionSinBaja,
@@ -244,11 +244,6 @@ export function TabBloqueados({ filtros, onPage }: PropsTab) {
       {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
     </div>
   )
-}
-/** Nombre de persona con mayúscula inicial en cada palabra ("PEREZ, JUAN" → "Perez, Juan"). */
-function nombrePersona(n: string | null | undefined): string {
-  if (!n) return ''
-  return n.toLocaleLowerCase('es').replace(/(^|[\s,(-])(\p{L})/gu, (_m, sep: string, l: string) => sep + l.toLocaleUpperCase('es'))
 }
 const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
 /**
