@@ -8,6 +8,7 @@ import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargo
 import { esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
 import { normalizarCodRegistro } from './codRegistro.js'
+import { avisarFueraDeCatalogo, cargarCatalogosCarga, carreraConocida, siglaConocida } from './catalogosCarga.js'
 import { abrirActividadesFaltantes, crearIncidenciasFaltantes, planificarActividadesFaltantes, type PuestoEnPadron, type PuestoSinJustificar } from './actividades-faltantes.js'
 import { codigosMapeoPorRol, normalizarRevistaParaCarga } from './mapeo-msgc.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
@@ -527,6 +528,8 @@ export async function aplicarCambiosCargosSalud(
   const ws = wb.Sheets[wb.SheetNames[0]!]
   const rawRows = XLSX.utils.sheet_to_json(ws, { defval: null }) as Record<string, unknown>[]
   const filas = rawRows.map(parsearFila).filter((f) => f.idSialRol.length > 0)
+  const catalogos = await cargarCatalogosCarga()
+  avisarFueraDeCatalogo('cargos-salud', filas, catalogos)
   const fechaCorte = new Date()
   console.log(`[cargos-salud] ${filas.length} filas parseadas`)
 
@@ -641,7 +644,7 @@ export async function aplicarCambiosCargosSalud(
   {
     const puestosPadron: PuestoEnPadron[] = filas.map((f) => ({
       idSialRol: f.idSialRol, cuil: f.cuil || null, situacionRevista: f.sitRev, codigoRegistro: f.codReg,
-      literalPuesto: f.litPuesto, especialidad: f.especialidad, efector: f.sigla,
+      literalPuesto: f.litPuesto, especialidad: f.especialidad, efector: siglaConocida(catalogos, f.sigla),
     }))
     const sinJustificar: PuestoSinJustificar[] = []
     const plan = await planificarActividadesFaltantes(puestosPadron, prisma, sinJustificar)
@@ -659,13 +662,14 @@ export async function aplicarCambiosCargosSalud(
   if (nuevosPuestos.length > 0) {
 
     const incidenciasNuevas: { tipo: 'puesto_nuevo_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; cuil: string | null }[] = []
-    const cargosNuevos: { codigoCargo: string; codigoRegistro: string | null; efector: string; literalPuestoLegacy: string | null; especialidadLegacy: string | null; estado: string; subEstado: string }[] = []
+    const cargosNuevos: { codigoCargo: string; codigoRegistro: string | null; efector: string | null; literalPuestoLegacy: string | null; especialidadLegacy: string | null; estado: string; subEstado: string }[] = []
 
     for (const id of nuevosPuestos) {
       const f = mapaFilas.get(id)
       if (!f || !f.sigla) continue
       // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no generan incidencia de concurso (van a dim_cargos).
-      const tipoConcurso = esCargoNoConcursable(codigoFinal.get(id)) ? null : clasificacion.get(id)
+      // Sin efector en dim_efectores no puede haber incidencia (FK): queda como cargo sin efector.
+      const tipoConcurso = esCargoNoConcursable(codigoFinal.get(id)) || !siglaConocida(catalogos, f.sigla) ? null : clasificacion.get(id)
 
       if (tipoConcurso) {
         incidenciasNuevas.push({
@@ -681,8 +685,8 @@ export async function aplicarCambiosCargosSalud(
       } else {
         cargosNuevos.push({
           codigoCargo:         codigoFinal.get(id) ?? id, // asignarCodigosCargoAutomatico ya lo completó
-          codigoRegistro:      f.codReg,
-          efector:             f.sigla,
+          codigoRegistro:      carreraConocida(catalogos, f.codReg),
+          efector:             siglaConocida(catalogos, f.sigla),
           literalPuestoLegacy: f.litPuesto,
           especialidadLegacy:  f.especialidad,
           estado:              DIM_CARGO_ESTADO.VIGENTE,

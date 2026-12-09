@@ -7,6 +7,7 @@ import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargo
 import { basesConJefaturaOcupada, esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
 import { normalizarCodRegistro } from './codRegistro.js'
+import { avisarFueraDeCatalogo, cargarCatalogosCarga, siglaConocida } from './catalogosCarga.js'
 import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
 
 const require = createRequire(import.meta.url)
@@ -258,6 +259,8 @@ export async function aplicarCambiosBajasSalud(
   // dim_actividad_hechos — cerrar en bulk por fecha de baja de cada puesto
   // Usamos SQL para hacer un UPDATE con JOIN en un solo round-trip por lote
   console.log(`[bajas-salud] cerrando actividad_hechos...`)
+  const catalogos = await cargarCatalogosCarga()
+  avisarFueraDeCatalogo('bajas-salud', filas, catalogos)
   const filasConBaja = filas.filter((f) => f.cargoHasta)
   for (let i = 0; i < filasConBaja.length; i += LOTE) {
     const lote = filasConBaja.slice(i, i + LOTE)
@@ -339,7 +342,8 @@ export async function aplicarCambiosBajasSalud(
 
     const incidenciasNuevas: { tipo: 'baja_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; codigoCargo: string | null; cuil: string | null }[] = []
     for (const f of filasConBaja) {
-      if (!f.sigla) continue
+      const sigla = siglaConocida(catalogos, f.sigla)
+      if (!sigla) continue
       if (yaConIncidencia.has(f.idSialRol)) continue
       // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no generan incidencia de concurso.
       if (esCargoNoConcursable(codigoCargoPorRol.get(f.idSialRol))) continue
@@ -349,7 +353,7 @@ export async function aplicarCambiosBajasSalud(
           sesionId,
           idSialRol:      f.idSialRol,
           codigoRegistro: f.codReg ?? '',
-          efector:        f.sigla,
+          efector:        sigla,
           literalPuesto:  f.litPuesto ?? '',
           especialidad:   especialidadPorRol.get(f.idSialRol) ?? null,
           codigoCargo:    codigoCargoPorRol.get(f.idSialRol) ?? null,
