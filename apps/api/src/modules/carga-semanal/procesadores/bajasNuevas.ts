@@ -6,6 +6,22 @@ export function filtrarBajasNuevas<T extends { idSialRol: string }>(filas: T[], 
   return filas.filter((f) => cerradasEnEstaCarga.has(f.idSialRol))
 }
 
+/** Desde cuándo una baja genera incidencia para que supervisión la depure. */
+export const DESDE_INCIDENCIAS_BAJA = new Date('2024-01-01T00:00:00Z')
+
+/**
+ * ¿La baja sigue sin cubrir? No, si su cargo tiene otro ocupante con actividad abierta
+ * o está No vigente. Sin código de cargo conocido se considera sin cubrir.
+ */
+export function bajaSinCubrir(
+  codigoCargo: string | null | undefined,
+  estadoPorCargo: Map<string, string | null>,
+  cubiertos: Set<string>,
+): boolean {
+  if (!codigoCargo) return true
+  return !cubiertos.has(codigoCargo) && estadoPorCargo.get(codigoCargo) !== 'No vigente'
+}
+
 export interface EstadoCargoActual {
   codigoCargo: string
   estado: string | null

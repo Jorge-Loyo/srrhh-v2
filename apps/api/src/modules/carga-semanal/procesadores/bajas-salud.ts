@@ -8,7 +8,7 @@ import { basesConJefaturaOcupada, esCargoNoConcursable } from '../../../shared/j
 import { parseFecha } from './fecha.js'
 import { normalizarCodRegistro } from './codRegistro.js'
 import { avisarFueraDeCatalogo, cargarCatalogosCarga, siglaConocida } from './catalogosCarga.js'
-import { cargosQuePasanAVacante, filtrarBajasNuevas } from './bajasNuevas.js'
+import { DESDE_INCIDENCIAS_BAJA, bajaSinCubrir, cargosQuePasanAVacante, filtrarBajasNuevas } from './bajasNuevas.js'
 import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
 
 const require = createRequire(import.meta.url)
@@ -287,7 +287,7 @@ export async function aplicarCambiosBajasSalud(
   console.log(`[bajas-salud] bajas nuevas en esta carga: ${filasBajaNueva.length} de ${filasConBaja.length} filas con baja`)
   console.log(`[bajas-salud] actividad_hechos OK`)
 
-  // dim_cargos + incidencias para gestionables (solo bajas nuevas)
+  // dim_cargos: el estado solo cambia con las bajas de esta carga
   console.log(`[bajas-salud] gestionables...`)
   if (filasBajaNueva.length > 0) {
     const idsConBaja = filasBajaNueva.map((f) => f.idSialRol)
@@ -325,15 +325,37 @@ export async function aplicarCambiosBajasSalud(
       })
     }
 
+  }
+  // Incidencias: toda baja desde 2024 cuyo cargo no se cubrió y no está No vigente
+  // (el equipo de supervisión las depura). No se duplican: se saltean las que ya existen.
+  const filasIncidencia = filasConBaja.filter((f) => f.cargoHasta && f.cargoHasta >= DESDE_INCIDENCIAS_BAJA)
+  if (filasIncidencia.length > 0) {
+    const actividades: { idSialRol: string; codigoCargo: string | null }[] = []
+    for (let i = 0; i < filasIncidencia.length; i += LOTE) {
+      actividades.push(...await prisma.dimActividadHechos.findMany({
+        where: { idSialRol: { in: filasIncidencia.slice(i, i + LOTE).map((f) => f.idSialRol) }, codigoCargo: { not: null } },
+        select: { idSialRol: true, codigoCargo: true },
+        orderBy: { fechaDesde: 'asc' },
+      }))
+    }
+    const codigosCargo = [...new Set(actividades.map((a) => a.codigoCargo!))]
+    // Estado actual y ocupante abierto de esos cargos: un cargo cubierto o No vigente no lleva incidencia.
+    const estadoPorCargo = new Map<string, string | null>()
+    const cubiertos = new Set<string>()
+    for (let i = 0; i < codigosCargo.length; i += LOTE) {
+      const lote = codigosCargo.slice(i, i + LOTE)
+      for (const c of await prisma.dimCargos.findMany({ where: { codigoCargo: { in: lote } }, select: { codigoCargo: true, estado: true } })) estadoPorCargo.set(c.codigoCargo, c.estado)
+      for (const a of await prisma.dimActividadHechos.findMany({ where: { codigoCargo: { in: lote }, fechaHasta: null }, select: { codigoCargo: true } })) if (a.codigoCargo) cubiertos.add(a.codigoCargo)
+    }
     const clasificacion = await clasificarGestionablesBulk(
-      filasBajaNueva.map((f) => ({ id: f.idSialRol, codigoRegistro: f.codReg, literalPuesto: f.litPuesto }))
+      filasIncidencia.map((f) => ({ id: f.idSialRol, codigoRegistro: f.codReg, literalPuesto: f.litPuesto }))
     )
 
     // B-12: dim_incidencias no tiene restricción única por puesto/tipo, así que
     // `skipDuplicates` no evita nada. Se saltean a mano los puestos que ya tienen una
     // incidencia de baja (en cualquier estado) para que re-aprobar el mismo archivo
     // no las duplique.
-    const gestionablesIds = filasBajaNueva.filter((f) => f.sigla && clasificacion.get(f.idSialRol) != null).map((f) => f.idSialRol)
+    const gestionablesIds = filasIncidencia.filter((f) => f.sigla && clasificacion.get(f.idSialRol) != null).map((f) => f.idSialRol)
     const yaConIncidencia = new Set<string>()
     for (let i = 0; i < gestionablesIds.length; i += LOTE) {
       const existentes = await prisma.dimIncidencia.findMany({
@@ -368,12 +390,13 @@ export async function aplicarCambiosBajasSalud(
     }
 
     const incidenciasNuevas: { tipo: 'baja_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; codigoCargo: string | null; cuil: string | null }[] = []
-    for (const f of filasBajaNueva) {
+    for (const f of filasIncidencia) {
       const sigla = siglaConocida(catalogos, f.sigla)
       if (!sigla) continue
       if (yaConIncidencia.has(f.idSialRol)) continue
       // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no generan incidencia de concurso.
       if (esCargoNoConcursable(codigoCargoPorRol.get(f.idSialRol))) continue
+      if (!bajaSinCubrir(codigoCargoPorRol.get(f.idSialRol), estadoPorCargo, cubiertos)) continue
       if (clasificacion.get(f.idSialRol) != null) {
         incidenciasNuevas.push({
           tipo:           'baja_gestionable',

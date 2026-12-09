@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { cargosQuePasanAVacante, filtrarBajasNuevas } from './bajasNuevas.js'
+import { bajaSinCubrir, cargosQuePasanAVacante, filtrarBajasNuevas } from './bajasNuevas.js'
+
+describe('bajaSinCubrir', () => {
+  const estados = new Map<string, string | null>([['A', 'Vigente'], ['B', 'No vigente'], ['C', 'En validación']])
+  it('sin cubrir si el cargo no tiene ocupante y no está No vigente', () => {
+    expect(bajaSinCubrir('A', estados, new Set())).toBe(true)
+    expect(bajaSinCubrir('C', estados, new Set())).toBe(true)
+  })
+  it('cubierta si otro ocupa el cargo; descartada si está No vigente', () => {
+    expect(bajaSinCubrir('A', estados, new Set(['A']))).toBe(false)
+    expect(bajaSinCubrir('B', estados, new Set())).toBe(false)
+  })
+  it('sin código de cargo queda sin cubrir', () => {
+    expect(bajaSinCubrir(null, estados, new Set())).toBe(true)
+  })
+})
 
 describe('filtrarBajasNuevas', () => {
   it('deja solo los puestos cuya actividad se cerró en esta carga', () => {
