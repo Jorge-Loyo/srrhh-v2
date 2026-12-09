@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import { capitalizar, capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
+import { PanelCargoDim } from '../components/PanelCargoDim'
 import { descargarExcelCargosDim, useCargosDim, useCatalogosCargosDim, useResumenCargosDim, type FiltrosCargosDim } from '../hooks/useCargosDim'
 
 const PAGE_SIZE = 50
@@ -47,6 +48,7 @@ export function CargosDimPage() {
   const [estado, setEstado] = useState('')
   const [subEstado, setSubEstado] = useState('')
   const [modalidad, setModalidad] = useState('')
+  const [abierto, setAbierto] = useState<string | null>(null)
   const [exportando, setExportando] = useState(false)
   const [errorExport, setErrorExport] = useState('')
   const search = useDebounce(texto.trim(), 300)
@@ -198,7 +200,8 @@ export function CargosDimPage() {
                 {q.data.rows.map((r) => {
                   const o = r.ocupante
                   return (
-                    <tr key={r.codigoCargo} className="border-b border-gray-200 last:border-b-0 odd:bg-white even:bg-gray-50 hover:bg-primary/10 transition-colors">
+                    <tr key={r.codigoCargo} onClick={() => setAbierto(r.codigoCargo)} title="Ver el detalle del cargo"
+                      className="cursor-pointer border-b border-gray-200 last:border-b-0 odd:bg-white even:bg-gray-50 hover:bg-primary/10 transition-colors">
                       <td className="px-4 py-3 align-top">
                         <p className="font-mono text-xs font-semibold text-gray-900 whitespace-nowrap">{r.codigoCargo}</p>
                         {r.reparticion && (
@@ -245,6 +248,7 @@ export function CargosDimPage() {
           </div>
         )}
       </div>
+      {abierto && <PanelCargoDim codigo={abierto} onClose={() => setAbierto(null)} />}
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import { cargosQuerySchema, createCargoSchema, patchCargoSchema, altasQuerySchema, nuevosCargosQuerySchema, cargosExportQuerySchema } from './cargos.schema.js'
 import { listCargosService, listPuestosCargosService, getCargoByIdService, createCargoService, listAltasService, exportCargosService } from './cargos.service.js'
 import { listNuevosCargosService } from './nuevos-cargos.service.js'
-import { catalogosCargosDimService, exportCargosDimService, resumenCargosDimService } from './cargos-dim.service.js'
+import { catalogosCargosDimService, detalleCargoDimService, exportCargosDimService, resumenCargosDimService } from './cargos-dim.service.js'
 import { listDimCargosService } from '../dim-incidencias/dim-incidencias.service.js'
 import { dimCargosQuerySchema } from '../dim-incidencias/dim-incidencias.schema.js'
 
@@ -31,6 +31,11 @@ export async function cargosRoutes(app: FastifyInstance) {
     reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     reply.header('Content-Disposition', `attachment; filename="cargos_${new Date().toISOString().slice(0, 10)}.xlsx"`)
     return reply.send(buffer)
+  })
+  app.get<{ Params: { codigo: string } }>('/dim/:codigo', VER_CARGOS, async (request, reply) => {
+    const d = await detalleCargoDimService(request.params.codigo)
+    if (!d) throw AppError.notFound('Cargo no encontrado')
+    return reply.send({ data: d })
   })
 
   // GET /puestos — catálogo PuestoCargo (con especialidades anidadas) por escalafón

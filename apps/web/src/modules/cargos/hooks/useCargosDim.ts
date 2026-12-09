@@ -75,6 +75,36 @@ export function useResumenCargosDim(f: { efector?: string; codigoRegistro?: stri
   })
 }
 
+export interface DetalleCargoDim {
+  codigoCargo: string
+  estado: string | null
+  subEstado: string | null
+  modalidad: string | null
+  efector: { sigla: string; nombre: string | null } | null
+  codigoRegistro: string | null
+  carrera: string | null
+  puesto: string | null
+  especialidad: string | null
+  reparticion: { codigo: string | null; nombre: string } | null
+  cargoBaseCodigo: string | null
+  cargoRetenidoCodigo: string | null
+  periodoDesde: string | null
+  periodoHasta: string | null
+  ocupantes: {
+    idSialRol: string; cuil: string | null; apellidoNombre: string | null; situacionRevista: string | null
+    desde: string | null; hasta: string | null; docAlta: string | null; docBaja: string | null; motivoBaja: string | null
+  }[]
+  concursos: { id: string; tipo: 'cph' | 'ceetps'; estado: string; etapa: number | null; eeConcurso: string | null; motivoOrigen: string; createdAt: string }[]
+}
+
+export function useDetalleCargoDim(codigo: string | null) {
+  return useQuery({
+    queryKey: ['cargo-dim', codigo],
+    queryFn: async () => (await apiClient.get<{ data: DetalleCargoDim }>(`/api/v1/cargos/dim/${encodeURIComponent(codigo!)}`)).data.data,
+    enabled: !!codigo,
+  })
+}
+
 /** Descarga el Excel de /cargos con todos los cargos del filtro actual (sin paginar). */
 export async function descargarExcelCargosDim(f: Omit<FiltrosCargosDim, 'page' | 'limit'>): Promise<void> {
   const res = await apiClient.get<Blob>('/api/v1/cargos/dim/export', { params: limpiar(f), responseType: 'blob' })

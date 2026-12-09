@@ -27,6 +27,62 @@ interface OcupanteExport {
 
 const fecha = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '')
 
+/** Detalle de un cargo de dim_cargos: datos, historial de ocupantes y concursos. */
+export async function detalleCargoDimService(codigoCargo: string) {
+  const cargo = await prisma.dimCargos.findUnique({
+    where: { codigoCargo },
+    include: {
+      dimCarrera: { select: { litCodReg: true } },
+      dimTipoCargo: { select: { nombre: true } },
+      dimEspecialidad: { select: { nombre: true } },
+      dimEfector: { select: { sigla: true, nombre: true, nombreCompleto: true } },
+    },
+  })
+  if (!cargo) return null
+  const [actividades, concursos] = await Promise.all([
+    prisma.$queryRaw<{
+      id_sial_rol: string; cuil: string | null; apellido_nombre: string | null; situacion_revista: string | null
+      fecha_desde: Date | null; fecha_hasta: Date | null; cod_rep: string | null; desc_rep: string | null
+      doc_respald_alta: string | null; doc_resp_baja: string | null; motivo_baja: string | null
+    }[]>(Prisma.sql`
+      SELECT a.id_sial_rol, a.cuil, p.apellido_nombre, a.situacion_revista, a.fecha_desde, a.fecha_hasta,
+             pu.cod_rep, pu.desc_rep, pu.doc_respald_alta, pu.doc_resp_baja, pu.motivo_baja
+      FROM dim_actividad_hechos a
+      LEFT JOIN dim_personas p ON p.cuil = a.cuil
+      LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
+      WHERE a.codigo_cargo = ${codigoCargo}
+      ORDER BY a.fecha_hasta DESC NULLS FIRST, a.fecha_desde DESC
+      LIMIT 50`),
+    prisma.dimConcurso.findMany({
+      where: { codigoCargo },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, tipo: true, estado: true, etapa: true, eeConcurso: true, motivoOrigen: true, createdAt: true },
+    }),
+  ])
+  const actual = actividades.find((a) => a.fecha_hasta === null) ?? actividades[0] ?? null
+  return {
+    codigoCargo: cargo.codigoCargo,
+    estado: cargo.estado,
+    subEstado: cargo.subEstado,
+    modalidad: cargo.modalidad,
+    efector: cargo.dimEfector ? { sigla: cargo.dimEfector.sigla, nombre: cargo.dimEfector.nombreCompleto || cargo.dimEfector.nombre } : cargo.efector ? { sigla: cargo.efector, nombre: null } : null,
+    codigoRegistro: cargo.codigoRegistro,
+    carrera: cargo.dimCarrera?.litCodReg ?? null,
+    puesto: cargo.dimTipoCargo?.nombre ?? cargo.literalPuestoLegacy ?? null,
+    especialidad: cargo.dimEspecialidad?.nombre ?? cargo.especialidadLegacy ?? null,
+    reparticion: actual?.desc_rep ? { codigo: actual.cod_rep, nombre: actual.desc_rep } : null,
+    cargoBaseCodigo: cargo.cargoBaseCodigo,
+    cargoRetenidoCodigo: cargo.cargoRetenidoCodigo,
+    periodoDesde: cargo.periodoDesde,
+    periodoHasta: cargo.periodoHasta,
+    ocupantes: actividades.map((a) => ({
+      idSialRol: a.id_sial_rol, cuil: a.cuil, apellidoNombre: a.apellido_nombre, situacionRevista: a.situacion_revista,
+      desde: a.fecha_desde, hasta: a.fecha_hasta, docAlta: a.doc_respald_alta, docBaja: a.doc_resp_baja, motivoBaja: a.motivo_baja,
+    })),
+    concursos,
+  }
+}
+
 /** Excel con todos los cargos del filtro actual (sin paginar), con su ocupante o último ocupante. */
 export async function exportCargosDimService(q: Omit<DimCargosQuery, 'page' | 'limit'>): Promise<Buffer> {
   const where = await construirWhereDimCargos({ ...q, universo: undefined })
