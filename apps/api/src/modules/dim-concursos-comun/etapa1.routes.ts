@@ -17,7 +17,9 @@ import { armarDocumentosDeConcurso } from '../dim-gestiones-concurso/dim-gestion
  */
 export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim) {
   const modulo = tipo === 'cph' ? 'concursos-cph' : 'concursos-ceetps'
-  const VER = { preHandler: requirePermiso({ modulo, accion: 'ver' }) }
+  // Ver el concurso: el permiso del módulo o la pestaña Concurso de Gestión de Cargos
+  // (/cargos/concurso, rol de supervisión de concursos). Editar sigue pidiendo el del módulo.
+  const VER = { preHandler: requirePermiso([{ modulo, accion: 'ver' }, { modulo: 'cargos', accion: 'tab:concurso' }]) }
   const EDITAR = { preHandler: requirePermiso({ modulo, accion: 'editar' }) }
 
   app.get('/catalogos', VER, async (_req, reply) => reply.send({ data: await getCatalogosEtapa1() }))
