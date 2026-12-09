@@ -57,8 +57,8 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
     )
   }
 
-  // La etapa 1 se edita con el permiso de Gestión de Cargos; las etapas 2 a 5 usarán los de CPH / CEETPS.
-  const permisos = { puedeEditar: can(user, 'cargos', 'concurso:etapa1'), esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
+  // La etapa 1 se edita con la pestaña Concurso de Gestión de Cargos; las etapas 2 a 5 usarán los permisos de CPH / CEETPS.
+  const permisos = { puedeEditar: can(user, 'cargos', 'tab:concurso') || can(user, 'cargos', 'concurso:etapa1'), esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
   const motivoLectura = motivoSoloLectura(concurso, permisos)
   const soloLectura = motivoLectura !== null
   const etapaActual = concurso.etapaActual
