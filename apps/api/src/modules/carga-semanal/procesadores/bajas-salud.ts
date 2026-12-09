@@ -8,6 +8,7 @@ import { basesConJefaturaOcupada, esCargoNoConcursable } from '../../../shared/j
 import { parseFecha } from './fecha.js'
 import { normalizarCodRegistro } from './codRegistro.js'
 import { avisarFueraDeCatalogo, cargarCatalogosCarga, siglaConocida } from './catalogosCarga.js'
+import { cargosQuePasanAVacante, filtrarBajasNuevas } from './bajasNuevas.js'
 import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
 
 const require = createRequire(import.meta.url)
@@ -262,22 +263,34 @@ export async function aplicarCambiosBajasSalud(
   const catalogos = await cargarCatalogosCarga()
   avisarFueraDeCatalogo('bajas-salud', filas, catalogos)
   const filasConBaja = filas.filter((f) => f.cargoHasta)
+  // Puestos cuya actividad abierta se cierra en esta carga (bajas nuevas). El archivo trae
+  // todo el historial; solo estas bajas cambian el cargo o generan incidencia.
+  const cerradasEnEstaCarga = new Set<string>()
   for (let i = 0; i < filasConBaja.length; i += LOTE) {
     const lote = filasConBaja.slice(i, i + LOTE)
     const values = lote.map((f) => Prisma.sql`(${f.idSialRol}::text, ${f.cargoHasta}::timestamptz)`)
-    await prisma.$executeRaw`
+    const cerradas = await prisma.$queryRaw<{ id_sial_rol: string }[]>`
       UPDATE dim_actividad_hechos AS dah
       SET fecha_hasta = v.fecha_hasta
       FROM (VALUES ${Prisma.join(values)}) AS v(id_sial_rol, fecha_hasta)
       WHERE dah.id_sial_rol = v.id_sial_rol AND dah.fecha_hasta IS NULL
+      RETURNING dah.id_sial_rol
     `
+    for (const c of cerradas) cerradasEnEstaCarga.add(c.id_sial_rol)
   }
+  // Las que cerró Cargos Salud en esta misma sesión (puestos bajados del padrón) también cuentan.
+  for (const d of await prisma.dimCargaDiff.findMany({
+    where: { sesionId, tablaAfectada: 'dim_actividad_hechos', tipoDiff: 'eliminado' },
+    select: { clave: true },
+  })) cerradasEnEstaCarga.add(d.clave)
+  const filasBajaNueva = filtrarBajasNuevas(filasConBaja, cerradasEnEstaCarga)
+  console.log(`[bajas-salud] bajas nuevas en esta carga: ${filasBajaNueva.length} de ${filasConBaja.length} filas con baja`)
   console.log(`[bajas-salud] actividad_hechos OK`)
 
-  // dim_cargos + incidencias para gestionables
+  // dim_cargos + incidencias para gestionables (solo bajas nuevas)
   console.log(`[bajas-salud] gestionables...`)
-  if (filasConBaja.length > 0) {
-    const idsConBaja = filasConBaja.map((f) => f.idSialRol)
+  if (filasBajaNueva.length > 0) {
+    const idsConBaja = filasBajaNueva.map((f) => f.idSialRol)
 
     // Resolver codigo_cargo via dim_actividad_hechos (el link id_sial_rol → dim_cargos)
     const actividades = await prisma.dimActividadHechos.findMany({
@@ -291,7 +304,21 @@ export async function aplicarCambiosBajasSalud(
       for (let i = 0; i < codigosCargo.length; i += LOTE) {
         for (const c of await basesConJefaturaOcupada(prisma, codigosCargo.slice(i, i + LOTE))) basesProtegidas.add(c)
       }
-      const codigosAVacante = codigosCargo.filter((c) => !basesProtegidas.has(c))
+      const conOcupanteAbierto = new Set<string>()
+      const estados: { codigoCargo: string; estado: string | null; subEstado: string | null }[] = []
+      for (let i = 0; i < codigosCargo.length; i += LOTE) {
+        const lote = codigosCargo.slice(i, i + LOTE)
+        for (const a of await prisma.dimActividadHechos.findMany({
+          where: { codigoCargo: { in: lote }, fechaHasta: null },
+          select: { codigoCargo: true },
+        })) if (a.codigoCargo) conOcupanteAbierto.add(a.codigoCargo)
+        estados.push(...await prisma.dimCargos.findMany({
+          where: { codigoCargo: { in: lote } },
+          select: { codigoCargo: true, estado: true, subEstado: true },
+        }))
+      }
+      const codigosAVacante = cargosQuePasanAVacante(estados, conOcupanteAbierto, basesProtegidas)
+      console.log(`[bajas-salud] cargos que pasan a En validación / Vacante: ${codigosAVacante.length}`)
       if (codigosAVacante.length > 0) await prisma.dimCargos.updateMany({
         where: { codigoCargo: { in: codigosAVacante } },
         data:  { estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: DIM_CARGO_SUB_ESTADO.VACANTE },
@@ -299,14 +326,14 @@ export async function aplicarCambiosBajasSalud(
     }
 
     const clasificacion = await clasificarGestionablesBulk(
-      filasConBaja.map((f) => ({ id: f.idSialRol, codigoRegistro: f.codReg, literalPuesto: f.litPuesto }))
+      filasBajaNueva.map((f) => ({ id: f.idSialRol, codigoRegistro: f.codReg, literalPuesto: f.litPuesto }))
     )
 
     // B-12: dim_incidencias no tiene restricción única por puesto/tipo, así que
     // `skipDuplicates` no evita nada. Se saltean a mano los puestos que ya tienen una
     // incidencia de baja (en cualquier estado) para que re-aprobar el mismo archivo
     // no las duplique.
-    const gestionablesIds = filasConBaja.filter((f) => f.sigla && clasificacion.get(f.idSialRol) != null).map((f) => f.idSialRol)
+    const gestionablesIds = filasBajaNueva.filter((f) => f.sigla && clasificacion.get(f.idSialRol) != null).map((f) => f.idSialRol)
     const yaConIncidencia = new Set<string>()
     for (let i = 0; i < gestionablesIds.length; i += LOTE) {
       const existentes = await prisma.dimIncidencia.findMany({
@@ -341,7 +368,7 @@ export async function aplicarCambiosBajasSalud(
     }
 
     const incidenciasNuevas: { tipo: 'baja_gestionable'; sesionId: string; idSialRol: string; codigoRegistro: string; efector: string; literalPuesto: string; especialidad: string | null; codigoCargo: string | null; cuil: string | null }[] = []
-    for (const f of filasConBaja) {
+    for (const f of filasBajaNueva) {
       const sigla = siglaConocida(catalogos, f.sigla)
       if (!sigla) continue
       if (yaConIncidencia.has(f.idSialRol)) continue
