@@ -492,14 +492,13 @@ export async function guardarEtapa1Service(
       throw error422('La especialidad difiere de la del cargo: indicá el motivo del cambio')
     }
 
-    // Una autorización pendiente solo la reemplaza quien puede resolver como SGRASV.
+    // La etapa 1 ya no pide autorización: una pendiente que haya quedado se reemplaza al guardar.
     const esSgrasv = await usuarioTienePermiso(tx, usuario.id, 'autorizaciones', 'resolver_sgrasv')
     const pendientes = await tx.dimAutorizacion.findMany({ where: { referenciaId: id, referenciaTipo: 'dim_concurso', estado: 'pendiente' }, select: { id: true } })
     if (pendientes.length > 0) {
-      if (!esSgrasv) throw AppError.conflict('El concurso tiene una autorización pendiente: la etapa 1 está en solo lectura')
       await tx.dimAutorizacion.updateMany({
         where: { id: { in: pendientes.map((p) => p.id) } },
-        data: { estado: 'rechazada', resueltoPorId: usuario.id, observaciones: 'Reemplazada por una corrección de quien tiene permiso de SGRASV.' },
+        data: { estado: 'rechazada', resueltoPorId: usuario.id, observaciones: 'Reemplazada al guardar: la etapa 1 ya no requiere autorización.' },
       })
     }
 

@@ -88,63 +88,32 @@ beforeEach(() => {
 
 const payloadCreado = (i: number) => db.dimAutorizacion.create.mock.calls[i]![0].data
 
-describe('completar la etapa 1: autorizaciones', () => {
-  it('primera carga sin cambios de efector ni carrera: un paso SGRASV pendiente y el expediente queda cargado', async () => {
+describe('completar la etapa 1: sin autorizaciones', () => {
+  it('primera carga: se aplica en el acto y pasa a la etapa 2, sin crear autorizaciones', async () => {
     const r = await guardarEtapa1Service('ceetps', ID, body() as never, USER)
-    expect(r).toMatchObject({ aplicado: false, paso: 'sgrasv', autorizacion: 'sgrasv' })
-    expect(db.dimAutorizacion.create).toHaveBeenCalledTimes(1)
-    const d = payloadCreado(0)
-    expect(d.resolverPorRolSlug).toBe('slug_resolver_sgrasv')
-    expect(d.estado).toBeUndefined()
-    expect(d.payload.requiereDirector).toBe(false)
-    expect(db.dimConcurso.update.mock.calls[0]![0].data.eeConcurso).toBe('EX-2026-1')
-    expect(db.dimConcursoCeetps.update.mock.calls[0]![0].data).toMatchObject({ pendienteAutorizacion: true, subEstado: 'a-caratulado' })
-    expect(db.dimCargos.update).not.toHaveBeenCalled()
+    expect(r).toMatchObject({ aplicado: true, autorizacionId: null, autorizacion: 'ninguna' })
+    expect(db.dimAutorizacion.create).not.toHaveBeenCalled()
+    const ultimoPadre = db.dimConcurso.update.mock.calls.at(-1)![0].data
+    expect(ultimoPadre).toMatchObject({ estado: 'autorizado', etapa: 2 })
+    expect(db.dimConcursoCeetps.update.mock.calls.at(-1)![0].data).toMatchObject({ subEstado: 'a-autzn', pendienteAutorizacion: false })
   })
-
-  it('quien resuelve como SGRASV, sin cambio de efector ni carrera: se autoaprueba y pasa a la etapa 2', async () => {
+  it('da lo mismo que el usuario tenga permiso de SGRASV', async () => {
     esSgrasv = true
     const r = await guardarEtapa1Service('ceetps', ID, body() as never, USER)
     expect(r).toMatchObject({ aplicado: true, autorizacionId: null })
-    expect(db.dimAutorizacion.create).toHaveBeenCalledTimes(1)
-    expect(payloadCreado(0).estado).toBe('aprobada')
-    const ultimoPadre = db.dimConcurso.update.mock.calls.at(-1)![0].data
-    expect(ultimoPadre).toMatchObject({ estado: 'autorizado', etapa: 2, eeConcurso: 'EX-2026-1' })
-    expect(db.dimConcursoCeetps.update.mock.calls.at(-1)![0].data).toMatchObject({ subEstado: 'a-autzn', pendienteAutorizacion: false })
-    expect(db.dimCargos.update).not.toHaveBeenCalled()
+    expect(db.dimAutorizacion.create).not.toHaveBeenCalled()
   })
-
-  it('cambio de efector sin permiso de SGRASV: pendiente SGRASV que ya exige Director después', async () => {
-    const r = await guardarEtapa1Service('ceetps', ID, body({ efector: 'hgnpm' }) as never, USER)
-    expect(r).toMatchObject({ aplicado: false, paso: 'sgrasv', autorizacion: 'sgrasv_director' })
-    expect(payloadCreado(0).payload).toMatchObject({ requiereDirector: true, paso: 'sgrasv' })
-    expect(db.dimCargos.update).not.toHaveBeenCalled()
-  })
-
-  it('cambio de efector con permiso de SGRASV: traza aprobada y queda pendiente el Director', async () => {
-    esSgrasv = true
+  it('cambio de efector: tampoco pide SGRASV ni Director', async () => {
     const r = await guardarEtapa1Service('ceetps', ID, body({ efector: 'HGNPM' }) as never, USER)
-    expect(r).toMatchObject({ aplicado: false, paso: 'director' })
-    expect(db.dimAutorizacion.create).toHaveBeenCalledTimes(2)
-    expect(payloadCreado(0).estado).toBe('aprobada')
-    expect(payloadCreado(1).resolverPorRolSlug).toBe('slug_resolver_director')
-    expect(db.dimCargos.update).not.toHaveBeenCalled()
+    expect(r).toMatchObject({ aplicado: true, autorizacion: 'ninguna' })
+    expect(db.dimAutorizacion.create).not.toHaveBeenCalled()
   })
-
-  it('cambio de carrera: pide al Director después de SGRASV', async () => {
+  it('cambio de carrera: tampoco pide autorización', async () => {
     const r = await guardarEtapa1Service('ceetps', ID, body({ codigoRegistro: '85' }) as never, USER)
-    expect(r.autorizacion).toBe('sgrasv_director')
-    expect(payloadCreado(0).payload.requiereDirector).toBe(true)
-  })
-
-  it('el mismo efector escrito distinto no cuenta como cambio', async () => {
-    esSgrasv = true
-    const r = await guardarEtapa1Service('ceetps', ID, body({ efector: ' hgaip ' }) as never, USER)
-    expect(r.autorizacion).toBe('sgrasv')
-    expect(r.aplicado).toBe(true)
+    expect(r).toMatchObject({ aplicado: true, autorizacion: 'ninguna' })
+    expect(db.dimAutorizacion.create).not.toHaveBeenCalled()
   })
 })
-
 describe('un solo concurso abierto por cargo y otras reglas', () => {
   it('rechaza (409) si el cargo ya tiene otro concurso abierto', async () => {
     db.dimConcurso.findFirst.mockResolvedValue({ id: 'otro-concurso' })
@@ -171,9 +140,11 @@ describe('un solo concurso abierto por cargo y otras reglas', () => {
   it('versión vieja: 409', async () => {
     await expect(guardarEtapa1Service('ceetps', ID, body({ version: '2020-01-01T00:00:00.000Z' }) as never, USER)).rejects.toMatchObject({ statusCode: 409 })
   })
-  it('con una autorización pendiente, quien no es SGRASV no edita', async () => {
+  it('una autorización pendiente que quedó se reemplaza al guardar, sea quien sea', async () => {
     db.dimAutorizacion.findMany.mockImplementation(async ({ where }: { where: { estado?: string } }) => (where.estado === 'pendiente' ? [{ id: 'p1' }] : [{ estado: 'pendiente' }]))
-    await expect(guardarEtapa1Service('ceetps', ID, body() as never, USER)).rejects.toMatchObject({ statusCode: 409 })
+    const r = await guardarEtapa1Service('ceetps', ID, body() as never, USER)
+    expect(r.aplicado).toBe(true)
+    expect(db.dimAutorizacion.updateMany.mock.calls[0]![0]).toMatchObject({ where: { id: { in: ['p1'] } }, data: { estado: 'rechazada' } })
   })
 })
 

@@ -94,13 +94,12 @@ describe('división 1 -> 2 (ENF- -> dos ENF-ATP-)', () => {
     expect(etapa1BodySchema.safeParse({ ...ok, division: { expedientes: ['A'] } }).success).toBe(false)
     expect(etapa1BodySchema.safeParse({ ...ok, transformar: { prefijo: 'ENF-ATP' } }).success).toBe(false)
   })
-  it('sin permiso SGRASV: queda el paso SGRASV pendiente con la división en el payload y no se toca ningún cargo', async () => {
+  it('sin permiso SGRASV también se divide en el acto: origen No vigente y 2 cargos ENF-ATP, sin autorizaciones', async () => {
     const r = await guardarEtapa1Service('ceetps', ID, body() as never, USER)
-    expect(r).toMatchObject({ aplicado: false, paso: 'sgrasv' })
-    expect(db.dimAutorizacion.create.mock.calls[0]![0].data.payload.propuesta.division).toEqual(DIVISION)
-    expect(db.dimCargos.update).not.toHaveBeenCalled()
-    expect(db.dimCargos.create).not.toHaveBeenCalled()
-    expect(db.dimConcurso.create).not.toHaveBeenCalled()
+    expect(r).toMatchObject({ aplicado: true, autorizacion: 'ninguna' })
+    expect(db.dimAutorizacion.create).not.toHaveBeenCalled()
+    expect(db.dimCargos.update).toHaveBeenCalledWith({ where: { codigoCargo: 'ENF-00100' }, data: { estado: 'No vigente', subEstado: null } })
+    expect(db.dimCargos.create.mock.calls.map((c) => c[0].data.codigoCargo)).toEqual(['ENF-ATP-00101', 'ENF-ATP-00102'])
   })
   it('SGRASV guarda sin cambio de efector ni carrera: origen No vigente, 2 cargos ENF-ATP y hermano vinculado', async () => {
     esSgrasv = true
@@ -117,20 +116,10 @@ describe('división 1 -> 2 (ENF- -> dos ENF-ATP-)', () => {
     expect(db.dimEtiquetaConcurso.createMany.mock.calls[0]![0].data).toEqual([{ etiquetaId: 'et1', concursoId: 'hermano-id' }])
     expect(db.dimGestionConcurso.create.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'ENF-ATP-00102', concursoId: 'hermano-id' })
   })
-  it('cadena completa por aprobarAutorizacionService con cambio de efector: SGRASV -> Director y recién ahí se divide', async () => {
-    const aut1 = (await guardarEtapa1Service('ceetps', ID, body({ efector: 'HGNPM' }) as never, USER), db.dimAutorizacion.create.mock.calls[0]![0].data)
-    expect(aut1.payload).toMatchObject({ paso: 'sgrasv', requiereDirector: true })
-    expect(db.dimConcurso.create).not.toHaveBeenCalled()
-    db.dimConcurso.findUnique.mockResolvedValue(concurso({ eeConcurso: 'EX-2026-1', ceetps: { ...concurso().ceetps, expedienteConcurso: 'EX-2026-1' } }))
-    db.dimAutorizacion.findMany.mockResolvedValue([{ estado: 'aprobada' }])
-    db.dimAutorizacion.findUnique.mockResolvedValue({ ...aut1, id: 'a1', estado: 'pendiente', referenciaTipo: 'dim_concurso' })
-    await aprobarAutorizacionService('a1', 'u2', 'sgrasv')
-    const aut2 = db.dimAutorizacion.create.mock.calls.at(-1)![0].data
-    expect(aut2.payload).toMatchObject({ paso: 'director' })
-    expect(db.dimConcurso.create).not.toHaveBeenCalled()
-    db.dimAutorizacion.findUnique.mockResolvedValue({ ...aut2, id: 'a2', estado: 'pendiente' })
-    db.$queryRaw.mockReset().mockResolvedValueOnce([{ max_seq: 100 }]).mockResolvedValueOnce([{ max_seq: 101 }])
-    await aprobarAutorizacionService('a2', 'u3', aut2.resolverPorRolSlug)
+  it('con cambio de efector se divide en el acto con el efector nuevo, sin SGRASV ni Director', async () => {
+    const r = await guardarEtapa1Service('ceetps', ID, body({ efector: 'HGNPM' }) as never, USER)
+    expect(r).toMatchObject({ aplicado: true, autorizacion: 'ninguna' })
+    expect(db.dimAutorizacion.create).not.toHaveBeenCalled()
     expect(db.dimCargos.update).toHaveBeenCalledWith({ where: { codigoCargo: 'ENF-00100' }, data: { estado: 'No vigente', subEstado: null } })
     expect(db.dimCargos.create.mock.calls.map((c) => c[0].data)).toEqual([
       expect.objectContaining({ codigoCargo: 'ENF-ATP-00101', efector: 'HGNPM' }),

@@ -146,11 +146,10 @@ export function evaluarEtapa1(p: PropuestaEtapa1, ctx: ContextoEvaluacion): Eval
     (eeCambia && !primeraCarga) || efectorCambia || carreraCambia || puestoCambia || espCambia || !!transformacion
   const cadenaCompleta = ctx.aprobadas > 0 && ctx.pendientes === 0
   const sinNadaQueAutorizar = !hayCambiosAutorizables && !primeraCarga && (!ctx.enEtapa1 || cadenaCompleta)
-  const autorizacion: NivelAutorizacion = requiereDirector
-    ? 'sgrasv_director'
-    : sinNadaQueAutorizar
-      ? 'ninguna'
-      : 'sgrasv'
+  // Iniciar un concurso es tarea diaria del rol que lo carga: la etapa 1 no pide autorización
+  // (ni SGRASV ni Director). Guardar la aplica y el concurso pasa a la etapa 2.
+  void sinNadaQueAutorizar
+  const autorizacion: NivelAutorizacion = 'ninguna'
   return { cambios, autorizacion, requiereDirector, hayCambiosAutorizables, transformacion, efectorNuevo: ctx.efectorPropuestoCanonico }
 }
 

@@ -211,7 +211,6 @@ export function motivoSoloLectura(c: ConcursoDimDetalle, p: PermisosEtapa1): str
   if (esConcursoCerrado(c)) return 'El concurso está finalizado o suspendido.'
   if (c.esNoConcursable) return `El cargo ${c.codigoCargo} no se concursa: las jefaturas ENF-J, TEC-J, SGAII-J, EG-J y los cargos EG se designan.`
   if (c.cargoNoVigente) return `El cargo ${c.codigoCargo} no está vigente: no puede tener concurso.`
-  if (c.autorizacion.pendiente && !p.esSgrasv) return 'Hay una autorización pendiente: la etapa 1 queda en solo lectura hasta que se resuelva.'
   if (!c.etapa1 && c.etapaActual > 1 && !p.esSgrasv) return 'La etapa 1 ya fue completada.'
   return null
 }

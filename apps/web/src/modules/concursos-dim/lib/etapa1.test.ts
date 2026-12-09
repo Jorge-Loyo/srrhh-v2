@@ -98,9 +98,9 @@ describe('motivoSoloLectura', () => {
     expect(motivoSoloLectura(concurso({ esNoConcursable: true }), p)).toMatch(/no se concursa/)
     expect(motivoSoloLectura(concurso({ cargoNoVigente: true }), p)).toMatch(/no está vigente/)
   })
-  it('con autorización pendiente solo edita SGRASV', () => {
+  it('una autorización pendiente ya no bloquea la edición', () => {
     const pend = { ...concurso().autorizacion, pendiente: { id: 'a', estado: 'pendiente' as const, paso: 'sgrasv' as const, cambios: [], observaciones: null, solicitadaPor: null, resueltaPor: null, createdAt: '' } }
-    expect(motivoSoloLectura(concurso({ autorizacion: pend }), p)).toMatch(/pendiente/)
+    expect(motivoSoloLectura(concurso({ autorizacion: pend }), p)).toBeNull()
     expect(motivoSoloLectura(concurso({ autorizacion: pend }), { ...p, esSgrasv: true })).toBeNull()
   })
 })

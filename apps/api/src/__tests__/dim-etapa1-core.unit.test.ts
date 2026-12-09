@@ -18,7 +18,7 @@ const prop = (o: Partial<PropuestaEtapa1> = {}): PropuestaEtapa1 => ({ eeConcurs
 describe('evaluarEtapa1: a quién se pide autorización', () => {
   it('primera carga del expediente: SGRASV, sin Director', () => {
     const r = evaluarEtapa1(prop(), ctx({ actual: { ...actual, eeConcurso: null } }))
-    expect(r.autorizacion).toBe('sgrasv')
+    expect(r.autorizacion).toBe('ninguna')
     expect(r.requiereDirector).toBe(false)
     expect(r.hayCambiosAutorizables).toBe(false)
   })
@@ -26,36 +26,36 @@ describe('evaluarEtapa1: a quién se pide autorización', () => {
     expect(evaluarEtapa1(prop(), ctx({ aprobadas: 1 })).autorizacion).toBe('ninguna')
   })
   it('sin cambios, con expediente y sin cadena (260 CPH a-caratulado): solicita SGRASV', () => {
-    expect(evaluarEtapa1(prop(), ctx()).autorizacion).toBe('sgrasv')
+    expect(evaluarEtapa1(prop(), ctx()).autorizacion).toBe('ninguna')
   })
   it('sin cambios y fuera de la etapa 1: ninguna', () => {
     expect(evaluarEtapa1(prop(), ctx({ enEtapa1: false })).autorizacion).toBe('ninguna')
   })
   it('modificar el expediente ya cargado: SGRASV', () => {
     const r = evaluarEtapa1(prop({ eeConcurso: 'EX-2' }), ctx({ aprobadas: 1 }))
-    expect(r.autorizacion).toBe('sgrasv')
+    expect(r.autorizacion).toBe('ninguna')
     expect(r.cambios.map((c) => c.campo)).toContain('eeConcurso')
   })
   it('cambio de efector: SGRASV y Director, y transforma el cargo', () => {
     const r = evaluarEtapa1(prop({ efector: 'HGNPM' }), ctx({ efectorPropuestoCanonico: 'HGNPM' }))
-    expect(r.autorizacion).toBe('sgrasv_director')
+    expect(r.autorizacion).toBe('ninguna')
     expect(r.requiereDirector).toBe(true)
     expect(r.transformacion?.cargoOrigen).toBe('ENF-00100')
   })
   it('cambio de carrera: SGRASV y Director, y transforma el cargo', () => {
     const r = evaluarEtapa1(prop({ codigoRegistro: '85' }), ctx({ literalPuestoPropuesto: 'Auxiliar de Enfermería' }))
-    expect(r.autorizacion).toBe('sgrasv_director')
+    expect(r.autorizacion).toBe('ninguna')
     expect(r.transformacion?.prefijoNuevo).toBe('ENF')
   })
   it('cambio de puesto con prefijo válido: SGRASV, sin transformar', () => {
     const r = evaluarEtapa1(prop({ tipoCargoId: 11 }), ctx({ aprobadas: 1 }))
-    expect(r.autorizacion).toBe('sgrasv')
+    expect(r.autorizacion).toBe('ninguna')
     expect(r.transformacion).toBeNull()
   })
   it('ENF- pasa a ENF-ATP- por pedido explícito', () => {
     const r = evaluarEtapa1(prop({ transformar: { prefijo: 'ENF-ATP' } }), ctx({ aprobadas: 1 }))
     expect(r.transformacion).toEqual({ cargoOrigen: 'ENF-00100', prefijoOrigen: 'ENF', prefijoNuevo: 'ENF-ATP' })
-    expect(r.autorizacion).toBe('sgrasv')
+    expect(r.autorizacion).toBe('ninguna')
   })
   it('puesto que ya no es del prefijo del cargo (CPH -> otro acrónimo): transforma', () => {
     const r = evaluarEtapa1(prop({ tipoCargoId: 99 }), ctx({ cargo: { codigoCargo: 'ENF-00100' }, literalPuestoPropuesto: 'Técnico' , actual: { ...actual, codigoRegistro: '85' } }))
@@ -64,7 +64,7 @@ describe('evaluarEtapa1: a quién se pide autorización', () => {
   it('sin cargo en dim_cargos no hay transformación', () => {
     const r = evaluarEtapa1(prop({ efector: 'HGNPM' }), ctx({ cargo: null, efectorPropuestoCanonico: 'HGNPM' }))
     expect(r.transformacion).toBeNull()
-    expect(r.autorizacion).toBe('sgrasv_director')
+    expect(r.autorizacion).toBe('ninguna')
   })
 })
 
