@@ -34,6 +34,8 @@ export const dimConcursosQuerySchema = z.object({
   page:              z.coerce.number().int().min(1).default(1),
   limit:             z.coerce.number().int().min(1).max(200).default(50),
   tipo:              z.enum(['cph', 'ceetps']).optional(),
+  // /concursos/cph y /concursos/ceetps: solo desde esta etapa (2 = ya pasaron la etapa 1). Sin estado, trae activos y autorizados.
+  etapaDesde:        z.coerce.number().int().min(1).max(5).optional(),
   estado:            z.string().trim().min(1).optional(),
   efector:           z.string().trim().min(1).optional(),
   // efectorIds: lista separada por comas de siglas (OR)

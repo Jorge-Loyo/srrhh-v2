@@ -488,6 +488,8 @@ export async function listDimConcursosService(q: DimConcursosQuery) {
   const where: Prisma.DimConcursoWhereInput = {
     ...(q.tipo           && { tipo:           q.tipo }),
     ...(q.estado         && { estado:         q.estado as DimEstadoConcurso }),
+    ...(q.etapaDesde     && { etapa: { gte: q.etapaDesde } }),
+    ...(q.etapaDesde && !q.estado && { estado: { in: ['activo', 'autorizado'] as DimEstadoConcurso[] } }),
     ...(efectores        ? { efector: { in: efectores } } : q.efector ? { efector: q.efector } : {}),
     ...(q.codigoRegistro && { codigoRegistro: q.codigoRegistro }),
     ...(q.motivoOrigen   && { motivoOrigen:   q.motivoOrigen }),

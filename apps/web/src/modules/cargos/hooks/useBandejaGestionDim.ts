@@ -13,6 +13,8 @@ export interface FiltrosDim {
   tipoCargoId?: number
   /** Especialidad: dim_especialidades.id. */
   especialidadId?: number
+  /** Solo concursos desde esta etapa (/concursos/cph y /concursos/ceetps usan 2). */
+  etapaDesde?: number
 }
 const NOMBRES_CARRERA = [
   'nueva carrera profesional hospitalaria',
@@ -149,6 +151,7 @@ export function useBandejaGestionDim(filters: ConcursoCphFilters & FiltrosDim) {
       // hospitalIds: en esta bandeja son siglas de dim_efectores (CSV), tal cual las espera la API
       if (filters.hospitalIds)    params.efectorIds     = filters.hospitalIds
       if (filters.tipo)           params.tipo           = filters.tipo
+      if (filters.etapaDesde)     params.etapaDesde     = filters.etapaDesde
       if (filters.carrera)        params.codigoRegistro = filters.carrera
       if (filters.tipoCargoId)    params.tipoCargoId    = filters.tipoCargoId
       if (filters.especialidadId) params.especialidadId = filters.especialidadId

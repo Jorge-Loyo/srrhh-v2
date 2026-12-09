@@ -183,6 +183,8 @@ export interface ConcursosListaTabProps {
   // 'dim': datos de dim_* (bandeja /cargos/concurso): etiquetas sobre dim_etiquetas_concurso, siglas de dim_efectores,
   // filtro rápido CPH/CEETPS y filtros avanzados Carrera/Puesto/Especialidad de los catálogos dim.
   fuente?: 'legacy' | 'dim'
+  // /concursos/cph y /concursos/ceetps: la página ya fija el tipo; se ocultan los botones CPH / CEETPS.
+  tipoFijo?: 'cph' | 'ceetps'
 }
 
 // Tab "Concursos": el listado principal (filtros + tabla + etiquetado masivo).
@@ -196,6 +198,7 @@ export function ConcursosListaTab({
   columnaRespaldatoria = 'origen',
   ocultarEtapa1 = false,
   fuente = 'legacy',
+  tipoFijo,
 }: ConcursosListaTabProps = {}) {
   const esCeetps = variante === 'ceetps'
   const esDim = fuente === 'dim'
@@ -589,7 +592,7 @@ export function ConcursosListaTab({
 
         {/* Filtro rápido por estado (4 botones) + filtros avanzados */}
         <div className="flex flex-wrap items-center gap-2">
-          {esDim &&
+          {esDim && !tipoFijo &&
             (['cph', 'ceetps'] as const).map((t) => (
               <button
                 key={t}

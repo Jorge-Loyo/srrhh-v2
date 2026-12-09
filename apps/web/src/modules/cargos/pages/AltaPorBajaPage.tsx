@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { exportGestionDocumento } from '@/shared/lib/exportConcursoDocs'
+import { capitalizar, capitalizarEtiqueta } from '@/shared/lib/utils'
+import { DescargasPdf } from '../components/DescargasPdf'
 import {
   useGestionesConcurso,
   obtenerDocumentos,
@@ -160,7 +162,7 @@ export function AltaPorBajaPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+      <div className="bg-white rounded-lg shadow-sm">
         {isLoading && <p className="p-6 text-sm text-gray-400">Cargando documentos...</p>}
         {isError   && <p className="p-6 text-sm text-danger">No se pudo cargar el listado.</p>}
         {errorDescarga && <p className="px-4 py-2 text-sm text-danger">{errorDescarga}</p>}
@@ -170,96 +172,85 @@ export function AltaPorBajaPage() {
           </p>
         )}
         {!isLoading && !isError && filas.length > 0 && (
-          <table className="w-full text-sm">
-            <thead className="bg-navy text-white text-left">
+          <table className="w-full table-fixed text-sm">
+            <colgroup>
+              <col className="w-[8%]" />
+              <col className="w-[9%]" />
+              <col className="w-[17%]" />
+              <col className="w-[24%]" />
+              <col className="w-[16%]" />
+              <col className="w-[6%]" />
+              <col className="w-[8%]" />
+              <col className="w-[12%]" />
+            </colgroup>
+            <thead className="bg-navy text-white text-left text-[11px] uppercase tracking-wide">
               <tr>
-                <th className="px-4 py-3 font-semibold">Fecha</th>
-                <th className="px-4 py-3 font-semibold">Tipo</th>
-                <th className="px-4 py-3 font-semibold">Documento de origen</th>
-                <th className="px-4 py-3 font-semibold">Código de cargo</th>
-                <th className="px-4 py-3 font-semibold">Puesto</th>
-                <th className="px-4 py-3 font-semibold">Efector</th>
-                <th className="px-4 py-3 font-semibold">Carrera</th>
-                <th className="px-4 py-3 font-semibold">Especialidad</th>
-                <th className="px-4 py-3 font-semibold text-center" title="La baja ya figura en la carga de Bajas SIAL">Baja SIAL</th>
-                <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-4 py-3 font-semibold">Documentos</th>
-                <th className="px-4 py-3 font-semibold">Concurso</th>
+                <th className="px-3 py-3 font-semibold">Fecha</th>
+                <th className="px-3 py-3 font-semibold">Tipo</th>
+                <th className="px-3 py-3 font-semibold">Documento de origen</th>
+                <th className="px-3 py-3 font-semibold">Cargo</th>
+                <th className="px-3 py-3 font-semibold">Efector</th>
+                <th className="px-3 py-3 font-semibold text-center" title="La baja ya figura en la carga de Bajas SIAL">Baja SIAL</th>
+                <th className="px-3 py-3 font-semibold">Estado</th>
+                <th className="px-3 py-3 font-semibold text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filas.map((fila) => {
                 const disp = documentosDisponibles(fila)
+                const enCurso = descargando.startsWith(`${fila.id}:`) ? descargando : null
                 return (
-                  <tr key={fila.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
+                  <tr key={fila.id} className="align-top odd:bg-white even:bg-gray-50 hover:bg-primary/10">
+                    <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
                       {new Date(fila.createdAt).toLocaleDateString('es-AR')}
                     </td>
-                    <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{LABEL_TIPO_GESTION[fila.tipo]}</td>
-                    <td className="px-4 py-3 text-gray-600 text-xs max-w-xs truncate" title={fila.documentoOrigen ?? ''}>
-                      {fila.documentoOrigen ?? '—'}
+                    <td className="px-3 py-3 text-gray-700">{LABEL_TIPO_GESTION[fila.tipo]}</td>
+                    <td className="px-3 py-3 text-gray-600 text-xs break-words">{fila.documentoOrigen ?? '—'}</td>
+                    <td className="px-3 py-3">
+                      <p className="font-mono text-xs font-semibold text-gray-900">{fila.codigoCargo ?? '—'}</p>
+                      <p className="text-gray-800 truncate" title={fila.puesto ?? ''}>{capitalizar(fila.puesto) || '—'}</p>
+                      {fila.especialidad && <p className="text-xs text-gray-500 truncate" title={fila.especialidad}>{capitalizar(fila.especialidad)}</p>}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs font-medium text-gray-800">
-                      {fila.codigoCargo ?? '—'}
+                    <td className="px-3 py-3">
+                      <p className="font-mono text-xs font-semibold text-gray-800">{fila.efector.sigla}</p>
+                      {fila.carrera?.litCodReg && <p className="text-xs text-gray-500 truncate" title={fila.carrera.litCodReg}>{capitalizarEtiqueta(fila.carrera.litCodReg)}</p>}
                     </td>
-                    <td className="px-4 py-3 text-gray-600 max-w-xs truncate" title={fila.puesto ?? ''}>
-                      {fila.puesto ?? '—'}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      <span className="font-mono text-xs">{fila.efector.sigla}</span>
-                      {fila.efector.nombre && (
-                        <span className="ml-1 text-gray-400 text-xs">({fila.efector.nombre})</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 text-xs">{fila.carrera?.litCodReg ?? '—'}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{fila.especialidad ?? '—'}</td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-3 py-3 text-center">
                       {fila.enBajaSial === true && (
                         <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-green-100 text-green-700 font-bold" title="La baja ya figura en Bajas SIAL" aria-label="En Bajas SIAL">✓</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-gray-700 text-xs whitespace-nowrap">{LABEL_ESTADO_GESTION[fila.estado]}</td>
-                    <td className="px-4 py-3">
-                      {fila.tipo === 'ampliacion' ? (
-                        <button
-                          className="btn-outline text-xs whitespace-nowrap"
-                          disabled={!disp.solicitud || descargando === `${fila.id}:solicitud`}
-                          title={disp.solicitud ? undefined : 'La solicitud no tiene expediente'}
-                          onClick={() => descargar(fila, 'solicitud')}
-                        >
-                          Solicitud
-                        </button>
-                      ) : (
-                        // Los dos PDF del inicio del concurso, agrupados: Validación y Autorización.
-                        <div className="inline-flex overflow-hidden rounded-lg border border-gray-300 bg-white text-xs shadow-sm" role="group" aria-label="Descargar PDF">
-                          <span className="flex items-center bg-gray-50 px-2 font-semibold text-gray-500 border-r border-gray-300">PDF</span>
+                    <td className="px-3 py-3 text-gray-700 text-xs">{LABEL_ESTADO_GESTION[fila.estado]}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex flex-col items-end gap-1.5">
+                        {fila.tipo === 'ampliacion' ? (
                           <button
-                            className="px-2.5 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 whitespace-nowrap"
-                            disabled={!disp.gestion || descargando === `${fila.id}:validacion`}
-                            onClick={() => descargar(fila, 'validacion')}
+                            className="btn-outline text-xs whitespace-nowrap"
+                            disabled={!disp.solicitud || descargando === `${fila.id}:solicitud`}
+                            title={disp.solicitud ? undefined : 'La solicitud no tiene expediente'}
+                            onClick={() => descargar(fila, 'solicitud')}
                           >
-                            {descargando === `${fila.id}:validacion` ? 'Generando…' : 'Validación'}
+                            Solicitud
                           </button>
-                          <button
-                            className="px-2.5 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 border-l border-gray-300 whitespace-nowrap"
-                            disabled={!disp.autorizacion || descargando === `${fila.id}:autorizacion`}
-                            title={disp.autorizacion ? undefined : 'No disponible para este tipo de documento'}
-                            onClick={() => descargar(fila, 'autorizacion')}
+                        ) : (
+                          <DescargasPdf
+                            descargando={enCurso}
+                            onElegir={(id) => descargar(fila, id as 'validacion' | 'autorizacion')}
+                            opciones={[
+                              { id: 'validacion', label: 'Validación', disponible: disp.gestion },
+                              { id: 'autorizacion', label: 'Autorización', disponible: disp.autorizacion, motivo: 'No disponible para este tipo de documento' },
+                            ]}
+                          />
+                        )}
+                        {fila.concurso && (
+                          <Link
+                            to={`/concursos/${fila.concurso.tipo}/${fila.concurso.id}/wizard`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-gray-900 shadow-sm hover:bg-primary-dark whitespace-nowrap"
                           >
-                            {descargando === `${fila.id}:autorizacion` ? 'Generando…' : 'Autorización'}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {fila.concurso && (
-                        <Link
-                          to={`/concursos/${fila.concurso.tipo}/${fila.concurso.id}/wizard`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-gray-900 shadow-sm hover:bg-primary-dark whitespace-nowrap"
-                        >
-                          Ir al concurso →
-                        </Link>
-                      )}
+                            Ir al concurso →
+                          </Link>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 )

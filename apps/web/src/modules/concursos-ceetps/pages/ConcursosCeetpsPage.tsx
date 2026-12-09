@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ConcursosListaTab } from '@/modules/concursos-cph/components/ConcursosListaTab'
 import { DimConcursosCeetpsTab } from '../components/DimConcursosCeetpsTab'
-import { useBandejaGestion } from '@/modules/cargos/hooks/useBandejaGestion'
+import { useBandejaGestionDim } from '@/modules/cargos/hooks/useBandejaGestionDim'
 import type { ConcursoCphFilters } from '@srrhh/types'
 
+// /concursos/ceetps: concursos CEETPS de dim_concurso desde la etapa 2 (ya pasaron la etapa 1), activos.
 function useConcursosCeetpsEtapa2(filters: ConcursoCphFilters) {
-  return useBandejaGestion({ ...filters, tipo: 'ceetps' } as ConcursoCphFilters)
+  return useBandejaGestionDim({ ...filters, tipo: 'ceetps', etapaDesde: 2 })
 }
 
 type TabId = 'concursos' | 'dim'
@@ -39,10 +40,12 @@ export function ConcursosCeetpsPage() {
       {tab === 'concursos' && (
         <ConcursosListaTab
           titulo="Concursos CEETPS"
-          descripcion="Concursos CEETPS autorizados por SGRASV (Etapa 2 en adelante)."
+          descripcion="Concursos CEETPS activos desde la etapa 2 (ya completaron la etapa 1)."
           useData={useConcursosCeetpsEtapa2}
           variante="ceetps"
           ocultarEtapa1
+          fuente="dim"
+          tipoFijo="ceetps"
         />
       )}
       {tab === 'dim' && <DimConcursosCeetpsTab />}

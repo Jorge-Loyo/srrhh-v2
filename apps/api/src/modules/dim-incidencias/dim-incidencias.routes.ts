@@ -38,7 +38,11 @@ import {
 // alcanza con el permiso de la pestaña (o el de dim_incidencias, como antes).
 const PERMISO_TAB_COBERTURA = { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }
 const PERMISO_TAB_CONCURSO  = { modulo: 'cargos', accion: 'tab:concurso' }
-export const requirePermisoConcursos = requirePermiso([{ modulo: 'dim_incidencias', accion: 'ver' }, PERMISO_TAB_CONCURSO])
+// La lista de concursos dim la usan Gestión de Concursos (/cargos/concurso) y las páginas /concursos/cph y /concursos/ceetps.
+export const requirePermisoConcursos = requirePermiso([
+  { modulo: 'dim_incidencias', accion: 'ver' }, PERMISO_TAB_CONCURSO,
+  { modulo: 'concursos-cph', accion: 'ver' }, { modulo: 'concursos-ceetps', accion: 'ver' },
+])
 export const requirePermisoGestionAltaPorBaja = requirePermiso([{ modulo: 'dim_incidencias', accion: 'gestionar' }, PERMISO_TAB_COBERTURA])
 
 export function requirePermisoListadoCargos(request: FastifyRequest, reply: FastifyReply) {

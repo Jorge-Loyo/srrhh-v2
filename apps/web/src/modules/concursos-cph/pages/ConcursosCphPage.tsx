@@ -6,24 +6,12 @@ import { ConcursosListaTab } from '../components/ConcursosListaTab'
 import { DimConcursosCphTab } from '../components/DimConcursosCphTab'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
-import { useQuery } from '@tanstack/react-query'
-import { apiClient } from '@/shared/lib/api-client'
-import type { ConcursoCph, ConcursoCphFilters, PaginatedResponse } from '@srrhh/types'
+import type { ConcursoCphFilters } from '@srrhh/types'
+import { useBandejaGestionDim } from '@/modules/cargos/hooks/useBandejaGestionDim'
 
-// Hook para /concursos/cph: CPH que ya superaron Etapa 1 (tipo='cph' activa
-// soloEtapa1Superada en el backend). Misma firma que useConcursosCph.
+// /concursos/cph: concursos CPH de dim_concurso desde la etapa 2 (ya pasaron la etapa 1), activos.
 function useConcursosCphEtapa2(filters: ConcursoCphFilters) {
-  return useQuery({
-    queryKey: ['concursos-cph-etapa2', filters],
-    queryFn: async () => {
-      const res = await apiClient.get<PaginatedResponse<ConcursoCph>>(
-        '/api/v1/concursos/bandeja-gestion',
-        { params: { ...filters, tipo: 'cph' } },
-      )
-      return res.data
-    },
-    placeholderData: (prev) => prev,
-  })
+  return useBandejaGestionDim({ ...filters, tipo: 'cph', etapaDesde: 2 })
 }
 
 type TabId = 'concursos' | 'jurados' | 'ordenes' | 'jornadas' | 'dim'
@@ -75,10 +63,12 @@ export function ConcursosCphPage() {
       {tab === 'concursos' && (
         <ConcursosListaTab
           titulo="Concursos CPH"
-          descripcion="Concursos CPH en Etapa 2 en adelante (autorizados por SGRASV)."
+          descripcion="Concursos CPH activos desde la etapa 2 (ya completaron la etapa 1)."
           useData={useConcursosCphEtapa2}
           columnaRespaldatoria="concurso"
           ocultarEtapa1
+          fuente="dim"
+          tipoFijo="cph"
         />
       )}
       {tab === 'jurados' && <JuradosTab />}
