@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import { capitalizar, capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
-import { useCargosDim, useCatalogosCargosDim, useResumenCargosDim, type FiltrosCargosDim } from '../hooks/useCargosDim'
+import { descargarExcelCargosDim, useCargosDim, useCatalogosCargosDim, useResumenCargosDim, type FiltrosCargosDim } from '../hooks/useCargosDim'
 
 const PAGE_SIZE = 50
 const SELECT = 'h-10 rounded-lg border border-gray-300 bg-white px-2.5 text-sm shadow-sm focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/30 min-w-0'
@@ -47,6 +47,8 @@ export function CargosDimPage() {
   const [estado, setEstado] = useState('')
   const [subEstado, setSubEstado] = useState('')
   const [modalidad, setModalidad] = useState('')
+  const [exportando, setExportando] = useState(false)
+  const [errorExport, setErrorExport] = useState('')
   const search = useDebounce(texto.trim(), 300)
   const personaSearch = useDebounce(persona.trim(), 300)
 
@@ -70,6 +72,18 @@ export function CargosDimPage() {
     modalidad: modalidad || undefined,
   }
   const q = useCargosDim(filtros)
+  async function exportar() {
+    setErrorExport('')
+    setExportando(true)
+    try {
+      const { page: _p, limit: _l, ...resto } = filtros
+      await descargarExcelCargosDim(resto)
+    } catch {
+      setErrorExport('No se pudo generar el Excel.')
+    } finally {
+      setExportando(false)
+    }
+  }
   const resumen = useResumenCargosDim({ efector: efector || undefined, codigoRegistro: codigoRegistro || undefined })
 
   const cuenta = (e: string, s?: string) =>
@@ -152,7 +166,15 @@ export function CargosDimPage() {
             </span>
           )}
           {q.isFetching && <span>Actualizando…</span>}
-          {hayFiltros && <button type="button" onClick={limpiarTodo} className="ml-auto text-secondary hover:underline">Limpiar filtros</button>}
+          {errorExport && <span className="text-red-600">{errorExport}</span>}
+          <div className="ml-auto flex items-center gap-3">
+            {hayFiltros && <button type="button" onClick={limpiarTodo} className="text-secondary hover:underline">Limpiar filtros</button>}
+            <button type="button" onClick={exportar} disabled={exportando || !q.data?.total}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50">
+              <span className="rounded bg-green-100 px-1 text-[9px] font-bold text-green-700">XLS</span>
+              {exportando ? 'Generando…' : 'Exportar a Excel'}
+            </button>
+          </div>
         </div>
       </div>
 

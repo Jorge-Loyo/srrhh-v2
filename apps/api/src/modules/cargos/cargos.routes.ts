@@ -6,7 +6,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import { cargosQuerySchema, createCargoSchema, patchCargoSchema, altasQuerySchema, nuevosCargosQuerySchema, cargosExportQuerySchema } from './cargos.schema.js'
 import { listCargosService, listPuestosCargosService, getCargoByIdService, createCargoService, listAltasService, exportCargosService } from './cargos.service.js'
 import { listNuevosCargosService } from './nuevos-cargos.service.js'
-import { catalogosCargosDimService, resumenCargosDimService } from './cargos-dim.service.js'
+import { catalogosCargosDimService, exportCargosDimService, resumenCargosDimService } from './cargos-dim.service.js'
 import { listDimCargosService } from '../dim-incidencias/dim-incidencias.service.js'
 import { dimCargosQuerySchema } from '../dim-incidencias/dim-incidencias.schema.js'
 
@@ -24,6 +24,14 @@ export async function cargosRoutes(app: FastifyInstance) {
     return reply.send({ data: await resumenCargosDimService({ efector: q.efector || undefined, codigoRegistro: q.codigoRegistro || undefined }) })
   })
   app.get('/dim/catalogos', VER_CARGOS, async (_request, reply) => reply.send({ data: await catalogosCargosDimService() }))
+  // Excel con todo el resultado del filtro actual (sin paginar).
+  app.get('/dim/export', VER_CARGOS, async (request, reply) => {
+    const { page: _p, limit: _l, ...q } = dimCargosQuerySchema.parse(request.query)
+    const buffer = await exportCargosDimService(q)
+    reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    reply.header('Content-Disposition', `attachment; filename="cargos_${new Date().toISOString().slice(0, 10)}.xlsx"`)
+    return reply.send(buffer)
+  })
 
   // GET /puestos — catálogo PuestoCargo (con especialidades anidadas) por escalafón
   app.get('/puestos', async (request, reply) => {

@@ -1,6 +1,85 @@
 // Listado de /cargos sobre el esquema nuevo (dim_cargos). La lista reutiliza listDimCargosService;
-// acá viven el resumen por estado y los catálogos de los filtros.
+// acá viven el resumen por estado, los catálogos de los filtros y la exportación a Excel.
+import { createRequire } from 'node:module'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
+import { construirWhereDimCargos } from '../dim-incidencias/dim-incidencias.service.js'
+import type { DimCargosQuery } from '../dim-incidencias/dim-incidencias.schema.js'
+
+const require = createRequire(import.meta.url)
+const XLSX = require('xlsx') as {
+  utils: { json_to_sheet: (d: unknown[]) => unknown; book_new: () => unknown; book_append_sheet: (b: unknown, s: unknown, n: string) => void }
+  write: (b: unknown, o: Record<string, unknown>) => Buffer
+}
+
+interface OcupanteExport {
+  codigo_cargo: string
+  id_sial_rol: string
+  cuil: string | null
+  situacion_revista: string | null
+  fecha_desde: Date | null
+  fecha_hasta: Date | null
+  apellido_nombre: string | null
+  cod_rep: string | null
+  desc_rep: string | null
+  doc_resp_baja: string | null
+}
+
+const fecha = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '')
+
+/** Excel con todos los cargos del filtro actual (sin paginar), con su ocupante o último ocupante. */
+export async function exportCargosDimService(q: Omit<DimCargosQuery, 'page' | 'limit'>): Promise<Buffer> {
+  const where = await construirWhereDimCargos({ ...q, universo: undefined })
+  const cargos = await prisma.dimCargos.findMany({
+    where,
+    orderBy: { codigoCargo: 'asc' },
+    include: {
+      dimCarrera: { select: { litCodReg: true } },
+      dimTipoCargo: { select: { nombre: true } },
+      dimEspecialidad: { select: { nombre: true } },
+    },
+  })
+  // Ocupante actual (o último) de cada cargo, en una sola consulta (acotada a los cargos del filtro si son pocos).
+  const codigos = cargos.map((c) => c.codigoCargo)
+  const soloEstos = codigos.length > 0 && codigos.length <= 5000 ? Prisma.sql`AND a.codigo_cargo IN (${Prisma.join(codigos)})` : Prisma.empty
+  const ocupantes = codigos.length === 0 ? [] : await prisma.$queryRaw<OcupanteExport[]>(Prisma.sql`
+    SELECT DISTINCT ON (a.codigo_cargo) a.codigo_cargo, a.id_sial_rol, a.cuil, a.situacion_revista, a.fecha_desde, a.fecha_hasta,
+           p.apellido_nombre, pu.cod_rep, pu.desc_rep, pu.doc_resp_baja
+    FROM dim_actividad_hechos a
+    LEFT JOIN dim_personas p ON p.cuil = a.cuil
+    LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
+    WHERE a.codigo_cargo IS NOT NULL ${soloEstos}
+    ORDER BY a.codigo_cargo, a.fecha_hasta DESC NULLS FIRST, a.fecha_desde DESC`)
+  const porCargo = new Map(ocupantes.map((o) => [o.codigo_cargo, o]))
+  const filas = cargos.map((c) => {
+    const o = porCargo.get(c.codigoCargo)
+    const vigente = !!o && o.fecha_hasta === null
+    return {
+      'Código de cargo': c.codigoCargo,
+      'Repartición': o?.desc_rep ?? '',
+      'Código de repartición': o?.cod_rep ?? '',
+      'Puesto': c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy ?? '',
+      'Especialidad': c.dimEspecialidad?.nombre ?? c.especialidadLegacy ?? '',
+      'Código de registro': c.codigoRegistro ?? '',
+      'Carrera': c.dimCarrera?.litCodReg ?? '',
+      'Efector': c.efector ?? '',
+      'Modalidad': c.modalidad ?? '',
+      'Estado': c.estado ?? '',
+      'Sub-estado': c.subEstado ?? '',
+      'Ocupante': o?.apellido_nombre ?? '',
+      'CUIL': o?.cuil ?? '',
+      'Id SIAL rol': o?.id_sial_rol ?? '',
+      'Ocupación': o ? (vigente ? 'Actual' : 'Último ocupante') : '',
+      'Situación de revista': vigente ? (o?.situacion_revista ?? '') : '',
+      'Desde': fecha(o?.fecha_desde ?? null),
+      'Hasta': fecha(o?.fecha_hasta ?? null),
+      'Expediente de baja': vigente ? '' : (o?.doc_resp_baja ?? ''),
+    }
+  })
+  const libro = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Cargos')
+  return XLSX.write(libro, { type: 'buffer', bookType: 'xlsx', compression: true })
+}
 
 export interface ResumenCargosDim {
   total: number

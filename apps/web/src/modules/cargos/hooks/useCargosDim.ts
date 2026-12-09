@@ -75,6 +75,19 @@ export function useResumenCargosDim(f: { efector?: string; codigoRegistro?: stri
   })
 }
 
+/** Descarga el Excel de /cargos con todos los cargos del filtro actual (sin paginar). */
+export async function descargarExcelCargosDim(f: Omit<FiltrosCargosDim, 'page' | 'limit'>): Promise<void> {
+  const res = await apiClient.get<Blob>('/api/v1/cargos/dim/export', { params: limpiar(f), responseType: 'blob' })
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cargos_${new Date().toISOString().slice(0, 10)}.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 export function useCatalogosCargosDim() {
   return useQuery({
     queryKey: ['cargos-dim-catalogos'],

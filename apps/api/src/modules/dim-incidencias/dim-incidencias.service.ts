@@ -1106,7 +1106,8 @@ async function codigosPorSituacion(situacion: string, f: { efector?: string; cod
 // Buscador de cargos del wizard Alta por Baja: mismos filtros que el buscador legacy (GET /api/v1/cargos),
 // sobre tablas dim_*.
 
-export async function listDimCargosService(q: DimCargosQuery) {
+/** Filtro de dim_cargos del listado (lo comparten el listado y la exportación de /cargos). */
+export async function construirWhereDimCargos(q: Omit<DimCargosQuery, 'page' | 'limit'>): Promise<Prisma.DimCargosWhereInput> {
   const and: Prisma.DimCargosWhereInput[] = []
   const f = { efector: q.efector, codigoRegistro: q.codigoRegistro }
   if (q.efector)        and.push({ efector: q.efector })
@@ -1131,8 +1132,11 @@ export async function listDimCargosService(q: DimCargosQuery) {
   if (q.search)           and.push({ codigoCargo: { in: await codigosPorTexto(q.search, f) } })
   if (q.personaSearch)    and.push({ codigoCargo: { in: await codigosPorPersona(q.personaSearch, f) } })
   if (q.situacionRevista) and.push({ codigoCargo: { in: await codigosPorSituacion(q.situacionRevista, f) } })
+  return and.length ? { AND: and } : {}
+}
 
-  const where: Prisma.DimCargosWhereInput = and.length ? { AND: and } : {}
+export async function listDimCargosService(q: DimCargosQuery) {
+  const where = await construirWhereDimCargos(q)
   const [cargos, total] = await Promise.all([
     prisma.dimCargos.findMany({
       where,
