@@ -153,5 +153,7 @@ export function documentosDisponibles(
   if (fila.tipo === 'ampliacion') {
     return { solicitud: !!fila.expediente, gestion: false, autorizacion: false }
   }
-  return { solicitud: false, gestion: true, autorizacion: fila.tieneAutorizacion }
+  // Alta por baja, retención y cobertura no necesitan autorización previa: el documento de
+  // Autorización se descarga siempre (la fecha de autorización sale vacía si todavía no hay).
+  return { solicitud: false, gestion: true, autorizacion: true }
 }

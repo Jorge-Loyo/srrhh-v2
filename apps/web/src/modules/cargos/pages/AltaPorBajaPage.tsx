@@ -242,7 +242,7 @@ export function AltaPorBajaPage() {
                             <button
                               className="btn-outline text-xs whitespace-nowrap"
                               disabled={!disp.autorizacion || descargando === `${fila.id}:autorizacion`}
-                              title={disp.autorizacion ? undefined : 'Todavía no tiene autorización'}
+                              title={disp.autorizacion ? undefined : 'No disponible para este tipo de documento'}
                               onClick={() => descargar(fila, 'autorizacion')}
                             >
                               Autorización

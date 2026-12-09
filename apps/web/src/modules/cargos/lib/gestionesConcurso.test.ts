@@ -68,11 +68,11 @@ describe('dimDocAConcursoCeetps', () => {
 })
 
 describe('documentosDisponibles', () => {
-  it('autorización deshabilitada sin tieneAutorizacion', () => {
+  it('alta por baja: autorización disponible aunque no esté autorizada (no la necesita)', () => {
     expect(documentosDisponibles({ tipo: 'alta_por_baja', expediente: null, tieneAutorizacion: false })).toEqual({
       solicitud: false,
       gestion: true,
-      autorizacion: false,
+      autorizacion: true,
     })
   })
 
