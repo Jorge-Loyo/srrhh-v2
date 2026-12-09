@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { generarPdfGrupoSolicitudesAltaService } from '../solicitudes-alta/solicitudes-alta.pdf.js'
@@ -59,7 +59,7 @@ export async function listGestionesConcursoService(query: GestionesConcursoQuery
         carrera:       { select: { litCodReg: true } },
         concurso:      {
           select: {
-            id: true, estado: true,
+            id: true, estado: true, tipo: true,
             cph:    { select: { fechaAutorizacion: true } },
             ceetps: { select: { fechaAutorizacion: true } },
           },
@@ -68,6 +68,18 @@ export async function listGestionesConcursoService(query: GestionesConcursoQuery
       },
     }),
   ])
+  // ¿La baja ya figura en Bajas SIAL? Se mira el puesto de la última actividad del cargo
+  // (dim_puestos.bajas_exist lo marca la carga de Bajas Salud). Solo aplica a altas por baja y retenciones.
+  const codigos = [...new Set(items.filter((g) => g.tipo === 'alta_por_baja' || g.tipo === 'retencion_de_cargo').map((g) => g.codigoCargo).filter((c): c is string => !!c))]
+  const enBajaSial = new Map<string, boolean>()
+  if (codigos.length) {
+    const r = await prisma.$queryRaw<{ codigo_cargo: string; bajas_exist: Date | null }[]>(Prisma.sql`
+      SELECT DISTINCT ON (a.codigo_cargo) a.codigo_cargo, p.bajas_exist
+      FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+      WHERE a.codigo_cargo IN (${Prisma.join(codigos)})
+      ORDER BY a.codigo_cargo, a.fecha_desde DESC, a.id DESC`)
+    for (const x of r) enBajaSial.set(x.codigo_cargo, x.bajas_exist !== null)
+  }
   const rows = items.map((g) => {
     const fechaAut = g.concurso?.cph?.fechaAutorizacion ?? g.concurso?.ceetps?.fechaAutorizacion ?? null
     return {
@@ -80,7 +92,9 @@ export async function listGestionesConcursoService(query: GestionesConcursoQuery
       especialidad:     g.especialidad,
       efector:          g.efectorRel,
       carrera:          g.carrera ? { codigoRegistro: g.codigoRegistro, litCodReg: g.carrera.litCodReg } : null,
-      concurso:         g.concurso ? { id: g.concurso.id, estado: g.concurso.estado } : null,
+      concurso:         g.concurso ? { id: g.concurso.id, estado: g.concurso.estado, tipo: g.concurso.tipo } : null,
+      // null = no aplica (cobertura, ampliación) o el cargo no tiene actividad.
+      enBajaSial:       g.codigoCargo && enBajaSial.has(g.codigoCargo) ? enBajaSial.get(g.codigoCargo)! : null,
       estado:           estadoDerivado(g.concurso, g.solicitudAlta),
       tieneAutorizacion: g.concurso
         ? fechaAut !== null

@@ -553,8 +553,9 @@ export function NuevaBajaPage() {
     if (!cargoSel) return
     setGuardando(true); setError('')
     try {
-      await mutCrear.mutateAsync()
-      navigate('/cargos/alta-por-baja')
+      // Al terminar la baja se sigue en el concurso que se creó, para completar su información.
+      const concurso = await mutCrear.mutateAsync()
+      navigate(concurso?.id && concurso.tipo ? `/concursos/${concurso.tipo}/${concurso.id}/wizard` : '/cargos/alta-por-baja')
     } catch (e: any) {
       const status = e?.response?.status
       const data = e?.response?.data

@@ -511,7 +511,7 @@ export async function guardarBorradorDim(body: Omit<AltaPorBajaBody, 'fechaBaja'
   return res.data.data
 }
 
-export async function crearAltaPorBajaDim(body: AltaPorBajaBody): Promise<{ id: string }> {
-  const res = await apiClient.post<{ data: { id: string } }>('/api/v1/dim-incidencias/alta-por-baja', body)
+export async function crearAltaPorBajaDim(body: AltaPorBajaBody): Promise<{ id: string; tipo: 'cph' | 'ceetps' }> {
+  const res = await apiClient.post<{ data: { id: string; tipo: 'cph' | 'ceetps' } }>('/api/v1/dim-incidencias/alta-por-baja', body)
   return res.data.data
 }

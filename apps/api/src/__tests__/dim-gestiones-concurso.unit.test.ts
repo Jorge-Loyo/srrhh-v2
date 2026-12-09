@@ -6,6 +6,7 @@ const dim = {
   dimConcurso: { findUnique: vi.fn() },
   dimActividadHechos: { findFirst: vi.fn() },
   dimPersonas: { findUnique: vi.fn() },
+  $queryRaw: vi.fn(),
 }
 const LEGACY = ['baja', 'cargo', 'concurso', 'concursoCph', 'ocupacion', 'persona', 'hospital', 'codigoRegistro']
 const prismaMock: Record<string, unknown> = new Proxy(dim as Record<string, unknown>, {
@@ -44,6 +45,7 @@ function gestion(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  dim.$queryRaw.mockResolvedValue([])
   dim.dimGestionConcurso.count.mockResolvedValue(0)
   dim.dimGestionConcurso.findMany.mockResolvedValue([])
 })
@@ -93,6 +95,14 @@ describe('listGestionesConcursoService', () => {
       estado: 'autorizado', tieneAutorizacion: true, concurso: { id: 'c1', estado: 'autorizado' },
       efector: { sigla: 'HGAIP', nombre: 'Hospital' }, carrera: { litCodReg: 'CPH' },
     })
+  })
+  it('tilde de Baja SIAL: sale del puesto de la última actividad del cargo', async () => {
+    dim.dimGestionConcurso.count.mockResolvedValue(2)
+    dim.dimGestionConcurso.findMany.mockResolvedValue([gestion(), gestion({ id: 'g2', tipo: 'cobertura_dotacion', codigoCargo: 'CPH-00011' })])
+    dim.$queryRaw.mockResolvedValue([{ codigo_cargo: 'CPH-00010', bajas_exist: new Date('2026-12-06') }])
+    const { rows } = await listGestionesConcursoService({ page: 1, limit: 50 })
+    expect(rows[0]!.enBajaSial).toBe(true)
+    expect(rows[1]!.enBajaSial).toBeNull()
   })
 })
 

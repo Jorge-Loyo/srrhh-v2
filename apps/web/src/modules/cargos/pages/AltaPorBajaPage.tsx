@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { exportGestionDocumento } from '@/shared/lib/exportConcursoDocs'
 import {
@@ -181,9 +181,10 @@ export function AltaPorBajaPage() {
                 <th className="px-4 py-3 font-semibold">Efector</th>
                 <th className="px-4 py-3 font-semibold">Carrera</th>
                 <th className="px-4 py-3 font-semibold">Especialidad</th>
-                <th className="px-4 py-3 font-semibold">Concurso</th>
+                <th className="px-4 py-3 font-semibold text-center" title="La baja ya figura en la carga de Bajas SIAL">Baja SIAL</th>
                 <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-4 py-3 font-semibold">Descargar</th>
+                <th className="px-4 py-3 font-semibold">Documentos</th>
+                <th className="px-4 py-3 font-semibold">Concurso</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -212,44 +213,53 @@ export function AltaPorBajaPage() {
                     </td>
                     <td className="px-4 py-3 text-gray-600 text-xs">{fila.carrera?.litCodReg ?? '—'}</td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{fila.especialidad ?? '—'}</td>
-                    <td className="px-4 py-3">
-                      {fila.concurso
-                        ? <span className="badge-info text-xs">{fila.concurso.id.slice(0, 8)}</span>
-                        : <span className="text-gray-300 text-xs">—</span>
-                      }
+                    <td className="px-4 py-3 text-center">
+                      {fila.enBajaSial === true && (
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-green-100 text-green-700 font-bold" title="La baja ya figura en Bajas SIAL" aria-label="En Bajas SIAL">✓</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-gray-700 text-xs whitespace-nowrap">{LABEL_ESTADO_GESTION[fila.estado]}</td>
                     <td className="px-4 py-3">
-                      <div className="flex gap-2">
-                        {fila.tipo === 'ampliacion' ? (
+                      {fila.tipo === 'ampliacion' ? (
+                        <button
+                          className="btn-outline text-xs whitespace-nowrap"
+                          disabled={!disp.solicitud || descargando === `${fila.id}:solicitud`}
+                          title={disp.solicitud ? undefined : 'La solicitud no tiene expediente'}
+                          onClick={() => descargar(fila, 'solicitud')}
+                        >
+                          Solicitud
+                        </button>
+                      ) : (
+                        // Los dos PDF del inicio del concurso, agrupados: Validación y Autorización.
+                        <div className="inline-flex overflow-hidden rounded-lg border border-gray-300 bg-white text-xs shadow-sm" role="group" aria-label="Descargar PDF">
+                          <span className="flex items-center bg-gray-50 px-2 font-semibold text-gray-500 border-r border-gray-300">PDF</span>
                           <button
-                            className="btn-outline text-xs whitespace-nowrap"
-                            disabled={!disp.solicitud || descargando === `${fila.id}:solicitud`}
-                            title={disp.solicitud ? undefined : 'La solicitud no tiene expediente'}
-                            onClick={() => descargar(fila, 'solicitud')}
+                            className="px-2.5 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 whitespace-nowrap"
+                            disabled={!disp.gestion || descargando === `${fila.id}:validacion`}
+                            onClick={() => descargar(fila, 'validacion')}
                           >
-                            Solicitud
+                            {descargando === `${fila.id}:validacion` ? 'Generando…' : 'Validación'}
                           </button>
-                        ) : (
-                          <>
-                            <button
-                              className="btn-outline text-xs whitespace-nowrap"
-                              disabled={!disp.gestion || descargando === `${fila.id}:validacion`}
-                              onClick={() => descargar(fila, 'validacion')}
-                            >
-                              Gestión
-                            </button>
-                            <button
-                              className="btn-outline text-xs whitespace-nowrap"
-                              disabled={!disp.autorizacion || descargando === `${fila.id}:autorizacion`}
-                              title={disp.autorizacion ? undefined : 'No disponible para este tipo de documento'}
-                              onClick={() => descargar(fila, 'autorizacion')}
-                            >
-                              Autorización
-                            </button>
-                          </>
-                        )}
-                      </div>
+                          <button
+                            className="px-2.5 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 border-l border-gray-300 whitespace-nowrap"
+                            disabled={!disp.autorizacion || descargando === `${fila.id}:autorizacion`}
+                            title={disp.autorizacion ? undefined : 'No disponible para este tipo de documento'}
+                            onClick={() => descargar(fila, 'autorizacion')}
+                          >
+                            {descargando === `${fila.id}:autorizacion` ? 'Generando…' : 'Autorización'}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {fila.concurso && (
+                        <Link
+                          to={`/concursos/${fila.concurso.tipo}/${fila.concurso.id}/wizard`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-gray-900 shadow-sm hover:bg-primary-dark whitespace-nowrap"
+                        >
+                          Ir al concurso →
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 )

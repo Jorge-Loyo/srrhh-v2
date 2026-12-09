@@ -17,9 +17,9 @@ import { armarDocumentosDeConcurso } from '../dim-gestiones-concurso/dim-gestion
  */
 export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim) {
   const modulo = tipo === 'cph' ? 'concursos-cph' : 'concursos-ceetps'
-  // Ver el concurso: el permiso del módulo o la pestaña Concurso de Gestión de Cargos
-  // (/cargos/concurso, rol de supervisión de concursos). Editar sigue pidiendo el del módulo.
-  const VER = { preHandler: requirePermiso([{ modulo, accion: 'ver' }, { modulo: 'cargos', accion: 'tab:concurso' }]) }
+  // Ver el concurso: el permiso del módulo, la pestaña Concurso de Gestión de Cargos (supervisión) o la
+  // de Cobertura de vacantes (quien carga el alta por baja sigue en el concurso que creó).
+  const VER = { preHandler: requirePermiso([{ modulo, accion: 'ver' }, { modulo: 'cargos', accion: 'tab:concurso' }, { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]) }
   // Editar la etapa 1 es de Gestión de Cargos; CPH / CEETPS manejan las etapas posteriores.
   const EDITAR = { preHandler: requirePermiso({ modulo: 'cargos', accion: 'concurso:etapa1' }) }
 

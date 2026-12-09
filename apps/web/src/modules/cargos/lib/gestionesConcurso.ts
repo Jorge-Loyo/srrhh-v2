@@ -42,7 +42,9 @@ export interface GestionConcursoFila {
   especialidad: string | null
   efector: { sigla: string; nombre: string | null }
   carrera: { codigoRegistro: string; litCodReg: string | null } | null
-  concurso: { id: string; estado: string } | null
+  concurso: { id: string; estado: string; tipo: 'cph' | 'ceetps' } | null
+  /** ¿La baja ya figura en Bajas SIAL? null = no aplica (cobertura, ampliación) o sin dato. */
+  enBajaSial: boolean | null
   estado: EstadoGestion
   tieneAutorizacion: boolean
   expediente: string | null
