@@ -7,6 +7,7 @@ import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
+import { normalizarCodRegistro } from './codRegistro.js'
 import { abrirActividadesFaltantes, crearIncidenciasFaltantes, planificarActividadesFaltantes, type PuestoEnPadron, type PuestoSinJustificar } from './actividades-faltantes.js'
 import { codigosMapeoPorRol, normalizarRevistaParaCarga } from './mapeo-msgc.js'
 import { detectarTransferenciasEnPadron } from '../../transferencias/transferencias.service.js'
@@ -117,7 +118,7 @@ function parsearFila(row: Record<string, unknown>): FilaCargo {
     sitRev:           normalizarRevistaParaCarga(row['SIT_REV']),
     jcat:             str(row['JCAT']),
     docRespald:       str(row['DOC_RESPALD']),
-    codReg:           str(row['COD_REG']),
+    codReg:           normalizarCodRegistro(row['COD_REG']),
     litCodReg:        str(row['LIT_COD_REG']),
     puesto:           str(row['PUESTO']),
     litPuesto:        norm(row['LIT_PUESTO']),

@@ -6,6 +6,7 @@ import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
 import { basesConJefaturaOcupada, esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
+import { normalizarCodRegistro } from './codRegistro.js'
 import { normalizarRevistaParaCarga } from './mapeo-msgc.js'
 
 const require = createRequire(import.meta.url)
@@ -75,7 +76,7 @@ function parsearFila(row: Record<string, unknown>): FilaBaja {
     codRep:         str(row['COD_REP']),
     descRep:        str(row['DESC_REP']),
     sigla:          str(row['SIGLA']),
-    codReg:         str(row['COD_REG']),
+    codReg:         normalizarCodRegistro(row['COD_REG']),
     litCodReg:      str(row['LIT_COD_REG']),
     puesto:         str(row['PUESTO']),
     litPuesto:      norm(row['LIT_PUESTO']),
