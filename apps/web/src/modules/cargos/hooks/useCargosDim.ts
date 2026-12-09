@@ -39,6 +39,8 @@ export interface FilaCargoDim {
   subEstado: string | null
   ocupante: OcupanteCargoDim | null
   docRespBaja: string | null
+  /** Repartición del puesto del ocupante (o del último). */
+  reparticion: { codigo: string | null; nombre: string } | null
 }
 
 export interface PaginaCargosDim {

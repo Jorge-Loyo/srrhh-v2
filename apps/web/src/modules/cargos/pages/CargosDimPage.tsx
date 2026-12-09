@@ -177,7 +177,14 @@ export function CargosDimPage() {
                   const o = r.ocupante
                   return (
                     <tr key={r.codigoCargo} className="border-b border-gray-200 last:border-b-0 odd:bg-white even:bg-gray-50 hover:bg-primary/10 transition-colors">
-                      <td className="px-4 py-3 align-top font-mono text-xs font-semibold text-gray-900 whitespace-nowrap">{r.codigoCargo}</td>
+                      <td className="px-4 py-3 align-top">
+                        <p className="font-mono text-xs font-semibold text-gray-900 whitespace-nowrap">{r.codigoCargo}</p>
+                        {r.reparticion && (
+                          <p className="mt-0.5 text-xs text-gray-700" title={r.reparticion.codigo ? `Repartición ${r.reparticion.codigo}` : undefined}>
+                            {capitalizar(r.reparticion.nombre)}
+                          </p>
+                        )}
+                      </td>
                       <td className="px-4 py-3 align-top">
                         <p className="font-semibold text-gray-900">{capitalizar(r.puesto) || '—'}</p>
                         {r.especialidad && <p className="text-xs text-gray-500">{capitalizar(r.especialidad)}</p>}

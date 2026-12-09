@@ -1179,10 +1179,12 @@ export async function listDimCargosService(q: DimCargosQuery) {
   const puestosBaja = idSialRoles.length
     ? await prisma.dimPuestos.findMany({
         where:  { idSialRol: { in: idSialRoles } },
-        select: { idSialRol: true, docRespBaja: true },
+        select: { idSialRol: true, docRespBaja: true, codRep: true, descRep: true },
       })
     : []
   const docRespBajaPorRol = new Map(puestosBaja.map((p) => [p.idSialRol, p.docRespBaja]))
+  // Repartición del cargo: la del puesto del ocupante (o del último ocupante) en el padrón.
+  const reparticionPorRol = new Map(puestosBaja.map((p) => [p.idSialRol, p.descRep ? { codigo: p.codRep, nombre: p.descRep } : null]))
 
   const rows = cargos.map((c) => {
     const ocupante = ocupantePorCargo.get(c.codigoCargo) ?? null
@@ -1198,6 +1200,7 @@ export async function listDimCargosService(q: DimCargosQuery) {
       subEstado:      c.subEstado,
       ocupante,
       docRespBaja:    ocupante ? (docRespBajaPorRol.get(ocupante.idSialRol) ?? null) : null,
+      reparticion:    ocupante ? (reparticionPorRol.get(ocupante.idSialRol) ?? null) : null,
     }
   })
   if (!q.universo) return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
