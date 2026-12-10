@@ -15,7 +15,6 @@ import {
   transformarCargoDeConcursoTx,
   dividirCargoDeConcursoTx,
 } from '../../shared/transformacionCargo.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
 import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
 import { resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
 import {
@@ -567,15 +566,7 @@ export async function crearPasoPendienteTx(
       payload: { ...base, paso } as unknown as Prisma.InputJsonValue,
     },
   })
-  await crearNotificacion({
-    tipo: 'autorizacion_pendiente',
-    rolSlug: slug,
-    titulo: 'Nueva autorización pendiente',
-    mensaje: `Hay una autorización de la etapa 1 de un concurso ${tipo.toUpperCase()} esperando tu resolución.`,
-    origenTipo: 'autorizacion',
-    origenId: a.id,
-    origenKey: `autorizacion_pendiente:${a.id}`,
-  })
+  // Sin notificación: la alerta de autorización pendiente ya avisa al rol que resuelve (decisión de Jorge, 10/12/2026).
   return a
 }
 

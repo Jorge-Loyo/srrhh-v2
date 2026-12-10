@@ -116,16 +116,7 @@ export async function crearAutorizacion(
     },
   })
 
-  // Notificación al rol que debe resolver
-  await crearNotificacion({
-    tipo:       'autorizacion_pendiente',
-    rolSlug:    data.resolverPorRolSlug,
-    titulo:     'Nueva autorización pendiente',
-    mensaje:    `Hay una autorización de tipo "${data.tipo}" esperando tu resolución.`,
-    origenTipo: 'autorizacion',
-    origenId:   autorizacion.id,
-    origenKey:  `autorizacion_pendiente:${autorizacion.id}`,
-  })
+  // Sin notificación: la alerta de autorización pendiente ya avisa al rol que resuelve (decisión de Jorge, 10/12/2026).
 
   return autorizacion
 }
@@ -494,15 +485,7 @@ async function _aprobarCph(
         },
       })
 
-      await crearNotificacion({
-        tipo:      'autorizacion_pendiente',
-        rolSlug:   slugSgrasv,
-        titulo:    'Nueva autorización pendiente',
-        mensaje:   'Hay una autorización de concurso CPH esperando tu resolución (segunda etapa).',
-        origenTipo: 'autorizacion',
-        origenId:   autSgrasv.id,
-        origenKey:  `autorizacion_pendiente:${autSgrasv.id}`,
-      })
+      // Sin notificación: la alerta de autorización pendiente ya avisa al rol que resuelve (decisión de Jorge, 10/12/2026).
 
       // Notificar al solicitante que el director aprobó
       if (aut.solicitadoPorId) {
@@ -782,15 +765,7 @@ async function _encadenarSgrasvTx(
       solicitadoPorId:    aut.solicitadoPorId,
     },
   })
-  await crearNotificacion({
-    tipo:       'autorizacion_pendiente',
-    rolSlug:    slugSgrasv,
-    titulo:     'Nueva autorización pendiente',
-    mensaje:    'Hay una autorización de tipo "alta_cargo" esperando tu resolución.',
-    origenTipo: 'autorizacion',
-    origenId:   autSgrasv.id,
-    origenKey:  `autorizacion_pendiente:${autSgrasv.id}`,
-  })
+  // Sin notificación: la alerta de autorización pendiente ya avisa al rol que resuelve (decisión de Jorge, 10/12/2026).
   return tx.dimAutorizacion.findUnique({ where: { id: aut.id } })
 }
 async function _aprobarOperacionCargoTx(

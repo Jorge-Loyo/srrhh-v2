@@ -19,8 +19,9 @@ export async function dimKanbanRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
 
   // GET /kanban-sgrasv — vista completa para sgrasv (todos los supervisores)
-  app.get('/kanban-sgrasv', { preHandler: requirePermiso(PERM_VER) }, async (_req, reply) => {
-    return reply.send({ data: await getKanbanDimSgrasvService() })
+  app.get('/kanban-sgrasv', { preHandler: requirePermiso(PERM_VER) }, async (request, reply) => {
+    const user = request.user as { rolSlug: string }
+    return reply.send({ data: await getKanbanDimSgrasvService(user.rolSlug) })
   })
 
   // GET /kanban-propio — vista del supervisor: solo sus concursos

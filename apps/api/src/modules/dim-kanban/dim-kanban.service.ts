@@ -1,6 +1,8 @@
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
+import type { Prisma } from '@prisma/client'
 import { slugsDescendientes, crearTareaPendiente } from '../tareas/tareas.service.js'
+import { resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
 import type { AsignarDimConcursoBody, GestionEfectorBody, CrearTareaDimBody } from './dim-kanban.schema.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -15,7 +17,9 @@ function colorBadge(dias: number): 'verde' | 'naranja' | 'rojo' {
   return 'rojo'
 }
 
-const COLUMNAS_ORDEN = ['no_iniciado', 'activo', 'finalizado', 'suspendido'] as const
+// Solo concursos en curso: los finalizados y suspendidos no se gestionan en el kanban.
+const COLUMNAS_ORDEN = ['no_iniciado', 'autorizado', 'activo'] as const
+const columnasVacias = (): Record<Columna, ReturnType<typeof toTarjeta>[]> => ({ no_iniciado: [], autorizado: [], activo: [] })
 type Columna = (typeof COLUMNAS_ORDEN)[number]
 
 function toTarjeta(c: {
@@ -69,10 +73,24 @@ const CONCURSO_INCLUDE = {
 
 // ─── GET /kanban — vista sgrasv: columnas por estado, tarjetas agrupadas por usuario asignado ──
 
-export async function getKanbanDimSgrasvService() {
-  // 1. Supervisores con efectores dim asignados
+/**
+ * Roles cuyos usuarios aparecen en el kanban: los hijos directos del rol que mira (SGRASV ve a Supervisión de
+ * Concursos). El admin, o un rol sin hijos, ve a los hijos del rol que resuelve como SGRASV.
+ */
+async function rolesSupervisados(rolSlug: string): Promise<string[]> {
+  const hijosDe = async (padre: string) =>
+    (await prisma.roleJerarquia.findMany({ where: { rolPadreSlug: padre }, select: { rolHijoSlug: true } })).map((r) => r.rolHijoSlug)
+  const propios = rolSlug === 'admin' ? [] : await hijosDe(rolSlug)
+  if (propios.length) return propios
+  const sgrasv = await resolverSlugPorPermiso(prisma as unknown as Prisma.TransactionClient, 'autorizaciones', 'resolver_sgrasv')
+  return hijosDe(sgrasv)
+}
+
+export async function getKanbanDimSgrasvService(rolSlug: string) {
+  // 1. Usuarios de los roles hijos (Supervisión de Concursos) con sus efectores
+  const roles = await rolesSupervisados(rolSlug)
   const supervisores = await prisma.usuario.findMany({
-    where: { activo: true },
+    where: { activo: true, role: { slug: { in: roles } } },
     select: {
       id: true, nombre: true, apellido: true, username: true,
       role: { select: { slug: true, nombre: true } },
@@ -98,19 +116,17 @@ export async function getKanbanDimSgrasvService() {
 
   // 4. Todos los concursos dim activos (no finalizados/suspendidos)
   const concursos = await prisma.dimConcurso.findMany({
-    where: { estado: { notIn: ['finalizado', 'suspendido'] } },
+    where: { estado: { in: [...COLUMNAS_ORDEN] } },
     include: CONCURSO_INCLUDE,
     orderBy: { createdAt: 'desc' },
   })
 
   // 5. Armar columnas por estado, agrupadas por usuario
   type Tarjeta = ReturnType<typeof toTarjeta>
-  const sinAsignar: Record<Columna, Tarjeta[]> = {
-    no_iniciado: [], activo: [], finalizado: [], suspendido: [],
-  }
+  const sinAsignar: Record<Columna, Tarjeta[]> = columnasVacias()
   const porUsuario = new Map<string, Record<Columna, Tarjeta[]>>()
   for (const sup of supervisores) {
-    porUsuario.set(sup.id, { no_iniciado: [], activo: [], finalizado: [], suspendido: [] })
+    porUsuario.set(sup.id, columnasVacias())
   }
 
   for (const c of concursos) {
@@ -158,6 +174,7 @@ export async function getKanbanDimPropioService(usuarioId: string) {
 
   const concursos = await prisma.dimConcurso.findMany({
     where: {
+      estado: { in: [...COLUMNAS_ORDEN] },
       OR: [
         ...(efectores.length   ? [{ efector: { in: efectores } }]       : []),
         ...(asignadosIds.length ? [{ id: { in: asignadosIds } }]         : []),
@@ -167,9 +184,7 @@ export async function getKanbanDimPropioService(usuarioId: string) {
     orderBy: { createdAt: 'desc' },
   })
 
-  const cols: Record<Columna, ReturnType<typeof toTarjeta>[]> = {
-    no_iniciado: [], activo: [], finalizado: [], suspendido: [],
-  }
+  const cols = columnasVacias()
   for (const c of concursos) {
     const col = (COLUMNAS_ORDEN.includes(c.estado as Columna) ? c.estado : 'no_iniciado') as Columna
     cols[col].push(toTarjeta(c))
@@ -229,10 +244,22 @@ export async function asignarEfectorService(
     throw AppError.forbidden('Solo podés asignar efectores a usuarios bajo tu jerarquía')
   }
 
-  return prisma.dimUsuarioEfector.upsert({
-    where: { usuarioId_efector: { usuarioId: body.usuarioId, efector: body.efector } },
-    create: { usuarioId: body.usuarioId, efector: body.efector },
-    update: {},
+  const efector = await prisma.dimEfectores.findUnique({ where: { sigla: body.efector }, select: { sigla: true, activo: true } })
+  if (!efector) throw AppError.notFound(`Efector ${body.efector} no encontrado`)
+  if (!efector.activo) throw AppError.conflict(`El efector ${body.efector} no está activo`)
+  // Un efector tiene un solo responsable dentro del mismo rol: si ya lo tenía otro usuario del rol, pasa a este.
+  return prisma.$transaction(async (tx) => {
+    const otros = await tx.dimUsuarioEfector.findMany({
+      where: { efector: body.efector, usuarioId: { not: body.usuarioId }, usuario: { role: { slug: destino.role.slug } } },
+      select: { usuarioId: true },
+    })
+    if (otros.length) await tx.dimUsuarioEfector.deleteMany({ where: { efector: body.efector, usuarioId: { in: otros.map((o) => o.usuarioId) } } })
+    const r = await tx.dimUsuarioEfector.upsert({
+      where: { usuarioId_efector: { usuarioId: body.usuarioId, efector: body.efector } },
+      create: { usuarioId: body.usuarioId, efector: body.efector },
+      update: {},
+    })
+    return { ...r, quitadoDe: otros.map((o) => o.usuarioId) }
   })
 }
 

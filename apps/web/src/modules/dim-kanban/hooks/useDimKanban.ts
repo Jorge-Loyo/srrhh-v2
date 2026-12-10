@@ -3,20 +3,19 @@ import { apiClient } from '@/shared/lib/api-client'
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
-export type ColEstado = 'no_iniciado' | 'activo' | 'finalizado' | 'suspendido'
+// Solo concursos en curso (los finalizados y suspendidos no se gestionan en el kanban).
+export type ColEstado = 'no_iniciado' | 'autorizado' | 'activo'
 
 export const LABEL_COL: Record<ColEstado, string> = {
   no_iniciado: 'No iniciado',
+  autorizado:  'Autorizado',
   activo:      'Activo',
-  finalizado:  'Finalizado',
-  suspendido:  'Suspendido',
 }
 
 export const COLOR_COL: Record<ColEstado, string> = {
   no_iniciado: 'bg-gray-50 border-gray-200',
+  autorizado:  'bg-amber-50 border-amber-200',
   activo:      'bg-blue-50 border-blue-200',
-  finalizado:  'bg-green-50 border-green-200',
-  suspendido:  'bg-red-50 border-red-200',
 }
 
 export const COLOR_BADGE: Record<string, string> = {

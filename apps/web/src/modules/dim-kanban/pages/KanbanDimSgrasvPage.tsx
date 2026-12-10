@@ -3,6 +3,8 @@ import {
   useKanbanDimSgrasv,
   useAsignarDimConcurso,
   useCrearTareaDim,
+  useAsignarEfectorDim,
+  useQuitarEfectorDim,
   LABEL_COL,
   COLOR_COL,
   COLOR_BADGE,
@@ -11,6 +13,7 @@ import {
   type ColEstado,
 } from '../hooks/useDimKanban'
 import { EtiquetaChip } from '@/shared/components/EtiquetaChip'
+import { useDimEfectores, type DimEfector } from '@/modules/dotacion/hooks/useDimDotacion'
 
 // ─── Tarjeta ─────────────────────────────────────────────────────────────────
 
@@ -101,7 +104,7 @@ function Tarjeta({
               <option value="">— Sin asignar —</option>
               {supervisores.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.apellido} {s.nombre} ({s.rolSlug})
+                  {s.apellido} {s.nombre}
                 </option>
               ))}
             </select>
@@ -199,6 +202,72 @@ function Columna({
   )
 }
 
+// ─── Efectores a cargo del supervisor ────────────────────────────────────────
+// Cada usuario es responsable de los efectores que se le asignan: los concursos de esos efectores le quedan a él
+// (y más adelante le llegan sus notificaciones). Un efector tiene un solo responsable: asignarlo lo saca del anterior.
+
+function EfectoresSupervisor({ sup, efectores, responsables }: {
+  sup:          KanbanSupervisor
+  efectores:    DimEfector[]
+  responsables: Map<string, KanbanSupervisor>
+}) {
+  const [nuevo, setNuevo] = useState('')
+  const [error, setError] = useState('')
+  const asignar = useAsignarEfectorDim()
+  const quitar  = useQuitarEfectorDim()
+  const nombre = (sigla: string) => efectores.find((e) => e.sigla === sigla)?.nombre ?? null
+  const disponibles = efectores.filter((e) => !sup.efectores.includes(e.sigla))
+  const otro = nuevo ? responsables.get(nuevo) : undefined
+
+  function agregar() {
+    if (!nuevo) return
+    setError('')
+    asignar.mutate(
+      { usuarioId: sup.id, efector: nuevo },
+      { onSuccess: () => setNuevo(''), onError: () => setError('No se pudo asignar el efector.') },
+    )
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2">
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Efectores a cargo</span>
+      {sup.efectores.length === 0 && <span className="text-xs text-gray-400">Ninguno</span>}
+      {sup.efectores.map((sigla) => (
+        <span key={sigla} title={nombre(sigla) ?? sigla} className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+          {sigla}
+          <button
+            type="button"
+            aria-label={`Quitar ${sigla}`}
+            disabled={quitar.isPending}
+            onClick={() => quitar.mutate({ usuarioId: sup.id, efector: sigla })}
+            className="text-blue-400 hover:text-red-600"
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <div className="ml-auto flex items-center gap-1.5">
+        <select value={nuevo} onChange={(e) => setNuevo(e.target.value)} className="max-w-[16rem] rounded border px-2 py-1 text-xs" aria-label={`Agregar efector a ${sup.apellido ?? sup.username}`}>
+          <option value="">Agregar efector…</option>
+          {disponibles.map((e) => {
+            const resp = responsables.get(e.sigla)
+            return (
+              <option key={e.sigla} value={e.sigla}>
+                {e.sigla}{e.nombre ? ` — ${e.nombre}` : ''}{resp ? ` (a cargo de ${resp.apellido ?? resp.username})` : ''}
+              </option>
+            )
+          })}
+        </select>
+        <button type="button" onClick={agregar} disabled={!nuevo || asignar.isPending} className="rounded bg-primary px-2.5 py-1 text-xs font-semibold text-gray-900 hover:bg-primary-dark disabled:opacity-40">
+          Asignar
+        </button>
+      </div>
+      {otro && <p className="w-full text-[11px] text-amber-700">{nuevo} hoy está a cargo de {otro.apellido} {otro.nombre}: pasa a {sup.apellido} {sup.nombre}.</p>}
+      {error && <p className="w-full text-[11px] text-red-700">{error}</p>}
+    </div>
+  )
+}
+
 // ─── Panel supervisor ─────────────────────────────────────────────────────────
 
 function PanelSupervisor({
@@ -207,32 +276,32 @@ function PanelSupervisor({
   asignaciones,
   onAsignar,
   columnas,
+  efectores,
+  responsables,
 }: {
   sup:          KanbanSupervisor
   supervisores: KanbanSupervisor[]
   asignaciones: Map<string, string>
   onAsignar:    (concursoId: string, usuarioId: string | null) => void
   columnas:     ColEstado[]
+  efectores:    DimEfector[]
+  responsables: Map<string, KanbanSupervisor>
 }) {
   const total = columnas.reduce((acc, col) => acc + sup.tarjetas[col].length, 0)
   const [abierto, setAbierto] = useState(true)
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50/60 p-3">
       <button
         onClick={() => setAbierto((v) => !v)}
         className="flex items-center gap-2 text-sm font-semibold text-gray-700 hover:text-gray-900"
       >
         <span>{abierto ? '▼' : '▶'}</span>
-        <span>{sup.apellido} {sup.nombre}</span>
-        <span className="text-xs font-normal text-gray-400">({sup.rolSlug})</span>
-        <span className="text-xs font-normal text-gray-400">· {total} concursos</span>
-        {sup.efectores.length > 0 && (
-          <span className="text-xs font-normal text-blue-500">
-            [{sup.efectores.join(', ')}]
-          </span>
-        )}
+        <span>{sup.apellido || sup.nombre ? `${sup.apellido ?? ''} ${sup.nombre ?? ''}`.trim() : sup.username}</span>
+        <span className="text-xs font-normal text-gray-400">· {total} concursos en curso</span>
       </button>
+
+      <EfectoresSupervisor sup={sup} efectores={efectores} responsables={responsables} />
 
       {abierto && (
         <div className="flex gap-3 overflow-x-auto pb-2">
@@ -256,6 +325,7 @@ function PanelSupervisor({
 
 export function KanbanDimSgrasvPage() {
   const { data, isLoading } = useKanbanDimSgrasv()
+  const { data: efectores = [] } = useDimEfectores()
   const asignar = useAsignarDimConcurso()
 
   const asignaciones = new Map<string, string>()
@@ -268,6 +338,10 @@ export function KanbanDimSgrasvPage() {
       }
     }
   }
+
+  // Efector -> supervisor responsable.
+  const responsables = new Map<string, KanbanSupervisor>()
+  for (const s of data?.supervisores ?? []) for (const e of s.efectores) responsables.set(e, s)
 
   function handleAsignar(concursoId: string, usuarioId: string | null) {
     asignar.mutate({ dimConcursoId: concursoId, usuarioId })
@@ -283,7 +357,10 @@ export function KanbanDimSgrasvPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Kanban concursos dim</h1>
+        <div>
+          <h1 className="text-xl font-semibold text-gray-900">Kanban de concursos</h1>
+          <p className="text-sm text-gray-500">Concursos en curso sin asignar y los de cada usuario de Supervisión de Concursos.</p>
+        </div>
         <span className="text-sm text-gray-500">{totalGeneral} concursos</span>
       </div>
 
@@ -320,6 +397,8 @@ export function KanbanDimSgrasvPage() {
             asignaciones={asignaciones}
             onAsignar={handleAsignar}
             columnas={data.columnas}
+            efectores={efectores}
+            responsables={responsables}
           />
         ))}
       </div>
