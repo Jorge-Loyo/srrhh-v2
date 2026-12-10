@@ -7,7 +7,11 @@ import type { GestionesConcursoQuery } from './dim-gestiones-concurso.schema.js'
 const ESTADOS_SOLICITUD = ['aprobada', 'rechazada'] as const
 
 function normalizar(s: string | null | undefined): string {
-  return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  return (s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
 }
 
 // Reproduce la regla de unificadorPuesto del legacy ('Suplente de Guardia' / 'Jefaturas') a partir del
@@ -19,15 +23,106 @@ export function esJefaturaPuesto(puesto: string | null | undefined): boolean {
   return /^jef[ea]\b/.test(normalizar(puesto))
 }
 
-function whereEstado(estado: NonNullable<GestionesConcursoQuery['estado']>): Prisma.DimGestionConcursoWhereInput {
+/**
+ * Carga horaria de los enfermeros (carrera 87) para los documentos de inicio: Enfermero ATP 18 hs, Enfermero ATC
+ * 35 hs. Manda la especialidad (Enfermeros ATP / ATC); si no la dice, el código del cargo (ENF-ATP- es ATP, ENF- es
+ * ATC); sin código, un puesto de enfermería va como ATC. Las jefaturas (ENF-J-) y los no enfermeros no llevan.
+ */
+export function cargaHorariaEnfermeria(c: {
+  codigoRegistro: string | null
+  codigoCargo: string | null
+  puesto: string | null
+  especialidad: string | null
+}): { horas: number; regimen: 'ATP' | 'ATC' } | null {
+  if (c.codigoRegistro !== '87') return null
+  const ATP = { horas: 18, regimen: 'ATP' as const }
+  const ATC = { horas: 35, regimen: 'ATC' as const }
+  const esp = normalizar(c.especialidad)
+  if (/\batp\b/.test(esp)) return ATP
+  if (/\batc\b/.test(esp)) return ATC
+  const codigo = (c.codigoCargo ?? '').toUpperCase()
+  if (codigo.startsWith('ENF-ATP-')) return ATP
+  if (codigo.startsWith('ENF-J-')) return null
+  if (codigo.startsWith('ENF-')) return ATC
+  if (codigo) return null
+  const puesto = normalizar(c.puesto)
+  if (
+    puesto.includes('enfermer') &&
+    !puesto.startsWith('auxiliar') &&
+    !puesto.startsWith('cuidador') &&
+    !/^jef/.test(puesto)
+  )
+    return ATC
+  return null
+}
+
+export const DOCUMENTOS_INICIO = ['validacion', 'autorizacion'] as const
+export type DocumentoInicio = (typeof DOCUMENTOS_INICIO)[number]
+
+/** Guarda la versión editada de un documento de inicio (reemplaza la anterior). */
+export async function guardarDocumentoEditadoService(
+  concursoId: string,
+  documento: DocumentoInicio,
+  contenido: unknown,
+  usuarioId: string,
+) {
+  const c = await prisma.dimConcurso.findUnique({ where: { id: concursoId }, select: { id: true } })
+  if (!c) throw AppError.notFound('Concurso no encontrado')
+  const r = await prisma.dimConcursoDocumento.upsert({
+    where: { concursoId_documento: { concursoId, documento } },
+    create: {
+      concursoId,
+      documento,
+      contenido: contenido as Prisma.InputJsonValue,
+      editadoPorId: usuarioId,
+    },
+    update: { contenido: contenido as Prisma.InputJsonValue, editadoPorId: usuarioId },
+  })
+  return { documento: r.documento, contenido: r.contenido, updatedAt: r.updatedAt }
+}
+
+/** Borra la versión editada: el documento vuelve a generarse con los datos del concurso. */
+export async function borrarDocumentoEditadoService(
+  concursoId: string,
+  documento: DocumentoInicio,
+) {
+  await prisma.dimConcursoDocumento.deleteMany({ where: { concursoId, documento } })
+  return { documento }
+}
+
+/** concursoId de una gestión (para editar sus documentos desde Cobertura de vacantes). */
+export async function concursoDeGestion(id: string): Promise<string> {
+  const g = await prisma.dimGestionConcurso.findUnique({
+    where: { id },
+    select: { concursoId: true, tipo: true },
+  })
+  if (!g) throw AppError.notFound('Gestión de concurso no encontrada')
+  if (g.tipo === 'ampliacion')
+    throw AppError.conflict('La ampliación no tiene documentos de gestión')
+  if (!g.concursoId) throw AppError.conflict('La gestión no tiene concurso asociado')
+  return g.concursoId
+}
+
+function whereEstado(
+  estado: NonNullable<GestionesConcursoQuery['estado']>,
+): Prisma.DimGestionConcursoWhereInput {
   if (estado === 'autorizada_director') {
     // La solicitud de ampliación queda 'pendiente' tras la autorización del director y antes del SGRASV.
     return { concursoId: null, solicitudAlta: { is: { estado: 'pendiente' } } }
   }
   if ((ESTADOS_SOLICITUD as readonly string[]).includes(estado)) {
-    return { concursoId: null, solicitudAlta: { is: { estado: estado as (typeof ESTADOS_SOLICITUD)[number] } } }
+    return {
+      concursoId: null,
+      solicitudAlta: { is: { estado: estado as (typeof ESTADOS_SOLICITUD)[number] } },
+    }
   }
-  return { concurso: { is: { estado: estado as 'no_iniciado' | 'autorizado' | 'activo' | 'finalizado' | 'suspendido' } } }
+  return {
+    concurso: {
+      is: {
+        estado: estado as 'no_iniciado' | 'autorizado' | 'activo' | 'finalizado' | 'suspendido',
+      },
+    },
+  }
 }
 
 function estadoDerivado(
@@ -55,12 +150,14 @@ export async function listGestionesConcursoService(query: GestionesConcursoQuery
       skip: (page - 1) * limit,
       take: limit,
       include: {
-        efectorRel:    { select: { sigla: true, nombre: true } },
-        carrera:       { select: { litCodReg: true } },
-        concurso:      {
+        efectorRel: { select: { sigla: true, nombre: true } },
+        carrera: { select: { litCodReg: true } },
+        concurso: {
           select: {
-            id: true, estado: true, tipo: true,
-            cph:    { select: { fechaAutorizacion: true } },
+            id: true,
+            estado: true,
+            tipo: true,
+            cph: { select: { fechaAutorizacion: true } },
             ceetps: { select: { fechaAutorizacion: true } },
           },
         },
@@ -70,10 +167,19 @@ export async function listGestionesConcursoService(query: GestionesConcursoQuery
   ])
   // ¿La baja ya figura en Bajas SIAL? Se mira el puesto de la última actividad del cargo
   // (dim_puestos.bajas_exist lo marca la carga de Bajas Salud). Solo aplica a altas por baja y retenciones.
-  const codigos = [...new Set(items.filter((g) => g.tipo === 'alta_por_baja' || g.tipo === 'retencion_de_cargo').map((g) => g.codigoCargo).filter((c): c is string => !!c))]
+  const codigos = [
+    ...new Set(
+      items
+        .filter((g) => g.tipo === 'alta_por_baja' || g.tipo === 'retencion_de_cargo')
+        .map((g) => g.codigoCargo)
+        .filter((c): c is string => !!c),
+    ),
+  ]
   const enBajaSial = new Map<string, boolean>()
   if (codigos.length) {
-    const r = await prisma.$queryRaw<{ codigo_cargo: string; bajas_exist: Date | null }[]>(Prisma.sql`
+    const r = await prisma.$queryRaw<
+      { codigo_cargo: string; bajas_exist: Date | null }[]
+    >(Prisma.sql`
       SELECT DISTINCT ON (a.codigo_cargo) a.codigo_cargo, p.bajas_exist
       FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
       WHERE a.codigo_cargo IN (${Prisma.join(codigos)})
@@ -81,25 +187,31 @@ export async function listGestionesConcursoService(query: GestionesConcursoQuery
     for (const x of r) enBajaSial.set(x.codigo_cargo, x.bajas_exist !== null)
   }
   const rows = items.map((g) => {
-    const fechaAut = g.concurso?.cph?.fechaAutorizacion ?? g.concurso?.ceetps?.fechaAutorizacion ?? null
+    const fechaAut =
+      g.concurso?.cph?.fechaAutorizacion ?? g.concurso?.ceetps?.fechaAutorizacion ?? null
     return {
-      id:               g.id,
-      createdAt:        g.createdAt,
-      tipo:             g.tipo,
-      documentoOrigen:  g.documentoOrigen,
-      codigoCargo:      g.codigoCargo,
-      puesto:           g.puesto,
-      especialidad:     g.especialidad,
-      efector:          g.efectorRel,
-      carrera:          g.carrera ? { codigoRegistro: g.codigoRegistro, litCodReg: g.carrera.litCodReg } : null,
-      concurso:         g.concurso ? { id: g.concurso.id, estado: g.concurso.estado, tipo: g.concurso.tipo } : null,
+      id: g.id,
+      createdAt: g.createdAt,
+      tipo: g.tipo,
+      documentoOrigen: g.documentoOrigen,
+      codigoCargo: g.codigoCargo,
+      puesto: g.puesto,
+      especialidad: g.especialidad,
+      efector: g.efectorRel,
+      carrera: g.carrera
+        ? { codigoRegistro: g.codigoRegistro, litCodReg: g.carrera.litCodReg }
+        : null,
+      concurso: g.concurso
+        ? { id: g.concurso.id, estado: g.concurso.estado, tipo: g.concurso.tipo }
+        : null,
       // null = no aplica (cobertura, ampliación) o el cargo no tiene actividad.
-      enBajaSial:       g.codigoCargo && enBajaSial.has(g.codigoCargo) ? enBajaSial.get(g.codigoCargo)! : null,
-      estado:           estadoDerivado(g.concurso, g.solicitudAlta),
+      enBajaSial:
+        g.codigoCargo && enBajaSial.has(g.codigoCargo) ? enBajaSial.get(g.codigoCargo)! : null,
+      estado: estadoDerivado(g.concurso, g.solicitudAlta),
       tieneAutorizacion: g.concurso
         ? fechaAut !== null
         : g.solicitudAlta !== null && g.solicitudAlta.estado !== 'rechazada',
-      expediente:       g.solicitudAlta?.expediente ?? null,
+      expediente: g.solicitudAlta?.expediente ?? null,
     }
   })
   return { rows, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) }
@@ -109,10 +221,16 @@ export async function getGestionDocumentosService(id: string) {
   const g = await prisma.dimGestionConcurso.findUnique({ where: { id } })
   if (!g) throw AppError.notFound('Gestión de concurso no encontrada')
   if (g.tipo === 'ampliacion') {
-    throw AppError.conflict('La ampliación no tiene documentos de gestión: usar /documento-solicitud')
+    throw AppError.conflict(
+      'La ampliación no tiene documentos de gestión: usar /documento-solicitud',
+    )
   }
   if (!g.concursoId) throw AppError.conflict('La gestión no tiene concurso asociado')
-  return armarDocumentosDeConcurso(g.concursoId, { puesto: g.puesto, especialidad: g.especialidad, cantidad: g.cantidad })
+  return armarDocumentosDeConcurso(g.concursoId, {
+    puesto: g.puesto,
+    especialidad: g.especialidad,
+    cantidad: g.cantidad,
+  })
 }
 
 /**
@@ -126,9 +244,10 @@ export async function armarDocumentosDeConcurso(
   const c = await prisma.dimConcurso.findUnique({
     where: { id: concursoId },
     include: {
-      cph: true, ceetps: true,
-      efectorRel:   { select: { sigla: true, nombre: true, nombreCompleto: true } },
-      tipoCargo:    { select: { nombre: true } },
+      cph: true,
+      ceetps: true,
+      efectorRel: { select: { sigla: true, nombre: true, nombreCompleto: true } },
+      tipoCargo: { select: { nombre: true } },
       especialidad: { select: { nombre: true } },
     },
   })
@@ -153,7 +272,10 @@ export async function armarDocumentosDeConcurso(
     cuil = act?.cuil ?? null
   }
   if (cuil) {
-    const p = await prisma.dimPersonas.findUnique({ where: { cuil }, select: { cuil: true, apellidoNombre: true } })
+    const p = await prisma.dimPersonas.findUnique({
+      where: { cuil },
+      select: { cuil: true, apellidoNombre: true },
+    })
     persona = p ?? { cuil, apellidoNombre: null }
   }
 
@@ -161,27 +283,41 @@ export async function armarDocumentosDeConcurso(
   const puesto = g?.puesto ?? c.tipoCargo?.nombre ?? null
   const especialidad = g?.especialidad ?? c.especialidad?.nombre ?? null
   const fechaAutorizacion = detalle?.fechaAutorizacion ?? null
+  const carga = cargaHorariaEnfermeria({ codigoRegistro: c.codigoRegistro, codigoCargo: c.codigoCargo, puesto, especialidad })
+  const editados = await prisma.dimConcursoDocumento.findMany({ where: { concursoId }, select: { documento: true, contenido: true, updatedAt: true } })
+  const edicion = (d: DocumentoInicio) => {
+    const e = editados.find((x) => x.documento === d)
+    return e ? { contenido: e.contenido, updatedAt: e.updatedAt } : null
+  }
   return {
-    concursoTipo:           c.tipo,
-    motivoOrigen:           c.motivoOrigen,
+    concursoId: c.id,
+    concursoTipo: c.tipo,
+    motivoOrigen: c.motivoOrigen,
+    codigoCargo: c.codigoCargo,
+    cargaHoraria: carga?.horas ?? null,
+    regimenEnfermeria: carga?.regimen ?? null,
+    editados: { validacion: edicion('validacion'), autorizacion: edicion('autorizacion') },
     // Los documentos usan el nombre completo del efector ("HGACD - Hospital General de Agudos ...").
-    efector:                c.efectorRel && { sigla: c.efectorRel.sigla, nombre: c.efectorRel.nombreCompleto || c.efectorRel.nombre },
-    codigoRegistro:         c.codigoRegistro,
+    efector: c.efectorRel && {
+      sigla: c.efectorRel.sigla,
+      nombre: c.efectorRel.nombreCompleto || c.efectorRel.nombre,
+    },
+    codigoRegistro: c.codigoRegistro,
     puesto,
     especialidad,
-    puestoSolicitado:       detalle?.puestoSolicitado ?? null,
+    puestoSolicitado: detalle?.puestoSolicitado ?? null,
     especialidadSolicitada: c.cph?.especialidadSolicitada ?? null,
     persona,
-    eeBaja:                 c.eeBaja,
-    fechaBaja:              detalle?.fechaBaja ?? null,
-    tipoBaja:               c.tipoBaja,
-    partidaPresupuestaria:  c.partidaPresupuestaria,
-    eeConcurso:             c.eeConcurso ?? c.ceetps?.expedienteConcurso ?? null,
+    eeBaja: c.eeBaja,
+    fechaBaja: detalle?.fechaBaja ?? null,
+    tipoBaja: c.tipoBaja,
+    partidaPresupuestaria: c.partidaPresupuestaria,
+    eeConcurso: c.eeConcurso ?? c.ceetps?.expedienteConcurso ?? null,
     fechaAutorizacion,
-    cantidadCargos:         c.ceetps?.cantidadCargos ?? g?.cantidad ?? 1,
-    esSuplente:             esSuplenteDeGuardia(puesto),
-    esJefatura:             esJefaturaPuesto(puesto),
-    tieneAutorizacion:      fechaAutorizacion !== null,
+    cantidadCargos: c.ceetps?.cantidadCargos ?? g?.cantidad ?? 1,
+    esSuplente: esSuplenteDeGuardia(puesto),
+    esJefatura: esJefaturaPuesto(puesto),
+    tieneAutorizacion: fechaAutorizacion !== null,
   }
 }
 
@@ -195,6 +331,7 @@ export async function getGestionDocumentoSolicitudService(id: string) {
     throw AppError.conflict('Solo la ampliación tiene documento de solicitud: usar /documentos')
   }
   const expediente = g.solicitudAlta?.expediente
-  if (!expediente) throw AppError.conflict('La solicitud de ampliación no tiene expediente asociado')
+  if (!expediente)
+    throw AppError.conflict('La solicitud de ampliación no tiene expediente asociado')
   return generarPdfGrupoSolicitudesAltaService(expediente)
 }

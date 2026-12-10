@@ -1514,6 +1514,20 @@ model DimCargosReparticion {
   @@map("dim_cargos_reparticion")
 }
 
+/// Versión editada por el usuario de un documento de inicio de concurso (validación o autorización).
+/// Sin fila, el PDF se genera con los datos del concurso; con fila, se usa este contenido.
+model DimConcursoDocumento {
+  concursoId  String      @map("concurso_id") @db.Uuid
+  documento   String      @db.VarChar(20)
+  contenido   Json
+  editadoPorId String?    @map("editado_por_id") @db.Uuid
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  concurso    DimConcurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+
+  @@id([concursoId, documento])
+  @@map("dim_concurso_documento")
+}
+
 /// Vínculo jefatura <-> cargo base de los CEETPS con doble cargo (renumeración MSGC). La actividad abierta lleva la jefatura.
 model DimCeetpsJefaturaBase {
   codigoJefatura String   @id @map("codigo_jefatura") @db.VarChar(30)
@@ -1919,6 +1933,7 @@ model DimConcurso {
   gestionConcurso     DimGestionConcurso?
   integrantesDesignadosCph    DimOrdenMeritoIntegranteCph[]    @relation("DimIntegranteDesignadoEn")
   integrantesDesignadosCeetps DimOrdenMeritoIntegranteCeetps[] @relation("DimIntegranteDesignadoEnCeetps")
+  documentosEditados  DimConcursoDocumento[]
   @@index([tipo, estado])
   @@index([efector, codigoRegistro])
   @@index([sesionId])

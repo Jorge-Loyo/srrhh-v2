@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
-import type { GestionDocumentosDto } from '@/modules/cargos/lib/gestionesConcurso'
+import type { GestionDocumentosDto, SeccionDocumento } from '@/modules/cargos/lib/gestionesConcurso'
 import type { BodyEtapa1, CatalogosEtapa1, ConcursoDimDetalle, EvaluacionEtapa1, TipoDim } from '../lib/etapa1'
 
 const base = (tipo: TipoDim) => `/api/v1/dim-concursos-${tipo}`
@@ -55,4 +55,11 @@ export async function obtenerDocumentosConcurso(tipo: TipoDim, id: string): Prom
 export function mensajeDeError(e: unknown, porDefecto = 'No se pudo completar la operación.'): string {
   const d = (e as { response?: { data?: { error?: { message?: string }; message?: string } } })?.response?.data
   return d?.error?.message ?? d?.message ?? porDefecto
+}
+// Versión editada del PDF de validación / autorización del concurso.
+export async function guardarDocumentoConcurso(tipo: TipoDim, id: string, documento: 'validacion' | 'autorizacion', contenido: SeccionDocumento): Promise<void> {
+  await apiClient.put(`${base(tipo)}/${id}/documentos/${documento}`, { contenido })
+}
+export async function borrarDocumentoConcurso(tipo: TipoDim, id: string, documento: 'validacion' | 'autorizacion'): Promise<void> {
+  await apiClient.delete(`${base(tipo)}/${id}/documentos/${documento}`)
 }

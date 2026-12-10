@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { etapa1BodySchema } from './etapa1.schema.js'
+import { documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../dim-gestiones-concurso/dim-gestiones-concurso.schema.js'
 import type { TipoConcursoDim } from './etapa1.core.js'
 import {
   getConcursoDimDetalle,
@@ -9,7 +10,7 @@ import {
   evaluarEtapa1Service,
   guardarEtapa1Service,
 } from './etapa1.service.js'
-import { armarDocumentosDeConcurso } from '../dim-gestiones-concurso/dim-gestiones-concurso.service.js'
+import { armarDocumentosDeConcurso, guardarDocumentoEditadoService, borrarDocumentoEditadoService } from '../dim-gestiones-concurso/dim-gestiones-concurso.service.js'
 
 /**
  * Rutas de la etapa 1 del wizard sobre dim_* (mismas para CPH y CEETPS). Se registran en el plugin
@@ -46,5 +47,19 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
   app.get<{ Params: { id: string } }>('/:id/documentos', VER, async (req, reply) => {
     const d = await getConcursoDimDetalle(tipo, req.params.id)
     return reply.send({ data: await armarDocumentosDeConcurso(d.id) })
+  })
+  // Versión editada de los PDF de validación / autorización: la puede guardar quien ve el concurso (gestión operativa).
+  app.put<{ Params: { id: string; documento: string } }>('/:id/documentos/:documento', VER, async (req, reply) => {
+    const { documento } = documentoEditadoParamsSchema.parse(req.params)
+    const { contenido } = documentoEditadoBodySchema.parse(req.body)
+    const user = (req as unknown as { user?: { id?: string } }).user
+    if (!user?.id) throw AppError.unauthorized('Sesion requerida')
+    const d = await getConcursoDimDetalle(tipo, req.params.id)
+    return reply.send({ data: await guardarDocumentoEditadoService(d.id, documento, contenido, user.id) })
+  })
+  app.delete<{ Params: { id: string; documento: string } }>('/:id/documentos/:documento', VER, async (req, reply) => {
+    const { documento } = documentoEditadoParamsSchema.parse(req.params)
+    const d = await getConcursoDimDetalle(tipo, req.params.id)
+    return reply.send({ data: await borrarDocumentoEditadoService(d.id, documento) })
   })
 }

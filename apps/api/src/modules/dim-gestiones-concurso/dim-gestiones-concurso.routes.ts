@@ -1,11 +1,15 @@
 import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
+import { AppError } from '../../shared/errors/AppError.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
-import { gestionesConcursoQuerySchema, gestionIdParamsSchema } from './dim-gestiones-concurso.schema.js'
+import { gestionesConcursoQuerySchema, gestionIdParamsSchema, documentoEditadoParamsSchema, documentoEditadoBodySchema } from './dim-gestiones-concurso.schema.js'
 import {
   listGestionesConcursoService,
   getGestionDocumentosService,
   getGestionDocumentoSolicitudService,
+  guardarDocumentoEditadoService,
+  borrarDocumentoEditadoService,
+  concursoDeGestion,
 } from './dim-gestiones-concurso.service.js'
 
 const PERM = { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }
@@ -32,5 +36,18 @@ export async function dimGestionesConcursoRoutes(app: FastifyInstance) {
     reply.header('Content-Type', 'application/pdf')
     reply.header('Content-Disposition', `attachment; filename="${filename}"`)
     return reply.send(buffer)
+  })
+  // PUT /:id/documentos/:documento --- guarda la versión editada del PDF de validación / autorización
+  app.put('/:id/documentos/:documento', { preHandler: requirePermiso(PERM) }, async (request, reply) => {
+    const { id, documento } = documentoEditadoParamsSchema.parse(request.params)
+    const { contenido } = documentoEditadoBodySchema.parse(request.body)
+    const user = (request as unknown as { user?: { id?: string } }).user
+    if (!user?.id) throw AppError.unauthorized('Sesion requerida')
+    return reply.send({ data: await guardarDocumentoEditadoService(await concursoDeGestion(id), documento, contenido, user.id) })
+  })
+  // DELETE /:id/documentos/:documento --- vuelve al documento generado con los datos del concurso
+  app.delete('/:id/documentos/:documento', { preHandler: requirePermiso(PERM) }, async (request, reply) => {
+    const { id, documento } = documentoEditadoParamsSchema.parse(request.params)
+    return reply.send({ data: await borrarDocumentoEditadoService(await concursoDeGestion(id), documento) })
   })
 }

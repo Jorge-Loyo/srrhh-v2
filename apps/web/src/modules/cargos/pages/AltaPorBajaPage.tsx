@@ -8,7 +8,10 @@ import {
   useGestionesConcurso,
   obtenerDocumentos,
   descargarPdfSolicitud,
+  guardarDocumentoGestion,
+  borrarDocumentoGestion,
 } from '../hooks/useGestionesConcurso'
+import { EditorDocumentoModal } from '@/modules/concursos-dim/components/EditorDocumentoModal'
 import {
   LABEL_TIPO_GESTION,
   LABEL_ESTADO_GESTION,
@@ -43,6 +46,7 @@ export function AltaPorBajaPage() {
   const [page, setPage]                       = useState(1)
   const [descargando, setDescargando]         = useState('')
   const [errorDescarga, setErrorDescarga]     = useState('')
+  const [editando, setEditando] = useState<{ fila: GestionConcursoFila; doc: 'validacion' | 'autorizacion' } | null>(null)
   const navigate = useNavigate()
 
   function elegirOrigen(valor: string) {
@@ -235,10 +239,16 @@ export function AltaPorBajaPage() {
                         ) : (
                           <DescargasPdf
                             descargando={enCurso}
-                            onElegir={(id) => descargar(fila, id as 'validacion' | 'autorizacion')}
+                            onElegir={(id) =>
+                              id.startsWith('editar-')
+                                ? setEditando({ fila, doc: id.slice(7) as 'validacion' | 'autorizacion' })
+                                : descargar(fila, id as 'validacion' | 'autorizacion')
+                            }
                             opciones={[
                               { id: 'validacion', label: 'Validación', disponible: disp.gestion },
                               { id: 'autorizacion', label: 'Autorización', disponible: disp.autorizacion, motivo: 'No disponible para este tipo de documento' },
+                              { id: 'editar-validacion', label: 'Editar validación', disponible: disp.gestion },
+                              { id: 'editar-autorizacion', label: 'Editar autorización', disponible: disp.autorizacion, motivo: 'No disponible para este tipo de documento' },
                             ]}
                           />
                         )}
@@ -271,6 +281,16 @@ export function AltaPorBajaPage() {
           </div>
         )}
       </div>
+      {editando && (
+        <EditorDocumentoModal
+          documento={editando.doc}
+          gestion={editando.fila}
+          cargar={() => obtenerDocumentos(editando.fila.id)}
+          guardar={(contenido) => guardarDocumentoGestion(editando.fila.id, editando.doc, contenido)}
+          borrar={() => borrarDocumentoGestion(editando.fila.id, editando.doc)}
+          onCerrar={() => setEditando(null)}
+        />
+      )}
     </div>
   )
 }

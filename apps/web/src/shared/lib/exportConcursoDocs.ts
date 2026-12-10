@@ -24,9 +24,13 @@ import type { ConcursoCph, ConcursoCeetps } from '@srrhh/types'
 import {
   dimDocAConcursoCph,
   dimDocAConcursoCeetps,
+  motivoDocumento,
   type GestionDocumentosDto,
   type GestionRef,
+  type MotivoDocumento,
+  type SeccionDocumento,
 } from '@/modules/cargos/lib/gestionesConcurso'
+import { capitalizar, nombrePersona } from '@/shared/lib/utils'
 
 // ─── Paleta ─────────────────────────────────────────────────────────────────
 // Sacada por muestreo de píxeles de las capturas reales embebidas en
@@ -50,6 +54,14 @@ type Campo = [string, string | null | undefined]
 
 function v(x: unknown): string {
   return x != null && x !== '' ? String(x) : '—'
+}
+
+// Valor de un campo de los documentos: siempre con mayúscula inicial (pedido DGAYDRH, dic-2026); el nombre de la
+// persona en formato nombre propio ("AIMAR, JORGE" -> "Aimar, Jorge"). Solo presentación.
+function vDoc(label: string, x: unknown): string {
+  const s = v(x)
+  if (s === '—') return s
+  return /^nombre y apellido$/i.test(label.trim()) ? nombrePersona(s) : capitalizar(s.trim())
 }
 
 function vFecha(x: string | null | undefined): string {
@@ -259,8 +271,12 @@ export function getCasoCeetps(data: ConcursoCeetps): Caso {
   const especBaja = cargo?.especialidadLegacy || '-'
   const esAmpliacion = origen === 'Ampliación' || origen === 'POU a POF'
   const conCarga = codigo === '87' || codigo === '85'
+  // Enfermeros: ATP 18 hs / ATC 35 hs (la calcula la API, ver cargaHorariaEnfermeria).
+  const regimen = (data as { regimenEnfermeria?: 'ATP' | 'ATC' | null }).regimenEnfermeria
   const filaCarga: Campo[] =
-    conCarga && data.cargaHoraria ? [['Carga Horaria', `${data.cargaHoraria} HS`]] : []
+    conCarga && data.cargaHoraria
+      ? [['Carga Horaria', regimen ? `${data.cargaHoraria} horas (Enfermero ${regimen})` : `${data.cargaHoraria} horas`]]
+      : []
 
   const camposBaja = (puesto: string = puestoBaja): Campo[] => [
     ['Repartición', efector],
@@ -465,7 +481,7 @@ function pdfSeccion(
   autoTable(doc, {
     startY: y,
     head: [[{ content: cabecera, colSpan: 2 }]],
-    body: filas.map(([l, val]) => [l, v(val)]),
+    body: filas.map(([l, val]) => [capitalizar(l), vDoc(l, val)]),
     margin: { left: 16, right: 16 },
     theme: 'grid',
     headStyles: {
@@ -574,16 +590,99 @@ export function exportCeetpsPdf(data: ConcursoCeetps, tipo: 'validacion' | 'auto
   )
 }
 
+
+// ─── Documentos de gestión sobre dim_* (motivo + edición) ──────────────────────
+// El texto "La presente procesa el registro de la baja de:" y el cuadro rojo cambian según el motivo del
+// concurso: baja, retención de cargo o cobertura. La ampliación tiene sus propios casos y no se toca.
+const INTRO_BAJA = /^(La presente procesa el registro de la baja de:|En la presente se procesa la baja que se menciona a continuación:)$/
+const TEXTO_MOTIVO: Record<'retencion' | 'cobertura', { intro: string; caja: string; sustantivo: string; etiqueta: string }> = {
+  retencion: {
+    intro: 'La presente procesa el registro de la retención de cargo de:',
+    caja: 'RETENCIÓN DE CARGO',
+    sustantivo: 'retención',
+    etiqueta: 'Retención',
+  },
+  cobertura: {
+    intro: 'La presente procesa el registro de la cobertura de:',
+    caja: 'COBERTURA',
+    sustantivo: 'cobertura',
+    etiqueta: 'Cobertura',
+  },
+}
+
+/** Adapta un documento generado al motivo del concurso (retención / cobertura). La baja queda como está. */
+export function adaptarSeccionAMotivo<T extends Seccion>(seccion: T, motivo: MotivoDocumento): T {
+  if (motivo !== 'retencion' && motivo !== 'cobertura') return seccion
+  const t = TEXTO_MOTIVO[motivo]
+  const etiqueta = (l: string) =>
+    l === 'EE de Baja' ? `EE de ${t.etiqueta}` : l === 'Fecha de Baja' ? `Fecha de ${t.etiqueta}` : l
+  return {
+    ...seccion,
+    intro: INTRO_BAJA.test(seccion.intro) ? t.intro : seccion.intro,
+    boxTitulo: seccion.boxTitulo === 'BAJA' ? t.caja : seccion.boxTitulo,
+    campos: seccion.campos.map(([l, val]) => [etiqueta(l), val] as Campo),
+    cierre: seccion.cierre
+      .replace(/la baja indicada/g, `la ${t.sustantivo} indicada`)
+      .replace(/la mencionada baja/g, `la mencionada ${t.sustantivo}`)
+      .replace(/la baja mencionada/g, `la ${t.sustantivo} mencionada`)
+      .replace(/originada por la baja/g, `originada por la ${t.sustantivo}`),
+  }
+}
+
+/** Pasa una sección a texto plano (lo que se edita y se guarda): valores con mayúscula inicial, vacíos como "". */
+function aSeccionDocumento(s: Seccion): SeccionDocumento {
+  const plano = (campos: Campo[]) =>
+    campos.map(([l, val]) => {
+      const txt = vDoc(l, val)
+      return [capitalizar(l), txt === '—' ? '' : txt] as [string, string]
+    })
+  return {
+    intro: s.intro,
+    boxTitulo: s.boxTitulo,
+    campos: plano(s.campos),
+    cierre: s.cierre,
+    ...(s.camposVerde ? { camposVerde: plano(s.camposVerde) } : {}),
+  }
+}
+
+/** Documento generado con los datos del concurso (sin la edición del usuario). null si no aplica. */
+export function seccionGeneradaGestion(
+  dto: GestionDocumentosDto,
+  tipo: 'validacion' | 'autorizacion',
+  g: GestionRef,
+): SeccionDocumento | null {
+  const caso = dto.concursoTipo === 'ceetps' ? getCasoCeetps(dimDocAConcursoCeetps(dto, g)) : getCasoCph(dimDocAConcursoCph(dto, g))
+  const s = caso[tipo]
+  return s ? aSeccionDocumento(adaptarSeccionAMotivo(s, motivoDocumento(dto, g))) : null
+}
+
+/** Documento que se descarga: la versión editada si el usuario la guardó; si no, la generada. */
+export function seccionGestion(
+  dto: GestionDocumentosDto,
+  tipo: 'validacion' | 'autorizacion',
+  g: GestionRef,
+): SeccionDocumento | null {
+  return dto.editados?.[tipo]?.contenido ?? seccionGeneradaGestion(dto, tipo, g)
+}
+
+/** Descarga en PDF un documento ya armado (generado o editado). */
+export function exportSeccionDocumento(
+  seccion: SeccionDocumento,
+  tipo: 'validacion' | 'autorizacion',
+  dto: Pick<GestionDocumentosDto, 'concursoTipo' | 'persona' | 'concursoId'>,
+): void {
+  renderCasoPdf(seccion, tipo, nombreArchivo(dto.concursoTipo, tipo, v(dto.persona?.cuil ?? dto.concursoId), 'pdf'))
+}
+
 /** Descarga el documento de gestión o autorización de una gestión de concurso a partir de sus datos dim. */
 export function exportGestionDocumento(
   dto: GestionDocumentosDto,
   tipo: 'validacion' | 'autorizacion',
   g: GestionRef,
 ): void {
-  if (dto.concursoTipo === 'ceetps') exportCeetpsPdf(dimDocAConcursoCeetps(dto, g), tipo)
-  else exportCphPdf(dimDocAConcursoCph(dto, g), tipo)
+  const seccion = seccionGestion(dto, tipo, g)
+  if (seccion) exportSeccionDocumento(seccion, tipo, dto)
 }
-
 // ─── PDF: Acta de sorteo de jurado ──────────────────────────────────────────
 // Genera el acta del jurado sorteado (titulares/suplentes) para un ConcursoCph.
 // Solo PDF (no hay versión Word del acta, a diferencia de Validación/Autorización).
@@ -904,7 +1003,7 @@ function wordTabla(cabecera: string, fillHex: string, filas: Campo[], valorColor
                 margins: { top: 60, bottom: 60, left: 120, right: 80 },
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: label, bold: true, size: 19, color: '000000' })],
+                    children: [new TextRun({ text: capitalizar(label), bold: true, size: 19, color: '000000' })],
                   }),
                 ],
               }),
@@ -914,7 +1013,7 @@ function wordTabla(cabecera: string, fillHex: string, filas: Campo[], valorColor
                 margins: { top: 60, bottom: 60, left: 120, right: 80 },
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: v(value), size: 19, color: valorColorHex })],
+                    children: [new TextRun({ text: vDoc(label, value), size: 19, color: valorColorHex })],
                   }),
                 ],
               }),

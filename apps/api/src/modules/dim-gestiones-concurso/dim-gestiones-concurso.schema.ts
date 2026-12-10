@@ -21,3 +21,18 @@ export type GestionesConcursoQuery = z.infer<typeof gestionesConcursoQuerySchema
 export const gestionIdParamsSchema = z.object({
   id: z.string().uuid(),
 })
+// Documento de inicio editado por el usuario: mismo armado que genera el front (intro, cuadro rojo, cierre, cuadro verde).
+const campoDocumentoSchema = z.tuple([z.string().trim().max(120), z.string().max(2000)])
+export const documentoEditadoParamsSchema = z.object({
+  id:        z.string().uuid(),
+  documento: z.enum(['validacion', 'autorizacion']),
+})
+export const documentoEditadoBodySchema = z.object({
+  contenido: z.object({
+    intro:       z.string().max(2000),
+    boxTitulo:   z.string().trim().min(1).max(120),
+    campos:      z.array(campoDocumentoSchema).max(40),
+    cierre:      z.string().max(8000),
+    camposVerde: z.array(campoDocumentoSchema).max(40).optional(),
+  }),
+})

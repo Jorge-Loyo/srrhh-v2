@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getCasoCph, getCasoCeetps } from '@/shared/lib/exportConcursoDocs'
+import { getCasoCph, getCasoCeetps, seccionGeneradaGestion, seccionGestion } from '@/shared/lib/exportConcursoDocs'
 import {
   dimDocAConcursoCph,
   dimDocAConcursoCeetps,
@@ -9,8 +9,13 @@ import {
 
 function dto(over: Partial<GestionDocumentosDto> = {}): GestionDocumentosDto {
   return {
+    concursoId: 'c1',
     concursoTipo: 'cph',
     motivoOrigen: 'alta_por_baja',
+    codigoCargo: null,
+    cargaHoraria: null,
+    regimenEnfermeria: null,
+    editados: { validacion: null, autorizacion: null },
     efector: { sigla: 'HZ', nombre: 'Hospital Zonal' },
     codigoRegistro: '37',
     puesto: 'Médico',
@@ -91,5 +96,48 @@ describe('documentosDisponibles', () => {
 
   it('ampliación con expediente descarga la solicitud', () => {
     expect(documentosDisponibles({ tipo: 'ampliacion', expediente: 'EX-1', tieneAutorizacion: true }).solicitud).toBe(true)
+  })
+})
+describe('documentos de inicio: motivo, mayúsculas, carga horaria y edición', () => {
+  const g = { id: 'g1', tipo: 'alta_por_baja' as const }
+  it('la baja dice "registro de la baja de:"', () => {
+    const s = seccionGeneradaGestion(dto({ motivoOrigen: 'baja' }), 'validacion', g)!
+    expect(s.intro).toBe('La presente procesa el registro de la baja de:')
+    expect(s.boxTitulo).toBe('BAJA')
+  })
+  it('la retención cambia el texto, el cuadro y las etiquetas', () => {
+    const s = seccionGeneradaGestion(dto({ motivoOrigen: 'retencion' }), 'autorizacion', g)!
+    expect(s.intro).toBe('La presente procesa el registro de la retención de cargo de:')
+    expect(s.boxTitulo).toBe('RETENCIÓN DE CARGO')
+    expect(s.campos.map(([l]) => l)).toContain('EE de Retención')
+    expect(s.campos.map(([l]) => l)).toContain('Fecha de Retención')
+    expect(s.cierre).toContain('la retención indicada')
+  })
+  it('la cobertura dice "registro de la cobertura de:" en CPH y CEETPS', () => {
+    const cph = seccionGeneradaGestion(dto(), 'validacion', { id: 'g', tipo: 'cobertura_dotacion' })!
+    expect(cph.intro).toBe('La presente procesa el registro de la cobertura de:')
+    const ceetps = seccionGeneradaGestion(dto({ concursoTipo: 'ceetps', codigoRegistro: '85', motivoOrigen: 'cobertura' }), 'autorizacion', g)!
+    expect(ceetps.intro).toBe('La presente procesa el registro de la cobertura de:')
+    expect(ceetps.boxTitulo).toBe('COBERTURA')
+  })
+  it('los valores empiezan con mayúscula y el nombre va como nombre propio', () => {
+    const s = seccionGeneradaGestion(dto({ puesto: 'medico de planta', persona: { cuil: '1', apellidoNombre: 'AIMAR, JORGE ALEJANDRO' } }), 'validacion', g)!
+    const valor = (l: string) => s.campos.find(([x]) => x === l)?.[1]
+    expect(valor('Puesto')).toBe('Medico de planta')
+    expect(valor('Nombre y Apellido')).toBe('Aimar, Jorge Alejandro')
+  })
+  it('enfermería lleva la carga horaria ATP 18 / ATC 35', () => {
+    const base = { concursoTipo: 'ceetps' as const, codigoRegistro: '87', eeConcurso: 'EX-1' }
+    const atp = seccionGeneradaGestion(dto({ ...base, cargaHoraria: 18, regimenEnfermeria: 'ATP' }), 'autorizacion', g)!
+    expect(atp.campos.find(([l]) => l === 'Carga Horaria')?.[1]).toBe('18 horas (Enfermero ATP)')
+    expect(atp.camposVerde?.find(([l]) => l === 'Carga Horaria')?.[1]).toBe('18 horas (Enfermero ATP)')
+    const atc = seccionGeneradaGestion(dto({ ...base, cargaHoraria: 35, regimenEnfermeria: 'ATC' }), 'validacion', g)!
+    expect(atc.campos.find(([l]) => l === 'Carga Horaria')?.[1]).toBe('35 horas (Enfermero ATC)')
+  })
+  it('la versión editada guardada manda sobre la generada', () => {
+    const contenido = { intro: 'Texto editado', boxTitulo: 'BAJA', campos: [['Puesto', 'Otro'] as [string, string]], cierre: 'Cierre' }
+    const d = dto({ editados: { validacion: { contenido, updatedAt: '2026-12-10' }, autorizacion: null } })
+    expect(seccionGestion(d, 'validacion', g)).toEqual(contenido)
+    expect(seccionGestion(d, 'autorizacion', g)?.intro).toBe('La presente procesa el registro de la baja de:')
   })
 })

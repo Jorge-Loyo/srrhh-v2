@@ -58,9 +58,31 @@ export interface GestionesConcursoPage {
   pages: number
 }
 
+export type CampoDocumento = [string, string]
+/** Contenido de un PDF de validación / autorización: intro, cuadro rojo, cierre y cuadro verde (solo autorización). */
+export interface SeccionDocumento {
+  intro: string
+  boxTitulo: string
+  campos: CampoDocumento[]
+  cierre: string
+  camposVerde?: CampoDocumento[]
+}
+export interface DocumentoEditado {
+  contenido: SeccionDocumento
+  updatedAt: string
+}
+/** Motivo del documento: cambia el texto "La presente procesa el registro de la baja de:" y el cuadro rojo. */
+export type MotivoDocumento = 'baja' | 'retencion' | 'cobertura' | 'ampliacion'
+
 export interface GestionDocumentosDto {
+  concursoId: string
   concursoTipo: 'cph' | 'ceetps'
   motivoOrigen: string | null
+  codigoCargo: string | null
+  /** Enfermeros (carrera 87): ATP 18 hs, ATC 35 hs. */
+  cargaHoraria: number | null
+  regimenEnfermeria: 'ATP' | 'ATC' | null
+  editados: { validacion: DocumentoEditado | null; autorizacion: DocumentoEditado | null }
   efector: { sigla: string; nombre: string | null }
   codigoRegistro: string | null
   puesto: string | null
@@ -80,9 +102,13 @@ export interface GestionDocumentosDto {
   tieneAutorizacion: boolean
 }
 
-/** Origen que usa getCasoCph/getCasoCeetps para elegir el caso: solo cobertura de dotación lo necesita. */
-function origenDeGestion(tipo: TipoGestion): string {
-  return tipo === 'cobertura_dotacion' ? 'Cobertura Dotación' : ''
+/** Motivo del documento a partir del tipo de gestión y del motivo de origen del concurso. */
+export function motivoDocumento(dto: Pick<GestionDocumentosDto, 'motivoOrigen'>, g: GestionRef): MotivoDocumento {
+  const m = (dto.motivoOrigen ?? '').toLowerCase()
+  if (g.tipo === 'cobertura_dotacion' || m.startsWith('cobertura')) return 'cobertura'
+  if (g.tipo === 'retencion_de_cargo' || m.startsWith('retencion')) return 'retencion'
+  if (g.tipo === 'ampliacion' || m === 'ampliacion') return 'ampliacion'
+  return 'baja'
 }
 
 function unificadorPuesto(dto: GestionDocumentosDto): string | null {
@@ -106,7 +132,7 @@ export function dimDocAConcursoCph(dto: GestionDocumentosDto, g: GestionRef): Co
     cantidadCargos: dto.cantidadCargos ?? 1,
     hospital: { sigla: dto.efector.sigla, nombre: dto.efector.nombre },
     concurso: {
-      origen: origenDeGestion(g.tipo),
+      origen: motivoDocumento(dto, g) === 'cobertura' ? 'Cobertura Dotación' : '',
       persona: dto.persona ?? undefined,
       baja: { tipoBaja: dto.tipoBaja, partidaPresupuestaria: dto.partidaPresupuestaria, fechaBaja: dto.fechaBaja, eeBaja: dto.eeBaja },
       cargo: {
@@ -127,10 +153,12 @@ export function dimDocAConcursoCeetps(dto: GestionDocumentosDto, g: GestionRef):
     expedienteConcurso: dto.eeConcurso,
     fechaAutorizacion: dto.fechaAutorizacion,
     cantidadCargos: dto.cantidadCargos ?? 1,
+    cargaHoraria: dto.cargaHoraria,
+    regimenEnfermeria: dto.regimenEnfermeria,
     apertura2x18: false,
     hospital: { sigla: dto.efector.sigla, nombre: dto.efector.nombre },
     concurso: {
-      origen: origenDeGestion(g.tipo),
+      origen: motivoDocumento(dto, g) === 'cobertura' ? 'Cobertura Dotación' : '',
       persona: dto.persona ?? undefined,
       baja: { tipoBaja: dto.tipoBaja, partidaPresupuestaria: dto.partidaPresupuestaria, fechaBaja: dto.fechaBaja, eeBaja: dto.eeBaja },
       cargo: {
