@@ -42,6 +42,10 @@ export interface KanbanTarjeta {
   etiquetas:         { id: string; nombre: string; color: string | null }[]
   diasSinMovimiento: number
   colorBadge:        'verde' | 'naranja' | 'rojo'
+  /** Fase en el kanban de cada usuario: designado = ya tiene el CUIL de quien lo va a ocupar. */
+  fase:              FaseConcurso
+  designadoCuil:     string | null
+  designadoNombre:   string | null
 }
 
 export interface KanbanSupervisor {
@@ -145,4 +149,12 @@ export function useQuitarEfectorDim() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-kanban-sgrasv'] }),
   })
+}
+
+export type FaseConcurso = 'no_iniciado' | 'caratulado' | 'designado'
+export const FASES: FaseConcurso[] = ['no_iniciado', 'caratulado', 'designado']
+export const LABEL_FASE: Record<FaseConcurso, string> = {
+  no_iniciado: 'No iniciado',
+  caratulado:  'Caratulado',
+  designado:   'Designado',
 }

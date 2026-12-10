@@ -36,11 +36,13 @@ function toTarjeta(c: {
   fechaInicio: Date | null
   updatedAt: Date
   efectorRel: { nombre: string | null }
-  cph: { subEstado: string | null } | null
-  ceetps: { subEstado: string | null; expedienteConcurso: string | null } | null
+  cph: { subEstado: string | null; designadoRefCuil: string | null; designadoRefNombre: string | null; personaDesignadaId: string | null } | null
+  ceetps: { subEstado: string | null; expedienteConcurso: string | null; designadoRefCuil: string | null; designadoRefNombre: string | null; personaDesignadaId: string | null } | null
   etiquetas: { etiqueta: { id: string; nombre: string; color: string | null } }[]
 }) {
   const dias = diasDesde(c.updatedAt)
+  const det = c.cph ?? c.ceetps
+  const designado = !!(det?.designadoRefCuil || det?.personaDesignadaId)
   return {
     id:             c.id,
     tipo:           c.tipo,
@@ -59,15 +61,20 @@ function toTarjeta(c: {
     etiquetas:      c.etiquetas.map((e) => e.etiqueta),
     diasSinMovimiento: dias,
     colorBadge:     colorBadge(dias),
+    // Fase del concurso en el kanban de cada usuario: designado = ya tiene cargado el CUIL de quien lo va a ocupar;
+    // caratulado = en curso (autorizado / activo) sin designado; no iniciado.
+    fase:           (designado ? 'designado' : c.estado === 'no_iniciado' ? 'no_iniciado' : 'caratulado') as 'no_iniciado' | 'caratulado' | 'designado',
+    designadoCuil:  det?.designadoRefCuil ?? null,
+    designadoNombre: det?.designadoRefNombre ?? null,
   }
 }
 
 const CONCURSO_INCLUDE = {
   efectorRel: { select: { nombre: true } },
-  cph:        { select: { subEstado: true } },
+  cph:        { select: { subEstado: true, designadoRefCuil: true, designadoRefNombre: true, personaDesignadaId: true } },
   tipoCargo:  { select: { nombre: true } },
   especialidad: { select: { nombre: true } },
-  ceetps:     { select: { subEstado: true, expedienteConcurso: true } },
+  ceetps:     { select: { subEstado: true, expedienteConcurso: true, designadoRefCuil: true, designadoRefNombre: true, personaDesignadaId: true } },
   etiquetas:  { include: { etiqueta: true } },
 } as const
 

@@ -10,7 +10,10 @@ import {
   useAsignarEfectorDim,
   useQuitarEfectorDim,
   LABEL_COL,
+  LABEL_FASE,
+  FASES,
   type ColEstado,
+  type FaseConcurso,
   type KanbanTarjeta,
   type KanbanSupervisor,
 } from '../hooks/useDimKanban'
@@ -35,14 +38,14 @@ const ESTILO_ESTADO: Record<string, string> = {
 }
 // Color de cada supervisor (avatar y borde superior de su columna), estable por posición.
 const COLORES = [
-  { avatar: 'bg-indigo-500',  borde: 'border-t-indigo-500' },
-  { avatar: 'bg-rose-500',    borde: 'border-t-rose-500' },
-  { avatar: 'bg-emerald-600', borde: 'border-t-emerald-600' },
-  { avatar: 'bg-amber-500',   borde: 'border-t-amber-500' },
-  { avatar: 'bg-cyan-600',    borde: 'border-t-cyan-600' },
-  { avatar: 'bg-fuchsia-500', borde: 'border-t-fuchsia-500' },
-  { avatar: 'bg-lime-600',    borde: 'border-t-lime-600' },
-  { avatar: 'bg-orange-500',  borde: 'border-t-orange-500' },
+  { avatar: 'bg-indigo-500', borde: 'border-t-indigo-500', bordeIzq: 'border-l-indigo-500' },
+  { avatar: 'bg-rose-500', borde: 'border-t-rose-500', bordeIzq: 'border-l-rose-500' },
+  { avatar: 'bg-emerald-600', borde: 'border-t-emerald-600', bordeIzq: 'border-l-emerald-600' },
+  { avatar: 'bg-amber-500', borde: 'border-t-amber-500', bordeIzq: 'border-l-amber-500' },
+  { avatar: 'bg-cyan-600', borde: 'border-t-cyan-600', bordeIzq: 'border-l-cyan-600' },
+  { avatar: 'bg-fuchsia-500', borde: 'border-t-fuchsia-500', bordeIzq: 'border-l-fuchsia-500' },
+  { avatar: 'bg-lime-600', borde: 'border-t-lime-600', bordeIzq: 'border-l-lime-600' },
+  { avatar: 'bg-orange-500', borde: 'border-t-orange-500', bordeIzq: 'border-l-orange-500' },
 ]
 const POR_PAGINA = 40
 const NO_ASIGNADOS = '__no_asignados__'
@@ -124,6 +127,12 @@ function Tarjeta({
         <p className="line-clamp-1 text-xs text-gray-500">{capitalizar(tarjeta.literalPuesto)}</p>
       )}
 
+      {tarjeta.fase === 'designado' && (
+        <p className="mt-1 truncate text-xs font-medium text-emerald-700" title={tarjeta.designadoCuil ?? undefined}>
+          Designado: {tarjeta.designadoNombre ? capitalizar(tarjeta.designadoNombre.toLowerCase()) : tarjeta.designadoCuil ?? 'cargado'}
+        </p>
+      )}
+
       <div className="mt-2 flex flex-wrap gap-1">
         <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${ESTILO_ESTADO[tarjeta.estado] ?? 'bg-gray-100 text-gray-600'}`}>
           {LABEL_COL[tarjeta.estado as ColEstado] ?? tarjeta.estado}
@@ -183,59 +192,6 @@ function Tarjeta({
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-// ─── Efectores a cargo (en la cabecera de la columna del usuario) ─────────────
-// Los concursos de esos efectores le quedan al usuario. Un efector tiene un solo responsable: asignarlo lo saca del anterior.
-
-function EfectoresSupervisor({ sup, efectores, responsables }: {
-  sup:          KanbanSupervisor
-  efectores:    DimEfector[]
-  responsables: Map<string, KanbanSupervisor>
-}) {
-  const [editando, setEditando] = useState(false)
-  const [nuevo, setNuevo] = useState('')
-  const asignar = useAsignarEfectorDim()
-  const quitar  = useQuitarEfectorDim()
-  const nombre = (sigla: string) => efectores.find((e) => e.sigla === sigla)?.nombre ?? sigla
-  const disponibles = efectores.filter((e) => !sup.efectores.includes(e.sigla))
-  const otro = nuevo ? responsables.get(nuevo) : undefined
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1">
-        {sup.efectores.length === 0 && <span className="text-[11px] italic text-gray-400">Sin efectores a cargo</span>}
-        {sup.efectores.map((sigla) => (
-          <span key={sigla} title={nombre(sigla)} className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 py-0.5 pl-2 pr-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
-            {sigla}
-            {editando && (
-              <button type="button" aria-label={`Quitar ${sigla}`} disabled={quitar.isPending} onClick={() => quitar.mutate({ usuarioId: sup.id, efector: sigla })} className="flex h-4 w-4 items-center justify-center rounded-full text-indigo-400 hover:bg-red-100 hover:text-red-600">
-                ×
-              </button>
-            )}
-          </span>
-        ))}
-        <button type="button" onClick={() => setEditando((v) => !v)} className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-secondary hover:bg-secondary/10">
-          {editando ? 'Listo' : sup.efectores.length ? 'Editar' : '+ Efector'}
-        </button>
-      </div>
-      {editando && (
-        <div className="flex items-center gap-1">
-          <select value={nuevo} onChange={(e) => setNuevo(e.target.value)} className="min-w-0 flex-1 rounded-md border border-gray-300 px-1.5 py-1 text-[11px]" aria-label={`Agregar efector a ${nombreSup(sup)}`}>
-            <option value="">Agregar efector…</option>
-            {disponibles.map((e) => {
-              const resp = responsables.get(e.sigla)
-              return <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${e.nombre}` : ''}{resp ? ` (de ${nombreSup(resp)})` : ''}</option>
-            })}
-          </select>
-          <button type="button" disabled={!nuevo || asignar.isPending} onClick={() => asignar.mutate({ usuarioId: sup.id, efector: nuevo }, { onSuccess: () => setNuevo('') })} className="rounded-md bg-primary px-2 py-1 text-[11px] font-semibold text-gray-900 hover:bg-primary-dark disabled:opacity-40">
-            Asignar
-          </button>
-        </div>
-      )}
-      {editando && otro && <p className="text-[11px] text-amber-700">{nuevo} hoy es de {nombreSup(otro)}: pasa a {nombreSup(sup)}.</p>}
     </div>
   )
 }
@@ -309,6 +265,153 @@ function Columna({
   )
 }
 
+// ─── Efectores a cargo (franja editable en el kanban del usuario) ────────────
+
+function EfectoresFranja({ sup, efectores, responsables }: {
+  sup:          KanbanSupervisor
+  efectores:    DimEfector[]
+  responsables: Map<string, KanbanSupervisor>
+}) {
+  const [nuevo, setNuevo] = useState('')
+  const [error, setError] = useState('')
+  const asignar = useAsignarEfectorDim()
+  const quitar  = useQuitarEfectorDim()
+  const nombre = (sigla: string) => efectores.find((e) => e.sigla === sigla)?.nombre ?? sigla
+  const disponibles = efectores.filter((e) => !sup.efectores.includes(e.sigla))
+  const otro = nuevo ? responsables.get(nuevo) : undefined
+
+  function agregar() {
+    if (!nuevo) return
+    setError('')
+    asignar.mutate(
+      { usuarioId: sup.id, efector: nuevo },
+      { onSuccess: () => setNuevo(''), onError: () => setError('No se pudo asignar el efector.') },
+    )
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-white px-3 py-2 ring-1 ring-gray-200">
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Efectores a cargo</span>
+      {sup.efectores.length === 0 && <span className="text-xs italic text-gray-400">Ninguno asignado</span>}
+      {sup.efectores.map((sigla) => (
+        <span key={sigla} title={nombre(sigla)} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2 pr-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+          {sigla}
+          <button type="button" aria-label={`Quitar ${sigla}`} disabled={quitar.isPending} onClick={() => quitar.mutate({ usuarioId: sup.id, efector: sigla })} className="flex h-4 w-4 items-center justify-center rounded-full text-indigo-400 hover:bg-red-100 hover:text-red-600">
+            ×
+          </button>
+        </span>
+      ))}
+      <div className="ml-auto flex items-center gap-1.5">
+        <select value={nuevo} onChange={(e) => setNuevo(e.target.value)} className="max-w-[18rem] rounded-md border border-gray-300 px-2 py-1 text-xs" aria-label={`Agregar efector a ${nombreSup(sup)}`}>
+          <option value="">Agregar efector…</option>
+          {disponibles.map((e) => {
+            const resp = responsables.get(e.sigla)
+            return <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${e.nombre}` : ''}{resp ? ` (a cargo de ${nombreSup(resp)})` : ''}</option>
+          })}
+        </select>
+        <button type="button" onClick={agregar} disabled={!nuevo || asignar.isPending} className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-gray-900 hover:bg-primary-dark disabled:opacity-40">
+          Asignar
+        </button>
+      </div>
+      {otro && <p className="w-full text-[11px] text-amber-700">{nuevo} hoy está a cargo de {nombreSup(otro)}: pasa a {nombreSup(sup)}.</p>}
+      {error && <p className="w-full text-[11px] text-red-700">{error}</p>}
+    </div>
+  )
+}
+
+// ─── Kanban de cada usuario: No iniciado / Caratulado / Designado ────────────
+
+const ESTILO_FASE: Record<FaseConcurso, { cabecera: string; punto: string; fondo: string; chip: string; ayuda: string }> = {
+  no_iniciado: { cabecera: 'bg-slate-100 text-slate-700 border-slate-200',       punto: 'bg-slate-400',   fondo: 'bg-slate-50/70',   chip: 'bg-slate-200 text-slate-700',     ayuda: 'Todavía sin caratular' },
+  caratulado:  { cabecera: 'bg-sky-100 text-sky-800 border-sky-200',             punto: 'bg-sky-500',     fondo: 'bg-sky-50/50',     chip: 'bg-sky-200 text-sky-800',         ayuda: 'En curso, sin designado' },
+  designado:   { cabecera: 'bg-emerald-100 text-emerald-800 border-emerald-200', punto: 'bg-emerald-500', fondo: 'bg-emerald-50/50', chip: 'bg-emerald-200 text-emerald-800', ayuda: 'Con el CUIL de quien lo va a ocupar' },
+}
+
+function ColumnaFase({ fase, tarjetas, supervisores, asignaciones, onAsignar, moviendo }: {
+  fase:         FaseConcurso
+  tarjetas:     KanbanTarjeta[]
+  supervisores: KanbanSupervisor[]
+  asignaciones: Map<string, string | null>
+  onAsignar:    (concursoId: string, usuarioId: string | null) => void
+  moviendo:     Set<string>
+}) {
+  const [limite, setLimite] = useState(POR_PAGINA)
+  const e = ESTILO_FASE[fase]
+  return (
+    <div className={`flex min-w-0 flex-col overflow-hidden rounded-xl border ${e.cabecera.split(' ').pop()} ${e.fondo}`}>
+      <div className={`flex items-center justify-between border-b px-3 py-2 ${e.cabecera}`}>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-sm font-semibold"><span className={`h-2 w-2 rounded-full ${e.punto}`} />{LABEL_FASE[fase]}</span>
+          <span className="block text-[10px] opacity-70">{e.ayuda}</span>
+        </span>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${e.chip}`}>{tarjetas.length.toLocaleString('es-AR')}</span>
+      </div>
+      <div className="max-h-[28rem] flex-1 space-y-2 overflow-y-auto p-2">
+        {tarjetas.length === 0 ? (
+          <p className="py-6 text-center text-xs text-gray-400">Sin concursos</p>
+        ) : (
+          <>
+            {tarjetas.slice(0, limite).map((t) => (
+              <Tarjeta key={t.id} tarjeta={t} supervisores={supervisores} asignadoId={asignaciones.get(t.id) ?? null} onAsignar={onAsignar} moviendo={moviendo.has(t.id)} />
+            ))}
+            {tarjetas.length > limite && (
+              <button onClick={() => setLimite((l) => l + POR_PAGINA)} className="w-full rounded-lg border border-dashed border-gray-300 bg-white/70 py-1.5 text-xs font-semibold text-gray-600 hover:bg-white">
+                Mostrar {Math.min(POR_PAGINA, tarjetas.length - limite)} más ({(tarjetas.length - limite).toLocaleString('es-AR')} restantes)
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function KanbanUsuario({ sup, indice, tarjetas, supervisores, asignaciones, onAsignar, moviendo, efectores, responsables, abierto, onToggle }: {
+  sup:          KanbanSupervisor
+  indice:       number
+  tarjetas:     KanbanTarjeta[]
+  supervisores: KanbanSupervisor[]
+  asignaciones: Map<string, string | null>
+  onAsignar:    (concursoId: string, usuarioId: string | null) => void
+  moviendo:     Set<string>
+  efectores:    DimEfector[]
+  responsables: Map<string, KanbanSupervisor>
+  abierto:      boolean
+  onToggle:     () => void
+}) {
+  const color = COLORES[indice % COLORES.length]
+  const porFase = (f: FaseConcurso) => tarjetas.filter((t) => t.fase === f)
+  return (
+    <section className={`overflow-hidden rounded-2xl border border-gray-200 border-l-4 ${color.bordeIzq} bg-white shadow-sm`}>
+      <button onClick={onToggle} aria-expanded={abierto} className="flex w-full items-center gap-3 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white px-4 py-3 text-left hover:from-gray-100">
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${color.avatar}`}>{iniciales(sup)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-gray-900">{capitalizar(nombreSup(sup))}</span>
+          <span className="block text-xs text-gray-500">
+            {tarjetas.length.toLocaleString('es-AR')} concursos · {sup.efectores.length} {sup.efectores.length === 1 ? 'efector' : 'efectores'}
+          </span>
+        </span>
+        <span className="hidden items-center gap-1.5 sm:flex">
+          {FASES.map((f) => (
+            <span key={f} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${ESTILO_FASE[f].chip}`}>{LABEL_FASE[f]} {porFase(f).length}</span>
+          ))}
+        </span>
+        <span className={`text-gray-400 transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden>▾</span>
+      </button>
+      <div className="space-y-3 p-4">
+        <EfectoresFranja sup={sup} efectores={efectores} responsables={responsables} />
+        {abierto && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {FASES.map((f) => (
+              <ColumnaFase key={f} fase={f} tarjetas={porFase(f)} supervisores={supervisores} asignaciones={asignaciones} onAsignar={onAsignar} moviendo={moviendo} />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 function Stat({ etiqueta, valor, tono }: { etiqueta: string; valor: number; tono: string }) {
@@ -328,6 +431,7 @@ export function KanbanDimSgrasvPage() {
   // Movimientos hechos en pantalla mientras se confirma en el servidor (concursoId -> usuarioId | null).
   const [movidos, setMovidos] = useState<Map<string, string | null>>(new Map())
   const [error, setError] = useState('')
+  const [cerrados, setCerrados] = useState<Set<string>>(new Set())
   const q = busqueda.trim().toLowerCase()
 
   // Todas las tarjetas con su responsable actual (servidor + movimientos pendientes). El servidor las agrupa por
@@ -435,7 +539,13 @@ export function KanbanDimSgrasvPage() {
                   <span className="truncate text-sm font-semibold text-gray-900">{capitalizar(nombreSup(sup))}</span>
                 </span>
               }
-              cabecera={<EfectoresSupervisor sup={sup} efectores={efectores} responsables={responsables} />}
+              cabecera={
+                <div className="flex flex-wrap gap-1">
+                  {sup.efectores.length === 0
+                    ? <span className="text-[11px] italic text-gray-400">Sin efectores a cargo</span>
+                    : sup.efectores.map((e) => <span key={e} className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">{e}</span>)}
+                </div>
+              }
               estilo={{ contenedor: `border-gray-200 border-t-4 ${color.borde} bg-white`, encabezado: 'border-gray-100 bg-gray-50/80', contador: 'bg-gray-200 text-gray-700' }}
               tarjetas={de(sup.id)}
               supervisores={data.supervisores}
@@ -445,6 +555,36 @@ export function KanbanDimSgrasvPage() {
             />
           )
         })}
+      </div>
+
+      {/* Kanban de cada usuario */}
+      <div className="flex items-center gap-3 pt-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500">Kanban por usuario</h2>
+        <span className="h-px flex-1 bg-gray-300" />
+        <button
+          onClick={() => setCerrados(data.supervisores.every((s) => cerrados.has(s.id)) ? new Set() : new Set(data.supervisores.map((s) => s.id)))}
+          className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50"
+        >
+          {data.supervisores.every((s) => cerrados.has(s.id)) ? 'Expandir todos' : 'Contraer todos'}
+        </button>
+      </div>
+      <div className="space-y-4">
+        {data.supervisores.map((sup, i) => (
+          <KanbanUsuario
+            key={sup.id}
+            sup={sup}
+            indice={i}
+            tarjetas={de(sup.id)}
+            supervisores={data.supervisores}
+            asignaciones={asignaciones}
+            onAsignar={handleAsignar}
+            moviendo={moviendo}
+            efectores={efectores}
+            responsables={responsables}
+            abierto={!cerrados.has(sup.id)}
+            onToggle={() => setCerrados((c) => { const n = new Set(c); if (n.has(sup.id)) n.delete(sup.id); else n.add(sup.id); return n })}
+          />
+        ))}
       </div>
     </div>
   )
