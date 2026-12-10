@@ -638,12 +638,12 @@ async function _aprobarAltaCargo(
       return { operacion: await _aprobarOperacionCargoTx(tx, aut, solicitud, marcador, resueltoPorId) }
     }
 
-    // Alta nueva (Ejecución POF / Estructura sin origen): cadena director -> SGRASV (reglas.md §6,
-    // decisión de Jorge). El director solo crea la autorización de SGRASV; el cargo se crea cuando
-    // aprueba SGRASV.
+    // Alta nueva (Ejecución POF / Estructura sin origen): solo la autoriza el Director (decisión de Jorge,
+    // dic-2026: ya no pasa por SGRASV). Al aprobar se registra el documento de inicio (ampliación) y se
+    // crean los cargos en el mismo acto. Una autorización de SGRASV que haya quedado del flujo anterior
+    // sigue entrando por acá y también crea los cargos.
     if (aut.resolverPorRolSlug === 'director') {
       await _registrarAmpliacionTx(tx, solicitud, null, resueltoPorId)
-      return { operacion: { autorizacion: await _encadenarSgrasvTx(tx, aut), ejecutada: null } }
     }
     // Si la solicitud no trae CR (altas previas a la deducción por carrera), se deduce de la
     // carrera elegida; un CR explícito tiene prioridad.

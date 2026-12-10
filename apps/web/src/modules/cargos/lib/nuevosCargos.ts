@@ -5,7 +5,7 @@ export type TipoConcursoNuevo = 'cph' | 'ceetps'
 
 export interface NuevoCargoItem {
   concursoId: string
-  /** ConcursoCph.id o ConcursoCeetps.id, según `tipo`. */
+  /** id del concurso en dim_concurso. */
   detalleId: string
   tipo: TipoConcursoNuevo
   expediente: string | null
@@ -16,6 +16,11 @@ export interface NuevoCargoItem {
   cargo: { id: string; codigo: string | null; idSial: string | null }
   etiquetas: { id: string; nombre: string; color: string | null }[]
   fechaAlta: string
+  /** Avance del concurso (dim_concurso): estado, etapa 1 a 5 y sub-estado. */
+  estado: string
+  etapa: number
+  subEstado: string | null
+  eeConcurso: string | null
 }
 
 export interface NuevoCargoGrupo {
@@ -51,9 +56,20 @@ export interface NuevosCargosResponse {
  * etapa activa (la 1 mientras no haya expediente). CEETPS: detalle del concurso.
  */
 export function rutaCaratular(item: Pick<NuevoCargoItem, 'tipo' | 'detalleId'>): string {
-  return item.tipo === 'ceetps'
-    ? `/concursos/ceetps/${item.detalleId}`
-    : `/concursos/cph/${item.detalleId}/wizard`
+  return `/concursos/${item.tipo}/${item.detalleId}/wizard`
+}
+
+const ETAPAS_NUEVO = ['Caratulación', 'Jurado y llamado', 'Inscripción y examen', 'IFACS / INSAL', 'Designación']
+/** Texto del avance de un concurso: etapa y, si está en la 1, si ya tiene expediente. */
+export function textoAvance(it: Pick<NuevoCargoItem, 'estado' | 'etapa' | 'eeConcurso'>): string {
+  if (it.estado === 'suspendido') return 'Suspendido'
+  if (it.estado === 'finalizado') return 'Finalizado'
+  if (it.etapa <= 1) return it.eeConcurso ? 'Etapa 1 · caratulado' : 'Sin iniciar'
+  return `Etapa ${it.etapa} · ${ETAPAS_NUEVO[it.etapa - 1] ?? ''}`
+}
+/** Cuántos concursos del grupo ya pasaron la etapa 1. */
+export function avanceGrupo(items: Pick<NuevoCargoItem, 'etapa' | 'estado'>[]): { enCurso: number; total: number } {
+  return { enCurso: items.filter((i) => i.etapa > 1 || i.estado === 'finalizado').length, total: items.length }
 }
 
 export const ETIQUETA_TIPO: Record<TipoConcursoNuevo, string> = { cph: 'CPH', ceetps: 'CEETPS' }

@@ -146,7 +146,8 @@ export type AltasQuery = z.infer<typeof altasQuerySchema>
 // el servicio (ver nuevos-cargos.service.ts); acá solo hay filtros de pantalla.
 export const nuevosCargosQuerySchema = z.object({
   search: z.string().trim().min(1).optional(),
-  hospitalId: z.string().uuid().optional(),
+  // Sigla del efector (dim_efectores).
+  efector: z.string().trim().min(1).optional(),
   tipo: z.enum(['cph', 'ceetps']).optional(),
 })
 export type NuevosCargosQuery = z.infer<typeof nuevosCargosQuerySchema>

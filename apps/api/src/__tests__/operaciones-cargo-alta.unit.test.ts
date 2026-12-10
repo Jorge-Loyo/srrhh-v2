@@ -164,13 +164,12 @@ describe('alta nueva: aprobar', () => {
     await aprobarAutorizacionService('a1', 'u1', SGRASV)
     expect(dimCargos.create.mock.calls[0]![0].data).toMatchObject({ codigoRegistro: '37' })
   })
-  it('el director aprueba: crea la autorización de SGRASV y no crea ningún cargo', async () => {
+  it('el director aprueba: crea los cargos en el acto, sin pedir autorización a SGRASV', async () => {
     prepararAlta(altaSol(), 'director')
     await aprobarAutorizacionService('a1', 'u1', 'director')
-    expect(dimAutorizacion.create).toHaveBeenCalledTimes(1)
-    expect(dimAutorizacion.create.mock.calls[0]![0].data).toMatchObject({ tipo: 'alta_cargo', referenciaId: 's1', resolverPorRolSlug: SGRASV })
-    expect(dimCargos.create).not.toHaveBeenCalled()
-    expect(dimSolicitudAlta.update).not.toHaveBeenCalled()
+    expect(dimAutorizacion.create).not.toHaveBeenCalled()
+    expect(dimCargos.create).toHaveBeenCalled()
+    expect(dimSolicitudAlta.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's1' }, data: expect.objectContaining({ estado: 'aprobada' }) }))
     noTocoLegacy()
   })
   it('sin regla de código para la carrera: 409 y no se crea nada', async () => {

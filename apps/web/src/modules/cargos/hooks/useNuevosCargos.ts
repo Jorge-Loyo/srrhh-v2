@@ -6,7 +6,8 @@ import type { NuevosCargosResponse, TipoConcursoNuevo } from '../lib/nuevosCargo
 // /api/v1/cargos/nuevos). El criterio de "sin iniciar" lo impone el backend.
 export interface NuevosCargosFilters {
   search?: string
-  hospitalId?: string
+  /** Sigla del efector (dim_efectores). */
+  efector?: string
   tipo?: TipoConcursoNuevo
 }
 

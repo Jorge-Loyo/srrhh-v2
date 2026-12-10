@@ -1,5 +1,6 @@
 // Pestaña "Ver cargos" (/cargos) sobre el esquema nuevo: dim_cargos con su ocupante (dim_actividad_hechos).
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import { capitalizar, capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
 import { PanelCargoDim } from '../components/PanelCargoDim'
@@ -48,7 +49,9 @@ export function CargosDimPage() {
   const [estado, setEstado] = useState('')
   const [subEstado, setSubEstado] = useState('')
   const [modalidad, setModalidad] = useState('')
-  const [abierto, setAbierto] = useState<string | null>(null)
+  // ?cargo=CODIGO abre el detalle de ese cargo (lo usan los enlaces de Nuevos cargos).
+  const [searchParams] = useSearchParams()
+  const [abierto, setAbierto] = useState<string | null>(searchParams.get('cargo'))
   const [exportando, setExportando] = useState(false)
   const [errorExport, setErrorExport] = useState('')
   const search = useDebounce(texto.trim(), 300)

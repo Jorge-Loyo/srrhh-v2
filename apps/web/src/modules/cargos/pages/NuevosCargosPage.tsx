@@ -1,13 +1,15 @@
 import { Fragment, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/shared/hooks/useDebounce'
-import { useHospitales } from '@/shared/hooks/useCatalogos'
+import { useDimEfectores } from '@/modules/dotacion/hooks/useDimDotacion'
 import { capitalizar } from '@/shared/lib/utils'
 import { EtiquetasChips } from '@/shared/components/EtiquetaChip'
 import { useNuevosCargos, type NuevosCargosFilters } from '../hooks/useNuevosCargos'
 import {
   ETIQUETA_TIPO,
+  avanceGrupo,
   rutaCaratular,
+  textoAvance,
   textoSinConcurso,
   type TipoConcursoNuevo,
 } from '../lib/nuevosCargos'
@@ -30,7 +32,7 @@ function fmtFecha(iso: string | null): string {
 export function NuevosCargosPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('search') ?? ''
-  const hospitalId = searchParams.get('hospitalId') ?? ''
+  const efector = searchParams.get('efector') ?? ''
   const tipo = (searchParams.get('tipo') ?? '') as '' | TipoConcursoNuevo
   // Expedientes colapsados (por defecto todos expandidos).
   const [colapsados, setColapsados] = useState<Set<string>>(new Set())
@@ -56,12 +58,12 @@ export function NuevosCargosPage() {
   const searchDebounced = useDebounce(search, 300)
   const filters: NuevosCargosFilters = {
     ...(searchDebounced && { search: searchDebounced }),
-    ...(hospitalId && { hospitalId }),
+    ...(efector && { efector }),
     ...(tipo && { tipo }),
   }
   const { data, isLoading, isFetching, isError } = useNuevosCargos(filters)
-  const { data: hospitales } = useHospitales()
-  const hayFiltros = Boolean(searchDebounced || hospitalId || tipo)
+  const { data: efectores } = useDimEfectores()
+  const hayFiltros = Boolean(searchDebounced || efector || tipo)
 
   const claves = data?.data.map((g) => g.expediente ?? '') ?? []
   const todoColapsado = claves.length > 0 && claves.every((c) => colapsados.has(c))
@@ -75,9 +77,8 @@ export function NuevosCargosPage() {
         <div>
           <h1 className="font-primary text-xl font-bold text-gray-900">Nuevos cargos</h1>
           <p className="text-sm text-gray-500">
-            Concursos de cargos nuevos que todavía nadie inició, agrupados por expediente del alta. Con
-            Caratular se abre el concurso para completar la Etapa 1 (Apertura / Autorización) y enviarlo a
-            autorizar.
+            Concursos de los cargos creados por un alta (aprobada por el Director), agrupados por el expediente del
+            alta, con el avance de cada uno. Con Caratular se abre el concurso para completar la etapa 1.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -90,15 +91,15 @@ export function NuevosCargosPage() {
             className="h-10 px-3 border border-gray-300 rounded flex-1 min-w-[260px] focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
           />
           <select
-            aria-label="Filtrar por repartición"
-            value={hospitalId}
-            onChange={(e) => setParam('hospitalId', e.target.value)}
+            aria-label="Filtrar por efector"
+            value={efector}
+            onChange={(e) => setParam('efector', e.target.value)}
             className="h-10 px-3 border border-gray-300 rounded focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
           >
-            <option value="">Todas las reparticiones</option>
-            {hospitales?.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.sigla}
+            <option value="">Todos los efectores</option>
+            {efectores?.map((e) => (
+              <option key={e.sigla} value={e.sigla}>
+                {e.sigla}
               </option>
             ))}
           </select>
@@ -133,11 +134,11 @@ export function NuevosCargosPage() {
               <div className="p-6 text-center">
                 <p className="text-sm text-gray-500">
                   {hayFiltros
-                    ? 'No hay concursos de cargos nuevos pendientes de caratular para los filtros aplicados.'
-                    : 'No hay concursos de cargos nuevos pendientes de caratular.'}
+                    ? 'No hay concursos de cargos nuevos para los filtros aplicados.'
+                    : 'Todavía no hay concursos de cargos nuevos.'}
                 </p>
                 <p className="text-xs text-gray-400 mt-1">
-                  Los concursos se crean al aprobar el alta de cargo en Autorizaciones.
+                  Los concursos se crean cuando el Director aprueba el alta de cargo en Autorizaciones.
                 </p>
               </div>
             )}
@@ -153,6 +154,7 @@ export function NuevosCargosPage() {
                     <th className="px-4 py-3 font-semibold">Especialidad</th>
                     <th className="px-4 py-3 font-semibold">Etiquetas</th>
                     <th className="px-4 py-3 font-semibold">Fecha del alta</th>
+                    <th className="px-4 py-3 font-semibold">Avance</th>
                     <th className="px-4 py-3 font-semibold rounded-tr-lg" />
                   </tr>
                 </thead>
@@ -163,7 +165,7 @@ export function NuevosCargosPage() {
                     return (
                       <Fragment key={clave || 'sin-expediente'}>
                         <tr className="bg-gray-50">
-                          <td colSpan={9} className="px-4 py-2">
+                          <td colSpan={10} className="px-4 py-2">
                             <button
                               type="button"
                               onClick={() => toggleGrupo(clave)}
@@ -173,7 +175,7 @@ export function NuevosCargosPage() {
                               <span aria-hidden="true">{abierto ? '▾' : '▸'}</span>
                               Expediente: {g.expediente ?? 'Sin expediente'}
                               <span className="font-normal normal-case text-gray-500">
-                                — {g.cantidad} {g.cantidad === 1 ? 'concurso' : 'concursos'} · alta {fmtFecha(g.fechaAlta)}
+                                — {g.cantidad} {g.cantidad === 1 ? 'concurso' : 'concursos'} · alta {fmtFecha(g.fechaAlta)} · {avanceGrupo(g.items).enCurso} de {avanceGrupo(g.items).total} ya pasaron la etapa 1
                               </span>
                             </button>
                           </td>
@@ -197,13 +199,21 @@ export function NuevosCargosPage() {
                                 <EtiquetasChips etiquetas={it.etiquetas} />
                               </td>
                               <td className="px-4 py-3 text-gray-500 text-xs">{fmtFecha(it.fechaAlta)}</td>
+                              <td className="px-4 py-3 text-xs">
+                                <span
+                                  className={`inline-flex rounded-full border px-2 py-0.5 font-semibold whitespace-nowrap ${
+                                    it.etapa > 1 || it.estado === 'finalizado'
+                                      ? 'border-green-200 bg-green-50 text-green-700'
+                                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                                  }`}
+                                >
+                                  {textoAvance(it)}
+                                </span>
+                              </td>
                               <td className="px-4 py-3">
                                 <div className="flex items-center justify-end gap-2">
-                                  <Link to={`/cargos/${it.cargo.id}`} className="btn-outline">
-                                    Ver cargo
-                                  </Link>
-                                  <Link to={rutaCaratular(it)} className="btn-primary">
-                                    Caratular
+                                  <Link to={rutaCaratular(it)} className={it.etapa > 1 ? 'btn-outline' : 'btn-primary'}>
+                                    {it.etapa > 1 ? 'Ver concurso' : 'Caratular'}
                                   </Link>
                                 </div>
                               </td>
@@ -249,7 +259,7 @@ export function NuevosCargosPage() {
                           <span className="badge-warning">{textoSinConcurso(c.motivo)}</span>
                         </td>
                         <td className="px-4 py-2 text-right">
-                          <Link to={`/cargos/${c.cargoId}`} className="btn-outline">
+                          <Link to={`/cargos?cargo=${encodeURIComponent(c.cargoId)}`} className="btn-outline">
                             Ver cargo
                           </Link>
                         </td>

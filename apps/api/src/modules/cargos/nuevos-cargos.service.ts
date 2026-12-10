@@ -1,41 +1,19 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
-import { tipoConcursoDeCargo } from '../incidencias/incidencias.gestionable.js'
+import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import type { NuevosCargosQuery } from './cargos.schema.js'
 
-// ─── Paso 4 flujo concursos: pestaña "Nuevos cargos" ────────────────────────
-// Lista los CONCURSOS DE CARGOS NUEVOS que ningún usuario inició todavía, para
-// "caratular y mandar a autorizar". Los concursos los crea solos la aprobación
-// del alta (Paso 3, crearConcursosAltaAutomaticaTx): motivo_concurso =
-// 'nuevo_cargo', autorizado_at NULL, expediente del alta en Concurso.expediente.
-// "Caratular" no crea nada: abre el concurso en su Etapa 1.
-//
-// CRITERIO DE "SIN INICIAR" (usa el estado calculado, no un flag nuevo):
-//   - Concurso.motivoConcurso = 'nuevo_cargo' AND Concurso.autorizadoAt IS NULL
-//   - CPH:    ConcursoCph.estado = 'no_iniciado' (calcConcursoCph: sin eeConcurso
-//             ni resolución) AND suspendido = false. Con Etapa 1 guardada
-//             (eeConcurso + IF) el estado pasa a 'activo' y sale de la lista.
-//   - CEETPS: ConcursoCeetps.estado = 'sin_autorizar' AND sin expedienteConcurso
-//             ni fechaCaratulacion (calcEstadoCeetps: con expediente queda
-//             EXP_CARATULADO / A_AUTORIZACION). Son los dos campos que la Etapa 1
-//             completa; el expediente del alta vive en Concurso.expediente.
-//   - Sin solicitud de autorización: no hace falta chequearla aparte, pedir la
-//     autorización exige la Etapa 1 completa (expediente), que ya los excluye.
-// El expediente del alta (Concurso.expediente, o el del cargo si faltara) es la
-// clave de agrupación: una alta con N cargos = N concursos con el mismo expediente.
-//
-// Además se devuelven, aparte, los CARGOS NUEVOS SIN CONCURSO (`sinConcurso`):
-// cargos de alta (idSial MANUAL-%, expediente cargado, vigente/vacante) sin
-// ninguna fila en `concursos`. Motivos: 'sin_tipo' (CR fuera de CPH/CEETPS, la
-// aprobación no crea concurso) o 'sin_concurso' (alta aprobada antes del Paso 3).
-// No se crea concurso para ellos: son informativos (el Paso 5 define el tipo).
-
-// Tope defensivo del listado (el volumen real de pendientes es de decenas).
+// ─── Pestaña "Nuevos cargos" (sobre dim_*) ──────────────────────────────────
+// Concursos que nacen de un alta de cargo (dim_concurso.motivo_origen = 'nuevo_cargo'): el Director aprueba
+// el alta, se crean los cargos y su concurso sin iniciar, y el documento de inicio queda en "Documentos de
+// inicio de concursos". Acá se sigue el avance de cada grupo de creación: se agrupan por el expediente del
+// alta (ee_creacion) y cada concurso muestra estado, etapa y sub-estado. "Caratular" abre el wizard.
+// Aparte se listan los cargos creados por un alta que no tienen concurso (CR fuera de CPH / CEETPS).
 const MAX_ITEMS = 500
 
 export interface NuevoCargoItem {
   concursoId: string
-  /** id para navegar: ConcursoCph.id o ConcursoCeetps.id (según `tipo`). */
+  /** id del concurso en dim_concurso (para abrir el wizard). */
   detalleId: string
   tipo: 'cph' | 'ceetps'
   expediente: string | null
@@ -47,6 +25,11 @@ export interface NuevoCargoItem {
   etiquetas: { id: string; nombre: string; color: string | null }[]
   /** Fecha en que se aprobó el alta (creación automática del concurso). */
   fechaAlta: string
+  /** Avance del concurso: estado, etapa (1 a 5) y sub-estado. */
+  estado: string
+  etapa: number
+  subEstado: string | null
+  eeConcurso: string | null
 }
 
 export interface NuevoCargoGrupo {
@@ -71,53 +54,6 @@ export interface NuevoCargoSinConcurso {
 }
 
 type Tipo = 'cph' | 'ceetps'
-
-const cargoInclude = {
-  hospital: { select: { id: true, sigla: true } },
-  escalafon: { select: { nombre: true } },
-  puestoCargo: { select: { nombre: true } },
-  especialidadPuesto: { select: { nombre: true } },
-  etiquetas: { select: { etiqueta: { select: { id: true, nombre: true, color: true } } } },
-} satisfies Prisma.CargoInclude
-
-type CargoRow = Prisma.CargoGetPayload<{ include: typeof cargoInclude }>
-
-function textoCargo(cargo: CargoRow) {
-  return {
-    puesto: cargo.puestoCargo?.nombre ?? cargo.literalPuesto ?? null,
-    especialidad: cargo.especialidadPuesto?.nombre ?? cargo.especialidadLegacy ?? null,
-    carrera: cargo.escalafon?.nombre ?? null,
-  }
-}
-
-/** Filtro de búsqueda sobre el cargo (código, puesto, especialidad) del concurso. */
-function cargoSearch(search: string): Prisma.CargoWhereInput {
-  return {
-    OR: [
-      { codigo: { contains: search, mode: 'insensitive' } },
-      { literalPuesto: { contains: search, mode: 'insensitive' } },
-      { especialidadLegacy: { contains: search, mode: 'insensitive' } },
-      { puestoCargo: { nombre: { contains: search, mode: 'insensitive' } } },
-      { especialidadPuesto: { nombre: { contains: search, mode: 'insensitive' } } },
-      { etiquetas: { some: { etiqueta: { nombre: { contains: search, mode: 'insensitive' } } } } },
-    ],
-  }
-}
-
-function concursoWhere(search: string | undefined): Prisma.ConcursoWhereInput {
-  return {
-    motivoConcurso: 'nuevo_cargo',
-    autorizadoAt: null,
-    ...(search && {
-      OR: [
-        { expediente: { contains: search, mode: 'insensitive' } },
-        { cargo: { expediente: { contains: search, mode: 'insensitive' } } },
-        { cargo: cargoSearch(search) },
-      ],
-    }),
-  }
-}
-
 /**
  * PURO: agrupa los items por expediente del alta (varios cargos por alta).
  * Orden: grupos con alta más reciente primero; dentro del grupo, por código.
@@ -145,93 +81,112 @@ export function agruparNuevosCargos(items: NuevoCargoItem[]): NuevoCargoGrupo[] 
   return grupos.sort((a, b) => (a.fechaAlta < b.fechaAlta ? 1 : a.fechaAlta > b.fechaAlta ? -1 : 0))
 }
 
+/**
+ * "Nuevos cargos" sobre dim_*: los concursos que nacieron de un alta de cargo (motivo 'nuevo_cargo'),
+ * agrupados por el expediente del alta, con el avance de cada uno (estado, etapa, sub-estado) para
+ * seguir cómo progresa cada grupo de creación. Aparte, los cargos creados por un alta que no tienen concurso.
+ */
 export async function listNuevosCargosService(query: NuevosCargosQuery) {
-  const { search, hospitalId, tipo } = query
-  const incluirCph = !tipo || tipo === 'cph'
-  const incluirCeetps = !tipo || tipo === 'ceetps'
-  const base = {
-    ...(hospitalId && { hospitalId }),
-    concurso: concursoWhere(search),
-    cargo: { deletedAt: null },
+  const { search, efector, tipo } = query
+  const where: Prisma.DimConcursoWhereInput = {
+    motivoOrigen: 'nuevo_cargo',
+    ...(tipo && { tipo }),
+    ...(efector && { efector }),
+    ...(search && {
+      OR: [
+        { eeCreacion: { contains: search, mode: 'insensitive' } },
+        { eeConcurso: { contains: search, mode: 'insensitive' } },
+        { codigoCargo: { contains: search, mode: 'insensitive' } },
+        { tipoCargo: { is: { nombre: { contains: search, mode: 'insensitive' } } } },
+        { especialidad: { is: { nombre: { contains: search, mode: 'insensitive' } } } },
+      ],
+    }),
   }
-  const includeComun = {
-    concurso: { select: { id: true, expediente: true, createdAt: true } },
-    cargo: { include: cargoInclude },
-  } satisfies Prisma.ConcursoCphInclude
-
-  const [cphRows, ceetpsRows] = await Promise.all([
-    incluirCph
-      ? prisma.concursoCph.findMany({
-          where: { ...base, estado: 'no_iniciado', suspendido: false },
-          include: includeComun,
-          take: MAX_ITEMS,
-        })
-      : Promise.resolve([]),
-    incluirCeetps
-      ? prisma.concursoCeetps.findMany({
-          where: { ...base, estado: 'sin_autorizar' },
-          include: includeComun,
-          take: MAX_ITEMS,
-        })
-      : Promise.resolve([]),
+  const [rows, carreras] = await Promise.all([
+    prisma.dimConcurso.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: MAX_ITEMS,
+      include: {
+        efectorRel: { select: { sigla: true } },
+        tipoCargo: { select: { nombre: true } },
+        especialidad: { select: { nombre: true } },
+        cph: { select: { subEstado: true } },
+        ceetps: { select: { subEstado: true } },
+        etiquetas: { select: { etiqueta: { select: { id: true, nombre: true, color: true } } } },
+      },
+    }),
+    prisma.dimCarreras.findMany({ select: { codigoRegistro: true, litCodReg: true } }),
   ])
-
-  const aItem = (
-    tipoItem: Tipo,
-    r: (typeof cphRows)[number] | (typeof ceetpsRows)[number],
-  ): NuevoCargoItem => ({
-    concursoId: r.concurso.id,
+  const nombreCarrera = new Map(carreras.map((c) => [c.codigoRegistro, c.litCodReg]))
+  const items: NuevoCargoItem[] = rows.map((r) => ({
+    concursoId: r.id,
     detalleId: r.id,
-    tipo: tipoItem,
-    expediente: r.concurso.expediente || r.cargo.expediente || null,
-    hospital: r.cargo.hospital,
-    ...textoCargo(r.cargo),
-    cargo: { id: r.cargo.id, codigo: r.cargo.codigo, idSial: r.cargo.idSial },
-    etiquetas: r.cargo.etiquetas.map((e) => e.etiqueta),
-    fechaAlta: r.concurso.createdAt.toISOString(),
-  })
-
-  const items: NuevoCargoItem[] = [
-    ...cphRows.filter((r) => !r.eeConcurso).map((r) => aItem('cph', r)),
-    ...ceetpsRows.filter((r) => !r.expedienteConcurso && !r.fechaCaratulacion).map((r) => aItem('ceetps', r)),
-  ]
-
-  // Cargos nuevos sin concurso (informativo). Con filtro de tipo solo los que
-  // clasifican en ese tipo (los 'sin_tipo' no pertenecen a ninguno).
-  const cargosSin = await prisma.cargo.findMany({
-    where: {
-      idSial: { startsWith: 'MANUAL-' },
-      expediente: { not: null, notIn: [''] },
-      estado: 'vigente',
-      subEstado: 'vacante',
-      deletedAt: null,
-      concursos: { none: {} },
-      ...(hospitalId && { hospitalId }),
-      ...(search && {
-        OR: [{ expediente: { contains: search, mode: 'insensitive' } }, ...(cargoSearch(search).OR ?? [])],
-      }),
-    },
-    include: { ...cargoInclude, codigoRegistro: { select: { codigo: true } } },
-    orderBy: [{ createdAt: 'desc' }],
+    tipo: r.tipo as Tipo,
+    expediente: r.eeCreacion ?? null,
+    hospital: { id: r.efector, sigla: r.efectorRel.sigla },
+    puesto: r.tipoCargo?.nombre ?? null,
+    especialidad: r.especialidad?.nombre ?? null,
+    carrera: nombreCarrera.get(r.codigoRegistro) ?? r.codigoRegistro ?? null,
+    cargo: { id: r.codigoCargo ?? r.id, codigo: r.codigoCargo, idSial: null },
+    etiquetas: r.etiquetas.map((e) => e.etiqueta),
+    fechaAlta: r.createdAt.toISOString(),
+    estado: r.estado,
+    etapa: r.etapa ?? 1,
+    subEstado: (r.tipo === 'cph' ? r.cph?.subEstado : r.ceetps?.subEstado) ?? null,
+    eeConcurso: r.eeConcurso ?? null,
+  }))
+  // Cargos creados por un alta aprobada que no tienen concurso (informativo).
+  const solicitudes = await prisma.dimSolicitudAlta.findMany({
+    where: { estado: 'aprobada', NOT: { cargosCreadosCodigos: { isEmpty: true } } },
+    select: { expediente: true, createdAt: true, cargosCreadosCodigos: true },
+    orderBy: { createdAt: 'desc' },
     take: MAX_ITEMS,
   })
+  const codigosAlta = [...new Set(solicitudes.flatMap((s) => s.cargosCreadosCodigos))]
+  const conConcurso = new Set(
+    codigosAlta.length
+      ? (await prisma.dimConcurso.findMany({ where: { codigoCargo: { in: codigosAlta } }, select: { codigoCargo: true } })).map((c) => c.codigoCargo)
+      : [],
+  )
+  const codigosSin = codigosAlta.filter((c) => !conConcurso.has(c))
+  const cargosSin = codigosSin.length
+    ? await prisma.dimCargos.findMany({
+        where: {
+          codigoCargo: { in: codigosSin },
+          ...(efector && { efector }),
+        },
+        include: { dimTipoCargo: { select: { nombre: true } }, dimEspecialidad: { select: { nombre: true } } },
+      })
+    : []
+  const altaDe = new Map<string, { expediente: string | null; createdAt: Date }>()
+  for (const s of solicitudes) for (const c of s.cargosCreadosCodigos) if (!altaDe.has(c)) altaDe.set(c, { expediente: s.expediente, createdAt: s.createdAt })
+  const clasif = await clasificarGestionablesBulk(
+    cargosSin.map((c) => ({ id: c.codigoCargo, codigoRegistro: c.codigoRegistro, literalPuesto: c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy })),
+  )
   const sinConcurso: NuevoCargoSinConcurso[] = []
   for (const c of cargosSin) {
-    const t = tipoConcursoDeCargo({ codigoRegistro: c.codigoRegistro?.codigo ?? null, literalPuesto: c.literalPuesto })
-    if (tipo && t !== tipo) continue
+    const t = clasif.get(c.codigoCargo)
+    const tipoCargo = t ? (t.toLowerCase() as Tipo) : null
+    if (tipo && tipoCargo !== tipo) continue
+    const puesto = c.dimTipoCargo?.nombre ?? c.literalPuestoLegacy ?? null
+    const especialidad = c.dimEspecialidad?.nombre ?? c.especialidadLegacy ?? null
+    const alta = altaDe.get(c.codigoCargo)
+    if (search && ![c.codigoCargo, alta?.expediente, puesto, especialidad].some((v) => v?.toLowerCase().includes(search.toLowerCase()))) continue
     sinConcurso.push({
-      cargoId: c.id,
-      codigo: c.codigo,
-      idSial: c.idSial,
-      expediente: c.expediente,
-      hospital: c.hospital,
-      ...textoCargo(c),
-      codigoRegistro: c.codigoRegistro?.codigo ?? null,
-      motivo: t === null ? 'sin_tipo' : 'sin_concurso',
-      fechaAlta: c.createdAt.toISOString(),
+      cargoId: c.codigoCargo,
+      codigo: c.codigoCargo,
+      idSial: null,
+      expediente: alta?.expediente ?? null,
+      hospital: c.efector ? { id: c.efector, sigla: c.efector } : null,
+      puesto,
+      especialidad,
+      carrera: c.codigoRegistro ? nombreCarrera.get(c.codigoRegistro) ?? c.codigoRegistro : null,
+      codigoRegistro: c.codigoRegistro,
+      motivo: tipoCargo === null ? 'sin_tipo' : 'sin_concurso',
+      fechaAlta: (alta?.createdAt ?? new Date()).toISOString(),
     })
   }
-
   const data = agruparNuevosCargos(items)
   return {
     data,
