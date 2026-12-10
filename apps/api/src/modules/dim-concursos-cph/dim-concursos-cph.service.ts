@@ -296,6 +296,18 @@ export async function patchDimConcursoCphService(id: string, body: DimPatchConcu
 
   dimValidarBloqueoEtapa2({ motivoOrigen: concurso.motivoOrigen, eeCreacion: concurso.eeCreacion }, body)
 
+  // Etapa 4: el reservado debe ser un inscripto de este concurso y no estar rechazado; el INSAL exige reservado.
+  if (body.inscriptoReservadoId) {
+    const rechazados = body.insalRechazados ?? (cph as { insalRechazados?: string[] }).insalRechazados ?? []
+    if (rechazados.includes(body.inscriptoReservadoId)) throw AppError.conflict('El inscripto ya rechazó el cargo (INSAL); elegí a otro candidato')
+    const reservado = await prisma.dimInscriptoCph.findFirst({ where: { id: body.inscriptoReservadoId, concursoId: id }, select: { id: true } })
+    if (!reservado) throw AppError.conflict('El inscripto reservado no pertenece a este concurso')
+  }
+  if (body.insal || body.fechaInsal) {
+    const reservadoFinal = body.inscriptoReservadoId !== undefined ? body.inscriptoReservadoId : (cph as { inscriptoReservadoId?: string | null }).inscriptoReservadoId
+    if (!reservadoFinal) throw AppError.conflict('Reservá un candidato del orden de mérito antes de cargar el INSAL')
+  }
+
   const eeConcursoAnterior = (concurso as Record<string, unknown>).eeConcurso as string | null ?? null
   const eeConcursoCargadoPorPrimeraVez = !eeConcursoAnterior && !!body.eeConcurso
   const eeConcursoModificado = !!eeConcursoAnterior && body.eeConcurso !== undefined && body.eeConcurso !== eeConcursoAnterior

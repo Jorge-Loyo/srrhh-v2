@@ -5,6 +5,7 @@ const fn = () => vi.fn()
 const db = {
   dimConcurso: { findUnique: fn(), update: fn() },
   dimConcursoCph: { update: fn() },
+  dimInscriptoCph: { findFirst: fn() },
   dimAutorizacion: { findFirst: fn() },
   $transaction: fn(),
 }
@@ -60,5 +61,36 @@ describe('patchDimConcursoCphService — pendienteAutorizacion', () => {
   it('un PATCH con pendienteAutorizacion explícito en false lo apaga', async () => {
     await patchDimConcursoCphService(ID, { pendienteAutorizacion: false } as never, 'u1')
     expect(datosHijo().pendienteAutorizacion).toBe(false)
+  })
+})
+
+describe('patchDimConcursoCphService — etapa 4 (IFACS / INSAL)', () => {
+  const RES = '22222222-2222-4222-8222-222222222222'
+  it('reservar un inscripto de otro concurso → 409', async () => {
+    db.dimInscriptoCph.findFirst.mockResolvedValue(null)
+    await expect(patchDimConcursoCphService(ID, { inscriptoReservadoId: RES } as never, 'u1')).rejects.toMatchObject({ statusCode: 409 })
+    expect(db.dimInscriptoCph.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: RES, concursoId: ID } }))
+    expect(db.dimConcursoCph.update).not.toHaveBeenCalled()
+  })
+  it('reservar un inscripto ya rechazado → 409', async () => {
+    db.dimConcurso.findUnique.mockResolvedValue(concurso({ insalRechazados: [RES] }))
+    await expect(patchDimConcursoCphService(ID, { inscriptoReservadoId: RES } as never, 'u1')).rejects.toMatchObject({ statusCode: 409 })
+    expect(db.dimConcursoCph.update).not.toHaveBeenCalled()
+  })
+  it('cargar insal sin reservado → 409', async () => {
+    await expect(patchDimConcursoCphService(ID, { insal: 'EX-INSAL' } as never, 'u1')).rejects.toMatchObject({ statusCode: 409 })
+    await expect(patchDimConcursoCphService(ID, { fechaInsal: '2026-05-01' } as never, 'u1')).rejects.toMatchObject({ statusCode: 409 })
+  })
+  it('camino feliz: reservar y cargar insal deja g-insal', async () => {
+    db.dimConcurso.findUnique.mockResolvedValue(concurso({ pendienteAutorizacion: false, inscriptoReservadoId: RES, ifacs: 'IF-1', fechaIfacs: new Date('2026-04-01') }))
+    await patchDimConcursoCphService(ID, { insal: 'EX-INSAL', fechaInsal: '2026-05-01' } as never, 'u1')
+    expect(datosHijo().insal).toBe('EX-INSAL')
+    expect(datosHijo().subEstado).toBe('g-insal')
+  })
+  it('No aceptó: limpia la reserva y agrega a rechazados sin validar el reservado', async () => {
+    db.dimConcurso.findUnique.mockResolvedValue(concurso({ inscriptoReservadoId: RES, insal: 'EX' }))
+    await patchDimConcursoCphService(ID, { insalAceptado: null, inscriptoReservadoId: null, insalRechazados: [RES] } as never, 'u1')
+    expect(datosHijo().insalRechazados).toEqual([RES])
+    expect(db.dimInscriptoCph.findFirst).not.toHaveBeenCalled()
   })
 })

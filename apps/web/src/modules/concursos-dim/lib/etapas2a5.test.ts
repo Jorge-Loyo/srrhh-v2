@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Usuario } from '@srrhh/types'
 import {
-  calcularOrdenMerito, conSaltoOm, etapa2Completa, etapa3Habilitada, etapaBloqueada, faltantesOrdenMerito, etiquetaOm, juradosCompatibles, motivoSoloLecturaEtapa,
+  calcularOrdenMerito, candidatosPropuestos, etapa4Habilitada, conSaltoOm, etapa2Completa, etapa3Habilitada, etapaBloqueada, faltantesOrdenMerito, etiquetaOm, juradosCompatibles, motivoSoloLecturaEtapa,
   puedeEditarEtapa, puedeOperarOm, textoNoHabilitado, type JuradoVigenteDim, type OmDisponible,
 } from './etapas2a5'
 import type { ConcursoDimDetalle } from './etapa1'
@@ -121,5 +121,22 @@ describe('etapa 3: orden de mérito', () => {
     expect(etapa3Habilitada(completa, false)).toBe(false)
     expect(etapa3Habilitada({ saltoOmAt: '2026-02-01' }, false)).toBe(true)
     expect(etapa3Habilitada(null, false)).toBe(false)
+  })
+})
+
+describe('candidatosPropuestos / etapa4Habilitada', () => {
+  const ins = (id: string, ordenMerito: number | null, presentoExamen = true) => ({ id, presentoExamen, ordenMerito })
+  it('ordena por posición y excluye rechazados, no presentados y sin posición', () => {
+    const r = candidatosPropuestos([ins('c', 3), ins('a', 1), ins('b', 2), ins('d', null), ins('e', 4, false)], ['b'])
+    expect(r.map((i) => i.id)).toEqual(['a', 'c'])
+  })
+  it('sin rechazados definidos no filtra', () => {
+    expect(candidatosPropuestos([ins('a', 1)], undefined)).toHaveLength(1)
+  })
+  it('se habilita con OM confirmado, con posiciones o con salto', () => {
+    expect(etapa4Habilitada({ ordenMeritoConfirmado: true }, [])).toBe(true)
+    expect(etapa4Habilitada({}, [ins('a', 1)])).toBe(true)
+    expect(etapa4Habilitada({ saltoOmAt: '2026-01-01' }, [])).toBe(true)
+    expect(etapa4Habilitada({}, [ins('a', null)])).toBe(false)
   })
 })

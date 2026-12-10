@@ -206,6 +206,18 @@ export function calcularOrdenMerito(
   })
   return ranking
 }
+// ── Etapa 4 (IFACS / INSAL) ──────────────────────────────────────────────────
+/** La etapa 4 se habilita con orden de mérito (presentados con posición) o con salto por orden de mérito. */
+export function etapa4Habilitada(cph: CphCompleto, inscriptos: Pick<InscriptoDim, 'presentoExamen' | 'ordenMerito'>[]): boolean {
+  return conSaltoOm(cph) || !!cph?.ordenMeritoConfirmado || inscriptos.some((i) => i.presentoExamen && i.ordenMerito != null)
+}
+/** Candidatos a proponer para el INSAL: presentados con posición que no rechazaron el cargo, de 1º en adelante. */
+export function candidatosPropuestos<T extends Pick<InscriptoDim, 'id' | 'presentoExamen' | 'ordenMerito'>>(inscriptos: T[], insalRechazados: string[] | null | undefined): T[] {
+  const rechazados = insalRechazados ?? []
+  return inscriptos
+    .filter((i) => i.presentoExamen && i.ordenMerito != null && !rechazados.includes(i.id))
+    .sort((a, b) => (a.ordenMerito as number) - (b.ordenMerito as number))
+}
 /** Problemas de las posiciones del orden de mérito: repetidas o presentados sin posición. */
 export function faltantesOrdenMerito(inscriptos: Pick<InscriptoDim, 'presentoExamen' | 'ordenMerito'>[]): { hayRepetidas: boolean; presentadosSinPos: number } {
   const posiciones = inscriptos.filter((i) => i.ordenMerito != null).map((i) => i.ordenMerito as number)
