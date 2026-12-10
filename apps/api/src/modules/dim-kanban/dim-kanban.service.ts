@@ -114,7 +114,7 @@ export async function getKanbanDimSgrasvService(rolSlug: string) {
     }
   }
 
-  // 4. Todos los concursos dim activos (no finalizados/suspendidos)
+  // 4. Concursos en curso (no iniciado, autorizado, activo): SGRASV reparte los no asignados entre los supervisores
   const concursos = await prisma.dimConcurso.findMany({
     where: { estado: { in: [...COLUMNAS_ORDEN] } },
     include: CONCURSO_INCLUDE,
@@ -132,7 +132,8 @@ export async function getKanbanDimSgrasvService(rolSlug: string) {
   for (const c of concursos) {
     const tarjeta = toTarjeta(c)
     const col = (COLUMNAS_ORDEN.includes(c.estado as Columna) ? c.estado : 'no_iniciado') as Columna
-    const usuarioId = asigMap.get(c.id) ?? efectorMap.get(c.efector) ?? null
+    // La asignación explícita manda (también "sin asignar"); si no hay, el responsable del efector.
+    const usuarioId = asigMap.has(c.id) ? asigMap.get(c.id)! : efectorMap.get(c.efector) ?? null
     if (usuarioId && porUsuario.has(usuarioId)) {
       porUsuario.get(usuarioId)![col].push(tarjeta)
     } else {
