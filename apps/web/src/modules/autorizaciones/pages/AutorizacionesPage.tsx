@@ -12,6 +12,7 @@ import {
   useConteoPorTipo,
 } from '../hooks/useAutorizaciones'
 import { mensajeAvisoAlta } from '../lib/avisoAltaConcursos'
+import { ReferenciaConcursoDim } from '../components/ReferenciaConcursoDim'
 
 // S13-A — Panel de autorizaciones pendientes, filtrado server-side por el rol
 // del usuario logueado (ver GET /autorizaciones — resolverPorRolSlug === rolSlug).
@@ -220,6 +221,10 @@ function ReferenciaCeetps({ id }: { id: string }) {
 }
 
 function Referencia({ autorizacion, onEsInformativa }: { autorizacion: Autorizacion; onEsInformativa?: (id: string) => void }) {
+  // Concursos dim_*: los cambios pedidos vienen en el payload de la autorización (el detalle legacy no los conoce).
+  if (autorizacion.referenciaTipo === 'dim_concurso' && (autorizacion.tipo === 'concurso_cph' || autorizacion.tipo === 'concurso_ceetps')) {
+    return <ReferenciaConcursoDim tipo={autorizacion.tipo === 'concurso_ceetps' ? 'ceetps' : 'cph'} concursoId={autorizacion.referenciaId} payload={(autorizacion as Autorizacion & { payload?: unknown }).payload} />
+  }
   if (autorizacion.tipo === 'concurso_cph') return <ReferenciaCph id={autorizacion.referenciaId} onEsInformativa={onEsInformativa} />
   if (autorizacion.tipo === 'concurso_ceetps') return <ReferenciaCeetps id={autorizacion.referenciaId} />
   if (autorizacion.tipo === 'alta_cargo')   return <ReferenciaAlta id={autorizacion.referenciaId} />

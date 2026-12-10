@@ -1468,10 +1468,12 @@ export interface KpiAlertas {
     id: string
     cargoCodigo: string
     hospitalSigla: string
-    fechaBaja: string
+    fechaBaja: string | null
     diasSinConcurso: number
     personaApellidoNombre: string | null
   }[]
+  /** Total de bajas sin concurso (la lista trae solo las más recientes). */
+  bajasSinConcursoTotal?: number
 }
 
 // KPIs de bajas — GET /api/v1/kpis/bajas

@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { PaginatedResponse, PersonaListItem, PersonaFilters } from '@srrhh/types'
-import { apiClient } from '@/shared/lib/api-client'
-import { downloadExcel, fetchAllPages } from '@/shared/lib/exportExcel'
+import type { PersonaFilters } from '@srrhh/types'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import type { FiltrosCatalogoValores } from '@/shared/components/filtros/FiltrosCatalogo'
 import {
@@ -180,56 +178,10 @@ export function PersonasPage() {
     })
   }
 
-  const [exportando, setExportando] = useState(false)
-  const [exportError, setExportError] = useState(false)
-
-  // S3-10: exporta TODO el resultado filtrado (no solo la página visible en
-  // pantalla) — fetchAllPages pagina en lotes de 1000 contra el mismo
-  // endpoint que ya usa la tabla, con los mismos filtros activos (page/limit
-  // se excluyen a propósito, fetchAllPages los maneja por su cuenta).
-  async function handleExport() {
-    setExportando(true)
-    setExportError(false)
-    try {
-      const { page: _page, limit: _limit, ...filtrosSinPaginado } = filters
-      const personas = await fetchAllPages<PersonaListItem>((p, l) =>
-        apiClient
-          .get<PaginatedResponse<PersonaListItem>>('/api/v1/personas', { params: { ...filtrosSinPaginado, page: p, limit: l } })
-          .then((r) => r.data)
-      )
-      downloadExcel(
-        `personas_${new Date().toISOString().slice(0, 10)}.xlsx`,
-        personas.map((p) => ({
-          'Apellido y Nombre': p.apellidoNombre,
-          CUIL: p.cuil,
-          'Tipo Doc': p.tipoDoc ?? '',
-          Documento: p.numeroDoc ?? '',
-          Sexo: p.sexo ?? '',
-          'Fecha Nacimiento': p.fechaNacimiento ?? '',
-          Puesto: p.puesto ?? '',
-          'Especialidad Principal': p.especialidadPrincipal ?? '',
-          Estado: p.activo ? 'Activo' : 'Inactivo',
-        }))
-      )
-    } catch {
-      setExportError(true)
-    } finally {
-      setExportando(false)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6 h-full">
       <div className="bg-white rounded-lg shadow-sm p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h1 className="font-primary text-xl font-bold text-gray-900">Personas</h1>
-          <button className="btn-outline" onClick={handleExport} disabled={exportando}>
-            {exportando ? 'Exportando...' : 'Exportar a Excel'}
-          </button>
-        </div>
-        {exportError && (
-          <p className="text-sm text-danger">No se pudo generar el archivo. Volvé a intentar en unos segundos.</p>
-        )}
+        <h1 className="font-primary text-xl font-bold text-gray-900">Personas</h1>
 
         <div className="flex flex-wrap gap-3">
           <input

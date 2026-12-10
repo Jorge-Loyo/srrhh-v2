@@ -174,9 +174,9 @@ export function KpisPage() {
 
               <div>
                 <p className="text-sm font-semibold text-gray-700 mb-2">
-                  Bajas sin concurso ({alertas?.bajasSinConcurso.length ?? 0})
+                  Bajas sin concurso ({(alertas?.bajasSinConcursoTotal ?? alertas?.bajasSinConcurso.length ?? 0).toLocaleString('es-AR')})
                 </p>
-                <p className="text-xs text-gray-400 mb-2">Vacante registrada sin ningún proceso de cobertura iniciado.</p>
+                <p className="text-xs text-gray-400 mb-2">Bajas gestionables pendientes en Incidencias, sin concurso iniciado. Se listan las más recientes.</p>
                 <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
                   {alertas?.bajasSinConcurso.map((b) => (
                     <div key={b.id} className="flex justify-between text-sm py-1.5 border-b border-gray-100 px-1">

@@ -327,14 +327,11 @@ export async function getKpisConcursosService(query: KpisConcursosQuery) {
 // Dos alertas, ninguna cubierta por AlertasSinMovimiento(Ceetps) (S4-10/S5-9,
 // que son "sin movimiento hace N días" calculadas en el frontend):
 //
-// - "concursos vencidos" (CPH): venció el plazo de inscripción
-//   (fecha_insc_hasta < hoy) y todavía no se programó examen. Es un
-//   vencimiento de fecha dura, no una simple falta de movimiento — puede
-//   pasar recién abierto el concurso si alguien no actualizó a tiempo.
-// - "bajas sin concurso": baja con generaConcurso=false (si fuera true,
-//   createBajaService (S5-5) ya crea el concurso en la misma transacción —
-//   no puede quedar huérfana) y sin ningún Concurso enganchado todavía. Son
-//   vacantes que quedaron abiertas sin ningún proceso de cobertura iniciado.
+// Las dos leen el esquema dim_* (antes leían las tablas legacy, vacías):
+// - "concursos vencidos" (CPH): dim_concurso activo o autorizado con la inscripción cerrada
+//   (dim_concurso_cph.fecha_insc_hasta < hoy) y sin fecha de examen.
+// - "bajas sin concurso": incidencias de baja gestionable pendientes (dim_incidencias), las mismas de
+//   Incidencias > Bajas sin concurso. La lista trae las 100 más recientes y aparte el total.
 const DIA_MS = 24 * 60 * 60 * 1000
 function diasDesde(fecha: Date, hoy: Date): number {
   return Math.floor((hoy.getTime() - fecha.getTime()) / DIA_MS)
@@ -344,55 +341,57 @@ export async function getKpisAlertasService(query: KpisAlertasQuery) {
   const { hospitalId } = query
   const hoy = new Date()
   hoy.setHours(0, 0, 0, 0)
-
-  const [concursosVencidos, bajasSinConcurso] = await Promise.all([
-    prisma.concursoCph.findMany({
+  // El filtro llega con el id del hospital (catálogo legacy): se traduce a la sigla de dim_efectores.
+  const sigla = hospitalId
+    ? (await prisma.hospital.findUnique({ where: { id: hospitalId }, select: { sigla: true } }))?.sigla ?? '__ninguno__'
+    : null
+  const LIMITE_BAJAS = 100
+  const [concursosVencidos, bajas, totalBajas] = await Promise.all([
+    // Concursos CPH (dim_concurso) con la inscripción cerrada y sin fecha de examen.
+    prisma.dimConcurso.findMany({
       where: {
-        // PS16D: 'desierto' ya no es un estado — se excluye vía suspendido=false
-        estado: { notIn: ['finalizado', 'suspendido'] },
-        suspendido: false,
-        fechaInscHasta: { lt: hoy },
-        fechaExamen: null,
-        ...(hospitalId && { hospitalId }),
+        tipo: 'cph',
+        estado: { in: ['activo', 'autorizado'] },
+        // Solo los que siguen en el llamado o la inscripción (los más avanzados no tienen la fecha de examen
+        // porque el Excel solo trae datos de la etapa 1). Se descartan fechas mal cargadas (año < 2000).
+        cph: { is: { subEstado: { in: ['c-dispo de llamado', 'c2-inscripcion ex'] }, fechaInscHasta: { lt: hoy, gte: new Date('2000-01-01') }, fechaExamen: null } },
+        ...(sigla && { efector: sigla }),
       },
-      include: { hospital: { select: { sigla: true } }, cargo: { select: { codigo: true, idSial: true } } },
-      orderBy: { fechaInscHasta: 'asc' },
+      select: { id: true, codigoCargo: true, efector: true, cph: { select: { subEstado: true, fechaInscHasta: true } } },
+      orderBy: { cph: { fechaInscHasta: 'asc' } },
+      take: 200,
     }),
-
-    prisma.baja.findMany({
-      where: {
-        generaConcurso: false,
-        estado: 'confirmada',
-        concursos: { none: {} },
-        cargo: { estado: { in: ['vigente', 'validacion_vacante'] } },
-        ...(hospitalId && { hospitalId }),
-      },
-      include: {
-        hospital: { select: { sigla: true } },
-        cargo: { select: { codigo: true, idSial: true } },
-        persona: { select: { apellidoNombre: true } },
-      },
-      orderBy: { fechaBaja: 'asc' },
-    }),
+    // Bajas gestionables sin concurso: incidencias de baja pendientes (las mismas de Incidencias > Bajas sin concurso).
+    prisma.$queryRaw<{ id: string; codigo_cargo: string | null; id_sial_rol: string | null; efector: string; apellido_nombre: string | null; fecha_baja: Date | null }[]>(Prisma.sql`
+      SELECT i.id::text AS id, i.codigo_cargo, i.id_sial_rol, i.efector, p.apellido_nombre, pu.puesto_hasta AS fecha_baja
+      FROM dim_incidencias i
+      LEFT JOIN dim_puestos pu ON pu.id_sial_rol = i.id_sial_rol
+      LEFT JOIN dim_personas p ON p.cuil = i.cuil
+      WHERE i.tipo = 'baja_gestionable' AND i.estado::text = 'pendiente'
+        ${sigla ? Prisma.sql`AND i.efector = ${sigla}` : Prisma.empty}
+      ORDER BY pu.puesto_hasta DESC NULLS LAST
+      LIMIT ${LIMITE_BAJAS}`),
+    prisma.dimIncidencia.count({ where: { tipo: 'baja_gestionable', estado: 'pendiente', ...(sigla && { efector: sigla }) } }),
   ])
-
   return {
     concursosVencidos: concursosVencidos.map((c) => ({
       id: c.id,
-      cargoCodigo: c.cargo.codigo ?? c.cargo.idSial,
-      hospitalSigla: c.hospital.sigla,
-      subEstado: c.subEstado,
-      fechaInscHasta: c.fechaInscHasta,
-      diasVencido: c.fechaInscHasta ? diasDesde(c.fechaInscHasta, hoy) : 0,
+      cargoCodigo: c.codigoCargo ?? 'Sin cargo',
+      hospitalSigla: c.efector,
+      subEstado: c.cph?.subEstado ?? null,
+      fechaInscHasta: c.cph?.fechaInscHasta ?? null,
+      diasVencido: c.cph?.fechaInscHasta ? diasDesde(c.cph.fechaInscHasta, hoy) : 0,
     })),
-    bajasSinConcurso: bajasSinConcurso.map((b) => ({
+    bajasSinConcurso: bajas.map((b) => ({
       id: b.id,
-      cargoCodigo: b.cargo.codigo ?? b.cargo.idSial,
-      hospitalSigla: b.hospital.sigla,
-      personaApellidoNombre: b.persona?.apellidoNombre ?? null,
-      fechaBaja: b.fechaBaja,
-      diasSinConcurso: diasDesde(b.fechaBaja, hoy),
+      cargoCodigo: b.codigo_cargo ?? b.id_sial_rol ?? '—',
+      hospitalSigla: b.efector,
+      personaApellidoNombre: b.apellido_nombre,
+      fechaBaja: b.fecha_baja,
+      diasSinConcurso: b.fecha_baja ? Math.max(0, diasDesde(b.fecha_baja, hoy)) : 0,
     })),
+    /** Total de bajas sin concurso (la lista trae las más recientes). */
+    bajasSinConcursoTotal: totalBajas,
   }
 }
 
