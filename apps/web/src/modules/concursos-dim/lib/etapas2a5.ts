@@ -30,12 +30,12 @@ export function esSuspendido(c: Pick<ConcursoDimDetalle, 'estado' | 'cph'>): boo
 }
 
 /** ¿La etapa no admite edición por el estado del concurso (no por permisos)? Devuelve el motivo o null. */
-export function etapaBloqueada(c: ConcursoDimDetalle): string | null {
+export function etapaBloqueada(c: ConcursoDimDetalle, opts: { permitirFinalizado?: boolean } = {}): string | null {
   if (c.division?.esHermano) {
     const principal = c.division.principal
     return `Jurado, inscriptos y orden de mérito se gestionan desde el concurso principal${principal ? ` ${principal.codigoCargo ?? principal.id}` : ''}.`
   }
-  if (c.estado === 'finalizado') return 'El concurso está finalizado.'
+  if (c.estado === 'finalizado' && !opts.permitirFinalizado) return 'El concurso está finalizado.'
   if (esSuspendido(c)) return 'El concurso está suspendido.'
   if (nuevoCargoSinAutorizar(c)) return 'El concurso necesita la autorización de SGRASV para avanzar a la Etapa 2.'
   return null
@@ -44,7 +44,8 @@ export function etapaBloqueada(c: ConcursoDimDetalle): string | null {
 /** Motivo por el que la etapa se muestra en solo lectura, o null si es editable. */
 export function motivoSoloLecturaEtapa(user: Usuario | null | undefined, c: ConcursoDimDetalle, etapa: EtapaEditable): string | null {
   if (!puedeEditarEtapa(user, etapa)) return 'No tenés permiso para editar esta etapa.'
-  return etapaBloqueada(c)
+  // En la etapa 5 el concurso pasa a finalizado al cargar la resolución, y todavía falta el alta SIAL: no se bloquea.
+  return etapaBloqueada(c, { permitirFinalizado: etapa === 5 })
 }
 
 type CphCompleto = Record<string, unknown> | null | undefined
@@ -217,6 +218,10 @@ export function candidatosPropuestos<T extends Pick<InscriptoDim, 'id' | 'presen
   return inscriptos
     .filter((i) => i.presentoExamen && i.ordenMerito != null && !rechazados.includes(i.id))
     .sort((a, b) => (a.ordenMerito as number) - (b.ordenMerito as number))
+}
+/** La etapa 5 se habilita con la fecha de IFACS cargada (etapa 4). */
+export function etapa5Habilitada(cph: CphCompleto): boolean {
+  return !!cph && !!cph.fechaIfacs
 }
 /** Problemas de las posiciones del orden de mérito: repetidas o presentados sin posición. */
 export function faltantesOrdenMerito(inscriptos: Pick<InscriptoDim, 'presentoExamen' | 'ordenMerito'>[]): { hayRepetidas: boolean; presentadosSinPos: number } {

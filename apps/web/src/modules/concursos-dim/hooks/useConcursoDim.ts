@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { DesignacionEstado } from '@srrhh/types'
 import { apiClient } from '@/shared/lib/api-client'
 import type { GestionDocumentosDto, SeccionDocumento } from '@/modules/cargos/lib/gestionesConcurso'
 import type { BodyEtapa1, CatalogosEtapa1, ConcursoDimDetalle, EvaluacionEtapa1, TipoDim } from '../lib/etapa1'
@@ -242,3 +243,35 @@ export const useConfirmarOrdenMeritoDim = (tipo: TipoDim, id: string) => useAcci
 export const useRevertirOrdenMeritoDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'orden-merito/revertir')
 export const useDeclararDesiertoDim = (tipo: TipoDim, id: string) =>
   useAccionEtapa3<{ dispoDesierta: string; fechaDispoDesierta: string; observaciones?: string }>(tipo, id, 'declarar-desierto')
+// ── Etapa 5: designación ─────────────────────────────────────────────────────
+/** Validación contra el padrón. El GET marca `validado` en el servidor la primera vez, por eso invalida el concurso al volver. */
+export function useDesignacionEstadoDim(tipo: TipoDim, id: string | undefined, enabled = true) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: ['concurso-dim', tipo, id, 'designacion-estado'],
+    enabled: !!id && enabled,
+    queryFn: async () => {
+      const r = (await apiClient.get<{ data: DesignacionEstado }>(`${base(tipo)}/${id}/designacion-estado`)).data.data
+      if (r.validacion.estado === 'validado') qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id], exact: true })
+      return r
+    },
+  })
+}
+export function useDesignarDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { personaId: string; fechaDesde: string; idSialRol?: string }) =>
+      (await apiClient.post<{ data: unknown }>(`${base(tipo)}/${id}/designar`, body)).data.data,
+    onSuccess: () => { invalidar(); qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id, 'designacion-estado'] }) },
+  })
+}
+export function useAsignarDesignadoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { personaId: string } | { refCuil: string; refNombre: string; idSialRol?: string }) =>
+      (await apiClient.post<{ data: unknown }>(`${base(tipo)}/${id}/asignar-designado`, body)).data.data,
+    onSuccess: () => { invalidar(); qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id, 'designacion-estado'] }) },
+  })
+}

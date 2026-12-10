@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Usuario } from '@srrhh/types'
 import {
-  calcularOrdenMerito, candidatosPropuestos, etapa4Habilitada, conSaltoOm, etapa2Completa, etapa3Habilitada, etapaBloqueada, faltantesOrdenMerito, etiquetaOm, juradosCompatibles, motivoSoloLecturaEtapa,
+  calcularOrdenMerito, candidatosPropuestos, etapa4Habilitada, etapa5Habilitada, conSaltoOm, etapa2Completa, etapa3Habilitada, etapaBloqueada, faltantesOrdenMerito, etiquetaOm, juradosCompatibles, motivoSoloLecturaEtapa,
   puedeEditarEtapa, puedeOperarOm, textoNoHabilitado, type JuradoVigenteDim, type OmDisponible,
 } from './etapas2a5'
 import type { ConcursoDimDetalle } from './etapa1'
@@ -138,5 +138,19 @@ describe('candidatosPropuestos / etapa4Habilitada', () => {
     expect(etapa4Habilitada({}, [ins('a', 1)])).toBe(true)
     expect(etapa4Habilitada({ saltoOmAt: '2026-01-01' }, [])).toBe(true)
     expect(etapa4Habilitada({}, [ins('a', null)])).toBe(false)
+  })
+})
+describe('etapa 5', () => {
+  it('se habilita solo con la fecha de IFACS', () => {
+    expect(etapa5Habilitada({ fechaIfacs: '2026-03-01' })).toBe(true)
+    expect(etapa5Habilitada({})).toBe(false)
+    expect(etapa5Habilitada(null)).toBe(false)
+  })
+  it('un concurso finalizado sigue editable en la etapa 5 (falta el alta SIAL) y bloqueado en las demás', () => {
+    const u = usuario('editar', 'tab:designacion', 'tab:ifacs-insal')
+    expect(motivoSoloLecturaEtapa(u, concurso({ estado: 'finalizado' }), 5)).toBeNull()
+    expect(motivoSoloLecturaEtapa(u, concurso({ estado: 'finalizado' }), 4)).toMatch(/finalizado/)
+    expect(motivoSoloLecturaEtapa(u, concurso({ estado: 'suspendido' }), 5)).toMatch(/suspendido/)
+    expect(motivoSoloLecturaEtapa(usuario('editar'), concurso(), 5)).toMatch(/permiso/)
   })
 })

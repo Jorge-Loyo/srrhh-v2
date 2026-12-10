@@ -546,6 +546,8 @@ export async function designarDimConcursoCphService(id: string, body: DimDesigna
   const concurso = await prisma.dimConcurso.findUnique({ where: { id }, include: { cph: true } })
   if (!concurso || concurso.tipo !== 'cph') throw AppError.notFound('Concurso CPH no encontrado')
   if (concurso.estado === 'finalizado') throw AppError.conflict('El concurso ya está finalizado')
+  // Mismo bloqueo que el resto de las acciones de etapa 2+ (nuevo cargo sin autorizar por SGRASV).
+  if (dimEsNuevoCargoSinAutorizar(concurso)) throw AppError.conflict(DIM_MENSAJE_BLOQUEO_ETAPA_2)
 
   const persona = await prisma.persona.findUnique({ where: { id: body.personaId } })
   if (!persona) throw AppError.notFound('Persona no encontrada')
@@ -582,6 +584,7 @@ export async function asignarDesignadoDimCphService(id: string, body: DimAsignar
   const concurso = await prisma.dimConcurso.findUnique({ where: { id }, include: { cph: true } })
   if (!concurso || concurso.tipo !== 'cph') throw AppError.notFound('Concurso CPH no encontrado')
   const cph = concurso.cph!
+  if (dimEsNuevoCargoSinAutorizar(concurso)) throw AppError.conflict(DIM_MENSAJE_BLOQUEO_ETAPA_2)
 
   const data: Prisma.DimConcursoCphUpdateInput = {}
   if ('refCuil' in body && body.refCuil) {

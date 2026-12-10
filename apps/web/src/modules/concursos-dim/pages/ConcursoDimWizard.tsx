@@ -12,6 +12,7 @@ import { Etapa1Form } from '../components/Etapa1Form'
 import { Etapa2Jurado } from '../components/Etapa2Jurado'
 import { Etapa3Inscripcion } from '../components/Etapa3Inscripcion'
 import { Etapa4Ifacs } from '../components/Etapa4Ifacs'
+import { Etapa5Designacion } from '../components/Etapa5Designacion'
 import { EtapasSoloLectura } from '../components/EtapasSoloLectura'
 import { motivoSoloLecturaEtapa } from '../lib/etapas2a5'
 import { PanelSubEstadosDim, etiquetaSubEstado, subEstadoDe } from '../components/PanelSubEstadosDim'
@@ -255,6 +256,8 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
             />
           ) : etapaMostrada === 4 && tipo === 'cph' ? (
             <Etapa4Ifacs concurso={concurso} motivoLectura={motivoSoloLecturaEtapa(user, concurso, 4)} />
+          ) : etapaMostrada === 5 && tipo === 'cph' ? (
+            <Etapa5Designacion concurso={concurso} motivoLectura={motivoSoloLecturaEtapa(user, concurso, 5)} />
           ) : (
             <EtapasSoloLectura concurso={concurso} etapa={etapaMostrada as 2 | 3 | 4 | 5} />
           )}

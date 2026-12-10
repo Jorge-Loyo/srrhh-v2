@@ -51,6 +51,7 @@ import {
   reutilizarDimJuradoService,
   listDimJuradosVigentesService,
 } from './dim-sorteoJurado.service.js'
+import { getDimDesignacionEstadoService, getDimPersonaDesignadaService } from './dim-designacion.service.js'
 import { listDimOmDisponiblesService, designarDimDesdeOmService } from './dim-omSalto.service.js'
 
 // Mismo permiso real que el wizard viejo (concursos-cph.routes.ts): 'dim-concursos-cph/editar' no existe en la tabla permisos.
@@ -127,6 +128,14 @@ export async function dimConcursosCphRoutes(app: FastifyInstance) {
     },
   )
 
+  // GET /:id/designacion-estado — validación contra el padrón (marca validado una sola vez)
+  app.get<{ Params: { id: string } }>('/:id/designacion-estado', async (req, reply) => {
+    return reply.send({ data: await getDimDesignacionEstadoService(req.params.id) })
+  })
+  // GET /:id/persona-designada — persona / cargo SIAL / OM
+  app.get<{ Params: { id: string } }>('/:id/persona-designada', async (req, reply) => {
+    return reply.send({ data: await getDimPersonaDesignadaService(req.params.id) })
+  })
   // ── Jurado ────────────────────────────────────────────────────────────────
   app.get<{ Params: { id: string } }>('/:id/jurado', async (req, reply) => {
     return reply.send({ data: await getDimJuradoVigenteService(req.params.id) })
