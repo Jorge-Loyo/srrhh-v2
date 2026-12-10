@@ -9,7 +9,9 @@ import { ConfirmarCambiosModal } from '../components/ConfirmarCambiosModal'
 import { DocumentosPanel } from '../components/DocumentosPanel'
 import { SuspenderConcursoBoton } from '../components/SuspenderConcursoBoton'
 import { Etapa1Form } from '../components/Etapa1Form'
+import { Etapa2Jurado } from '../components/Etapa2Jurado'
 import { EtapasSoloLectura } from '../components/EtapasSoloLectura'
+import { motivoSoloLecturaEtapa } from '../lib/etapas2a5'
 import { PanelSubEstadosDim, etiquetaSubEstado, subEstadoDe } from '../components/PanelSubEstadosDim'
 import {
   mensajeDeError, useCatalogosEtapa1, useConcursoDim, useEvaluarEtapa1, useGuardarEtapa1,
@@ -24,7 +26,7 @@ const CHIP = 'inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-
 const fecha = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString('es-AR', { timeZone: 'UTC' }) : null)
 
 /**
- * Wizard de concursos sobre dim_*: etapa 1 editable (caratulación) y etapas 2 a 5 en solo lectura.
+ * Wizard de concursos sobre dim_*: etapa 1 editable (caratulación); en CPH la etapa 2 (jurado y llamado) también es editable y las etapas 3 a 5 siguen en solo lectura.
  * Reemplaza a ConcursoCphWizard / ConcursoCeetpsWizard (que leían tablas legacy vacías).
  * Mantiene el aspecto del wizard anterior: encabezado sticky, etapas a la izquierda y sub-estados a la derecha.
  */
@@ -58,7 +60,7 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
     )
   }
 
-  // La etapa 1 se edita con la pestaña Concurso de Gestión de Cargos; las etapas 2 a 5 usarán los permisos de CPH / CEETPS.
+  // La etapa 1 se edita con la pestaña Concurso de Gestión de Cargos; la etapa 2 de CPH con concursos-cph/editar + la pestaña de la etapa (etapas 3 a 5: próximas).
   const permisos = { puedeEditar: can(user, 'cargos', 'tab:concurso') || can(user, 'cargos', 'concurso:etapa1'), esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
   const motivoLectura = motivoSoloLectura(concurso, permisos)
   const soloLectura = motivoLectura !== null
@@ -236,6 +238,13 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
                 </div>
               )}
             </>
+          ) : etapaMostrada === 2 && tipo === 'cph' ? (
+            <Etapa2Jurado
+              concurso={concurso}
+              user={user}
+              motivoLectura={motivoSoloLecturaEtapa(user, concurso, 2)}
+              onDesignadoOm={() => setEtapaVista(4)}
+            />
           ) : (
             <EtapasSoloLectura concurso={concurso} etapa={etapaMostrada as 2 | 3 | 4 | 5} />
           )}

@@ -12,6 +12,8 @@ import {
   dimDesignarCphSchema,
   dimAsignarDesignadoCphSchema,
   dimGenerarSorteoJuradoSchema,
+  dimReutilizarJuradoSchema,
+  dimDesignarDesdeOmSchema,
   dimInscriptoSchema,
   dimInscriptoPatchSchema,
   dimPublicarInscripcionSchema,
@@ -44,9 +46,15 @@ import {
   confirmarDimSorteoService,
   revertirConfirmacionDimSorteoService,
   cancelarDimSorteoService,
+  reutilizarDimJuradoService,
+  listDimJuradosVigentesService,
 } from './dim-sorteoJurado.service.js'
+import { listDimOmDisponiblesService, designarDimDesdeOmService } from './dim-omSalto.service.js'
 
-const WRITE = { modulo: 'dim-concursos-cph', accion: 'editar' }
+// Mismo permiso real que el wizard viejo (concursos-cph.routes.ts): 'dim-concursos-cph/editar' no existe en la tabla permisos.
+const WRITE = { modulo: 'concursos-cph', accion: 'editar' }
+// Etapa 2 (autorización / jurado / salto por OM): igual que PERMISO_ETAPA_2 del legacy.
+const PERMISO_ETAPA_2 = { modulo: 'concursos-cph', accion: 'tab:autorizacion-jurado' }
 
 export async function dimConcursosCphRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024 } })
@@ -58,6 +66,10 @@ export async function dimConcursosCphRoutes(app: FastifyInstance) {
     return reply.send(await listDimConcursosCphService(query, { soloEtapa1Superada: true }))
   })
 
+  // GET /jurados-vigentes — actas confirmadas reutilizables (declarada antes de GET /:id de etapa 1)
+  app.get('/jurados-vigentes', async (_req, reply) => {
+    return reply.send({ data: await listDimJuradosVigentesService() })
+  })
   // Etapa 1 sobre dim_*: GET /catalogos, GET /:id, POST /:id/etapa1/evaluar, PUT /:id/etapa1, GET /:id/documentos
   registrarRutasEtapa1(app, 'cph')
 
@@ -151,6 +163,32 @@ export async function dimConcursosCphRoutes(app: FastifyInstance) {
     },
   )
 
+  app.post<{ Params: { id: string } }>(
+    '/:id/jurado/reutilizar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const body = dimReutilizarJuradoSchema.parse(req.body)
+      return reply.send({ data: await reutilizarDimJuradoService(req.params.id, body.sorteoOrigenId, (req as any).user?.id ?? null) })
+    },
+  )
+  // ── Salto por orden de mérito (Etapa 2) ───────────────────────────────────
+  app.get<{ Params: { id: string } }>(
+    '/:id/om-disponibles',
+    { preHandler: requirePermiso(PERMISO_ETAPA_2) },
+    async (req, reply) => {
+      return reply.send({ data: await listDimOmDisponiblesService(req.params.id) })
+    },
+  )
+  app.post<{ Params: { id: string } }>(
+    '/:id/om/designar',
+    { preHandler: requirePermiso(PERMISO_ETAPA_2) },
+    async (req, reply) => {
+      const body = dimDesignarDesdeOmSchema.parse(req.body)
+      return reply.send({
+        data: await designarDimDesdeOmService(req.params.id, body.integranteId, body.motivo, (req as any).user?.id ?? null),
+      })
+    },
+  )
   // ── Inscriptos ────────────────────────────────────────────────────────────
   app.get<{ Params: { id: string } }>('/:id/inscriptos', async (req, reply) => {
     return reply.send({ data: await listDimInscriptosCphService(req.params.id) })

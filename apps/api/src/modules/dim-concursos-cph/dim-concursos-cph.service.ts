@@ -65,7 +65,7 @@ function flatEtiquetas<T extends { etiquetas?: { etiqueta: { activo: boolean; no
 }
 
 // ─── Construir ConcursoCphCalcInput desde DimConcurso + DimConcursoCph ───────
-function toCalcInput(
+export function toCalcInput(
   padre: { eeBaja: string | null; eeConcurso: string | null } | null,
   cph: Partial<DimConcursoCphCalcInput> & { saltoOmAt?: Date | null },
 ): DimConcursoCphCalcInput {
@@ -360,7 +360,9 @@ export async function patchDimConcursoCphService(id: string, body: DimPatchConcu
   }
 
   if (tieneCambioProtegido || solicitaAutorizacionApertura) patchCph.pendienteAutorizacion = true
-  else if (!body.pendienteAutorizacion) patchCph.pendienteAutorizacion = false
+  // Solo el PATCH de etapa 1 (o uno que lo pida explícito) puede apagar la autorización pendiente;
+  // los PATCH de etapas 2 a 5 no tocan el flag.
+  else if ((tocaEtapa1 || body.pendienteAutorizacion !== undefined) && !body.pendienteAutorizacion) patchCph.pendienteAutorizacion = false
 
   // Recalcular estado
   const eeConcursoActual = (concurso as Record<string, unknown>).eeConcurso as string | null ?? null

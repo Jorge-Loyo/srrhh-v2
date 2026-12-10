@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
 import type { GestionDocumentosDto, SeccionDocumento } from '@/modules/cargos/lib/gestionesConcurso'
 import type { BodyEtapa1, CatalogosEtapa1, ConcursoDimDetalle, EvaluacionEtapa1, TipoDim } from '../lib/etapa1'
+import type { BodyGenerarSorteo, JuradoVigenteDim, OmDisponiblesRespuesta, SorteoJuradoDim } from '../lib/etapas2a5'
 
 const base = (tipo: TipoDim) => `/api/v1/dim-concursos-${tipo}`
 
@@ -80,5 +81,102 @@ export function useSuspenderConcurso(tipo: TipoDim, id: string) {
       qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id] })
       qc.invalidateQueries({ queryKey: ['concursos'] })
     },
+  })
+}
+
+// ── Etapas 2 a 5 (CPH) ───────────────────────────────────────────────────────
+// Todas las mutaciones invalidan el detalle del concurso (['concurso-dim', tipo, id]) y, con él, jurado / OM / inscriptos.
+function useInvalidarConcurso(tipo: TipoDim, id: string) {
+  const qc = useQueryClient()
+  return () => {
+    qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id] })
+    qc.invalidateQueries({ queryKey: ['concursos'] })
+  }
+}
+
+/** PATCH /:id de la fila hija (tipo de gestión, fecha de autorización, disposición, etc.). */
+export function usePatchConcursoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (body: Record<string, unknown>) => (await apiClient.patch<{ data: Record<string, unknown> }>(`${base(tipo)}/${id}`, body)).data.data,
+    onSuccess: invalidar,
+  })
+}
+
+/** Último sorteo de jurado del concurso (null si todavía no hay). */
+export function useJuradoDim(tipo: TipoDim, id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['concurso-dim', tipo, id, 'jurado'],
+    enabled: !!id && enabled,
+    queryFn: async () => (await apiClient.get<{ data: SorteoJuradoDim | null }>(`${base(tipo)}/${id}/jurado`)).data.data,
+  })
+}
+
+export function useGenerarSorteoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (body: BodyGenerarSorteo) => (await apiClient.post<{ data: SorteoJuradoDim }>(`${base(tipo)}/${id}/generar-sorteo`, body)).data.data,
+    onSuccess: invalidar,
+  })
+}
+
+export function useConfirmarSorteoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async () => (await apiClient.post<{ data: SorteoJuradoDim }>(`${base(tipo)}/${id}/jurado/confirmar`, {})).data.data,
+    onSuccess: invalidar,
+  })
+}
+
+export function useRevertirSorteoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async () => (await apiClient.post<{ data: SorteoJuradoDim }>(`${base(tipo)}/${id}/jurado/revertir`, {})).data.data,
+    onSuccess: invalidar,
+  })
+}
+
+export function useCancelarSorteoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async () => (await apiClient.delete<{ data: { ok: true } }>(`${base(tipo)}/${id}/jurado`)).data.data,
+    onSuccess: invalidar,
+  })
+}
+
+export function useReutilizarJuradoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (sorteoOrigenId: string) =>
+      (await apiClient.post<{ data: SorteoJuradoDim }>(`${base(tipo)}/${id}/jurado/reutilizar`, { sorteoOrigenId })).data.data,
+    onSuccess: invalidar,
+  })
+}
+
+/** Actas de jurado confirmadas (con `vigente`) para reutilizar. */
+export function useJuradosVigentesDim(tipo: TipoDim, enabled = true) {
+  return useQuery({
+    queryKey: ['concurso-dim', 'jurados-vigentes', tipo],
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () => (await apiClient.get<{ data: JuradoVigenteDim[] }>(`${base(tipo)}/jurados-vigentes`)).data.data,
+  })
+}
+
+/** Órdenes de mérito vigentes desde las que se puede designar saltando las etapas 2 y 3. */
+export function useOmDisponiblesDim(tipo: TipoDim, id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['concurso-dim', tipo, id, 'om-disponibles'],
+    enabled: !!id && enabled,
+    queryFn: async () => (await apiClient.get<{ data: OmDisponiblesRespuesta }>(`${base(tipo)}/${id}/om-disponibles`)).data.data,
+  })
+}
+
+export function useDesignarDesdeOmDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (body: { integranteId: string; motivo?: string }) =>
+      (await apiClient.post<{ data: unknown }>(`${base(tipo)}/${id}/om/designar`, body)).data.data,
+    onSuccess: invalidar,
   })
 }

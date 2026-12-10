@@ -129,6 +129,7 @@ export const dimGenerarSorteoJuradoSchema = z.object({
 )
 export type DimGenerarSorteoJuradoBody = z.infer<typeof dimGenerarSorteoJuradoSchema>
 
+export const dimReutilizarJuradoSchema = z.object({ sorteoOrigenId: z.string().uuid() })
 export const dimDesignarDesdeOmSchema = z.object({
   integranteId: z.string().uuid(),
   motivo:       z.string().trim().max(300).optional(),
