@@ -172,3 +172,45 @@ export function juradosCompatibles(
     return o.tipoGestion === 'centralizado' || j.concurso?.concurso?.efector === o.efector
   })
 }
+// ── Etapa 3 (inscripción, examen y orden de mérito) ──────────────────────────
+export interface InscriptoDim {
+  id: string
+  apellido: string
+  nombre: string
+  dni: string | null
+  cuil: string | null
+  email: string | null
+  presentoExamen: boolean
+  nota: number | null
+  ordenMerito: number | null
+}
+export interface ResultadoImportarInscriptos { creados: number; ignorados: number; total: number }
+/** La etapa 3 se habilita con la etapa 2 completa o con un salto por orden de mérito. */
+export function etapa3Habilitada(cph: CphCompleto, juradoConfirmado: boolean): boolean {
+  return etapa2Completa(cph, juradoConfirmado) || conSaltoOm(cph)
+}
+/**
+ * Orden de mérito a partir de la nota: la más alta es la posición 1; el empate se desempata por apellido y nombre,
+ * así que las posiciones quedan consecutivas y únicas. Solo entran los presentados con nota; el resto queda en null.
+ */
+export function calcularOrdenMerito(
+  inscriptos: Pick<InscriptoDim, 'id' | 'apellido' | 'nombre' | 'presentoExamen' | 'nota'>[],
+): Map<string, number | null> {
+  const ranking = new Map<string, number | null>()
+  inscriptos
+    .filter((i) => i.presentoExamen && i.nota != null)
+    .sort((a, b) => (b.nota as number) - (a.nota as number) || a.apellido.localeCompare(b.apellido) || a.nombre.localeCompare(b.nombre))
+    .forEach((i, idx) => ranking.set(i.id, idx + 1))
+  inscriptos.forEach((i) => {
+    if (!ranking.has(i.id)) ranking.set(i.id, null)
+  })
+  return ranking
+}
+/** Problemas de las posiciones del orden de mérito: repetidas o presentados sin posición. */
+export function faltantesOrdenMerito(inscriptos: Pick<InscriptoDim, 'presentoExamen' | 'ordenMerito'>[]): { hayRepetidas: boolean; presentadosSinPos: number } {
+  const posiciones = inscriptos.filter((i) => i.ordenMerito != null).map((i) => i.ordenMerito as number)
+  return {
+    hayRepetidas: new Set(posiciones).size !== posiciones.length,
+    presentadosSinPos: inscriptos.filter((i) => i.presentoExamen && i.ordenMerito == null).length,
+  }
+}

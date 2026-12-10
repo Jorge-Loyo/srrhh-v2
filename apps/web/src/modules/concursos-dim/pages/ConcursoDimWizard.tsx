@@ -10,6 +10,7 @@ import { DocumentosPanel } from '../components/DocumentosPanel'
 import { SuspenderConcursoBoton } from '../components/SuspenderConcursoBoton'
 import { Etapa1Form } from '../components/Etapa1Form'
 import { Etapa2Jurado } from '../components/Etapa2Jurado'
+import { Etapa3Inscripcion } from '../components/Etapa3Inscripcion'
 import { EtapasSoloLectura } from '../components/EtapasSoloLectura'
 import { motivoSoloLecturaEtapa } from '../lib/etapas2a5'
 import { PanelSubEstadosDim, etiquetaSubEstado, subEstadoDe } from '../components/PanelSubEstadosDim'
@@ -26,7 +27,7 @@ const CHIP = 'inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-
 const fecha = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString('es-AR', { timeZone: 'UTC' }) : null)
 
 /**
- * Wizard de concursos sobre dim_*: etapa 1 editable (caratulación); en CPH la etapa 2 (jurado y llamado) también es editable y las etapas 3 a 5 siguen en solo lectura.
+ * Wizard de concursos sobre dim_*: etapa 1 editable (caratulación); en CPH las etapas 2 (jurado y llamado) y 3 (inscripción, examen y orden de mérito) también son editables y las etapas 4 y 5 siguen en solo lectura.
  * Reemplaza a ConcursoCphWizard / ConcursoCeetpsWizard (que leían tablas legacy vacías).
  * Mantiene el aspecto del wizard anterior: encabezado sticky, etapas a la izquierda y sub-estados a la derecha.
  */
@@ -244,6 +245,12 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
               user={user}
               motivoLectura={motivoSoloLecturaEtapa(user, concurso, 2)}
               onDesignadoOm={() => setEtapaVista(4)}
+            />
+          ) : etapaMostrada === 3 && tipo === 'cph' ? (
+            <Etapa3Inscripcion
+              concurso={concurso}
+              motivoLectura={motivoSoloLecturaEtapa(user, concurso, 3)}
+              onDesierto={() => setEtapaVista(1)}
             />
           ) : (
             <EtapasSoloLectura concurso={concurso} etapa={etapaMostrada as 2 | 3 | 4 | 5} />

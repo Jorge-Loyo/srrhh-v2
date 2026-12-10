@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
 import type { GestionDocumentosDto, SeccionDocumento } from '@/modules/cargos/lib/gestionesConcurso'
 import type { BodyEtapa1, CatalogosEtapa1, ConcursoDimDetalle, EvaluacionEtapa1, TipoDim } from '../lib/etapa1'
-import type { BodyGenerarSorteo, JuradoVigenteDim, OmDisponiblesRespuesta, SorteoJuradoDim } from '../lib/etapas2a5'
+import type {
+  BodyGenerarSorteo, InscriptoDim, JuradoVigenteDim, OmDisponiblesRespuesta, ResultadoImportarInscriptos, SorteoJuradoDim,
+} from '../lib/etapas2a5'
 
 const base = (tipo: TipoDim) => `/api/v1/dim-concursos-${tipo}`
 
@@ -180,3 +182,63 @@ export function useDesignarDesdeOmDim(tipo: TipoDim, id: string) {
     onSuccess: invalidar,
   })
 }
+// ── Etapa 3: inscriptos, examen, presentados, orden de mérito y desierto ─────
+export function useInscriptosDim(tipo: TipoDim, id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['concurso-dim', tipo, id, 'inscriptos'],
+    enabled: !!id && enabled,
+    queryFn: async () => (await apiClient.get<{ data: InscriptoDim[] }>(`${base(tipo)}/${id}/inscriptos`)).data.data,
+  })
+}
+export function useCrearInscriptoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (body: { apellido: string; nombre: string; dni?: string; cuil?: string; email?: string }) =>
+      (await apiClient.post<{ data: InscriptoDim }>(`${base(tipo)}/${id}/inscriptos`, body)).data.data,
+    onSuccess: invalidar,
+  })
+}
+export function useActualizarInscriptoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async ({ inscriptoId, body }: { inscriptoId: string; body: Partial<Pick<InscriptoDim, 'presentoExamen' | 'nota' | 'ordenMerito'>> }) =>
+      (await apiClient.patch<{ data: InscriptoDim }>(`${base(tipo)}/${id}/inscriptos/${inscriptoId}`, body)).data.data,
+    onSuccess: invalidar,
+  })
+}
+export function useBorrarInscriptoDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (inscriptoId: string) => (await apiClient.delete(`${base(tipo)}/${id}/inscriptos/${inscriptoId}`)).data,
+    onSuccess: invalidar,
+  })
+}
+export function useImportarInscriptosDim(tipo: TipoDim, id: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return (await apiClient.post<{ data: ResultadoImportarInscriptos }>(`${base(tipo)}/${id}/inscriptos/importar`, form, { headers: { 'Content-Type': 'multipart/form-data' } })).data.data
+    },
+    onSuccess: invalidar,
+  })
+}
+// Acciones POST sin cuerpo propio (o con un cuerpo opcional) que cambian el estado de la etapa 3.
+function useAccionEtapa3<T = void>(tipo: TipoDim, id: string, ruta: string) {
+  const invalidar = useInvalidarConcurso(tipo, id)
+  return useMutation({
+    mutationFn: async (body?: T) => (await apiClient.post<{ data: unknown }>(`${base(tipo)}/${id}/${ruta}`, body ?? {})).data.data,
+    onSuccess: invalidar,
+  })
+}
+export const useCerrarInscripcionDim = (tipo: TipoDim, id: string) => useAccionEtapa3<{ fechaInscDesde: string; fechaInscHasta: string }>(tipo, id, 'inscripciones/cerrar')
+export const useReabrirInscripcionDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'inscripciones/reabrir')
+export const usePublicarExamenDim = (tipo: TipoDim, id: string) => useAccionEtapa3<{ fechaExamen: string }>(tipo, id, 'examen/publicar')
+export const useDespublicarExamenDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'examen/despublicar')
+export const useConfirmarPresentadosDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'presentados/confirmar')
+export const useRevertirPresentadosDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'presentados/revertir')
+export const useConfirmarOrdenMeritoDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'orden-merito/confirmar')
+export const useRevertirOrdenMeritoDim = (tipo: TipoDim, id: string) => useAccionEtapa3(tipo, id, 'orden-merito/revertir')
+export const useDeclararDesiertoDim = (tipo: TipoDim, id: string) =>
+  useAccionEtapa3<{ dispoDesierta: string; fechaDispoDesierta: string; observaciones?: string }>(tipo, id, 'declarar-desierto')

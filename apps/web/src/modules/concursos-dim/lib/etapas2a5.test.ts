@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Usuario } from '@srrhh/types'
 import {
-  conSaltoOm, etapa2Completa, etapaBloqueada, etiquetaOm, juradosCompatibles, motivoSoloLecturaEtapa,
+  calcularOrdenMerito, conSaltoOm, etapa2Completa, etapa3Habilitada, etapaBloqueada, faltantesOrdenMerito, etiquetaOm, juradosCompatibles, motivoSoloLecturaEtapa,
   puedeEditarEtapa, puedeOperarOm, textoNoHabilitado, type JuradoVigenteDim, type OmDisponible,
 } from './etapas2a5'
 import type { ConcursoDimDetalle } from './etapa1'
@@ -95,5 +95,31 @@ describe('textos de OM', () => {
     expect(textoNoHabilitado(null)).toMatch(/No se pueden/)
     const o = { concursoOrigen: { codigo: 'MED-1' }, especialidad: 'Cardio', puesto: null, vigenteHasta: '2026-12-31T00:00:00Z' } as unknown as OmDisponible
     expect(etiquetaOm(o)).toBe('MED-1 · Cardio · vigente hasta 31/12/2026')
+  })
+})
+describe('etapa 3: orden de mérito', () => {
+  const ins = (id: string, apellido: string, nota: number | null, presentoExamen = true) => ({ id, apellido, nombre: 'X', nota, presentoExamen, ordenMerito: null })
+  it('ordena por nota descendente y desempata por apellido', () => {
+    const r = calcularOrdenMerito([ins('a', 'Zapata', 8), ins('b', 'Alvarez', 8), ins('c', 'Mora', 9.5), ins('d', 'Lopez', 4)])
+    expect([r.get('c'), r.get('b'), r.get('a'), r.get('d')]).toEqual([1, 2, 3, 4])
+  })
+  it('no rankea a los ausentes ni a los presentados sin nota', () => {
+    const r = calcularOrdenMerito([ins('a', 'A', 7), ins('b', 'B', 9, false), ins('c', 'C', null)])
+    expect(r.get('a')).toBe(1)
+    expect(r.get('b')).toBeNull()
+    expect(r.get('c')).toBeNull()
+  })
+  it('faltantesOrdenMerito detecta repetidas y presentados sin posición', () => {
+    expect(faltantesOrdenMerito([{ presentoExamen: true, ordenMerito: 1 }, { presentoExamen: true, ordenMerito: 1 }, { presentoExamen: true, ordenMerito: null }]))
+      .toEqual({ hayRepetidas: true, presentadosSinPos: 1 })
+    expect(faltantesOrdenMerito([{ presentoExamen: true, ordenMerito: 1 }, { presentoExamen: false, ordenMerito: null }]))
+      .toEqual({ hayRepetidas: false, presentadosSinPos: 0 })
+  })
+  it('etapa3Habilitada: etapa 2 completa o salto por OM', () => {
+    const completa = { fechaAutorizacion: '2026-01-01', disposicion: 'D', tipoGestion: 'centralizado' }
+    expect(etapa3Habilitada(completa, true)).toBe(true)
+    expect(etapa3Habilitada(completa, false)).toBe(false)
+    expect(etapa3Habilitada({ saltoOmAt: '2026-02-01' }, false)).toBe(true)
+    expect(etapa3Habilitada(null, false)).toBe(false)
   })
 })

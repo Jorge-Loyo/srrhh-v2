@@ -35,6 +35,8 @@ import {
   cerrarInscripcionDimCphService,
   reabrirInscripcionDimCphService,
   publicarExamenDimCphService,
+  despublicarExamenDimCphService,
+  importarDimInscriptosCphService,
   confirmarPresentadosDimCphService,
   revertirPresentadosDimCphService,
   confirmarOrdenMeritoDimCphService,
@@ -246,6 +248,24 @@ export async function dimConcursosCphRoutes(app: FastifyInstance) {
     },
   )
 
+  app.post<{ Params: { id: string } }>(
+    '/:id/examen/despublicar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      return reply.send({ data: await despublicarExamenDimCphService(req.params.id) })
+    },
+  )
+  // POST /:id/inscriptos/importar — multipart con un .xlsx/.xls/.csv
+  app.post<{ Params: { id: string } }>(
+    '/:id/inscriptos/importar',
+    { preHandler: requirePermiso(WRITE) },
+    async (req, reply) => {
+      const file = await req.file()
+      if (!file) throw AppError.badRequest('Adjuntá un archivo Excel o CSV')
+      const buffer = await file.toBuffer()
+      return reply.send({ data: await importarDimInscriptosCphService(req.params.id, buffer) })
+    },
+  )
   app.post<{ Params: { id: string } }>(
     '/:id/presentados/confirmar',
     { preHandler: requirePermiso(WRITE) },

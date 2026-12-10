@@ -19,6 +19,7 @@ import {
   dimAutorizacionParaCalc,
   dimDebeSolicitarAperturaNuevoCargo,
   dimEsNuevoCargoSinAutorizar,
+  DIM_MENSAJE_BLOQUEO_ETAPA_2,
   dimExcluirNuevoCargoSinAutorizar,
   dimValidarBloqueoEtapa2,
 } from './dim-autorizacionNuevoCargo.js'
@@ -457,6 +458,8 @@ export async function declararDesiertoDimCphService(id: string, body: DimDeclara
   if (!concurso || concurso.tipo !== 'cph') throw AppError.notFound('Concurso CPH no encontrado')
   const cph = concurso.cph!
   if (concurso.estado === 'finalizado') throw AppError.conflict('El concurso ya está finalizado')
+  // Mismo bloqueo que el resto de las acciones de etapa 2+ (nuevo cargo sin autorizar por SGRASV).
+  if (dimEsNuevoCargoSinAutorizar(concurso)) throw AppError.conflict(DIM_MENSAJE_BLOQUEO_ETAPA_2)
 
   const nroRonda = (await prisma.dimConcursoDesierto.count({ where: { concursoId: id } })) + 1
 
@@ -504,6 +507,11 @@ export async function declararDesiertoDimCphService(id: string, body: DimDeclara
         fechaIte: null, proyectoResolucion: null,
         resoALaFirma: null, resolucionDesignacion: null,
         fechaResolucion: null, cargoSial: null,
+        // P2: la ronda nueva arranca limpia (flags de etapas 3 a 5).
+        inscripcionCerrada: false, presentadosConfirmados: false, ordenMeritoConfirmado: false,
+        fechaCierreInscripcion: null, saltoOmAt: null, saltoOmIntegranteId: null,
+        inscriptoReservadoId: null, insalAceptado: null, insalRechazados: [],
+        ifacs: null, fechaIfacs: null, insal: null, fechaInsal: null,
         subEstado: 'q-desierto',
       },
     })
