@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { TareaPendiente } from '@srrhh/types'
 import { useTareas, useResolverTarea } from '../hooks/useTareas'
+import { useKanbanDimPropio } from '@/modules/dim-kanban/hooks/useDimKanban'
+import { MiKanbanConcursos } from '@/modules/dim-kanban/components/MiKanbanConcursos'
 
 // Tareas de acción personal del usuario logueado (propias + las de usuarios bajo
 // su rol). Hoy el único tipo es el rechazo de autorización de concurso, que linkea
@@ -18,9 +20,6 @@ function enlaceOrigen(tarea: TareaPendiente): string | null {
   if (tarea.tipo === 'rechazo_autorizacion_concurso') {
     return `/concursos/cph/${tarea.referenciaId}/wizard`
   }
-  if (tarea.tipo === 'notificacion_dim_concurso') {
-    return `/dim-incidencias/kanban`
-  }
   return null
 }
 
@@ -28,12 +27,17 @@ export function TareasPage() {
   const [page, setPage] = useState(1)
   const { data, isLoading, isError } = useTareas({ page, limit: 20, estado: 'pendiente' })
   const resolver = useResolverTarea()
+  // Supervisión de Concursos: arriba de sus tareas ve el kanban de los concursos que tiene a cargo.
+  const { data: miKanban } = useKanbanDimPropio()
+  const esSupervisor = !!miKanban?.esSupervisor
 
   const items = data?.data ?? []
   const meta = data?.meta
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="space-y-6">
+      {esSupervisor && miKanban && <MiKanbanConcursos data={miKanban} />}
+      <div className="max-w-4xl mx-auto space-y-4">
       <div>
         <h1 className="text-xl font-bold text-gray-900">Tareas pendientes</h1>
         <p className="text-sm text-gray-500 mt-0.5">Acciones que te quedaron por resolver.</p>
@@ -91,6 +95,7 @@ export function TareasPage() {
           </button>
         </div>
       )}
+      </div>
     </div>
   )
 }

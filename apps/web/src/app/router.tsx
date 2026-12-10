@@ -141,8 +141,12 @@ export const router = createBrowserRouter([
               { path: 'dim-incidencias', element: <DimIncidenciasPage /> },
               { path: 'dim-incidencias/concursos', element: <DimConcursosPage /> },
               { path: 'dim-incidencias/analisis', element: <AnalisisCargaPage /> },
-              { path: 'dim-incidencias/kanban', element: <KanbanDimSgrasvPage /> },
             ],
+          },
+          {
+            // Kanban de concursos: SGRASV y los roles de arriba (no los supervisores, que ven lo suyo en Tareas).
+            element: <RequirePermiso permiso={{ modulo: 'dim_kanban', accion: 'ver' }} />,
+            children: [{ path: 'dim-incidencias/kanban', element: <KanbanDimSgrasvPage /> }],
           },
           { path: 'personas/:id', element: <PersonaDetailPanel /> },
           {

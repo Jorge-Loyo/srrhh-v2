@@ -67,6 +67,9 @@ export interface KanbanSgrasvData {
 export interface KanbanPropioData {
   columnas: ColEstado[]
   tarjetas: Record<ColEstado, KanbanTarjeta[]>
+  /** El usuario es de Supervisión de Concursos (rol hijo de SGRASV): ve su kanban en Tareas. */
+  esSupervisor: boolean
+  efectores: string[]
 }
 
 export interface MiEfector {

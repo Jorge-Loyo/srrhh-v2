@@ -3,6 +3,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import type { Prisma } from '@prisma/client'
 import { slugsDescendientes, crearTareaPendiente } from '../tareas/tareas.service.js'
 import { resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
+import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
 import type { AsignarDimConcursoBody, GestionEfectorBody, CrearTareaDimBody } from './dim-kanban.schema.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -201,7 +202,10 @@ export async function getKanbanDimPropioService(usuarioId: string) {
     cols[col].push(toTarjeta(c))
   }
 
-  return { columnas: COLUMNAS_ORDEN, tarjetas: cols }
+  // Es supervisor si su rol es hijo del rol SGRASV (Supervisión de Concursos): solo a ellos se les muestra en Tareas.
+  const u = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { role: { select: { slug: true } } } })
+  const esSupervisor = !!u && (await rolesSupervisados('admin')).includes(u.role.slug)
+  return { columnas: COLUMNAS_ORDEN, tarjetas: cols, esSupervisor, efectores }
 }
 
 // ─── POST /asignar ────────────────────────────────────────────────────────────
@@ -211,6 +215,7 @@ export async function asignarDimConcursoService(
   solicitanteId: string,
   solicitanteRolSlug: string,
 ) {
+  let destinoRol: string | null = null
   if (body.usuarioId !== null) {
     const descendientes = await slugsDescendientes(solicitanteRolSlug)
     const destino = await prisma.usuario.findUnique({
@@ -221,13 +226,39 @@ export async function asignarDimConcursoService(
     if (solicitanteRolSlug !== 'admin' && !descendientes.includes(destino.role.slug)) {
       throw AppError.forbidden('Solo podés asignar a usuarios bajo tu jerarquía')
     }
+    destinoRol = destino.role.slug
   }
 
-  return prisma.concursoAsignado.upsert({
+  const previa = await prisma.concursoAsignado.findUnique({
+    where: { referenciaId_referenciaTipo: { referenciaId: body.dimConcursoId, referenciaTipo: 'dim_concurso' } },
+    select: { usuarioId: true },
+  })
+  const r = await prisma.concursoAsignado.upsert({
     where: { referenciaId_referenciaTipo: { referenciaId: body.dimConcursoId, referenciaTipo: 'dim_concurso' } },
     create: { referenciaId: body.dimConcursoId, referenciaTipo: 'dim_concurso', usuarioId: body.usuarioId, asignadoPorId: solicitanteId },
     update: { usuarioId: body.usuarioId, asignadoPorId: solicitanteId, updatedAt: new Date() },
   })
+
+  // Aviso al supervisor que recibe el concurso (solo a él, no a todo su rol).
+  if (body.usuarioId && destinoRol && previa?.usuarioId !== body.usuarioId) {
+    const c = await prisma.dimConcurso.findUnique({
+      where: { id: body.dimConcursoId },
+      select: { tipo: true, efector: true, codigoCargo: true, tipoCargo: { select: { nombre: true } }, especialidad: { select: { nombre: true } } },
+    })
+    if (c) {
+      const que = [c.especialidad?.nombre ?? c.tipoCargo?.nombre, c.codigoCargo].filter(Boolean).join(' · ')
+      await crearNotificacion({
+        tipo: 'concurso_asignado',
+        rolSlug: destinoRol,
+        usuarioId: body.usuarioId,
+        titulo: `Se te asignó un concurso ${c.tipo.toUpperCase()} — ${c.efector}`,
+        mensaje: `Tenés a cargo el concurso ${que || body.dimConcursoId.slice(0, 8)} del efector ${c.efector}.`,
+        origenTipo: 'dim_concurso',
+        origenId: body.dimConcursoId,
+      })
+    }
+  }
+  return r
 }
 
 // ─── GET /mis-efectores ───────────────────────────────────────────────────────
@@ -271,6 +302,17 @@ export async function asignarEfectorService(
       update: {},
     })
     return { ...r, quitadoDe: otros.map((o) => o.usuarioId) }
+  }).then(async (r) => {
+    // Aviso al supervisor: queda responsable del efector y de sus concursos en curso.
+    const enCurso = await prisma.dimConcurso.count({ where: { efector: body.efector, estado: { in: [...COLUMNAS_ORDEN] } } })
+    await crearNotificacion({
+      tipo: 'concurso_asignado',
+      rolSlug: destino.role.slug,
+      usuarioId: body.usuarioId,
+      titulo: `Se te asignó el efector ${body.efector}`,
+      mensaje: `Quedás a cargo de los concursos del efector ${body.efector} (${enCurso} en curso hoy).`,
+    })
+    return r
   })
 }
 

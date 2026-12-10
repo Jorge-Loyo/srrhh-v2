@@ -851,6 +851,7 @@ export const TipoNotificacion = {
   AUTORIZACION_RESUELTA:  'autorizacion_resuelta',
   CONCURSO_INICIADO:      'concurso_iniciado',
   VENCIMIENTO_CONDUCCION: 'vencimiento_conduccion',
+  CONCURSO_ASIGNADO:      'concurso_asignado',
 } as const
 export type TipoNotificacion = (typeof TipoNotificacion)[keyof typeof TipoNotificacion]
 

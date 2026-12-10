@@ -20,6 +20,7 @@ const TIPO_LABELS: Record<string, string> = {
   autorizacion_resuelta:  'Autorización resuelta',
   concurso_iniciado:      'Concurso iniciado',
   vencimiento_conduccion: 'Vencimiento de conducción',
+  concurso_asignado:      'Concurso asignado',
 }
 
 const TIPO_BADGE: Record<string, string> = {
@@ -29,6 +30,7 @@ const TIPO_BADGE: Record<string, string> = {
   autorizacion_resuelta:  'badge-success',
   concurso_iniciado:      'badge-info',
   vencimiento_conduccion: 'badge-warning',
+  concurso_asignado:      'badge-success',
 }
 
 // Pestañas: cada una agrupa uno o más tipos de notificación.
@@ -37,7 +39,7 @@ type TabId = 'todas' | 'autorizaciones' | 'concursos' | 'bajas' | 'vencimientos'
 const TABS: { id: TabId; label: string; tipos: TipoNotificacion[] }[] = [
   { id: 'todas',          label: 'Todas',          tipos: [] },
   { id: 'autorizaciones', label: 'Autorizaciones',  tipos: ['autorizacion_pendiente', 'autorizacion_resuelta'] },
-  { id: 'concursos',      label: 'Concursos',       tipos: ['concurso_estancado', 'concurso_iniciado'] },
+  { id: 'concursos',      label: 'Concursos',       tipos: ['concurso_estancado', 'concurso_iniciado', 'concurso_asignado'] },
   { id: 'bajas',          label: 'Bajas',           tipos: ['baja_pendiente'] },
   { id: 'vencimientos',   label: 'Vencimientos',    tipos: ['vencimiento_conduccion'] },
 ]

@@ -310,13 +310,6 @@ export function AppShell() {
             </NavLink>
           )}
 
-          {/* Kanban dim — gestión de concursos dim estilo Trello */}
-          {verKanbanDim && (
-            <NavLink to="/dim-incidencias/kanban" className={itemClass} title={collapsed ? 'Kanban MSGC' : undefined}>
-              <span className="text-base shrink-0">🗂️</span>
-              {!collapsed && <span className="truncate">Kanban MSGC</span>}
-            </NavLink>
-          )}
 
           {/* Kanban SGRASV — gestión de concursos por supervisor */}
           {verKanbanSgrasv && (
@@ -403,6 +396,16 @@ export function AppShell() {
                     {autorizacionesPendientes > 99 ? '99+' : autorizacionesPendientes}
                   </span>
                 )}
+              </Link>
+            )}
+            {/* Kanban de concursos: SGRASV y los roles de arriba (permiso dim_kanban:ver), no los supervisores */}
+            {verKanbanDim && (
+              <Link
+                to="/dim-incidencias/kanban"
+                title="Kanban de concursos"
+                className={`relative flex items-center justify-center w-9 h-9 rounded-full transition-colors mr-1 ${location.pathname.startsWith('/dim-incidencias/kanban') ? 'bg-white/20' : 'hover:bg-white/10'}`}
+              >
+                <span className="text-white text-lg">🗂</span>
               </Link>
             )}
             {/* Badge tareas pendientes (sky) — abierto a todos, sin gate de permiso */}

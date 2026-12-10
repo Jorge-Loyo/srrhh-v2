@@ -7,8 +7,10 @@ import type { NotificacionesQuery } from './notificaciones.schema.js'
 
 // ─── Helper: crear una notificación (con deduplicación por origenKey) ────────
 export async function crearNotificacion(data: {
-  tipo: 'concurso_estancado' | 'baja_pendiente' | 'autorizacion_pendiente' | 'autorizacion_resuelta' | 'concurso_iniciado' | 'vencimiento_conduccion'
+  tipo: 'concurso_estancado' | 'baja_pendiente' | 'autorizacion_pendiente' | 'autorizacion_resuelta' | 'concurso_iniciado' | 'vencimiento_conduccion' | 'concurso_asignado'
   rolSlug: string
+  /** Destinatario puntual dentro del rol (sin valor: todo el rol). */
+  usuarioId?: string | null
   titulo: string
   mensaje: string
   origenTipo?: string
@@ -40,14 +42,23 @@ function esAdmin(rolSlug: string): boolean {
   return rolSlug === 'admin'
 }
 
+// Qué notificaciones ve un usuario: las de su rol dirigidas a todo el rol o a él (admin: todas).
+function filtroDestinatario(rolSlug: string, usuarioId?: string) {
+  if (esAdmin(rolSlug)) return {}
+  return { rolSlug, OR: [{ usuarioId: null }, ...(usuarioId ? [{ usuarioId }] : [])] }
+}
+function esDestinatario(n: { rolSlug: string; usuarioId: string | null }, rolSlug: string, usuarioId?: string) {
+  return n.rolSlug === rolSlug && (n.usuarioId === null || n.usuarioId === usuarioId)
+}
+
 // ─── S10-2: listado paginado (propias del rol del usuario; admin: todas) ─────
-export async function listNotificacionesService(rolSlug: string, query: NotificacionesQuery) {
+export async function listNotificacionesService(rolSlug: string, query: NotificacionesQuery, usuarioId?: string) {
   const { page, limit, tipo, tipos, soloNoLeidas } = query
   const offset = (page - 1) * limit
 
   const where = {
-    // Admin ve todas (sin filtro por rolSlug); el resto, solo las de su rol.
-    ...(esAdmin(rolSlug) ? {} : { rolSlug }),
+    // Admin ve todas; el resto, las de su rol para todo el rol o dirigidas a él.
+    ...filtroDestinatario(rolSlug, usuarioId),
     ...(tipos && { tipo: { in: tipos } }),
     ...(tipo && { tipo }),
     ...(soloNoLeidas && { leida: false }),
@@ -67,27 +78,27 @@ export async function listNotificacionesService(rolSlug: string, query: Notifica
 }
 
 // ─── S10-2: contar no leídas (para el badge del header; admin: de todos) ─────
-export async function countNoLeidasService(rolSlug: string) {
+export async function countNoLeidasService(rolSlug: string, usuarioId?: string) {
   return prisma.notificacion.count({
-    where: { leida: false, ...(esAdmin(rolSlug) ? {} : { rolSlug }) },
+    where: { leida: false, ...filtroDestinatario(rolSlug, usuarioId) },
   })
 }
 
 // No leídas agrupadas por tipo, en una sola consulta (badges de las pestañas).
-export async function countNoLeidasPorTipoService(rolSlug: string): Promise<Record<string, number>> {
+export async function countNoLeidasPorTipoService(rolSlug: string, usuarioId?: string): Promise<Record<string, number>> {
   const filas = await prisma.notificacion.groupBy({
     by: ['tipo'],
-    where: { leida: false, ...(esAdmin(rolSlug) ? {} : { rolSlug }) },
+    where: { leida: false, ...filtroDestinatario(rolSlug, usuarioId) },
     _count: { _all: true },
   })
   return Object.fromEntries(filas.map((f) => [f.tipo, f._count._all]))
 }
 
 // ─── S10-2: marcar una como leída ───────────────────────────────────────────
-export async function marcarLeidaService(id: string, rolSlug: string) {
+export async function marcarLeidaService(id: string, rolSlug: string, usuarioId?: string) {
   const notif = await prisma.notificacion.findUnique({ where: { id } })
   if (!notif) throw AppError.notFound('Notificación no encontrada')
-  if (notif.rolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta notificación')
+  if (!esDestinatario(notif, rolSlug, usuarioId)) throw AppError.forbidden('Sin acceso a esta notificación')
   if (notif.leida) return notif
   return prisma.notificacion.update({
     where: { id },
@@ -96,9 +107,9 @@ export async function marcarLeidaService(id: string, rolSlug: string) {
 }
 
 // ─── S10-2: marcar todas como leídas ────────────────────────────────────────
-export async function marcarTodasLeidasService(rolSlug: string) {
+export async function marcarTodasLeidasService(rolSlug: string, usuarioId?: string) {
   const { count } = await prisma.notificacion.updateMany({
-    where: { rolSlug, leida: false },
+    where: { rolSlug, OR: [{ usuarioId: null }, ...(usuarioId ? [{ usuarioId }] : [])], leida: false },
     data: { leida: true, leidaAt: new Date() },
   })
   return { actualizadas: count }
@@ -115,11 +126,11 @@ const cargoSelect = {
   escalafon:  { select: { nombre: true } },
 } satisfies Prisma.CargoSelect
 
-export async function obtenerDetalleService(id: string, rolSlug: string) {
+export async function obtenerDetalleService(id: string, rolSlug: string, usuarioId?: string) {
   const notif = await prisma.notificacion.findUnique({ where: { id } })
   if (!notif) throw AppError.notFound('Notificación no encontrada')
   // Admin: monitoreo total, puede ver el detalle de cualquier notificación (read).
-  if (!esAdmin(rolSlug) && notif.rolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta notificación')
+  if (!esAdmin(rolSlug) && !esDestinatario(notif, rolSlug, usuarioId)) throw AppError.forbidden('Sin acceso a esta notificación')
 
   if (!notif.origenTipo || !notif.origenId) return null
 

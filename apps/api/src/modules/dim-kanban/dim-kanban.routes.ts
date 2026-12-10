@@ -25,7 +25,8 @@ export async function dimKanbanRoutes(app: FastifyInstance) {
   })
 
   // GET /kanban-propio — vista del supervisor: solo sus concursos
-  app.get('/kanban-propio', { preHandler: requirePermiso(PERM_VER) }, async (request, reply) => {
+  // Sin permiso extra: cada usuario ve solo lo suyo (los supervisores lo ven en Tareas).
+  app.get('/kanban-propio', async (request, reply) => {
     const user = request.user as { id: string }
     return reply.send({ data: await getKanbanDimPropioService(user.id) })
   })

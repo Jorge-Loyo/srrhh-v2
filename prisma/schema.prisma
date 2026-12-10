@@ -1317,6 +1317,8 @@ model Notificacion {
   id         String           @id @default(uuid()) @db.Uuid
   tipo       TipoNotificacion
   rolSlug    String           @map("rol_slug") @db.VarChar(40)
+  /// Destinatario puntual dentro del rol; NULL = todo el rol.
+  usuarioId  String?          @map("usuario_id") @db.Uuid
   titulo     String           @db.VarChar(200)
   mensaje    String
   origenTipo String?          @map("origen_tipo") @db.VarChar(50)
@@ -1327,6 +1329,7 @@ model Notificacion {
   leidaAt    DateTime?        @map("leida_at") @db.Timestamptz(6)
 
   @@index([rolSlug, leida])
+  @@index([usuarioId, leida], map: "notificaciones_usuario_leida_idx")
   @@index([tipo])
   @@index([creadaAt])
   @@map("notificaciones")
@@ -2683,6 +2686,7 @@ enum TipoNotificacion {
   autorizacion_pendiente
   autorizacion_resuelta
   vencimiento_conduccion
+  concurso_asignado
 }
 
 enum TipoCargaSemanal {
