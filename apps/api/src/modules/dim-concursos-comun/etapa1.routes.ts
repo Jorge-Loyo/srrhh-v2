@@ -63,8 +63,8 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
     const d = await getConcursoDimDetalle(tipo, req.params.id)
     return reply.send({ data: await borrarDocumentoEditadoService(d.id, documento) })
   })
-  // Suspender concurso: lo finaliza y pasa su cargo a No vigente (si el cargo no tiene ocupante).
-  app.post<{ Params: { id: string } }>('/:id/suspender', EDITAR, async (req, reply) => {
+  // Suspender concurso (botón del wizard; distinto de /:id/suspender, que solo suspende): lo finaliza y pasa su cargo a No vigente (si el cargo no tiene ocupante).
+  app.post<{ Params: { id: string } }>('/:id/suspender-y-cerrar', EDITAR, async (req, reply) => {
     const user = (req as unknown as { user?: { id?: string; username?: string } }).user
     if (!user?.id) throw AppError.unauthorized('Sesion requerida')
     const { motivo } = suspenderConcursoBodySchema.parse(req.body)

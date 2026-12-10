@@ -75,7 +75,7 @@ export function useSuspenderConcurso(tipo: TipoDim, id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (motivo: string) =>
-      (await apiClient.post<{ data: ResultadoSuspension }>(`${base(tipo)}/${id}/suspender`, { motivo })).data.data,
+      (await apiClient.post<{ data: ResultadoSuspension }>(`${base(tipo)}/${id}/suspender-y-cerrar`, { motivo })).data.data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id] })
       qc.invalidateQueries({ queryKey: ['concursos'] })

@@ -15,8 +15,12 @@ export function LoginPage() {
     try {
       await login(identificador, password)
       navigate('/')
-    } catch {
-      setError('Usuario o contraseña incorrectos')
+    } catch (err) {
+      // Solo un 401 es usuario/contraseña incorrectos; sin respuesta es que la API no está disponible.
+      const status = (err as { response?: { status?: number } })?.response?.status
+      if (status === 401) setError('Usuario o contraseña incorrectos')
+      else if (!status) setError('No se pudo conectar con el servidor. Probá de nuevo en un momento.')
+      else setError('El servidor respondió con un error. Probá de nuevo en un momento.')
     }
   }
 
