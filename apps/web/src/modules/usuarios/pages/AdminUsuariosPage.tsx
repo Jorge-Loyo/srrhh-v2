@@ -6,12 +6,25 @@ import { UsuarioFormModal } from '../components/UsuarioFormModal'
 
 type ModalState = { mode: 'create' } | { mode: 'edit'; usuario: Usuario } | null
 
+// Búsqueda sin tildes ni mayúsculas; en el CUIL se ignoran guiones y espacios.
+const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+function coincide(u: Usuario, q: string): boolean {
+  if (!q) return true
+  const texto = normalizar([u.username, u.nombre, u.apellido, u.email, u.rol].filter(Boolean).join(' '))
+  const cuil = (u.cuil ?? '').replace(/\D/g, '')
+  const qDigitos = q.replace(/\D/g, '')
+  return normalizar(q).split(/\s+/).every((p) => texto.includes(p)) || (qDigitos.length >= 3 && cuil.includes(qDigitos))
+}
+
 export function AdminUsuariosPage() {
   const { user: currentUser } = useAuth()
   const [modal, setModal] = useState<ModalState>(null)
+  const [busqueda, setBusqueda] = useState('')
 
   const { data: usuarios, isLoading, isError } = useUsuarios()
   const setActivo = useSetUsuarioActivo()
+  const q = busqueda.trim()
+  const filtrados = (usuarios ?? []).filter((u) => coincide(u, q))
 
   return (
     <div className="space-y-6">
@@ -20,6 +33,20 @@ export function AdminUsuariosPage() {
         <button className="btn-primary" onClick={() => setModal({ mode: 'create' })}>
           + Nuevo usuario
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por nombre, usuario o CUIL…"
+          aria-label="Buscar usuarios"
+          className="input w-80"
+        />
+        {usuarios && q && (
+          <span className="text-sm text-gray-500">{filtrados.length} de {usuarios.length} usuarios</span>
+        )}
       </div>
 
       <div className="bg-white rounded-lg shadow-sm overflow-hidden">
@@ -40,7 +67,7 @@ export function AdminUsuariosPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {usuarios.map((u) => (
+              {filtrados.map((u) => (
                 <tr key={u.id}>
                   <td className="px-4 py-3 font-medium text-gray-800">{u.username}</td>
                   <td className="px-4 py-3 text-gray-600">
@@ -74,10 +101,10 @@ export function AdminUsuariosPage() {
                   </td>
                 </tr>
               ))}
-              {usuarios.length === 0 && (
+              {filtrados.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
-                    No hay usuarios cargados todavía.
+                    {q ? 'Ningún usuario coincide con la búsqueda.' : 'No hay usuarios cargados todavía.'}
                   </td>
                 </tr>
               )}
