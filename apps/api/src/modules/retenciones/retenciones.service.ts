@@ -5,9 +5,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import {
   esConduccionPorPrefijo,
   esConduccionPorLiteral,
-  prefijoRemplazante,
 } from '../../shared/codigoCargo.js'
-import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { esSituacionRetencion, esSituacionComision } from '../../shared/situacionRevista.js'
 import { diasRestantesHasta } from '../../shared/diasRestantes.js'
@@ -54,7 +52,6 @@ function estadoFront(estado: string | null): 'vigente' | 'no_vigente' | 'validac
 const tipoOrigenFront = (t: string | null): 'R' | 'TTR' | null => (t === 'R' || t === 'TTR' ? t : null)
 
 // Prefijo del código YA asignado al cargo (sin el número final).
-const prefijoDelCargo = (codigoCargo: string): string => codigoCargo.replace(/-\d{5,6}$/, '')
 
 async function cargosPorCodigo(tx: TxClient, codigos: string[]): Promise<CargoDim[]> {
   const unicos = [...new Set(codigos)]
@@ -140,11 +137,10 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
     },
   })
 
-  const prefijo = prefijoRemplazante(prefijoDelCargo(cargo.codigoCargo), tipoOrigen)
-  const codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
-  const remplazante = await tx.dimCargos.create({
-    data: {
-      codigoCargo,
+  // El remplazante lleva el mismo código del cargo retenido con R- adelante (CPH-P-04500 -> R-CPH-P-04500),
+  // decisión de Jorge del 10/12/2026. Si ese R- ya existe de una retención anterior y quedó sin ocupante, se reusa.
+  const codigoCargo = codigoRemplazante(cargo.codigoCargo)
+  const datosRemplazante = {
       codigoRegistro: cargo.codigoRegistro,
       tipoCargoid: cargo.tipoCargoid,
       especialidadId: cargo.especialidadId,
@@ -163,9 +159,17 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
         periodoDesde: new Date(body.periodoDesde!),
         periodoHasta: new Date(body.periodoHasta!),
       }),
-    },
-    include,
-  })
+  }
+  const previo = await tx.dimCargos.findUnique({ where: { codigoCargo } })
+  if (previo) {
+    const ocupado = await tx.dimActividadHechos.findFirst({ where: { codigoCargo, fechaHasta: null }, select: { id: true } })
+    if (ocupado || previo.estado === DIM_CARGO_ESTADO.VIGENTE) {
+      throw AppError.conflict(`Ya existe el cargo de remplazo ${codigoCargo} y está en uso`)
+    }
+  }
+  const remplazante = previo
+    ? await tx.dimCargos.update({ where: { codigoCargo }, data: datosRemplazante, include })
+    : await tx.dimCargos.create({ data: { codigoCargo, ...datosRemplazante }, include })
   return { remplazante, cadena: await getCadenaRetencionTx(tx, cargoBaseCodigo) }
 }
 
@@ -640,4 +644,9 @@ export async function listVencimientosService() {
       periodoRenovado: c.periodoRenovado,
     }
   })
+}
+
+/** Código del cargo de remplazo: el del cargo retenido con R- adelante (CPH-P-04500 -> R-CPH-P-04500). */
+export function codigoRemplazante(codigoRetenido: string): string {
+  return `R-${codigoRetenido}`
 }

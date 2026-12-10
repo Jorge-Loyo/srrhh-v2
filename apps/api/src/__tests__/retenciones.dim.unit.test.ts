@@ -71,7 +71,9 @@ const body = { codigoCargo: 'CPH-POF-00010', srDocRespaldo: 'EX-1' }
 
 beforeEach(() => {
   vi.resetAllMocks()
-  dim.dimCargos.findUnique.mockResolvedValue(cargoBase)
+  // Solo existe el cargo base: el R- (remplazante) todavía no.
+  dim.dimCargos.findUnique.mockImplementation(async ({ where }: { where: { codigoCargo: string } }) =>
+    where.codigoCargo.startsWith('R-') ? null : cargoBase)
   dim.dimCargos.findFirst.mockResolvedValue(null)
   dim.dimCargos.findMany.mockResolvedValue([])
   dim.dimCargos.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -120,7 +122,7 @@ describe('registrarRetencionService (dim)', () => {
     expect(dim.dimCargos.create).not.toHaveBeenCalled()
   })
 
-  it('crea el remplazante R-<prefijo>-NNNNN con la cadena y marca la actividad como retención', async () => {
+  it('crea el remplazante R-<código retenido> con la cadena y marca la actividad como retención', async () => {
     dim.dimCargos.findMany.mockResolvedValue([
       { codigoCargo: 'CPH-POF-00010', cargoBaseCodigo: null, tipoOrigen: null, estado: 'Vigente' },
     ])
@@ -133,7 +135,7 @@ describe('registrarRetencionService (dim)', () => {
       srComentario: 'c',
     })
     const data = dim.dimCargos.create.mock.calls[0]![0].data
-    expect(data.codigoCargo).toMatch(/^R-CPH-POF-00005$|^CPH-POF-R-00005$/)
+    expect(data.codigoCargo).toBe('R-CPH-POF-00010')
     expect(data).toMatchObject({
       codigoRegistro: '37',
       tipoCargoid: 5,
@@ -150,15 +152,11 @@ describe('registrarRetencionService (dim)', () => {
   })
 
   it('conducción con período guarda periodoDesde/periodoHasta y hereda el cargoBase', async () => {
-    dim.dimCargos.findUnique.mockResolvedValue({
-      ...cargoBase,
-      codigoCargo: 'R-CPH-J-POF-00002',
-      cargoBaseCodigo: 'CPH-J-POF-00001',
-    })
-    dim.dimActividadHechos.findFirst.mockResolvedValue({
-      ...actividad,
-      codigoCargo: 'R-CPH-J-POF-00002',
-    })
+    const retenido = { ...cargoBase, codigoCargo: 'R-CPH-J-POF-00002', cargoBaseCodigo: 'CPH-J-POF-00001' }
+    dim.dimCargos.findUnique.mockImplementation(async ({ where }: { where: { codigoCargo: string } }) =>
+      where.codigoCargo === retenido.codigoCargo ? retenido : null)
+    dim.dimActividadHechos.findFirst.mockImplementation(async ({ where }: { where: { codigoCargo: string } }) =>
+      where.codigoCargo === retenido.codigoCargo ? { ...actividad, codigoCargo: retenido.codigoCargo } : null)
     await svc.registrarRetencionService({
       ...body,
       codigoCargo: 'R-CPH-J-POF-00002',
@@ -166,6 +164,7 @@ describe('registrarRetencionService (dim)', () => {
       periodoHasta: '2030-01-01',
     })
     const data = dim.dimCargos.create.mock.calls[0]![0].data
+    expect(data.codigoCargo).toBe('R-R-CPH-J-POF-00002')
     expect(data.cargoBaseCodigo).toBe('CPH-J-POF-00001')
     expect(data.periodoHasta).toEqual(new Date('2030-01-01'))
   })
@@ -548,8 +547,9 @@ describe('altaPorBajaService con retencion_de_cargo (dim)', () => {
     // el remplazante recién creado existe en dim_cargos para crearConcursoDimTx
     dim.dimCargos.findUnique
       .mockResolvedValueOnce(cargoBase)
+      .mockResolvedValueOnce(null) // el R- todavía no existe
       .mockResolvedValueOnce({
-        codigoCargo: 'R-CPH-POF-00005',
+        codigoCargo: 'R-CPH-POF-00010',
         efector: 'HGAIP',
         codigoRegistro: '37',
         tipoCargoid: 5,
@@ -560,11 +560,11 @@ describe('altaPorBajaService con retencion_de_cargo (dim)', () => {
     )
     await altaPorBajaService(altaBody)
     const nuevo = dim.dimCargos.create.mock.calls[0]![0].data.codigoCargo as string
-    expect(nuevo).toMatch(/R/)
+    expect(nuevo).toBe('R-CPH-POF-00010')
     const concurso = dim.dimConcurso.create.mock.calls[0]![0].data
     expect(concurso).toMatchObject({
       motivoOrigen: 'retencion_de_cargo',
-      codigoCargo: 'R-CPH-POF-00005',
+      codigoCargo: 'R-CPH-POF-00010',
     })
     expect(dim.dimConcurso.findFirst).not.toHaveBeenCalled()
   })
