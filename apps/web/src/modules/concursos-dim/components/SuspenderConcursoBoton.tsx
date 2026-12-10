@@ -32,7 +32,8 @@ export function SuspenderConcursoBoton({ tipo, id, codigoCargo, cargoOcupado, on
 
   return (
     <>
-      <button type="button" className="btn-outline border-red-300 text-danger hover:bg-red-50" onClick={() => setAbierto(true)}>
+      <button type="button" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-danger transition-colors hover:border-red-300 hover:bg-red-50" onClick={() => setAbierto(true)}>
+        <span aria-hidden>⏸</span>
         Suspender concurso
       </button>
       {abierto && (

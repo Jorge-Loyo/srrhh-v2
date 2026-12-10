@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { exportGestionDocumento } from '@/shared/lib/exportConcursoDocs'
+import { MenuDocumentos } from '@/modules/cargos/components/MenuDocumentos'
 import { borrarDocumentoConcurso, guardarDocumentoConcurso, mensajeDeError, obtenerDocumentosConcurso } from '../hooks/useConcursoDim'
 import type { TipoDim } from '../lib/etapa1'
 import { EditorDocumentoModal } from './EditorDocumentoModal'
@@ -9,11 +10,12 @@ interface Props {
   tieneExpediente: boolean
 }
 type Doc = 'validacion' | 'autorizacion'
-/** PDF de validación (siempre) y de autorización (solo con expediente de concurso cargado); los dos se pueden editar. */
+/** Menú de documentos del concurso: Validación (siempre) y Autorización (con expediente de concurso); los dos se editan. */
 export function DocumentosPanel({ tipo, id, tieneExpediente }: Props) {
   const [bajando, setBajando] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editando, setEditando] = useState<Doc | null>(null)
+  const [editados, setEditados] = useState<Record<Doc, boolean>>({ validacion: false, autorizacion: false })
   const gestion = { id, tipo: 'alta_por_baja' as const }
   async function descargar(doc: Doc) {
     setError(null)
@@ -27,29 +29,45 @@ export function DocumentosPanel({ tipo, id, tieneExpediente }: Props) {
       setBajando(null)
     }
   }
-  const sinExpediente = tieneExpediente ? '' : 'Cargá el expediente de concurso'
+  // Al abrir el menú se consulta qué documentos tienen una versión editada guardada.
+  function alAbrir() {
+    obtenerDocumentosConcurso(tipo, id)
+      .then((d) => setEditados({ validacion: !!d.editados?.validacion, autorizacion: !!d.editados?.autorizacion }))
+      .catch(() => undefined)
+  }
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button className="btn-outline" disabled={bajando !== null} onClick={() => descargar('validacion')}>
-        {bajando === 'validacion' ? 'Generando…' : 'Validación (PDF)'}
-      </button>
-      <button className="btn-outline" disabled={bajando !== null} onClick={() => setEditando('validacion')} title="Editar y guardar el documento de validación">
-        Editar validación
-      </button>
-      <button className="btn-outline" disabled={bajando !== null || !tieneExpediente} title={sinExpediente} onClick={() => descargar('autorizacion')}>
-        {bajando === 'autorizacion' ? 'Generando…' : 'Autorización (PDF)'}
-      </button>
-      <button className="btn-outline" disabled={bajando !== null || !tieneExpediente} title={sinExpediente || 'Editar y guardar el documento de autorización'} onClick={() => setEditando('autorizacion')}>
-        Editar autorización
-      </button>
-      {error && <span className="text-sm text-red-700">{error}</span>}
+    <div className="flex flex-col items-end gap-1">
+      <MenuDocumentos
+        descargando={bajando}
+        onDescargar={descargar}
+        onEditar={setEditando}
+        onAbrir={alAbrir}
+        documentos={[
+          { id: 'validacion', label: 'Validación', descripcion: 'Solicitud de validación de la vacante', disponible: true, editado: editados.validacion },
+          {
+            id: 'autorizacion',
+            label: 'Autorización',
+            descripcion: 'Autorización para la cobertura',
+            disponible: tieneExpediente,
+            motivo: 'Cargá el expediente de concurso',
+            editado: editados.autorizacion,
+          },
+        ]}
+      />
+      {error && <span className="text-xs text-red-700">{error}</span>}
       {editando && (
         <EditorDocumentoModal
           documento={editando}
           gestion={gestion}
           cargar={() => obtenerDocumentosConcurso(tipo, id)}
-          guardar={(contenido) => guardarDocumentoConcurso(tipo, id, editando, contenido)}
-          borrar={() => borrarDocumentoConcurso(tipo, id, editando)}
+          guardar={async (contenido) => {
+            await guardarDocumentoConcurso(tipo, id, editando, contenido)
+            setEditados((e) => ({ ...e, [editando]: true }))
+          }}
+          borrar={async () => {
+            await borrarDocumentoConcurso(tipo, id, editando)
+            setEditados((e) => ({ ...e, [editando]: false }))
+          }}
           onCerrar={() => setEditando(null)}
         />
       )}

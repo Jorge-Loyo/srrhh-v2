@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { exportGestionDocumento } from '@/shared/lib/exportConcursoDocs'
 import { capitalizar, capitalizarEtiqueta } from '@/shared/lib/utils'
-import { DescargasPdf } from '../components/DescargasPdf'
+import { MenuDocumentos } from '../components/MenuDocumentos'
 import {
   useGestionesConcurso,
   obtenerDocumentos,
@@ -237,18 +237,14 @@ export function AltaPorBajaPage() {
                             Solicitud
                           </button>
                         ) : (
-                          <DescargasPdf
+                          <MenuDocumentos
+                            tamano="sm"
                             descargando={enCurso}
-                            onElegir={(id) =>
-                              id.startsWith('editar-')
-                                ? setEditando({ fila, doc: id.slice(7) as 'validacion' | 'autorizacion' })
-                                : descargar(fila, id as 'validacion' | 'autorizacion')
-                            }
-                            opciones={[
-                              { id: 'validacion', label: 'Validación', disponible: disp.gestion },
-                              { id: 'autorizacion', label: 'Autorización', disponible: disp.autorizacion, motivo: 'No disponible para este tipo de documento' },
-                              { id: 'editar-validacion', label: 'Editar validación', disponible: disp.gestion },
-                              { id: 'editar-autorizacion', label: 'Editar autorización', disponible: disp.autorizacion, motivo: 'No disponible para este tipo de documento' },
+                            onDescargar={(doc) => descargar(fila, doc)}
+                            onEditar={(doc) => setEditando({ fila, doc })}
+                            documentos={[
+                              { id: 'validacion', label: 'Validación', descripcion: 'Solicitud de validación de la vacante', disponible: disp.gestion },
+                              { id: 'autorizacion', label: 'Autorización', descripcion: 'Autorización para la cobertura', disponible: disp.autorizacion, motivo: 'No disponible para este tipo de documento' },
                             ]}
                           />
                         )}

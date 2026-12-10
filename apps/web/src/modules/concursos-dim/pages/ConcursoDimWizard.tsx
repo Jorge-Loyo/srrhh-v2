@@ -170,7 +170,7 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
                     onHecho={(r) => toast.success(r.cargoNoVigente ? `Concurso suspendido. El cargo ${r.codigoCargo} pasó a No vigente.` : 'Concurso suspendido.')}
                   />
                 )}
-                <Link to="/cargos/concurso" className="btn-outline">Volver</Link>
+                <Link to="/cargos/concurso" className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900">Volver</Link>
               </div>
             </div>
           </div>

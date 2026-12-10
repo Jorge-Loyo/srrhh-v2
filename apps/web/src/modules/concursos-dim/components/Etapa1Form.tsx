@@ -60,7 +60,7 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
           {!sinBaja && <Dato etiqueta="Tipo de baja" valor={baja.tipoBaja} />}
           {!sinBaja && <Dato etiqueta="Doc. respaldatoria" valor={baja.docRespaldatoria} />}
           {!sinBaja && <Dato etiqueta="Partida presupuestaria" valor={baja.partidaPresupuestaria} />}
-          <Dato etiqueta="Carga horaria" valor={baja.cargaHoraria != null ? String(baja.cargaHoraria) : null} />
+          <Dato etiqueta="Carga horaria" valor={baja.cargaHoraria != null ? `${baja.cargaHoraria} hs` : null} />
           {!sinBaja && <Dato etiqueta="Fecha de pase paralelo" valor={fecha(baja.fechaPaseParalelo)} />}
           <Dato etiqueta="Estado del cargo" valor={concurso.cargo ? `${capitalizar(concurso.cargo.estado) || '—'} / ${capitalizar(concurso.cargo.subEstado) || '—'}` : null} />
         </div>
