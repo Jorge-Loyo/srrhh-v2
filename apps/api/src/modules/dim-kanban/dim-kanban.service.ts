@@ -36,13 +36,16 @@ function toTarjeta(c: {
   fechaInicio: Date | null
   updatedAt: Date
   efectorRel: { nombre: string | null }
-  cph: { subEstado: string | null; designadoRefCuil: string | null; designadoRefNombre: string | null; personaDesignadaId: string | null } | null
-  ceetps: { subEstado: string | null; expedienteConcurso: string | null; designadoRefCuil: string | null; designadoRefNombre: string | null; personaDesignadaId: string | null } | null
+  cph: { subEstado: string | null; designadoRefCuil: string | null; designadoRefNombre: string | null; personaDesignadaId: string | null; personaDesignada: { cuil: string; apellidoNombre: string } | null } | null
+  ceetps: { subEstado: string | null; expedienteConcurso: string | null; personaDesignadaId: string | null; personaDesignada: { cuil: string; apellidoNombre: string } | null } | null
   etiquetas: { etiqueta: { id: string; nombre: string; color: string | null } }[]
 }) {
   const dias = diasDesde(c.updatedAt)
-  const det = c.cph ?? c.ceetps
-  const designado = !!(det?.designadoRefCuil || det?.personaDesignadaId)
+  // Designado: la persona designada (ambos tipos) o, en CPH, el CUIL de referencia cargado a mano.
+  const pers = c.cph?.personaDesignada ?? c.ceetps?.personaDesignada ?? null
+  const designadoCuil = pers?.cuil ?? c.cph?.designadoRefCuil ?? null
+  const designadoNombre = pers?.apellidoNombre ?? c.cph?.designadoRefNombre ?? null
+  const designado = !!(designadoCuil || c.cph?.personaDesignadaId || c.ceetps?.personaDesignadaId)
   return {
     id:             c.id,
     tipo:           c.tipo,
@@ -64,17 +67,17 @@ function toTarjeta(c: {
     // Fase del concurso en el kanban de cada usuario: designado = ya tiene cargado el CUIL de quien lo va a ocupar;
     // caratulado = en curso (autorizado / activo) sin designado; no iniciado.
     fase:           (designado ? 'designado' : c.estado === 'no_iniciado' ? 'no_iniciado' : 'caratulado') as 'no_iniciado' | 'caratulado' | 'designado',
-    designadoCuil:  det?.designadoRefCuil ?? null,
-    designadoNombre: det?.designadoRefNombre ?? null,
+    designadoCuil,
+    designadoNombre,
   }
 }
 
 const CONCURSO_INCLUDE = {
   efectorRel: { select: { nombre: true } },
-  cph:        { select: { subEstado: true, designadoRefCuil: true, designadoRefNombre: true, personaDesignadaId: true } },
+  cph:        { select: { subEstado: true, designadoRefCuil: true, designadoRefNombre: true, personaDesignadaId: true, personaDesignada: { select: { cuil: true, apellidoNombre: true } } } },
   tipoCargo:  { select: { nombre: true } },
   especialidad: { select: { nombre: true } },
-  ceetps:     { select: { subEstado: true, expedienteConcurso: true, designadoRefCuil: true, designadoRefNombre: true, personaDesignadaId: true } },
+  ceetps:     { select: { subEstado: true, expedienteConcurso: true, personaDesignadaId: true, personaDesignada: { select: { cuil: true, apellidoNombre: true } } } },
   etiquetas:  { include: { etiqueta: true } },
 } as const
 
