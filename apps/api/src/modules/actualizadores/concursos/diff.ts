@@ -69,6 +69,9 @@ export function calcularCambios(
     if (campo === 'etapa' && typeof anterior === 'number' && typeof nuevo === 'number' && nuevo <= anterior) continue
     // Un concurso finalizado no vuelve atrás (decisión de Jorge, 10/12/2026).
     if (campo === 'estado' && existente.estado === 'finalizado') continue
+    // Un concurso en un cargo de reemplazo (R-) ya está donde corresponde: el mapeo del Excel apunta al cargo
+    // del titular que retuvo y no se copia.
+    if (campo === 'codigo_cargo_mapeo' && /^(R|TTR)-/.test(existente.codigoCargo ?? '')) continue
     // El sub-estado CPH (a- ... o-) nunca retrocede, igual que la etapa.
     if (campo === 'sub_estado' && subEstadoRetrocede(anterior, nuevo)) continue
     if (delSistema && !vacio(anterior)) {

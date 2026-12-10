@@ -160,3 +160,20 @@ describe('q-desierto', () => {
     expect(etapaCph('q-desierto', null)).toBe(1)
   })
 })
+describe('parsearCph: rol en CARGO BAJA sobre una Ampliación (10/12/2026)', () => {
+  const filas = parsearCph(libro({
+    'Base de Concursos': [
+      H_CPH,
+      filaCph({ SIGLA: 'HGAJAF', 'TIPIFICADOR 1 (ORIGEN) ': 'Ampliacion 2024', ESTADO: 'NO INICIADO', 'CARGO BAJA': '001279392-5', 'EE BAJA/ AMPLIACION': 'EX-2026-52125137- -GCABA-HGAJAF' }),
+      filaCph({ SIGLA: 'HGAZ', 'TIPIFICADOR 1 (ORIGEN) ': 'Ampliacion 2022', ESTADO: 'NO INICIADO', 'EE BAJA/ AMPLIACION': 'EX-2022-32630932- -GCABA-DGAYDRH' }),
+    ],
+  }))
+  it('con rol de baja es baja, y el motivo queda como inferido', () => {
+    expect(filas[0].motivoOrigen).toBe('baja')
+    expect(filas[0].motivoInferido).toBe(true)
+  })
+  it('sin rol sigue siendo ampliación aunque tenga expediente', () => {
+    expect(filas[1].motivoOrigen).toBe('ampliacion')
+    expect(filas[1].motivoInferido).toBe(false)
+  })
+})

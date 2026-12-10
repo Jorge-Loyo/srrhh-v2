@@ -29,3 +29,6 @@ export const etapa1BodySchema = z
 export type Etapa1Body = z.infer<typeof etapa1BodySchema>
 
 export const resolverAutorizacionBodySchema = z.object({ observaciones: z.string().trim().max(2000).optional() }).strict()
+export const suspenderConcursoBodySchema = z.object({
+  motivo: z.string().trim().min(3, 'Indicá el motivo de la suspensión').max(500),
+})

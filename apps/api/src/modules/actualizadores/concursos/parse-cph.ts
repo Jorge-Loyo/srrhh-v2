@@ -30,6 +30,9 @@ export function esOrigenSoloEtiqueta(valor: unknown): boolean {
   return k !== null && ORIGENES_SOLO_ETIQUETA.some((r) => r.test(k))
 }
 
+/** id_sial_rol de SIAL ("001279392-5"). */
+const ROL_SIAL = /^\d{6,}-\d+$/
+
 export function motivoOrigenCph(valor: unknown): MotivoOrigen | null {
   const k = normClave(valor)
   if (k === null) return null
@@ -119,7 +122,12 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
     const origenCrudo = normTexto(celda(f, c.origen))
     const soloEtiqueta = esOrigenSoloEtiqueta(origenCrudo)
     const declaraBaja = /\d{3,}/.test(eeBaja ?? '') || !!normTexto(celda(f, c.cargoBaja))
-    const motivoOrigen = soloEtiqueta ? (declaraBaja ? 'baja' : 'ampliacion') : motivoOrigenCph(origenCrudo)
+    // Con un rol en CARGO BAJA la fila es una baja aunque el ORIGEN diga Ampliación / Obra / Cobertura (decisión de
+    // Jorge, 10/12/2026): el tipificador queda como etiqueta. El EE solo no alcanza (la columna es EE BAJA/ AMPLIACION).
+    const declaraRolBaja = ROL_SIAL.test(normTexto(celda(f, c.cargoBaja)) ?? '')
+    const motivoPorOrigen = motivoOrigenCph(origenCrudo)
+    const bajaSobreAmpliacion = declaraRolBaja && motivoPorOrigen === 'ampliacion'
+    const motivoOrigen = soloEtiqueta ? (declaraBaja ? 'baja' : 'ampliacion') : bajaSobreAmpliacion ? 'baja' : motivoPorOrigen
     const subEstado = normClave(celda(f, c.subEstado))
     // q-desierto: el concurso vuelve a no iniciado en la etapa 1 (decisión de Jorge), aunque el ESTADO diga suspendido.
     const estadoFinal = subEstado === 'q-desierto' ? 'no_iniciado' : estado
@@ -131,7 +139,8 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
       motivoOrigen,
       origenCrudo,
       origenDesconocido: motivoOrigen === null,
-      motivoInferido: soloEtiqueta,
+      // Motivo deducido (no dicho por el ORIGEN): en un concurso existente no se cambia.
+      motivoInferido: soloEtiqueta || bajaSobreAmpliacion,
       eeBaja,
       idSialRolBaja: normTexto(celda(f, c.cargoBaja)),
       eeConcurso,

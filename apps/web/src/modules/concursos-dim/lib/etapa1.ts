@@ -45,7 +45,8 @@ export interface ConcursoDimDetalle {
     codigoRegistro: string | null; tipoCargo: string | null; especialidad: string | null; tieneOcupante: boolean
   } | null
   baja: {
-    persona: { cuil: string; apellidoNombre: string | null } | null
+    /** fuente: 'baja' = la persona del rol de la baja; 'ocupante' = el último ocupante del cargo (ampliación o sin rol). */
+    persona: { cuil: string; apellidoNombre: string | null; fuente?: 'baja' | 'ocupante' } | null
     tipoBaja: string | null; docRespaldatoria: string | null; partidaPresupuestaria: string | null
     cargaHoraria: number | null; fechaPaseParalelo: string | null; fechaBaja: string | null
   }

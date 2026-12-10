@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { etapa1BodySchema } from './etapa1.schema.js'
+import { etapa1BodySchema, suspenderConcursoBodySchema } from './etapa1.schema.js'
 import { documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../dim-gestiones-concurso/dim-gestiones-concurso.schema.js'
 import type { TipoConcursoDim } from './etapa1.core.js'
 import {
@@ -9,6 +9,7 @@ import {
   getCatalogosEtapa1,
   evaluarEtapa1Service,
   guardarEtapa1Service,
+  suspenderConcursoService,
 } from './etapa1.service.js'
 import { armarDocumentosDeConcurso, guardarDocumentoEditadoService, borrarDocumentoEditadoService } from '../dim-gestiones-concurso/dim-gestiones-concurso.service.js'
 
@@ -61,5 +62,12 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
     const { documento } = documentoEditadoParamsSchema.parse(req.params)
     const d = await getConcursoDimDetalle(tipo, req.params.id)
     return reply.send({ data: await borrarDocumentoEditadoService(d.id, documento) })
+  })
+  // Suspender concurso: lo finaliza y pasa su cargo a No vigente (si el cargo no tiene ocupante).
+  app.post<{ Params: { id: string } }>('/:id/suspender', EDITAR, async (req, reply) => {
+    const user = (req as unknown as { user?: { id?: string; username?: string } }).user
+    if (!user?.id) throw AppError.unauthorized('Sesion requerida')
+    const { motivo } = suspenderConcursoBodySchema.parse(req.body)
+    return reply.send({ data: await suspenderConcursoService(tipo, req.params.id, motivo, { id: user.id, nombre: user.username }) })
   })
 }

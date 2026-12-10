@@ -63,3 +63,22 @@ export async function guardarDocumentoConcurso(tipo: TipoDim, id: string, docume
 export async function borrarDocumentoConcurso(tipo: TipoDim, id: string, documento: 'validacion' | 'autorizacion'): Promise<void> {
   await apiClient.delete(`${base(tipo)}/${id}/documentos/${documento}`)
 }
+export interface ResultadoSuspension {
+  id: string
+  estado: 'finalizado'
+  codigoCargo: string | null
+  cargoNoVigente: boolean
+  cargoOcupado: boolean
+}
+/** Suspender concurso: lo finaliza y pasa su cargo a No vigente (si el cargo no tiene ocupante). */
+export function useSuspenderConcurso(tipo: TipoDim, id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (motivo: string) =>
+      (await apiClient.post<{ data: ResultadoSuspension }>(`${base(tipo)}/${id}/suspender`, { motivo })).data.data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id] })
+      qc.invalidateQueries({ queryKey: ['concursos'] })
+    },
+  })
+}

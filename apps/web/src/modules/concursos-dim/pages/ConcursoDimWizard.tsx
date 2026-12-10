@@ -7,6 +7,7 @@ import { capitalizar } from '@/shared/lib/utils'
 import { AutorizacionBanner } from '../components/AutorizacionBanner'
 import { ConfirmarCambiosModal } from '../components/ConfirmarCambiosModal'
 import { DocumentosPanel } from '../components/DocumentosPanel'
+import { SuspenderConcursoBoton } from '../components/SuspenderConcursoBoton'
 import { Etapa1Form } from '../components/Etapa1Form'
 import { EtapasSoloLectura } from '../components/EtapasSoloLectura'
 import { PanelSubEstadosDim, etiquetaSubEstado, subEstadoDe } from '../components/PanelSubEstadosDim'
@@ -130,8 +131,12 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
               </div>
               {(baja.persona || concurso.documentoOrigen || baja.fechaBaja) && (
                 <div className="mt-3 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-100 bg-gray-50 px-3 py-1.5 text-xs">
-                  <span className="font-semibold uppercase tracking-wide text-gray-400">{concurso.motivoOrigen === 'nuevo_cargo' ? 'Origen' : 'Baja'}</span>
-                  {baja.persona?.apellidoNombre && <span className="font-medium text-gray-700">{baja.persona.apellidoNombre}</span>}
+                  <span className="font-semibold uppercase tracking-wide text-gray-400">{concurso.motivoOrigen === 'nuevo_cargo' ? 'Origen' : concurso.motivoOrigen === 'ampliacion' ? 'Ampliación' : 'Baja'}</span>
+                  {baja.persona?.apellidoNombre && (
+                    <span className="font-medium text-gray-700">
+                      {concurso.motivoOrigen === 'ampliacion' || baja.persona.fuente === 'ocupante' ? 'Último ocupante: ' : ''}{baja.persona.apellidoNombre}
+                    </span>
+                  )}
                   {baja.persona?.cuil && <span className="text-gray-500">CUIL {baja.persona.cuil}</span>}
                   {concurso.documentoOrigen && <span className="font-mono text-gray-500">{concurso.documentoOrigen}</span>}
                   {baja.fechaBaja && <span className="text-gray-500">{fecha(baja.fechaBaja)}</span>}
@@ -156,6 +161,15 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <DocumentosPanel tipo={tipo} id={concurso.id} tieneExpediente={!!concurso.eeConcurso} />
+                {permisos.puedeEditar && concurso.estado !== 'finalizado' && (
+                  <SuspenderConcursoBoton
+                    tipo={tipo}
+                    id={concurso.id}
+                    codigoCargo={concurso.codigoCargo}
+                    cargoOcupado={concurso.cargo?.subEstado === 'Ocupado'}
+                    onHecho={(r) => toast.success(r.cargoNoVigente ? `Concurso suspendido. El cargo ${r.codigoCargo} pasó a No vigente.` : 'Concurso suspendido.')}
+                  />
+                )}
                 <Link to="/cargos/concurso" className="btn-outline">Volver</Link>
               </div>
             </div>

@@ -317,7 +317,7 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
       select: { id: true, codigoCargo: true, eeConcurso: true, concursoPrincipalId: true },
     }),
   ])
-  const persona = await personaDeLaBaja(c.idSialRolBaja, c.codigoCargo)
+  const persona = await personaDeLaBaja(c.motivoOrigen === 'ampliacion' ? null : c.idSialRolBaja, c.codigoCargo)
   const nombre = (u: { nombre: string | null; apellido: string | null; username: string } | null) =>
     u ? [u.nombre, u.apellido].filter(Boolean).join(' ') || u.username : null
   const historial = auts.map((a) => ({
@@ -383,8 +383,11 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
 }
 
 /** Persona de la baja: por id_sial_rol_baja; si no, la última actividad del cargo. */
+/** Persona de la baja (por el rol); si no resuelve, el último ocupante del cargo, marcado como tal (en una
+ * ampliación no hay baja: se muestra el último ocupante). */
 async function personaDeLaBaja(idSialRolBaja: string | null, codigoCargo: string | null) {
   let cuil: string | null = null
+  let fuente: 'baja' | 'ocupante' = 'baja'
   if (idSialRolBaja) {
     const a = await prisma.dimActividadHechos.findFirst({ where: { idSialRol: idSialRolBaja, cuil: { not: null } }, orderBy: { fechaDesde: 'desc' }, select: { cuil: true } })
     cuil = a?.cuil ?? null
@@ -392,10 +395,11 @@ async function personaDeLaBaja(idSialRolBaja: string | null, codigoCargo: string
   if (!cuil && codigoCargo) {
     const a = await prisma.dimActividadHechos.findFirst({ where: { codigoCargo, cuil: { not: null } }, orderBy: { fechaDesde: 'desc' }, select: { cuil: true } })
     cuil = a?.cuil ?? null
+    fuente = 'ocupante'
   }
   if (!cuil) return null
   const p = await prisma.dimPersonas.findUnique({ where: { cuil }, select: { cuil: true, apellidoNombre: true } })
-  return { cuil, apellidoNombre: p?.apellidoNombre ?? null }
+  return { cuil, apellidoNombre: p?.apellidoNombre ?? null, fuente }
 }
 
 // ─── GET /catalogos ──────────────────────────────────────────────────────────
@@ -833,3 +837,42 @@ export const CAMPOS_ETAPA1_CEETPS = [
   'eeConcurso', 'ifAutorizacion', 'puestoSolicitado', 'puestoCargoSolicitadoId', 'cambioEspecialidad',
   'docCambioEspecialidad', 'pendienteAutorizacion',
 ] as const
+
+// ─── POST /:id/suspender ─────────────────────────────────────────────────────
+/**
+ * Suspender concurso (decisión de Jorge, 10/12/2026): el concurso ya no es válido, así que se finaliza y su cargo
+ * pasa a No vigente. Si el cargo tiene ocupante no se toca (un cargo ocupado no está en concurso): solo se
+ * finaliza el concurso. Queda asentado en las observaciones con el motivo, el usuario y la fecha.
+ */
+export async function suspenderConcursoService(
+  tipo: TipoConcursoDim,
+  id: string,
+  motivo: string,
+  usuario: { id: string; nombre?: string | null },
+) {
+  const c = await prisma.dimConcurso.findUnique({ where: { id }, select: { id: true, tipo: true, estado: true, codigoCargo: true, observaciones: true } })
+  if (!c || c.tipo !== tipo) throw AppError.notFound('Concurso no encontrado')
+  if (c.estado === 'finalizado') throw AppError.conflict('El concurso ya está finalizado')
+  const hoy = new Date().toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+  return prisma.$transaction(async (tx) => {
+    const ocupante = c.codigoCargo
+      ? await tx.dimActividadHechos.findFirst({ where: { codigoCargo: c.codigoCargo, fechaHasta: null }, select: { idSialRol: true } })
+      : null
+    let cargoNoVigente = false
+    if (c.codigoCargo && !ocupante) {
+      const r = await tx.dimCargos.updateMany({
+        where: { codigoCargo: c.codigoCargo, estado: { not: DIM_CARGO_ESTADO.NO_VIGENTE } },
+        data: { estado: DIM_CARGO_ESTADO.NO_VIGENTE, subEstado: null },
+      })
+      cargoNoVigente = r.count > 0
+    }
+    const nota = `Concurso suspendido por ${usuario.nombre || usuario.id} (${hoy}): ${motivo}` +
+      (c.codigoCargo ? (ocupante ? `. El cargo ${c.codigoCargo} sigue ocupado y no se modificó.` : `. Cargo ${c.codigoCargo} a No vigente.`) : '')
+    await tx.dimConcurso.update({
+      where: { id },
+      data: { estado: 'finalizado', observaciones: [c.observaciones?.trim(), nota].filter(Boolean).join(' | ') },
+    })
+    await cerrarTareasDeConcurso(tx as typeof prisma, id)
+    return { id, estado: 'finalizado' as const, codigoCargo: c.codigoCargo, cargoNoVigente, cargoOcupado: !!ocupante }
+  }, TX_OPTS_LARGA)
+}

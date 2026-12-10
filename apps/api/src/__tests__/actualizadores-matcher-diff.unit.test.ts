@@ -212,3 +212,9 @@ describe('calcularCambios: reglas del 10/12/2026', () => {
     expect(cambios.map((c) => c.campo)).not.toContain('estado')
   })
 })
+describe('calcularCambios: concursos en cargos R-', () => {
+  it('no copia el mapeo del Excel (apunta al cargo del titular)', () => {
+    const cambios = calcularCambios(fila({ codigoCargoMapeo: 'CPH-P-03354' }), conc({ codigoCargo: 'R-CPH-P-00003', codigoCargoMapeo: null }))
+    expect(cambios.map((c) => c.campo)).not.toContain('codigo_cargo_mapeo')
+  })
+})

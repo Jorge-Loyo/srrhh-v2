@@ -41,23 +41,27 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
   const puestoElegido = puestos.find((p) => p.id === form.tipoCargoId)
   const puedeDividir = form.codigoRegistro === '87' && /enfermer/i.test(puestoElegido?.nombre ?? '') && !concurso.division?.esHermano && (concurso.division?.hermanos.length ?? 0) === 0
   const esNuevoCargo = concurso.motivoOrigen === 'nuevo_cargo'
+  // La ampliación no surge de una baja: no se muestran los datos propios de la baja y la persona es el último ocupante.
+  const esAmpliacion = concurso.motivoOrigen === 'ampliacion'
+  const sinBaja = esNuevoCargo || esAmpliacion
   const baja = concurso.baja
+  const etiquetaPersona = esAmpliacion || baja.persona?.fuente === 'ocupante' ? 'Último ocupante del cargo' : 'Persona de la baja'
   return (
     <div className="space-y-6">
       <section className="bg-gray-50 rounded-lg p-4">
-        <h3 className="text-sm font-bold text-gray-800 mb-3">{esNuevoCargo ? 'Datos de origen' : 'Datos de la baja'}</h3>
+        <h3 className="text-sm font-bold text-gray-800 mb-3">{esNuevoCargo ? 'Datos de origen' : esAmpliacion ? 'Datos de la ampliación' : 'Datos de la baja'}</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Dato etiqueta={esNuevoCargo ? 'Documento de creación' : 'Expediente de baja'} valor={concurso.documentoOrigen} />
-          <Dato etiqueta={esNuevoCargo ? 'Fecha de alta' : 'Fecha de baja'} valor={fecha(baja.fechaBaja)} />
+          <Dato etiqueta={esNuevoCargo ? 'Documento de creación' : esAmpliacion ? 'Expediente de ampliación' : 'Expediente de baja'} valor={concurso.documentoOrigen} />
+          <Dato etiqueta={esNuevoCargo ? 'Fecha de alta' : esAmpliacion ? 'Fecha de ampliación' : 'Fecha de baja'} valor={fecha(baja.fechaBaja)} />
           <Dato etiqueta="Cargo" valor={concurso.codigoCargo} />
           <Dato etiqueta="Puesto del cargo" valor={concurso.cargo?.tipoCargo} />
-          <Dato etiqueta="Persona de la baja" valor={baja.persona ? `${baja.persona.apellidoNombre ?? ''} (${baja.persona.cuil})` : null} />
+          <Dato etiqueta={etiquetaPersona} valor={baja.persona ? `${baja.persona.apellidoNombre ?? ''} (${baja.persona.cuil})` : null} />
           <Dato etiqueta="Especialidad del cargo" valor={concurso.cargo?.especialidad} />
-          <Dato etiqueta="Tipo de baja" valor={baja.tipoBaja} />
-          <Dato etiqueta="Doc. respaldatoria" valor={baja.docRespaldatoria} />
-          <Dato etiqueta="Partida presupuestaria" valor={baja.partidaPresupuestaria} />
+          {!sinBaja && <Dato etiqueta="Tipo de baja" valor={baja.tipoBaja} />}
+          {!sinBaja && <Dato etiqueta="Doc. respaldatoria" valor={baja.docRespaldatoria} />}
+          {!sinBaja && <Dato etiqueta="Partida presupuestaria" valor={baja.partidaPresupuestaria} />}
           <Dato etiqueta="Carga horaria" valor={baja.cargaHoraria != null ? String(baja.cargaHoraria) : null} />
-          <Dato etiqueta="Fecha de pase paralelo" valor={fecha(baja.fechaPaseParalelo)} />
+          {!sinBaja && <Dato etiqueta="Fecha de pase paralelo" valor={fecha(baja.fechaPaseParalelo)} />}
           <Dato etiqueta="Estado del cargo" valor={concurso.cargo ? `${capitalizar(concurso.cargo.estado) || '—'} / ${capitalizar(concurso.cargo.subEstado) || '—'}` : null} />
         </div>
       </section>
