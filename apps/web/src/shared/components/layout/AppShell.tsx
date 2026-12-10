@@ -120,6 +120,8 @@ export function AppShell() {
   const gestionActivo = itemGestionActivo(location.pathname)
   const gestionItemClass = (item: 'concursos-cph' | 'concursos-ceetps') => () =>
     `flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-colors ${gestionActivo === item ? 'bg-primary text-black' : 'text-gray-700 hover:bg-gray-100'}`
+  // Incidencias MSGC se marca en su página y en Análisis de carga, no en Concursos ni Kanban MSGC (que cuelgan de la misma ruta).
+  const enIncidenciasMsgc = location.pathname === '/dim-incidencias' || location.pathname.startsWith('/dim-incidencias/analisis')
   const itemClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-colors ${isActive ? 'bg-primary text-black' : 'text-gray-700 hover:bg-gray-100'}`
 
@@ -296,7 +298,7 @@ export function AppShell() {
 
           {/* Incidencias carga semanal (dim_*) — solo administrador */}
           {verDimIncidencias && (
-            <NavLink to="/dim-incidencias" className={itemClass} title={collapsed ? 'Incidencias MSGC' : undefined}>
+            <NavLink to="/dim-incidencias" className={() => itemClass({ isActive: enIncidenciasMsgc })} title={collapsed ? 'Incidencias MSGC' : undefined}>
               <span className="text-base shrink-0">🔔</span>
               {!collapsed && <span className="truncate">Incidencias MSGC</span>}
             </NavLink>
