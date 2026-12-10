@@ -890,6 +890,9 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
       AND NOT EXISTS (
         SELECT 1 FROM dim_actividad_hechos a JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
         WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL)
+      -- Un puesto que figura en Bajas SIAL y ya no tiene actividad abierta no está vigente (SIAL lo dejó en el padrón).
+      AND NOT (pu.bajas_exist IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM dim_actividad_hechos a WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL))
       AND pu.codigo_registro IN (SELECT codigo_registro FROM dim_gestionables WHERE activo)
       ${filtros}`
   // Son pocos cientos: se traen todos, se deja solo lo que gestionamos y se pagina en memoria.
