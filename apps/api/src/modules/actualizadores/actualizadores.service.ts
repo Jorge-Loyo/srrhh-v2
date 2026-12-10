@@ -416,7 +416,9 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
         const { padre, hijo } = datosDeCambios(origen, (it.cambios ?? []) as CambioCampo[])
         await tx.dimConcurso.update({ where: { id: it.concursoId }, data: { ...padre, updatedAt: new Date() } })
         if (Object.keys(hijo).length) {
-          await modeloHijo.updateMany({ where: { concursoId: it.concursoId }, data: { ...hijo, updatedAt: new Date() } })
+          // Un concurso creado en el sistema (p. ej. borrador del alta por baja) puede no tener la fila hija: se crea.
+          const n = await modeloHijo.updateMany({ where: { concursoId: it.concursoId }, data: { ...hijo, updatedAt: new Date() } })
+          if (n.count === 0) await modeloHijo.create({ data: { concursoId: it.concursoId, ...hijo } })
         }
       }
       if (origen === 'ceetps') await recalcularSubEstadoCeetpsTx(tx, tanda.map((i) => i.concursoId as string))

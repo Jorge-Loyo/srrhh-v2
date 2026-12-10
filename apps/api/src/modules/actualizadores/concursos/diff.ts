@@ -30,6 +30,26 @@ export const CAMPOS_ETAPA1: CampoEtapa1[] = [
 
 const vacio = (v: unknown): boolean => v === null || v === undefined || v === ''
 
+/** Motivos que solo crea el sistema (Documentos de inicio / retenciones); el Excel usa baja, retención o ampliación. */
+const MOTIVOS_DEL_SISTEMA = new Set(['alta_por_baja', 'retencion_de_cargo'])
+const ESTADOS_INICIALES = new Set(['borrador', 'no_iniciado'])
+
+/** ¿El concurso se creó en el sistema? Entonces lo que se cargó en la app manda sobre el Excel. */
+export function creadoEnSistema(e: Pick<ConcursoExistente, 'motivoOrigen' | 'estado'>): boolean {
+  return MOTIVOS_DEL_SISTEMA.has(e.motivoOrigen ?? '') || e.estado === 'borrador'
+}
+
+/** Sub-estados CPH con orden ("a-caratulado" … "o-alta sial"); p- (suspendido) y q- (desierto) no entran en el orden. */
+function ordenSubEstado(v: unknown): number | null {
+  const m = /^([a-o])-/.exec(String(v ?? '').trim().toLowerCase())
+  return m ? m[1].charCodeAt(0) : null
+}
+export function subEstadoRetrocede(anterior: unknown, nuevo: unknown): boolean {
+  const a = ordenSubEstado(anterior)
+  const n = ordenSubEstado(nuevo)
+  return a !== null && n !== null && n < a
+}
+
 /**
  * Cambios que el archivo aplicaría sobre un concurso existente.
  * Pisa solo si la celda trae valor; ignora diferencias de formato; nunca baja la etapa.
@@ -40,12 +60,23 @@ export function calcularCambios(
   campos: CampoEtapa1[] = CAMPOS_ETAPA1,
 ): CambioCampo[] {
   const cambios: CambioCampo[] = []
+  const delSistema = creadoEnSistema(existente)
   for (const { campo, fila: kf, existente: ke } of campos) {
     const nuevo = fila[kf]
     if (vacio(nuevo)) continue
     if (campo === 'motivo_origen' && fila.motivoInferido) continue
     const anterior = existente[ke]
     if (campo === 'etapa' && typeof anterior === 'number' && typeof nuevo === 'number' && nuevo <= anterior) continue
+    // Un concurso finalizado no vuelve atrás (decisión de Jorge, 10/12/2026).
+    if (campo === 'estado' && existente.estado === 'finalizado') continue
+    // El sub-estado CPH (a- ... o-) nunca retrocede, igual que la etapa.
+    if (campo === 'sub_estado' && subEstadoRetrocede(anterior, nuevo)) continue
+    if (delSistema && !vacio(anterior)) {
+      // Concurso creado en el sistema: el Excel solo completa campos vacíos. Excepción: el estado puede
+      // avanzar desde borrador / no iniciado cuando el Excel ya lo trae en curso.
+      const avanzaEstado = campo === 'estado' && ESTADOS_INICIALES.has(String(anterior)) && nuevo !== 'no_iniciado'
+      if (!avanzaEstado) continue
+    }
     if (sonIguales(campo, anterior, nuevo)) continue
     cambios.push({ campo, anterior: vacio(anterior) ? null : anterior, nuevo })
   }

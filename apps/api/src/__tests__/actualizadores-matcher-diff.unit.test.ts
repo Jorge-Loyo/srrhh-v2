@@ -188,3 +188,27 @@ describe('TIPIFICADOR 1 que es solo etiqueta ("CARGO POU")', () => {
     expect(cambios.find((c) => c.campo === 'motivo_origen')).toBeUndefined()
   })
 })
+describe('calcularCambios: reglas del 10/12/2026', () => {
+  it('un concurso finalizado no vuelve atrás', () => {
+    expect(calcularCambios(fila({ estado: 'suspendido' }), conc({ estado: 'finalizado' })).map((c) => c.campo)).not.toContain('estado')
+  })
+  it('el sub-estado CPH no retrocede, pero sí avanza y puede pasar a desierto', () => {
+    expect(calcularCambios(fila({ subEstado: 'a-caratulado' }), conc({ subEstado: 'b-sorteo jur' })).map((c) => c.campo)).not.toContain('sub_estado')
+    expect(calcularCambios(fila({ subEstado: 'c-dispo de llamado' }), conc({ subEstado: 'b-sorteo jur' })).map((c) => c.campo)).toContain('sub_estado')
+    expect(calcularCambios(fila({ subEstado: 'q-desierto' }), conc({ subEstado: 'b-sorteo jur' })).map((c) => c.campo)).toContain('sub_estado')
+  })
+  it('en un concurso creado en el sistema el Excel solo completa vacíos', () => {
+    const cambios = calcularCambios(
+      fila({ motivoOrigen: 'baja', idSialRolBaja: '001-1', especialidadId: 9, eeConcurso: '2026-1', estado: 'activo' }),
+      conc({ motivoOrigen: 'alta_por_baja', idSialRolBaja: null, especialidadId: 5, eeConcurso: null, estado: 'no_iniciado' }),
+    )
+    const campos = cambios.map((c) => c.campo)
+    expect(campos).not.toContain('motivo_origen')
+    expect(campos).not.toContain('especialidad_id')
+    expect(campos).toEqual(expect.arrayContaining(['id_sial_rol_baja', 'ee_concurso', 'estado']))
+  })
+  it('en un concurso del sistema activo, el Excel no le cambia el estado', () => {
+    const cambios = calcularCambios(fila({ estado: 'no_iniciado' }), conc({ motivoOrigen: 'retencion_de_cargo', estado: 'activo' }))
+    expect(cambios.map((c) => c.campo)).not.toContain('estado')
+  })
+})
