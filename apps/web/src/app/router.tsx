@@ -30,6 +30,7 @@ const OrganigramaLayout = lazy(() => import('../modules/organigrama/components/O
 const CargaSemanalPage = lazy(() => import('../modules/carga-semanal/pages/CargaSemanalPage').then((m) => ({ default: m.CargaSemanalPage })))
 const ActualizadoresPage = lazy(() => import('../modules/actualizadores/pages/ActualizadoresPage').then((m) => ({ default: m.ActualizadoresPage })))
 const ActualizadorSesionPage = lazy(() => import('../modules/actualizadores/pages/ActualizadorSesionPage').then((m) => ({ default: m.ActualizadorSesionPage })))
+const CargosReportePage = lazy(() => import('../modules/actualizadores/pages/CargosReportePage').then((m) => ({ default: m.CargosReportePage })))
 const CargaSesionRevisionPage = lazy(() => import('../modules/carga-semanal/pages/CargaSesionRevisionPage').then((m) => ({ default: m.CargaSesionRevisionPage })))
 const PouHomePage = lazy(() => import('../modules/pou/pages/PouHomePage').then((m) => ({ default: m.PouHomePage })))
 const PouDetallePage = lazy(() => import('../modules/pou/pages/PouDetallePage').then((m) => ({ default: m.PouDetallePage })))
@@ -126,6 +127,7 @@ export const router = createBrowserRouter([
                 children: [
                   { path: 'actualizadores', element: <ActualizadoresPage /> },
                   { path: 'actualizadores/concursos/:sesionId', element: <ActualizadorSesionPage /> },
+                  { path: 'actualizadores/cargos/:sesionId', element: <CargosReportePage /> },
                 ],
               },
             ],
