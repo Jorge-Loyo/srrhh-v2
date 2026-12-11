@@ -8,6 +8,7 @@ import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import { esAdmin } from '../../shared/esAdmin.js'
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
+import { bajaImpactadaEnSemanales, MENSAJE_BAJA_SIN_IMPACTAR } from './bajaImpactada.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import {
   prefijoDeCodigo,
@@ -230,6 +231,11 @@ async function resolverPropuesta(db: Db, c: ConcursoCompleto, p: PropuestaEtapa1
   })
   // Completada la etapa 1, sus datos no se modifican (nadie, tampoco SGRASV): evita ediciones fuera de etapa.
   if (!enEtapa1) bloqueos.push({ codigo: 'etapa1_completa', mensaje: 'La etapa 1 ya está completa: sus datos no se pueden modificar' })
+  // Sin la baja impactada en las bajas semanales, la etapa 1 no se guarda (no pasa a etapa 2 ni se manda a autorizar).
+  if (enEtapa1) {
+    const baja = await bajaImpactadaEnSemanales(c)
+    if (baja.aplica && !baja.impactada) bloqueos.push({ codigo: 'baja_sin_impactar', mensaje: MENSAJE_BAJA_SIN_IMPACTAR })
+  }
   if (hayTransformacion && !evaluacion.transformacion!.prefijoNuevo) {
     bloqueos.push({ codigo: 'sin_prefijo', mensaje: `Sin prefijo de código válido para la carrera ${crProp}` })
   }
@@ -317,6 +323,8 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
     }),
   ])
   const persona = await personaDeLaBaja(c.motivoOrigen === 'ampliacion' ? null : c.idSialRolBaja, c.codigoCargo)
+  // Etapa 1: la baja tiene que haber impactado en las bajas semanales para pasar a la etapa 2.
+  const bajaSemanal = await bajaImpactadaEnSemanales(c)
   const nombre = (u: { nombre: string | null; apellido: string | null; username: string } | null) =>
     u ? [u.nombre, u.apellido].filter(Boolean).join(' ') || u.username : null
   const historial = auts.map((a) => ({
@@ -359,6 +367,7 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
       : null,
     baja: {
       persona,
+      sinImpactarEnSemanales: bajaSemanal.aplica && !bajaSemanal.impactada,
       tipoBaja: c.tipoBaja,
       docRespaldatoria: c.docRespaldatoria,
       partidaPresupuestaria: c.partidaPresupuestaria,

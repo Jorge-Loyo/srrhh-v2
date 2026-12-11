@@ -56,6 +56,7 @@ const ConcursosCphPage = lazy(() => import('../modules/concursos-cph/pages/Concu
 const ConcursoCphWizard = lazy(() => import('../modules/concursos-cph/pages/ConcursoCphWizard').then((m) => ({ default: m.ConcursoCphWizard })))
 const ConcursoCphDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCphDimWizard })))
 const ConcursoCeetpsDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCeetpsDimWizard })))
+const ConcursoGestionDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoGestionDimWizard })))
 const ConcursosCeetpsPage = lazy(() => import('../modules/concursos-ceetps/pages/ConcursosCeetpsPage').then((m) => ({ default: m.ConcursosCeetpsPage })))
 const ConcursoCeetpsDetail = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsDetail').then((m) => ({ default: m.ConcursoCeetpsDetail })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
@@ -230,7 +231,11 @@ export const router = createBrowserRouter([
               },
               {
                 element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:concurso' }} />,
-                children: [{ path: 'cargos/concurso', element: <BandejaConcursosPage /> }],
+                children: [
+                  { path: 'cargos/concurso', element: <BandejaConcursosPage /> },
+                  // Caratulación (etapa 1) desde Gestión de Cargos; las etapas 2 a 5 se abren desde Concursos CPH / CEETPS.
+                  { path: 'cargos/concurso/:tipo/:id', element: <ConcursoGestionDimWizard /> },
+                ],
               },
               {
                 element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:nuevos-cargos' }} />,

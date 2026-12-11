@@ -1,5 +1,6 @@
 // Detalle de una autorización sobre un concurso dim_* (referenciaTipo = 'dim_concurso'): muestra los cambios
 // pedidos en la etapa 1 (payload.cambios: campo, antes → después) con los nombres del catálogo.
+import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { Link } from 'react-router-dom'
 import { capitalizar } from '@/shared/lib/utils'
 import { useCatalogosEtapa1, useConcursoDim } from '@/modules/concursos-dim/hooks/useConcursoDim'
@@ -60,7 +61,7 @@ export function ReferenciaConcursoDim({ tipo, concursoId, payload }: Props) {
           ))}
         </div>
       )}
-      <Link to={`/concursos/${tipo}/${concursoId}/wizard`} className="text-xs text-secondary hover:underline">
+      <Link to={rutaWizardGestion(tipo, concursoId)} className="text-xs text-secondary hover:underline">
         Abrir wizard →
       </Link>
     </div>

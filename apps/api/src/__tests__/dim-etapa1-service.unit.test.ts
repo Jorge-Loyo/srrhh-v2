@@ -32,6 +32,11 @@ const prismaMock: Record<string, unknown> = new Proxy(db as Record<string, unkno
   },
 })
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
+// La regla de la baja impactada en las bajas semanales tiene su propio test (baja-impactada.unit.test.ts).
+vi.mock('../modules/dim-concursos-comun/bajaImpactada.js', async (orig) => ({
+  ...(await orig<typeof import('../modules/dim-concursos-comun/bajaImpactada.js')>()),
+  bajaImpactadaEnSemanales: async () => ({ aplica: false, impactada: true }),
+}))
 vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
   resolverSlugPorPermiso: vi.fn(async (_tx: unknown, _m: string, accion: string) => `slug_${accion}`),
 }))

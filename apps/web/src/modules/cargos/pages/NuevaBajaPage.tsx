@@ -1,3 +1,4 @@
+import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useState, useEffect } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
@@ -555,7 +556,7 @@ export function NuevaBajaPage() {
     try {
       // Al terminar la baja se sigue en el concurso que se creó, para completar su información.
       const concurso = await mutCrear.mutateAsync()
-      navigate(concurso?.id && concurso.tipo ? `/concursos/${concurso.tipo}/${concurso.id}/wizard` : '/cargos/alta-por-baja')
+      navigate(concurso?.id && concurso.tipo ? rutaWizardGestion(concurso.tipo, concurso.id) : '/cargos/alta-por-baja')
     } catch (e: any) {
       const status = e?.response?.status
       const data = e?.response?.data

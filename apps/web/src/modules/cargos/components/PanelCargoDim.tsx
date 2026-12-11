@@ -1,4 +1,5 @@
 // Panel lateral con el detalle de un cargo de dim_cargos: datos, historial de ocupantes y concursos.
+import { rutaWizard } from '@/modules/concursos-dim/lib/rutas'
 import { Link } from 'react-router-dom'
 import { capitalizar, capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
 import { useDetalleCargoDim } from '../hooks/useCargosDim'
@@ -102,7 +103,7 @@ export function PanelCargoDim({ codigo, onClose }: { codigo: string; onClose: ()
                         </p>
                         <p className="truncate font-mono text-[11px] text-gray-500">{k.eeConcurso ?? 'Sin expediente de concurso'} · {fecha(k.createdAt)}</p>
                       </div>
-                      <Link to={`/concursos/${k.tipo}/${k.id}/wizard`} className="shrink-0 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-gray-900 hover:bg-primary-dark">
+                      <Link to={rutaWizard(k.tipo, k.id, k.etapa)} className="shrink-0 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-gray-900 hover:bg-primary-dark">
                         Ver →
                       </Link>
                     </li>

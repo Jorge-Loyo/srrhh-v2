@@ -47,6 +47,8 @@ export interface ConcursoDimDetalle {
   baja: {
     /** fuente: 'baja' = la persona del rol de la baja; 'ocupante' = el último ocupante del cargo (ampliación o sin rol). */
     persona: { cuil: string; apellidoNombre: string | null; fuente?: 'baja' | 'ocupante' } | null
+    /** La baja todavía no figura en las bajas semanales: la etapa 1 no se puede guardar. */
+    sinImpactarEnSemanales?: boolean
     tipoBaja: string | null; docRespaldatoria: string | null; partidaPresupuestaria: string | null
     cargaHoraria: number | null; fechaPaseParalelo: string | null; fechaBaja: string | null
   }

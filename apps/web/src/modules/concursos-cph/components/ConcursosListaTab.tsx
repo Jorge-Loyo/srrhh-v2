@@ -1,3 +1,4 @@
+import { rutaWizardConcursos, rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useEffect, useRef, useState } from 'react'
 import { tipoOrigenConcurso, ORIGEN_LABEL, ORIGEN_BADGE } from '../lib/origenConcurso'
 import { Link } from 'react-router-dom'
@@ -65,12 +66,11 @@ function semaforoLabel(c: ConcursoCph): string {
 // rota que apuntaba todo a /concursos/cph/:id/wizard con un id CEETPS.
 // Filas CEETPS: el wizard CEETPS. Desde la bandeja de Gestión de Cargos, con las 5
 // etapas; dentro del módulo Concursos CEETPS (variante 'ceetps'), desde la etapa 2.
-function concursoDetalleHref(c: ConcursoCph, variante: 'cph' | 'ceetps' = 'cph'): string {
-  const tipo = (c as ConcursoCph & { tipoConcurso?: string }).tipoConcurso
-  if (tipo === 'ceetps') {
-    return variante === 'ceetps' ? `/concursos/ceetps/${c.id}/etapas` : `/concursos/ceetps/${c.id}/wizard`
-  }
-  return `/concursos/cph/${c.id}/wizard`
+// Desde la bandeja de Gestión de Cargos se abre la caratulación (/cargos/concurso/:tipo/:id); desde los módulos
+// Concursos CPH / CEETPS (ocultarEtapa1), el wizard de las etapas 2 a 5.
+function concursoDetalleHref(c: ConcursoCph, enModuloConcursos: boolean): string {
+  const tipo = (c as ConcursoCph & { tipoConcurso?: string }).tipoConcurso === 'ceetps' ? 'ceetps' : 'cph'
+  return enModuloConcursos ? rutaWizardConcursos(tipo, c.id) : rutaWizardGestion(tipo, c.id)
 }
 
 // Clasifica la documentación respaldatoria del concurso en uno de 3 tipos:
@@ -1011,7 +1011,7 @@ export function ConcursosListaTab({
                               >
                                 ⓘ
                               </button>
-                              <Link to={concursoDetalleHref(c, variante)} className="btn-outline">
+                              <Link to={concursoDetalleHref(c, ocultarEtapa1)} className="btn-outline">
                                 Ver
                               </Link>
                             </div>
@@ -1051,7 +1051,7 @@ export function ConcursosListaTab({
         )}
       </div>
       {showFlujo && <FlujoConcursoModal onClose={() => setShowFlujo(false)} />}
-      {detalle && <DetalleConcursoModal concurso={detalle} variante={variante} onClose={() => setDetalle(null)} />}
+      {detalle && <DetalleConcursoModal concurso={detalle} variante={variante} enModuloConcursos={ocultarEtapa1} onClose={() => setDetalle(null)} />}
 
       {/* Drawer de filtros avanzados — mismo patrón visual que /dotacion */}
       {drawerAvanzado && (
@@ -1429,10 +1429,12 @@ export function ConcursosListaTab({
 function DetalleConcursoModal({
   concurso: c,
   variante,
+  enModuloConcursos,
   onClose,
 }: {
   concurso: ConcursoCph
   variante: 'cph' | 'ceetps'
+  enModuloConcursos: boolean
   onClose: () => void
 }) {
   const r = respaldatoria(c)
@@ -1495,7 +1497,7 @@ function DetalleConcursoModal({
           </dl>
         </div>
         <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3">
-          <Link to={concursoDetalleHref(c, variante)} className="btn-primary text-sm">
+          <Link to={concursoDetalleHref(c, enModuloConcursos)} className="btn-primary text-sm">
             Abrir concurso
           </Link>
           <button onClick={onClose} className="btn-outline text-sm">

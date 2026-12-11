@@ -1,3 +1,4 @@
+import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { TareaPendiente } from '@srrhh/types'
@@ -18,7 +19,7 @@ function formatFecha(iso: string) {
 // AutorizacionesPage: el rechazo de concurso apunta al wizard del concurso.
 function enlaceOrigen(tarea: TareaPendiente): string | null {
   if (tarea.tipo === 'rechazo_autorizacion_concurso') {
-    return `/concursos/cph/${tarea.referenciaId}/wizard`
+    return rutaWizardGestion('cph', tarea.referenciaId)
   }
   return null
 }

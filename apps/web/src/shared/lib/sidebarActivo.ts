@@ -22,11 +22,10 @@ export function itemGestionActivo(pathname: string): ItemGestionActivo {
   const p = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
   if (RUTAS_GESTION_CARGOS.some((r) => empiezaCon(p, r))) return 'gestion-cargos'
   if (p === '/concursos/cph') return 'concursos-cph'
-  // Wizard CEETPS: se abre desde la bandeja de Gestión de Cargos (igual que el de CPH).
-  if (/^\/concursos\/ceetps\/[^/]+\/wizard$/.test(p)) return 'gestion-cargos'
   if (empiezaCon(p, '/concursos/ceetps')) return 'concursos-ceetps'
-  // Concurso CPH individual (detalle / wizard): se llega desde la bandeja de Gestión de Cargos.
-  if (empiezaCon(p, '/concursos/cph')) return 'gestion-cargos'
+  // Concurso CPH individual (wizard de las etapas 2 a 5): es de Concursos CPH. La caratulación desde Gestión de
+  // Cargos usa /cargos/concurso/:tipo/:id.
+  if (empiezaCon(p, '/concursos/cph')) return 'concursos-cph'
   return null
 }
 

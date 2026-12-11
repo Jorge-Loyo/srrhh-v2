@@ -1,6 +1,7 @@
 // Kanban de concursos de SGRASV: a la izquierda los concursos en curso no asignados y, al lado, una columna por cada
 // usuario de Supervisión de Concursos con los concursos que lleva. Se asigna arrastrando la tarjeta a la columna del
 // usuario (o de vuelta a "No asignados"). Cada usuario muestra además los efectores que tiene a cargo.
+import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -144,7 +145,7 @@ function Tarjeta({
       <div className="mt-2 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
         <span className="truncate font-mono text-[11px] text-gray-500">{tarjeta.codigoCargo ?? 'Sin cargo'}</span>
         <div className="flex items-center gap-1">
-          <Link to={`/concursos/${tarjeta.tipo}/${tarjeta.id}/wizard`} className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-secondary hover:bg-secondary/10">
+          <Link to={rutaWizardGestion(tarjeta.tipo, tarjeta.id)} className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-secondary hover:bg-secondary/10">
             Abrir
           </Link>
           <button onClick={() => setExpandido((v) => !v)} aria-expanded={expandido} className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-gray-500 hover:bg-gray-100">

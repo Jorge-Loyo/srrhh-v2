@@ -1,5 +1,6 @@
 // Kanban del supervisor de concursos (en Tareas): los concursos en curso que tiene a cargo, por fase.
 // No iniciado / Caratulado (en curso, sin designado) / Designado (con el CUIL de quien lo va a ocupar).
+import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { capitalizar } from '@/shared/lib/utils'
@@ -22,7 +23,7 @@ const POR_PAGINA = 30
 function Tarjeta({ t }: { t: KanbanTarjeta }) {
   return (
     <Link
-      to={`/concursos/${t.tipo}/${t.id}/wizard`}
+      to={rutaWizardGestion(t.tipo, t.id)}
       className="block rounded-lg border border-gray-200 bg-white p-3 shadow-sm transition hover:-translate-y-px hover:border-gray-300 hover:shadow-md"
     >
       <div className="flex items-center justify-between gap-2">

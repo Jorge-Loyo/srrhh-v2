@@ -1,3 +1,4 @@
+import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
@@ -250,7 +251,7 @@ export function AltaPorBajaPage() {
                         )}
                         {fila.concurso && (
                           <Link
-                            to={`/concursos/${fila.concurso.tipo}/${fila.concurso.id}/wizard`}
+                            to={rutaWizardGestion(fila.concurso.tipo, fila.concurso.id)}
                             className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-gray-900 shadow-sm hover:bg-primary-dark whitespace-nowrap"
                           >
                             Ir al concurso →

@@ -14,6 +14,7 @@ import { Etapa3Inscripcion } from '../components/Etapa3Inscripcion'
 import { Etapa4Ifacs } from '../components/Etapa4Ifacs'
 import { Etapa5Designacion } from '../components/Etapa5Designacion'
 import { EtapasSoloLectura } from '../components/EtapasSoloLectura'
+import type { ContextoWizard } from '../lib/rutas'
 import { motivoSoloLecturaEtapa } from '../lib/etapas2a5'
 import { PanelSubEstadosDim, etiquetaSubEstado, subEstadoDe } from '../components/PanelSubEstadosDim'
 import {
@@ -33,7 +34,9 @@ const fecha = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateStr
  * Reemplaza a ConcursoCphWizard / ConcursoCeetpsWizard (que leían tablas legacy vacías).
  * Mantiene el aspecto del wizard anterior: encabezado sticky, etapas a la izquierda y sub-estados a la derecha.
  */
-export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
+export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto: ContextoWizard }) {
+  // Gestión de Cargos caratula (etapa 1); Concursos CPH / CEETPS llevan las etapas 2 a 5. Cada uno vuelve a su bandeja.
+  const volverA = contexto === 'gestion' ? '/cargos/concurso' : `/concursos/${tipo}`
   const { id } = useParams<{ id: string }>()
   const user = useAuth((s) => s.user)
   const { toast, ToastUI } = useToast()
@@ -58,17 +61,22 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
     return (
       <div className="p-6 space-y-3">
         <p className="text-red-700">{status === 404 ? 'No se encontró el concurso.' : status === 403 ? 'No tenés permiso para ver este concurso.' : mensajeDeError(error, 'No se pudo cargar el concurso.')}</p>
-        <Link to="/cargos/concurso" className="btn-outline inline-block">Volver a concursos</Link>
+        <Link to={volverA} className="btn-outline inline-block">Volver a concursos</Link>
       </div>
     )
   }
 
   // La etapa 1 se edita con la pestaña Concurso de Gestión de Cargos; la etapa 2 de CPH con concursos-cph/editar + la pestaña de la etapa (etapas 3 a 5: próximas).
   const permisos = { puedeEditar: can(user, 'cargos', 'tab:concurso') || can(user, 'cargos', 'concurso:etapa1'), esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
-  const motivoLectura = motivoSoloLectura(concurso, permisos)
+  const motivoLectura = contexto === 'concursos'
+    ? 'La caratulación (etapa 1) se gestiona desde Gestión de Cargos.'
+    : motivoSoloLectura(concurso, permisos)
+  // Las etapas 2 a 5 se editan solo desde Concursos CPH / CEETPS.
+  const lecturaEtapa = (n: 2 | 3 | 4 | 5) =>
+    contexto === 'gestion' ? `Las etapas 2 a 5 se gestionan desde Concursos ${tipo.toUpperCase()}.` : motivoSoloLecturaEtapa(user, concurso, n)
   const soloLectura = motivoLectura !== null
   const etapaActual = concurso.etapaActual
-  const etapaMostrada = etapaVista ?? (concurso.etapa1 ? 1 : etapaActual)
+  const etapaMostrada = etapaVista ?? (contexto === 'gestion' && concurso.etapa1 ? 1 : etapaActual)
   const errores = form && catalogos ? erroresDeCompletitud(form, catalogos) : ['Cargando catálogos…']
   const subEstado = subEstadoDe(tipo === 'cph' ? concurso.cph : concurso.ceetps)
   const etiquetaSub = etiquetaSubEstado(tipo, subEstado)
@@ -107,7 +115,7 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
       {/* ── Encabezado sticky ── */}
       <div className="sticky top-0 z-20 mb-6 rounded-xl border border-gray-200 bg-white shadow-sm">
         <nav className="flex items-center gap-1.5 rounded-t-xl border-b border-gray-100 bg-gray-50/60 px-6 py-2 text-xs text-gray-500">
-          <Link to="/cargos/concurso" className="rounded px-1.5 py-0.5 font-medium text-secondary transition-colors hover:bg-secondary/10">
+          <Link to={volverA} className="rounded px-1.5 py-0.5 font-medium text-secondary transition-colors hover:bg-secondary/10">
             ← Atrás
           </Link>
           <span className="text-gray-300">/</span>
@@ -175,7 +183,7 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
                     onHecho={(r) => toast.success(r.cargoNoVigente ? `Concurso suspendido. El cargo ${r.codigoCargo} pasó a No vigente.` : 'Concurso suspendido.')}
                   />
                 )}
-                <Link to="/cargos/concurso" className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900">Volver</Link>
+                <Link to={volverA} className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900">Volver</Link>
               </div>
             </div>
           </div>
@@ -226,6 +234,13 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
                 </p>
               )}
               {motivoLectura && <p className="rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">{motivoLectura}</p>}
+              {concurso.etapa1 && concurso.baja.sinImpactarEnSemanales && (
+                <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                  <strong>La baja todavía no impactó en las bajas semanales.</strong> El concurso no puede pasar a la etapa 2 ni mandarse a
+                  autorizar hasta que la baja{baja.persona?.cuil ? ` de ${baja.persona.apellidoNombre ?? baja.persona.cuil}` : ''} figure en la carga semanal
+                  {concurso.documentoOrigen ? ` (expediente ${concurso.documentoOrigen})` : ''}.
+                </p>
+              )}
               {form && catalogos ? (
                 <Etapa1Form concurso={concurso} catalogos={catalogos} form={form} onChange={setForm} soloLectura={soloLectura} />
               ) : (
@@ -235,7 +250,7 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
               {!soloLectura && (
                 <div className="flex items-center justify-end gap-3">
                   {errores.length > 0 && <span className="text-sm text-gray-500">{errores[0]}</span>}
-                  <button className="btn-primary" disabled={errores.length > 0 || evaluar.isPending} onClick={pedirEvaluacion}>
+                  <button className="btn-primary" disabled={errores.length > 0 || evaluar.isPending || !!baja.sinImpactarEnSemanales} title={baja.sinImpactarEnSemanales ? 'La baja todavía no impactó en las bajas semanales' : undefined} onClick={pedirEvaluacion}>
                     {evaluar.isPending ? 'Evaluando…' : 'Guardar y continuar'}
                   </button>
                 </div>
@@ -245,19 +260,19 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
             <Etapa2Jurado
               concurso={concurso}
               user={user}
-              motivoLectura={motivoSoloLecturaEtapa(user, concurso, 2)}
+              motivoLectura={lecturaEtapa(2)}
               onDesignadoOm={() => setEtapaVista(4)}
             />
           ) : etapaMostrada === 3 && tipo === 'cph' ? (
             <Etapa3Inscripcion
               concurso={concurso}
-              motivoLectura={motivoSoloLecturaEtapa(user, concurso, 3)}
+              motivoLectura={lecturaEtapa(3)}
               onDesierto={() => setEtapaVista(1)}
             />
           ) : etapaMostrada === 4 && tipo === 'cph' ? (
-            <Etapa4Ifacs concurso={concurso} motivoLectura={motivoSoloLecturaEtapa(user, concurso, 4)} />
+            <Etapa4Ifacs concurso={concurso} motivoLectura={lecturaEtapa(4)} />
           ) : etapaMostrada === 5 && tipo === 'cph' ? (
-            <Etapa5Designacion concurso={concurso} motivoLectura={motivoSoloLecturaEtapa(user, concurso, 5)} />
+            <Etapa5Designacion concurso={concurso} motivoLectura={lecturaEtapa(5)} />
           ) : (
             <EtapasSoloLectura concurso={concurso} etapa={etapaMostrada as 2 | 3 | 4 | 5} />
           )}
@@ -279,5 +294,12 @@ export function ConcursoDimWizard({ tipo }: { tipo: TipoDim }) {
   )
 }
 
-export const ConcursoCphDimWizard = () => <ConcursoDimWizard tipo="cph" />
-export const ConcursoCeetpsDimWizard = () => <ConcursoDimWizard tipo="ceetps" />
+// Desde Concursos CPH / CEETPS (etapas 2 a 5).
+export const ConcursoCphDimWizard = () => <ConcursoDimWizard tipo="cph" contexto="concursos" />
+export const ConcursoCeetpsDimWizard = () => <ConcursoDimWizard tipo="ceetps" contexto="concursos" />
+// Desde Gestión de Cargos (/cargos/concurso/:tipo/:id): caratulación.
+export function ConcursoGestionDimWizard() {
+  const { tipo } = useParams<{ tipo: string }>()
+  if (tipo !== 'cph' && tipo !== 'ceetps') return <p className="p-6 text-red-700">Tipo de concurso inválido.</p>
+  return <ConcursoDimWizard key={tipo} tipo={tipo} contexto="gestion" />
+}
