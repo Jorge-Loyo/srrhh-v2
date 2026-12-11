@@ -81,6 +81,32 @@ describe('resolverCargoBaja', () => {
     expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_cargo', prefijo: 'ENF' })
     expect((r as any).datos).toMatchObject({ efector: 'HGAP', codigoRegistro: '85', tipoCargoId: 99 })
   })
+  it('baja sin cargo conocido: no es automática si la baja no está confirmada', () => {
+    const r = resolverCargoBaja(fila(), ctx())
+    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_cargo' })
+    expect((r as any).automatica).toBeUndefined()
+  })
+  it('baja confirmada en SIAL / bajas semanales sin cargo conocido → cargo automático', () => {
+    const r = resolverCargoBaja(fila(), ctx({ rolesConBajaConfirmada: new Set([ROL]) }))
+    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_cargo', prefijo: 'CPH-P', automatica: true })
+  })
+  it('baja confirmada pero sin regla de código → queda propuesta no automática', () => {
+    const r = resolverCargoBaja(fila(), ctx({
+      rolesConBajaConfirmada: new Set([ROL]),
+      puestoPorRol: new Map([[ROL, { literalPuesto: 'x', especialidad: null, codigoRegistro: '99', hospitalSigla: null }]]),
+    }))
+    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_regla', prefijo: null })
+    expect((r as any).automatica).toBeUndefined()
+  })
+  it('baja confirmada con cargo ocupado por otro → sigue pidiendo aceptación', () => {
+    const r = resolverCargoBaja(fila(), ctx({
+      rolesConBajaConfirmada: new Set([ROL]),
+      cargoPorActividad: new Map([[ROL, 'CPH-P-00001']]),
+      ocupantesPorCargo: new Map([['CPH-P-00001', [{ idSialRol: '009999999-9', cuil: '20222222223' }]]]),
+    }))
+    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'cargo_ocupado' })
+    expect((r as any).automatica).toBeUndefined()
+  })
   it('ampliación o sin persona de baja → propuesta sin_baja', () => {
     expect(resolverCargoBaja(fila({ motivoOrigen: 'ampliacion' }), ctx({ cargoPorActividad: new Map([[ROL, 'X-1']]) })))
       .toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja' })

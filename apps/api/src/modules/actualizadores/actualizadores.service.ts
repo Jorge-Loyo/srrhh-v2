@@ -204,11 +204,12 @@ export async function generarPreview(sesionId: string): Promise<void> {
     const mapeoPorId = new Map<string, string>()
     const actividadPorId = new Map<string, string>()
     const puestoPorRol = new Map<string, PuestoPrevio>()
+    const rolesConBajaConfirmada = new Set<string>()
     for (const lote of trozos(idsSial, 5000)) {
-      const [puestos, mapeo, actividad] = await Promise.all([
+      const [puestos, mapeo, actividad, bajasSial] = await Promise.all([
         prisma.dimPuestos.findMany({
           where: { idSialRol: { in: lote } },
-          select: { idSialRol: true, puestoHasta: true, literalPuesto: true, especialidad: true, codigoRegistro: true, hospitalSigla: true },
+          select: { idSialRol: true, puestoHasta: true, bajasExist: true, literalPuesto: true, especialidad: true, codigoRegistro: true, hospitalSigla: true },
         }),
         prisma.dimMapeoCargo.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, codigoCargo: true } }),
         // Cargo del puesto de la baja: la actividad abierta y, si no hay, la última cerrada (la baja deja ese cargo).
@@ -217,8 +218,11 @@ export async function generarPreview(sesionId: string): Promise<void> {
           select: { idSialRol: true, codigoCargo: true },
           orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
         }),
+        prisma.bajaSialRegistro.findMany({ where: { cargo: { in: lote } }, select: { cargo: true }, distinct: ['cargo'] }),
       ])
+      for (const b of bajasSial as any[]) rolesConBajaConfirmada.add(b.cargo)
       for (const p of puestos as any[]) {
+        if (p.bajasExist) rolesConBajaConfirmada.add(p.idSialRol)
         bajasPorIdSialRol.set(p.idSialRol, { puestoHasta: p.puestoHasta ?? null })
         puestoPorRol.set(p.idSialRol, {
           literalPuesto: p.literalPuesto ?? null, especialidad: p.especialidad ?? null,
@@ -230,6 +234,7 @@ export async function generarPreview(sesionId: string): Promise<void> {
     }
 
     const ctxCargo = await cargarContextoCargoBaja(idsSial, { puestoPorRol, mapeoPorId, actividadPorId, catalogos })
+    ctxCargo.rolesConBajaConfirmada = rolesConBajaConfirmada
 
     // Completa los campos que resuelve el service (el parseo no conoce la BD).
     for (const f of todas) {
@@ -262,8 +267,9 @@ export async function generarPreview(sesionId: string): Promise<void> {
         const cl = clasificarFila(fila, match, existente, { efectores, bajasPorIdSialRol })
         conteo[cl.categoria]++
         const res = cl.categoria === 'nuevo' ? fila.resolucionCargo : undefined
-        const esPropuesta = res?.tipo === 'propuesta'
-        // Una propuesta de cargo nuevo no se aplica hasta que el usuario la acepte.
+        const esAutomatica = res?.tipo === 'propuesta' && !!res.automatica
+        const esPropuesta = res?.tipo === 'propuesta' && !esAutomatica
+        // Una propuesta de cargo nuevo no se aplica hasta que el usuario la acepte (salvo las automáticas: baja confirmada en SIAL).
         const aplicar = (cl.categoria === 'nuevo' && !esPropuesta) || cl.categoria === 'modificado'
         const itemId = randomUUID()
         if (res) {
@@ -275,6 +281,7 @@ export async function generarPreview(sesionId: string): Promise<void> {
             informe.cargos.propuestas++
             propuestas.push({
               sesionId, itemId, motivo: res.motivo, detalle: res.detalle, prefijo: res.prefijo, datos: aJson(res.datos),
+              ...(res.automatica ? { estado: 'aceptada', resueltoAt: new Date() } : {}),
             })
           }
         }
@@ -286,7 +293,7 @@ export async function generarPreview(sesionId: string): Promise<void> {
           clave: cortar(match.clave, 200),
           concursoId: match.concursoId,
           filaOrigen: fila.filaOrigen,
-          motivo: cortar(esPropuesta ? `Cargo nuevo propuesto: ${(res as any).detalle}` : cl.motivo, 200),
+          motivo: cortar(esPropuesta ? `Cargo nuevo propuesto: ${(res as any).detalle}` : esAutomatica ? `Cargo nuevo automático: ${(res as any).detalle}` : cl.motivo, 200),
           payload: aJson({
             ...fila,
             codigoRegistro: codigoRegistroDe(fila.origen, fila.escalafon),
@@ -640,6 +647,17 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
               especialidadLegacy: d.especialidad ?? null,
             },
           })
+          // Persona de la baja sin cargo previo: el cargo nuevo queda mapeado a su rol y en su actividad cerrada.
+          const rolBaja = p.idSialRolBaja ? String(p.idSialRolBaja) : null
+          if (propuesta.motivo === 'sin_cargo' && rolBaja) {
+            await tx.dimMapeoCargo.create({
+              data: { codigoCargo, idSialRol: rolBaja, expediente: cortar(p.eeBajaCompleto ?? p.eeBaja, 150) ?? null, fuente: 'actualizador_baja' },
+            })
+            await tx.dimActividadHechos.updateMany({
+              where: { idSialRol: rolBaja, codigoCargo: null, fechaHasta: { not: null } },
+              data: { codigoCargo },
+            })
+          }
           await tx.dimActualizadorPropuestaCargo.update({
             where: { id: propuesta.id }, data: { estado: 'creada', codigoCargoCreado: codigoCargo, resueltoAt: new Date() },
           })

@@ -20,8 +20,9 @@ const dimEfectores = { findMany: vi.fn() }
 const dimTiposCargos = { findMany: vi.fn() }
 const dimEspecialidades = { findMany: vi.fn() }
 const dimPuestos = { findMany: vi.fn() }
-const dimMapeoCargo = { findMany: vi.fn() }
-const dimActividadHechos = { findMany: vi.fn(), findFirst: vi.fn() }
+const dimMapeoCargo = { findMany: vi.fn(), create: vi.fn() }
+const dimActividadHechos = { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() }
+const bajaSialRegistro = { findMany: vi.fn() }
 const dimCargaSesion = { findFirst: vi.fn() }
 const dimCargaPadronSnapshot = { findMany: vi.fn() }
 const dimCargos = { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }
@@ -29,14 +30,14 @@ const dimActualizadorPropuestaCargo = {
   createMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), groupBy: vi.fn(), update: vi.fn(), updateMany: vi.fn(),
 }
 const siguienteCodigoCargoDim = vi.fn()
-const tx = { dimConcurso, dimConcursoCph, dimConcursoCeetps, dimActualizadorItem, dimActualizadorPropuestaCargo, dimCargos, dimActividadHechos }
+const tx = { dimConcurso, dimConcursoCph, dimConcursoCeetps, dimActualizadorItem, dimActualizadorPropuestaCargo, dimCargos, dimActividadHechos, dimMapeoCargo }
 const $transaction = vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx))
 
 vi.mock('../shared/prisma.js', () => ({
   prisma: {
     dimActualizadorSesion, dimActualizadorArchivo, dimActualizadorItem, dimConcurso, dimConcursoCph, dimConcursoCeetps,
     dimEfectores, dimTiposCargos, dimEspecialidades, dimPuestos, dimMapeoCargo, dimActividadHechos, $transaction,
-    dimCargaSesion, dimCargaPadronSnapshot, dimCargos, dimActualizadorPropuestaCargo,
+    dimCargaSesion, dimCargaPadronSnapshot, dimCargos, dimActualizadorPropuestaCargo, bajaSialRegistro,
     $executeRaw: vi.fn(async () => 0),
   },
 }))
@@ -87,6 +88,7 @@ beforeEach(() => {
   dimEspecialidades.findMany.mockResolvedValue([])
   dimPuestos.findMany.mockResolvedValue([])
   dimMapeoCargo.findMany.mockResolvedValue([])
+  bajaSialRegistro.findMany.mockResolvedValue([])
   dimActividadHechos.findMany.mockResolvedValue([])
   dimActividadHechos.findFirst.mockResolvedValue(null)
   dimCargaSesion.findFirst.mockResolvedValue(null)
@@ -353,6 +355,26 @@ describe('generarPreview: cargo de la baja', () => {
     expect(dimConcurso.createMany).not.toHaveBeenCalled()
   })
 
+  it('baja confirmada en Bajas SIAL sin cargo previo: cargo automático (propuesta ya aceptada, ítem para aplicar)', async () => {
+    filasCph.push(baja(1))
+    bajaSialRegistro.findMany.mockResolvedValue([{ cargo: ROL }])
+    await generarPreview('s1')
+    const [item] = itemsGuardados()
+    expect(item.aplicar).toBe(true)
+    expect(item.motivo).toMatch(/automático/)
+    const [prop] = dimActualizadorPropuestaCargo.createMany.mock.calls.flatMap((c: any[]) => c[0].data)
+    expect(prop).toMatchObject({ motivo: 'sin_cargo', estado: 'aceptada', itemId: item.id, prefijo: 'CPH-P' })
+    expect(dimCargos.create).not.toHaveBeenCalled() // se crea al confirmar
+  })
+  it('baja en las bajas semanales (bajas_exist) también confirma la baja', async () => {
+    filasCph.push(baja(1))
+    dimPuestos.findMany.mockResolvedValue([{
+      idSialRol: ROL, puestoHasta: new Date('2025-03-01'), bajasExist: new Date('2026-12-09'), literalPuesto: 'medico/a de planta', especialidad: null, codigoRegistro: '37', hospitalSigla: 'HGA',
+    }])
+    await generarPreview('s1')
+    const [prop] = dimActualizadorPropuestaCargo.createMany.mock.calls.flatMap((c: any[]) => c[0].data)
+    expect(prop).toMatchObject({ estado: 'aceptada' })
+  })
   it('si el cargo de la baja lo ocupa otra persona, propone en vez de vincular', async () => {
     filasCph.push(baja(1))
     dimActividadHechos.findMany.mockImplementation(async ({ where }: any) =>
@@ -393,6 +415,18 @@ describe('confirmarSesion: cargos propuestos y R-', () => {
     expect((r.informe as any).cph.cargosCreados).toEqual([{ filaOrigen: 1, codigoCargo: 'CPH-P-09999' }])
   })
 
+  it('cargo creado para una baja sin cargo previo: queda en el mapeo y en la actividad cerrada de esa persona', async () => {
+    const it1 = nuevo('n1', 1, propuestaRes)
+    it1.payload.idSialRolBaja = '001781698-1'
+    it1.payload.eeBaja = 'EX-2026-55017904'
+    cargarItems([it1])
+    dimActualizadorPropuestaCargo.findMany.mockResolvedValue([{ id: 'p1', itemId: 'n1', estado: 'aceptada', motivo: 'sin_cargo', prefijo: 'CPH-P', datos: datosProp }])
+    await confirmarSesion('s1')
+    expect(dimMapeoCargo.create.mock.calls[0][0].data).toMatchObject({ codigoCargo: 'CPH-P-09999', idSialRol: '001781698-1', fuente: 'actualizador_baja' })
+    expect(dimActividadHechos.updateMany).toHaveBeenCalledWith({
+      where: { idSialRol: '001781698-1', codigoCargo: null, fechaHasta: { not: null } }, data: { codigoCargo: 'CPH-P-09999' },
+    })
+  })
   it('una propuesta no aceptada no crea cargo ni concurso y queda informada', async () => {
     cargarItems([nuevo('n1', 1, propuestaRes)])
     dimActualizadorPropuestaCargo.findMany.mockResolvedValue([{ id: 'p1', itemId: 'n1', estado: 'rechazada', prefijo: 'CPH-P', datos: datosProp }])

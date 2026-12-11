@@ -116,4 +116,8 @@ export interface DatosPropuestaCargo {
 export type ResolucionCargo =
   | { tipo: 'vinculado'; codigoCargo: string; fuente: 'actividad' | 'mapeo' }
   | { tipo: 'retencion'; codigoCargo: string; cargoRetenido: string; fuente: 'actividad' | 'mapeo' }
-  | { tipo: 'propuesta'; motivo: MotivoPropuestaCargo; detalle: string; prefijo: string | null; datos: DatosPropuestaCargo }
+  | {
+    tipo: 'propuesta'; motivo: MotivoPropuestaCargo; detalle: string; prefijo: string | null; datos: DatosPropuestaCargo
+    /** La baja está confirmada (Bajas SIAL o bajas semanales) y la persona no tenía cargo: se crea sin pedir aceptación. */
+    automatica?: boolean
+  }

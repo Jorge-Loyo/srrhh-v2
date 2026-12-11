@@ -33,6 +33,8 @@ export interface ContextoCargoBaja {
   /** Cargos con actividad abierta por cuil. */
   cargosAbiertosPorCuil: Map<string, string[]>
   catalogos: CatalogosCargo
+  /** id_sial_rol con la baja confirmada: figuran en Bajas SIAL o en las bajas semanales (dim_puestos.bajas_exist). */
+  rolesConBajaConfirmada?: Set<string>
 }
 
 /** Prefijo del código del cargo propuesto, o null si no hay regla para la carrera. */
@@ -78,7 +80,8 @@ function proponer(
 
 /**
  * Resuelve el cargo de un concurso nuevo. Orden:
- * 1. Sin persona de la baja (ampliación, sin CARGO BAJA) o sin cargo conocido de esa persona → propuesta.
+ * 1. Sin persona de la baja (ampliación, sin CARGO BAJA) o sin cargo conocido de esa persona → propuesta
+ *    (automática si la baja está confirmada en Bajas SIAL / bajas semanales y hay regla de código).
  * 2. La persona retiene el cargo (padrón: retención de cargo + otro cargo abierto) → R-<cargo>.
  * 3. El cargo lo ocupa otra persona → propuesta (no se pisa).
  * 4. Si no → el cargo de la persona de la baja.
@@ -90,7 +93,14 @@ export function resolverCargoBaja(fila: FilaConcursoNormalizada, ctx: ContextoCa
   }
   const deActividad = ctx.cargoPorActividad.get(rol)
   const cargo = deActividad ?? ctx.cargoPorMapeo.get(rol) ?? null
-  if (!cargo) return proponer(fila, ctx, 'sin_cargo', `No se encontró el cargo de la persona de la baja (${rol})`)
+  if (!cargo) {
+    // Baja confirmada y la persona no tenía cargo: el cargo se crea solo (evita aceptar a mano). Decisión de Jorge 12/2026.
+    if (ctx.rolesConBajaConfirmada?.has(rol)) {
+      const res = proponer(fila, ctx, 'sin_cargo', `Baja confirmada en SIAL sin cargo previo (${rol}): se crea el cargo automáticamente`)
+      return res.tipo === 'propuesta' && res.prefijo ? { ...res, automatica: true } : res
+    }
+    return proponer(fila, ctx, 'sin_cargo', `No se encontró el cargo de la persona de la baja (${rol})`)
+  }
   const fuente = deActividad ? 'actividad' : 'mapeo'
 
   const padron = ctx.padronPorRol.get(rol)
