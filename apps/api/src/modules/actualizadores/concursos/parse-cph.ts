@@ -75,15 +75,6 @@ export function etapaCph(subEstado: unknown, etapaTablero: unknown): 1 | 2 | 3 |
   return t === 'valid. vacan' ? 1 : 2
 }
 
-const RE_CODIGO_SEGUIMIENTO = /^CPH-[GP]-\d+$/i
-
-function codigoSeguimiento(...valores: unknown[]): string | null {
-  for (const v of valores) {
-    const s = normTexto(v)
-    if (s && RE_CODIGO_SEGUIMIENTO.test(s)) return s.toUpperCase()
-  }
-  return null
-}
 
 export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
   const hoja = leerHoja(buffer, [HOJA_CPH], 1, [['SIGLA'], ['TIPIFICADOR 1 (ORIGEN)'], ['ESTADO'], ['EE CONCURSO']]).get(HOJA_CPH)!
@@ -106,8 +97,6 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
     esc2: hoja.col('ESCALAFON - 2'),
     puesto2: hoja.col('PUESTO- 2', 'PUESTO - 2'),
     espSol: hoja.col('ESPECIALIDAD SOLICITADA -2', 'ESPECIALIDAD SOLICITADA - 2'),
-    idCargo: hoja.col('ID CARGO'),
-    cargos20: hoja.col('CARGOS 2.0'),
     etapaTablero: hoja.col('ETAPA TABLERO'),
   }
   const filas: FilaConcursoNormalizada[] = []
@@ -157,7 +146,9 @@ export function parsearCph(buffer: Buffer): FilaConcursoNormalizada[] {
       especialidadSolicitada: normTexto(celda(f, c.espSol)),
       especialidadBaja: normTexto(celda(f, c.espBaja)),
       cambioEspecialidad: parseBool(celda(f, c.cambioEsp)),
-      codigoSeguimiento: codigoSeguimiento(celda(f, c.idCargo), celda(f, c.cargos20)),
+      // El código de cargo del Excel (ID CARGO / CARGOS 2.0) no se usa: el cargo se gestiona en el sistema
+      // (decisión de Jorge, 10/12/2026). Venía en formato viejo de 6 dígitos y dejaba concursos sobre cargos inexistentes.
+      codigoSeguimiento: null,
       etapa: etapaCph(subEstado, celda(f, c.etapaTablero)),
       tipificadorObraServicio: null,
       tipificadores: tipificadoresFormales(celda(f, c.origen), celda(f, c.tip2), celda(f, c.tip3), celda(f, c.tipAgrupado)),

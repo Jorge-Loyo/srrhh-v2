@@ -49,7 +49,7 @@ describe('parsearCph', () => {
       origen: 'cph', hoja: 'Base de Concursos', filaOrigen: 2, sigla: 'HGAP', motivoOrigen: 'baja',
       origenDesconocido: false, idSialRolBaja: '001020459-1', eeBaja: '2023-30796210', eeConcurso: '2023-31152561',
       estado: 'activo', subEstado: 'a-autzn', cambioEspecialidad: true, etapa: 2, escalafon: 'POF',
-      puestoSolicitado: 'MEDICO DE PLANTA', especialidadSolicitada: null, codigoSeguimiento: 'CPH-P-006517',
+      puestoSolicitado: 'MEDICO DE PLANTA', especialidadSolicitada: null, codigoSeguimiento: null,
     })
     expect(f.fechaBaja?.toISOString()).toBe('2012-07-19T00:00:00.000Z')
   })
