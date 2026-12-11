@@ -6,6 +6,7 @@ const dim = {
   dimConcurso: { findUnique: vi.fn() },
   dimActividadHechos: { findFirst: vi.fn() },
   dimPersonas: { findUnique: vi.fn() },
+  dimConcursoDocumento: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }
 const LEGACY = ['baja', 'cargo', 'concurso', 'concursoCph', 'ocupacion', 'persona', 'hospital', 'codigoRegistro']
@@ -46,6 +47,7 @@ function gestion(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks()
   dim.$queryRaw.mockResolvedValue([])
+  dim.dimConcursoDocumento.findMany.mockResolvedValue([])
   dim.dimGestionConcurso.count.mockResolvedValue(0)
   dim.dimGestionConcurso.findMany.mockResolvedValue([])
 })
@@ -167,6 +169,8 @@ describe('documento-solicitud', () => {
     const app = {
       addHook: vi.fn(),
       get: (path: string, _opts: unknown, h: (req: unknown, reply: unknown) => Promise<unknown>) => { handlers[path] = h },
+      put: vi.fn(),
+      delete: vi.fn(),
     }
     await dimGestionesConcursoRoutes(app as never)
     dim.dimGestionConcurso.findUnique.mockResolvedValue(gestion({ tipo: 'ampliacion', solicitudAlta: { expediente: 'EX-9' } }))
