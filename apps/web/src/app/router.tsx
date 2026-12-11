@@ -55,7 +55,7 @@ const NuevaBajaPage = lazy(() => import('../modules/cargos/pages/NuevaBajaPage')
 const ConcursosCphPage = lazy(() => import('../modules/concursos-cph/pages/ConcursosCphPage').then((m) => ({ default: m.ConcursosCphPage })))
 const ConcursoCphWizard = lazy(() => import('../modules/concursos-cph/pages/ConcursoCphWizard').then((m) => ({ default: m.ConcursoCphWizard })))
 const ConcursoCphDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCphDimWizard })))
-const ConcursoCeetpsDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCeetpsDimWizard })))
+const ConcursoCeetpsWizard = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsWizard').then((m) => ({ default: m.ConcursoCeetpsWizard })))
 const ConcursoGestionDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoGestionDimWizard })))
 const ConcursosCeetpsPage = lazy(() => import('../modules/concursos-ceetps/pages/ConcursosCeetpsPage').then((m) => ({ default: m.ConcursosCeetpsPage })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
@@ -256,8 +256,9 @@ export const router = createBrowserRouter([
           { path: 'concursos/ceetps', element: <ConcursosCeetpsPage /> },
           // El detalle legacy leía concursos_ceetps (vacía): el id que llega es de dim_concurso y abre su wizard.
           { path: 'concursos/ceetps/:id', element: <Navigate to="wizard" replace /> },
-          { path: 'concursos/ceetps/:id/wizard', element: <ConcursoCeetpsDimWizard /> },
-          { path: 'concursos/ceetps/:id/etapas', element: <ConcursoCeetpsDimWizard /> },
+          // Wizard del Sprint 27 sobre dim_* (CEETPS_MODULO_SOBRE_DIM.md): etapas 2 a 5; la etapa 1 es de Gestión de Cargos (D5).
+          { path: 'concursos/ceetps/:id/wizard', element: <ConcursoCeetpsWizard desdeEtapa={2} /> },
+          { path: 'concursos/ceetps/:id/etapas', element: <ConcursoCeetpsWizard desdeEtapa={2} /> },
           // Bajas con pestañas sincronizadas con la URL (BajasLayout + Outlet):
           // Bajas / Validación / Vinculaciones. Cada una conserva su ruta.
           {

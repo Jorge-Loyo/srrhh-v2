@@ -5,7 +5,6 @@ import { documentoOrigenDeConcurso } from '@srrhh/types'
 // Campo ADITIVO: no se copia a eeBaja y no cambia estado/sub-estado.
 const prismaMock = vi.hoisted(() => ({
   concursoCph: { findUnique: vi.fn() },
-  concursoCeetps: { findUnique: vi.fn() },
   dimAutorizacion: { findFirst: vi.fn() },
   auditLog: { findFirst: vi.fn() },
   ordenMeritoIntegrante: { findUnique: vi.fn() },
@@ -16,7 +15,6 @@ vi.mock('../modules/concursos/corregirTipo.service.js', () => ({
 }))
 
 import { getConcursoCphByIdService } from '../modules/concursos-cph/concursos-cph.service.js'
-import { getConcursoCeetpsByIdService } from '../modules/concursos-ceetps/concursos-ceetps.service.js'
 import { calcConcursoCph, SUB_ESTADO_3_SQL_PG } from '../modules/concursos-cph/concursosCph.calc.js'
 import type { ConcursoCphCalcInput } from '../modules/concursos-cph/concursosCph.calc.js'
 import { calcEstadoCeetps } from '../modules/concursos-ceetps/concursosCeetps.calc.js'
@@ -73,24 +71,7 @@ describe('GET concurso CPH: documentoOrigen', () => {
   })
 })
 
-describe('GET concurso CEETPS: documentoOrigen', () => {
-  const filaCeetps = (motivo: string, baja: { eeBaja: string } | null = null) => ({
-    id: 'ce-1',
-    concurso: { motivoConcurso: motivo, expediente: 'EX-2026-333-GCABA', cargo: { expediente: null }, baja, autorizadoAt: null },
-  })
-
-  it('nuevo_cargo: creación (también en la rama sin autorizar)', async () => {
-    prismaMock.concursoCeetps.findUnique.mockResolvedValue(filaCeetps('nuevo_cargo'))
-    const r = await getConcursoCeetpsByIdService('ce-1')
-    expect(r.documentoOrigen).toMatchObject({ tipo: 'creacion', valor: 'EX-2026-333-GCABA' })
-  })
-
-  it('baja: expediente de la baja', async () => {
-    prismaMock.concursoCeetps.findUnique.mockResolvedValue(filaCeetps('alta_por_baja', { eeBaja: 'EX-BAJA-9' }))
-    const r = await getConcursoCeetpsByIdService('ce-1')
-    expect(r.documentoOrigen).toMatchObject({ tipo: 'baja', valor: 'EX-BAJA-9' })
-  })
-})
+// GET CEETPS: el módulo lee dim_* → ver concursos-ceetps-dim.unit.test.ts (documentoOrigen).
 
 describe('el documento de origen no cambia estado/sub-estado', () => {
   const base: ConcursoCphCalcInput = {

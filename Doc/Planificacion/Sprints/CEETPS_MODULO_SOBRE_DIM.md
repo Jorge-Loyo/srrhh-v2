@@ -1,0 +1,105 @@
+# Módulo Concursos CEETPS sobre `dim_*`
+
+**Inicio:** 11/12/2026. **Responsable del módulo:** Agustín (con Claude).
+**Objetivo:** que el módulo Concursos CEETPS siga funcionando igual que como quedó al cierre del Sprint 27 (commit `399b8c79`, 27/11), con las mismas pantallas, la misma lógica y todas sus funciones, pero leyendo y escribiendo en `dim_*` en lugar de las tablas viejas.
+
+Este documento registra **qué se hace y por qué**, para poder corregirlo después.
+
+---
+
+## 1. Qué pasó (contexto)
+
+| Fecha | Commit | Autor | Qué cambió |
+|---|---|---|---|
+| 27/11 | `399b8c79` | Agustín | Sprint 27: wizard CEETPS completo (jurado manual, pasos de la etapa 3, etapas 4 y 5) sobre `concursos_ceetps`, `inscriptos_ceetps`, `miembros_jurado_ceetps`, `designaciones_historial_ceetps`. Ver `SPRINT_27_ceetps_jurado_pasos_designacion.md`. |
+| 30/11 | `bfa25093` | Jorge | Reestructuración de la base a `dim_*` (FASE 5). Los concursos pasan a `dim_concurso` + `dim_concurso_ceetps`; en laboratorio las tablas viejas quedan vacías. |
+| 04/12 | `480d583b` | Jorge | `/concursos/ceetps/:id/wizard` abre el wizard `dim` compartido con CPH. Para CEETPS solo edita la etapa 1; las etapas 2 a 5 se muestran en solo lectura ("se editan desde la carga semanal / Actualizadores", lo que no es cierto: el Actualizador CEETPS solo carga datos de la etapa 1 y el sub-estado). |
+| 09–11/12 | `642d98e5`, `01c26f60` | Jorge | El listado de Concursos CEETPS lee `dim_concurso`; la caratulación (etapa 1) queda en Gestión de Cargos. |
+
+Resultado: el wizard del Sprint 27 quedó en el código sin ruta y sin datos, y **hoy nadie puede cargar las etapas 2 a 5 de un concurso CEETPS**.
+
+## 2. Enfoque
+
+Se conservan **las pantallas del Sprint 27** (`ConcursoCeetpsWizard` y sus componentes) y **el contrato de su API** (`/api/v1/concursos-ceetps`, mismas rutas y misma forma de respuesta). Lo que cambia es **por dentro de la API**: los servicios leen y escriben `dim_*`.
+
+Por qué: es la forma de garantizar que el módulo se comporte igual. Si se reescribieran las pantallas sobre la API `dim-concursos-ceetps` de Jorge, la lógica sería otra (por ejemplo, su jurado e inscriptos no tienen cantidades, pasos ni reclamos).
+
+## 3. Base de datos
+
+Migración `20261227000000_dim_ceetps_modulo_sprint27` (solo agrega; no borra, no renombra, no modifica datos):
+
+- `dim_concurso_ceetps`: 20 columnas (designado por referencia, pasos de la etapa 5, reserva INSAL, cantidades del jurado, puntajes mínimos, cronograma).
+- `dim_inscripto_ceetps`: 9 columnas (documentación, admisibilidad, reclamos, puntajes de CV y entrevista). La nota del examen usa la columna `nota` existente.
+- `dim_miembro_jurado_ceetps`: 2 columnas (hospital y puesto).
+- Tabla nueva `dim_designacion_historial_ceetps` (historial de "no apto").
+
+Diferencia con las tablas viejas: el jurado no tiene la restricción única (concurso, persona) en la base; la controla la API. Por qué: no agregar restricciones sobre datos `dim` que no conocemos.
+
+Estado: escrita y validada contra el esquema de Prisma. **Aplicar en laboratorio solo con OK de Agustín y aviso a Jorge.**
+
+## 4. Decisiones (aprobadas por Agustín el 11/12)
+
+### D1. Estado, sub-estado y etapa
+- **Qué:** al guardar, el estado se calcula con la regla de `dim` (`calcDimConcursoCeetps`) y se guarda en `dim_concurso.estado` y `dim_concurso_ceetps.sub_estado`. Al leer, la API traduce al vocabulario del Sprint 27 (`sin_autorizar` / `autorizado` / `en_proceso` / `finalizado` / `desierto` y `EXP_CARATULADO`, `DISPO_LLAMADO`, `IFACS`, `INSAL`, `TAD`, `DISPO_DESIGNACION`) con la regla original `calcEstadoCeetps`.
+- **La etapa (`dim_concurso.etapa`) no se escribe**, igual que el PATCH `dim` de Jorge: la deja el Actualizador y el detalle la completa con la del sub-estado. Si hiciera falta que el listado muestre la etapa al instante, habría que acordarlo con Jorge.
+- **Traducción al leer:** `k-desierto` → `desierto`; `finalizado` y `suspendido` → `finalizado` (el wizard del Sprint 27 no tenía "suspendido" y así lo muestra en solo lectura); lo demás con `calcEstadoCeetps`, tomando como autorizado todo concurso que en `dim` ya pasó de `no_iniciado`. Un cargo nuevo que sigue `no_iniciado` cuenta como "sin solicitar" (queda `sin_autorizar`), como en el Sprint 27.
+- **Por qué:** el listado, el kanban, el Actualizador y la etapa 1 de Jorge leen esos campos con el vocabulario `dim`. Guardar el del Sprint 27 los rompería. Traducir al leer deja el wizard igual que antes.
+- **Para que la regla `dim` vea el avance de la etapa 3**, las fechas del cronograma se copian a sus columnas `dim` equivalentes (inscripción desde/hasta, examen, comunicación del orden de mérito).
+
+### D2. "Confirmar designación"
+- **Qué:** el concurso queda finalizado con su designado (`sub_estado` `i-designado`), igual que la designación `dim` de CPH. **No** se crea ocupación ni se toca el cargo.
+- **Por qué:** en `dim` las ocupaciones salen solo de la carga semanal. Es la misma idea del "asignar designado" del Sprint 27: el cargo pasa a ocupado cuando la persona aparece en el padrón.
+- **Controles que se mantienen:** 409 si el concurso ya está finalizado o desierto, 404 si la persona no está en `dim_personas`, 409 si el cargo ya tiene una actividad abierta en `dim_actividad_hechos`.
+- **Diferencia:** la "fecha desde" que pide el formulario se valida pero no se guarda (era la fecha de la ocupación, que ya no se crea). Si se quiere conservar, hay que agregar una columna.
+
+### D3. Personas (jurado y designado)
+- **Qué:** las personas se identifican por **CUIL** en `dim_personas` (el buscador `/personas` ya devuelve el CUIL como id). "Cargo vigente ocupado" se comprueba con una actividad abierta en `dim_actividad_hechos` sobre un cargo `Vigente` de `dim_cargos` (el mismo criterio que ya usa `/personas?conCargoVigente=true`). El jurado guarda CUIL, nombre, hospital y puesto; `persona_id` queda vacío. El designado se guarda en `designado_ref_cuil` / `designado_ref_nombre`; `persona_designada_id` (que apunta a la tabla vieja `personas`) solo se completa si existe esa persona en la tabla vieja, como hacía el Sprint 27.
+- **Por qué:** `/personas` ya pasó a `dim_personas`; las columnas `persona_id` apuntan a la tabla vieja `personas`.
+
+### D4. Corregir tipo (CEETPS ↔ CPH)
+- **Qué:** **no se porta por ahora.** El endpoint `POST /:id/corregir-tipo` responde 409 "Corregir el tipo de concurso todavía no está disponible".
+- **Por qué:** en `dim` implica crear el registro CPH y borrar el CEETPS, y está en la etapa de la baja, que ahora vive en Gestión de Cargos.
+
+### D5. Etapa 1 y autorización de cargo nuevo
+- **Qué:** el módulo trabaja desde la etapa 2. Las escrituras (PATCH, jurado, inscriptos, designación, no apto) responden 409 si el concurso sigue en la etapa 1 (`estaEnEtapa1` de Jorge). El PATCH acepta los campos de la etapa 1 (expediente, IF, fecha de caratulación, tipificador, puesto solicitado, cambio de especialidad) **solo si no cambian** —el wizard reenvía todo el formulario— y los ignora; si cambian, responde 400 "se modifican desde Gestión de Cargos".
+- El GET devuelve `autorizacionPendiente` y `ultimaAutorizacionRechazada` en `null` y `correccionesTipo` vacío: esas pantallas del wizard quedan sin datos.
+- Se sacó del módulo la solicitud y autoaprobación de la autorización SGRASV del cargo nuevo. Lo de aprobar/rechazar en `autorizaciones.service` (tablas viejas) no se tocó.
+- **Por qué:** la caratulación y la autorización del cargo nuevo ahora son de la etapa 1 `dim` en Gestión de Cargos (Jorge). Así no hay dos caminos para lo mismo.
+
+### D6. División 1 → 2 (concursos hermanos)
+- **Qué:** si el concurso tiene `concurso_principal_id`, el jurado, sus cantidades, los inscriptos y los puntajes mínimos se leen y escriben en el **concurso principal**. Lo demás (fechas, etapas 4 y 5, designación) es de cada concurso.
+- **Por qué:** es como lo resolvió Jorge en `dim`: los hermanos comparten jurado, inscriptos y orden de mérito.
+
+### Listado `/api/v1/concursos-ceetps`
+- En el front la lista de Concursos CEETPS es la bandeja `dim` (Jorge). Este endpoint queda por compatibilidad: filtra por estado del módulo (traducido a `dim`) y por búsqueda (cargo, expediente, efector, observaciones). `hospitalId` y `escalafonId` eran ids de las tablas viejas: se ignoran.
+- Como en el Sprint 27, no muestra los cargos nuevos sin autorizar (`motivo_origen = nuevo_cargo` y `estado = no_iniciado`).
+
+### Pendiente: etapa en la que abre el wizard (anotado el 11/12, decisión de Agustín: por ahora queda así)
+- Un concurso que llega desde Gestión de Cargos abre en la etapa 2, como corresponde.
+- Los concursos que vinieron de la carga inicial con datos de etapas 3 a 5 (unos 500 en laboratorio) **también abren en la etapa 2 marcada "En curso"**: la regla del Sprint 27 completa la etapa 2 con el tipo de gestión y el jurado, que la carga no trajo. Los datos de las etapas siguientes se ven entrando a cada etapa.
+- Alternativa si se quiere cambiar: abrir en la etapa más avanzada con datos, sin cambiar qué cuenta como completo (cambio chico en el front).
+
+### Enganche con el padrón (a coordinar con Jorge)
+En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el cargo pasaba a ocupado. En `dim` eso corresponde a la carga semanal (Jorge), que ya lo hace para CPH en la etapa 5. Hay que extenderlo a CEETPS: **pendiente, avisar a Jorge**.
+
+## 5. Coordinación con Jorge
+
+- La API `dim-concursos-ceetps` de Jorge también escribe jurado e inscriptos en las mismas tablas, con otra lógica. La pantalla de Concursos CEETPS va a usar la API del módulo (`/api/v1/concursos-ceetps`). Hay que acordar que no se usen las dos para el mismo concurso.
+- La migración toca tablas `dim` que él mantiene.
+- El enganche del designado CEETPS con la carga semanal.
+
+## 6. Avance
+
+- [x] Migración y esquema de Prisma (sin aplicar).
+- [x] Servicios de la API sobre `dim` (concurso, jurado, inscriptos con importación, designación, no apto, historial), con pruebas (11/12). Pruebas del módulo: 135 pasan. Suite completa de la API: solo fallan las 5 ya conocidas de `scripts/sync-cargos-msgc/limpieza.test.ts`.
+  - Pruebas portadas a `dim` sin cambiar lo que comprueban: jurado, inscriptos, no apto, etapa 5, asignar designado (ahora con CUIL).
+  - Pruebas reemplazadas: las de autorización de cargo nuevo dentro del módulo (patch/get/designar) pasan a pruebas de D5 en `concursos-ceetps-dim.unit.test.ts`; las de GET (documento de origen) y del listado CEETPS también se movieron ahí.
+- [x] Rutas del front (11/12): `/concursos/ceetps/:id/wizard` y `/etapas` abren el wizard del Sprint 27 (`ConcursoCeetpsWizard desdeEtapa={2}`). La caratulación sigue en Gestión de Cargos con el wizard `dim` de Jorge (`/cargos/concurso/:tipo/:id`). Pruebas del front: 304 pasan.
+- [x] Migración aplicada en laboratorio (11/12, con OK de Agustín). Sin cambios de datos.
+- [x] Prueba en el navegador, solo lectura (11/12): 7 concursos en distintas situaciones, listado y "Ver"; sin errores y la base sin diferencias.
+- [x] Prueba en el navegador con escritura (11/12, con OK de Agustín; foto de las 111 tablas y de las filas de los concursos, reversión verificada con 0 diferencias):
+  - `SGAII-01778` (etapa 3): lugares del jurado; alta de titular y suplente por CUIL (con hospital y puesto); quitar y volver a asignar; tipo de gestión; "Guardar y continuar" reenviando los datos de la etapa 1 sin cambios (D5, sin error); cronograma (inscripción y examen); alta de inscripto, documentación, admisión, presentación y nota del examen, reclamo bloqueado para quien aprobó, baja del inscripto. El sub-estado `dim` pasó de `b-dispo llamado` a `c-examen publicado` al cargar la fecha del examen (D1).
+  - `SGAII-01773` (etapa 5): "No apto" del designado que venía de la carga: guarda el historial, limpia la etapa 5, vuelve a la etapa 4 (`e-ifacs`) y muestra "Candidatos anteriores que no fueron aptos (1)".
+  - Solo se escribió en `dim_concurso_ceetps`, `dim_miembro_jurado_ceetps`, `dim_inscripto_ceetps` y `dim_designacion_historial_ceetps`.
+  - Detalle menor (igual que en el Sprint 27, no es del pase a `dim`): el aviso "Falta para avanzar a la etapa 3" queda en pantalla después de completar lo que faltaba, porque se calcula al tocar "Guardar y continuar" y ese botón desaparece cuando la etapa se completa. Se va al recargar o cambiar de etapa.
+- [ ] Aviso a Jorge.

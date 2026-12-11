@@ -1011,6 +1011,39 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   const [faltantesEtapa2, setFaltantesEtapa2] = useState<string[]>([])
   const [faltantesEtapa3, setFaltantesEtapa3] = useState<string[]>([])
   const [faltantesEtapa4, setFaltantesEtapa4] = useState<string[]>([])
+
+  // Qué falta para avanzar de cada etapa (lo que valida "Guardar y continuar").
+  // `cambios`: campos del formulario que todavía no llegaron al servidor.
+  function faltantesDeEtapa2(cambios: Record<string, unknown> = {}): string[] {
+    const fechaAutz = (cambios.fechaAutorizacion as string | null | undefined) ?? cphData?.fechaAutorizacion
+    const dispo = (cambios.disposicion as string | null | undefined) ?? cphData?.disposicion
+    const tipoGest = (cambios.tipoGestion as string | null | undefined) ?? cphData?.tipoGestion
+    const faltan: string[] = [...faltantesJurado(juradoData)]
+    if (!fechaAutz) faltan.push('Fecha de autorización')
+    if (!dispo) faltan.push('Disposición de llamado')
+    if (!tipoGest) faltan.push('Tipo de gestión')
+    return faltan
+  }
+  function faltantesDeEtapa4(): string[] {
+    const faltan: string[] = []
+    if (!cphData?.fechaIfacs) faltan.push('Fecha IFACS')
+    if (!cphData?.fechaInsal) faltan.push('Fecha INSAL')
+    return faltan
+  }
+
+  // El aviso "Falta para avanzar" se arma al tocar "Guardar y continuar". Mientras
+  // está visible se recalcula con los datos guardados: se achica a medida que se
+  // completa y desaparece cuando ya no falta nada (antes quedaba el aviso viejo,
+  // porque al completarse la etapa el botón desaparece y no se volvía a validar).
+  const actualizarAviso = (prev: string[], ahora: string[]) =>
+    prev.length === 0 || (prev.length === ahora.length && prev.every((x, i) => x === ahora[i])) ? prev : ahora
+  useEffect(() => {
+    setFaltantesEtapa2((prev) => actualizarAviso(prev, faltantesDeEtapa2()))
+    setFaltantesEtapa3((prev) => actualizarAviso(prev, faltantesPasosEtapa3(inscriptosCeetps)))
+    setFaltantesEtapa4((prev) => actualizarAviso(prev, faltantesDeEtapa4()))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [juradoData, inscriptosCeetps, cphData])
+
   // Las etapas se derivan siempre de cphData (el wizard hace early return si no
   // hay concurso), por eso se usa directamente el useMemo.
   const etapasActuales = etapasIniciales
@@ -1168,15 +1201,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
     // Etapa 2: validar que estén TODOS los requisitos antes de avanzar a la 3.
     // Se guardan igual los campos (arriba), pero no se avanza si falta algo.
     if (etapaActiva === 'autorizacion') {
-      const fechaAutz =
-        (body.fechaAutorizacion as string | null | undefined) ?? cphData?.fechaAutorizacion
-      const dispo = (body.disposicion as string | null | undefined) ?? cphData?.disposicion
-      const tipoGest = (body.tipoGestion as string | null | undefined) ?? cphData?.tipoGestion
-      const faltan: string[] = []
-      faltan.push(...faltantesJurado(juradoData))
-      if (!fechaAutz) faltan.push('Fecha de autorización')
-      if (!dispo) faltan.push('Disposición de llamado')
-      if (!tipoGest) faltan.push('Tipo de gestión')
+      const faltan = faltantesDeEtapa2(body)
       if (faltan.length > 0) {
         setFaltantesEtapa2(faltan)
         setGuardado(true)
@@ -1202,9 +1227,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
     // Etapa 4: para avanzar a la 5, IFACS/INSAL cargados. En CEETPS no hay paso de
     // aceptación: el candidato propuesto pasa directo a la Etapa 5.
     if (etapaActiva === 'ifacs_insal') {
-      const faltan: string[] = []
-      if (!cphData?.fechaIfacs) faltan.push('Fecha IFACS')
-      if (!cphData?.fechaInsal) faltan.push('Fecha INSAL')
+      const faltan = faltantesDeEtapa4()
       if (faltan.length > 0) {
         setFaltantesEtapa4(faltan)
         setGuardado(true)

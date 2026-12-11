@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { concursoDim } from './ceetpsDim.fixture.js'
 
 // =============================================================================
 // Inscriptos de concursos CEETPS (Etapa 3): alta, edición, baja, "todos
 // entregaron documentación", importación por Excel y orden de mérito automático.
 // Los flags "pasa*" y la posición se calculan al listar. Prisma simulado.
+// Sobre dim_* (CEETPS_MODULO_SOBRE_DIM.md): dim_inscripto_ceetps guarda la nota del
+// examen en `nota` (el módulo la sigue llamando notaExamen); en la división 1 → 2 los
+// inscriptos son los del principal (D6).
 // =============================================================================
-const concursoCeetps = { findUnique: vi.fn() }
+const dimConcurso = { findUnique: vi.fn() }
 const inscriptoCeetps = {
   findMany: vi.fn(),
   findFirst: vi.fn(),
@@ -14,7 +18,7 @@ const inscriptoCeetps = {
   updateMany: vi.fn(),
   delete: vi.fn(),
 }
-const tx = { concursoCeetps, inscriptoCeetps }
+const tx = { dimConcurso, dimInscriptoCeetps: inscriptoCeetps }
 vi.mock('../shared/prisma.js', () => ({
   prisma: { ...tx, $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(tx)) },
 }))
@@ -30,33 +34,24 @@ const {
 const { inscriptoCeetpsSchema, inscriptoCeetpsPatchSchema, importarInscriptosSchema } =
   await import('../modules/concursos-ceetps/inscriptos.schema.js')
 
-const MSG_BLOQUEO = 'El concurso necesita la autorización de SGRASV para avanzar a la Etapa 2'
-
-function dadoConcurso(
-  fila: object = {},
-  concurso: object = { motivoConcurso: 'alta_por_baja', autorizadoAt: null },
-) {
-  concursoCeetps.findUnique.mockResolvedValue({
-    id: 'ce1',
-    estado: 'en_proceso',
-    puntajeMinimoExamen: 60,
-    puntajeMinimoCv: null,
-    puntajeMinimoEntrevista: null,
-    concurso,
-    ...fila,
-  })
+function dadoConcurso(hija: Record<string, unknown> = {}, padre: Record<string, unknown> = {}) {
+  const porId: Record<string, unknown> = {
+    ce1: concursoDim(padre, { puntajeMinimoExamen: 60, ...hija }),
+  }
+  dimConcurso.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => porId[where.id] ?? null)
+  return porId
 }
 
 const inscriptoBase = {
   id: 'i1',
-  concursoCeetpsId: 'ce1',
+  concursoId: 'ce1',
   apellido: 'GOMEZ',
   nombre: 'LUIS',
   dni: '30111222',
   cuil: null,
   admitido: true,
   presentoExamen: true,
-  notaExamen: 70,
+  nota: 70,
   reclamoExamen: false,
   puntajeCv: 8,
   puntajeEntrevista: 9,
@@ -88,7 +83,7 @@ describe('listInscriptosCeetpsService', () => {
     dadoConcurso()
     inscriptoCeetps.findMany.mockResolvedValue([
       inscriptoBase,
-      { ...inscriptoBase, id: 'i2', notaExamen: 50 },
+      { ...inscriptoBase, id: 'i2', nota: 50 },
     ])
     const lista = await listInscriptosCeetpsService('ce1')
     expect(lista[0]).toMatchObject({ id: 'i1', pasaExamen: true, finalista: true })
@@ -98,12 +93,12 @@ describe('listInscriptosCeetpsService', () => {
   it('la posición se calcula sola: entrevista, después examen, después CV (más alto primero)', async () => {
     dadoConcurso()
     inscriptoCeetps.findMany.mockResolvedValue([
-      { ...inscriptoBase, id: 'a', apellido: 'A', puntajeEntrevista: 8, notaExamen: 90, puntajeCv: 9 },
-      { ...inscriptoBase, id: 'b', apellido: 'B', puntajeEntrevista: 9, notaExamen: 60, puntajeCv: 1 },
-      { ...inscriptoBase, id: 'c', apellido: 'C', puntajeEntrevista: 9, notaExamen: 80, puntajeCv: 1 },
-      { ...inscriptoBase, id: 'd', apellido: 'D', puntajeEntrevista: 9, notaExamen: 80, puntajeCv: 5 },
+      { ...inscriptoBase, id: 'a', apellido: 'A', puntajeEntrevista: 8, nota: 90, puntajeCv: 9 },
+      { ...inscriptoBase, id: 'b', apellido: 'B', puntajeEntrevista: 9, nota: 60, puntajeCv: 1 },
+      { ...inscriptoBase, id: 'c', apellido: 'C', puntajeEntrevista: 9, nota: 80, puntajeCv: 1 },
+      { ...inscriptoBase, id: 'd', apellido: 'D', puntajeEntrevista: 9, nota: 80, puntajeCv: 5 },
       // no finalista (no alcanzó el mínimo del examen): sin posición
-      { ...inscriptoBase, id: 'e', apellido: 'E', notaExamen: 10 },
+      { ...inscriptoBase, id: 'e', apellido: 'E', nota: 10 },
     ])
     const lista = await listInscriptosCeetpsService('ce1')
     const pos = Object.fromEntries(lista.map((i) => [i.id, i.ordenMerito]))
@@ -129,7 +124,7 @@ describe('listInscriptosCeetpsService', () => {
   })
 
   it('404 si el concurso no existe', async () => {
-    concursoCeetps.findUnique.mockResolvedValue(null)
+    dadoConcurso()
     await expect(listInscriptosCeetpsService('nada')).rejects.toMatchObject({ statusCode: 404 })
   })
 })
@@ -146,24 +141,34 @@ describe('createInscriptoCeetpsService', () => {
       telefono: '1155551234',
     })
     expect(inscriptoCeetps.create).toHaveBeenCalledWith({
-      data: { concursoCeetpsId: 'ce1', apellido: 'PAZ', nombre: 'ANA', telefono: '1155551234' },
+      data: { concursoId: 'ce1', apellido: 'PAZ', nombre: 'ANA', telefono: '1155551234' },
     })
     expect(r).toMatchObject({ apellido: 'PAZ', pasaAdmision: null, finalista: false })
   })
 
   it('409 en concurso desierto', async () => {
-    dadoConcurso({ estado: 'desierto' })
+    dadoConcurso({ subEstado: 'k-desierto' })
     await expect(
       createInscriptoCeetpsService('ce1', { apellido: 'PAZ', nombre: 'ANA' }),
     ).rejects.toMatchObject({ statusCode: 409 })
     expect(inscriptoCeetps.create).not.toHaveBeenCalled()
   })
 
-  it('409 en cargo nuevo sin autorizar', async () => {
-    dadoConcurso({}, { motivoConcurso: 'nuevo_cargo', autorizadoAt: null })
+  it('D5: 409 si el concurso sigue en la etapa 1 (caratulación en Gestión de Cargos)', async () => {
+    dadoConcurso({ subEstado: 'a-caratulado' }, { etapa: 1 })
     await expect(
       createInscriptoCeetpsService('ce1', { apellido: 'PAZ', nombre: 'ANA' }),
-    ).rejects.toMatchObject({ statusCode: 409, message: MSG_BLOQUEO })
+    ).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('etapa 1') })
+  })
+
+  it('D6: en la división 1 → 2 el inscripto se carga en el concurso principal', async () => {
+    const porId = dadoConcurso({}, { concursoPrincipalId: 'p1' })
+    porId.p1 = concursoDim({ id: 'p1' }, { puntajeMinimoExamen: 60 })
+    inscriptoCeetps.findMany.mockResolvedValue([{ id: 'nuevo', apellido: 'PAZ', nombre: 'ANA' }])
+    await createInscriptoCeetpsService('ce1', { apellido: 'PAZ', nombre: 'ANA' })
+    expect(inscriptoCeetps.create).toHaveBeenCalledWith({
+      data: { concursoId: 'p1', apellido: 'PAZ', nombre: 'ANA' },
+    })
   })
 })
 
@@ -182,7 +187,7 @@ describe('updateInscriptoCeetpsService', () => {
 
   it('reclamo del examen: lo puede iniciar quien NO aprobó', async () => {
     dadoConcurso()
-    const reprobado = { ...inscriptoBase, notaExamen: 40 }
+    const reprobado = { ...inscriptoBase, nota: 40 }
     inscriptoCeetps.findFirst.mockResolvedValue(reprobado)
     inscriptoCeetps.findMany.mockResolvedValue([reprobado])
     await updateInscriptoCeetpsService('ce1', 'i1', { reclamoExamen: true })
@@ -203,9 +208,9 @@ describe('updateInscriptoCeetpsService', () => {
 
   it('un reclamo ya iniciado se conserva aunque la nota corregida ahora apruebe', async () => {
     dadoConcurso()
-    const conReclamo = { ...inscriptoBase, reclamoExamen: true, notaExamen: 40 }
+    const conReclamo = { ...inscriptoBase, reclamoExamen: true, nota: 40 }
     inscriptoCeetps.findFirst.mockResolvedValue(conReclamo)
-    inscriptoCeetps.findMany.mockResolvedValue([{ ...conReclamo, notaExamen: 65 }])
+    inscriptoCeetps.findMany.mockResolvedValue([{ ...conReclamo, nota: 65 }])
     await updateInscriptoCeetpsService('ce1', 'i1', { notaExamen: 65, resultadoReclamoExamen: 'OK' })
     expect(inscriptoCeetps.update).toHaveBeenCalled()
   })
@@ -217,7 +222,7 @@ describe('updateInscriptoCeetpsService', () => {
       updateInscriptoCeetpsService('ce1', 'otro', { notaExamen: 70 }),
     ).rejects.toMatchObject({ statusCode: 404 })
     expect(inscriptoCeetps.findFirst).toHaveBeenCalledWith({
-      where: { id: 'otro', concursoCeetpsId: 'ce1' },
+      where: { id: 'otro', concursoId: 'ce1' },
     })
   })
 })
@@ -231,7 +236,7 @@ describe('deleteInscriptoCeetpsService', () => {
   })
 
   it('409 en concurso finalizado', async () => {
-    dadoConcurso({ estado: 'finalizado' })
+    dadoConcurso({}, { estado: 'finalizado' })
     await expect(deleteInscriptoCeetpsService('ce1', 'i1')).rejects.toMatchObject({
       statusCode: 409,
     })
@@ -244,14 +249,14 @@ describe('marcarDocumentacionCeetpsService', () => {
     inscriptoCeetps.updateMany.mockResolvedValue({ count: 12 })
     const r = await marcarDocumentacionCeetpsService('ce1', true)
     expect(inscriptoCeetps.updateMany).toHaveBeenCalledWith({
-      where: { concursoCeetpsId: 'ce1' },
+      where: { concursoId: 'ce1' },
       data: { entregoDocumentacion: true },
     })
     expect(r).toEqual({ actualizados: 12 })
   })
 
   it('409 en concurso finalizado', async () => {
-    dadoConcurso({ estado: 'finalizado' })
+    dadoConcurso({}, { estado: 'finalizado' })
     await expect(marcarDocumentacionCeetpsService('ce1', true)).rejects.toMatchObject({
       statusCode: 409,
     })
@@ -286,7 +291,7 @@ describe('importarInscriptosCeetpsService', () => {
       data: expect.objectContaining({ telefono: '1144445555' }),
     })
     expect(inscriptoCeetps.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ concursoCeetpsId: 'ce1', apellido: 'Paz', dni: '28000111' }),
+      data: expect.objectContaining({ concursoId: 'ce1', apellido: 'Paz', dni: '28000111' }),
     })
   })
 
@@ -306,7 +311,7 @@ describe('importarInscriptosCeetpsService', () => {
     ])
     expect(inscriptoCeetps.update).toHaveBeenCalledWith({
       where: { id: 'i1' },
-      data: { presentoExamen: true, notaExamen: 7.5 },
+      data: { presentoExamen: true, nota: 7.5 },
     })
     expect(inscriptoCeetps.create).not.toHaveBeenCalled()
   })
