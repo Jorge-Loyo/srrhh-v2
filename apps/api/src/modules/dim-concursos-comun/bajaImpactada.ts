@@ -20,20 +20,35 @@ export function normalizarExpediente(valor: string | null | undefined): string |
   return m ? `${m[1]}-${m[2]}` : s
 }
 
-type Db = Pick<typeof prisma, 'dimPuestos'>
-
+type Db = Pick<typeof prisma, 'dimPuestos'> & Partial<Pick<typeof prisma, 'bajaSialRegistro'>>
+/** Origen "CARGO POU" del Excel: regularización/retención del cargo POU, no hay baja que esperar. */
+const SIN_BAJA_QUE_ESPERAR = new Set(['CARGOPOU'])
 export async function bajaImpactadaEnSemanales(
   c: { motivoOrigen: string | null; idSialRolBaja: string | null; eeBaja: string | null },
   db: Db = prisma,
-): Promise<{ aplica: boolean; impactada: boolean }> {
+): Promise<{ aplica: boolean; impactada: boolean; idSialRol?: string | null }> {
   if (!MOTIVOS_CON_BAJA.has(c.motivoOrigen ?? '')) return { aplica: false, impactada: true }
   const rol = (c.idSialRolBaja ?? '').trim()
   if (/^\d{6,}-\d+$/.test(rol)) {
     const p = await db.dimPuestos.findUnique({ where: { idSialRol: rol }, select: { bajasExist: true } })
-    if (p?.bajasExist) return { aplica: true, impactada: true }
+    if (p?.bajasExist) return { aplica: true, impactada: true, idSialRol: rol }
+    // Bajas SIAL también confirma la baja (misma regla que el Actualizador de concursos).
+    const sial = db.bajaSialRegistro ? await db.bajaSialRegistro.findFirst({ where: { cargo: rol }, select: { id: true } }) : null
+    if (sial) return { aplica: true, impactada: true, idSialRol: rol }
+    return { aplica: true, impactada: false, idSialRol: rol }
+  }
+  // Sin rol de baja: el documento del concurso puede ser la resolución de la baja (RESOL/4860/MSGC/2026), que es lo que
+  // trae la carga semanal en doc_resp_baja. Se acepta solo si coincide con una única baja semanal.
+  const doc = (c.eeBaja ?? '').trim()
+  if (SIN_BAJA_QUE_ESPERAR.has(normalizarExpediente(doc) ?? '')) return { aplica: false, impactada: true }
+  if (doc && !/^EX-/i.test(doc)) {
+    const ps = await db.dimPuestos.findMany({
+      where: { docRespBaja: { equals: doc, mode: 'insensitive' }, bajasExist: { not: null } },
+      select: { idSialRol: true }, take: 2,
+    })
+    if (ps.length === 1) return { aplica: true, impactada: true, idSialRol: ps[0].idSialRol }
   }
   return { aplica: true, impactada: false }
 }
-
 export const MENSAJE_BAJA_SIN_IMPACTAR =
   'La baja todavía no impactó en las bajas semanales: el concurso no puede pasar a la etapa 2 ni mandarse a autorizar hasta que la baja figure en la carga semanal.'

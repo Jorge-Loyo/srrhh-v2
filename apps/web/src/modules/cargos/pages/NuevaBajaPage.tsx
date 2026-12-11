@@ -75,6 +75,9 @@ function ModalBuscarCargo({
   const [situacionRevista, setSituacionRevista] = useState(esRetencion ? 'retencion de cargo' : '')
   const [busqueda, setBusqueda] = useState('')
   const [personaBusq, setPersonaBusq] = useState('')
+  // Alta por baja: por defecto se buscan cargos En validación; el botón habilita también los cargos activos (Vigente).
+  const [incluirActivos, setIncluirActivos] = useState(false)
+  const puedeIncluirActivos = !esCobertura && !esRetencion
   // Cobertura Dotación: puesto (POU) y especialidad en cascada.
   const [puestoCob, setPuestoCob] = useState('')
   const [especialidadCob, setEspecialidadCob] = useState('')
@@ -126,7 +129,7 @@ function ModalBuscarCargo({
   const { data, isLoading, isError } = useQuery({
     queryKey: esCobertura
       ? ['cargo-modal-baja-cobertura', hospitalId, codigoRegCoberturaSel?.id, puestoCob, especialidadCob]
-      : ['cargo-modal-baja', hospitalId, codigoRegistroId, busqueda, personaBusq],
+      : ['cargo-modal-baja', hospitalId, codigoRegistroId, busqueda, personaBusq, incluirActivos],
     enabled: activo,
     placeholderData: (prev) => prev,
     queryFn: () =>
@@ -143,7 +146,7 @@ function ModalBuscarCargo({
             }
           : {
               limit: 40,
-              estado: esRetencion ? 'vigente' : 'validacion_vacante',
+              estado: esRetencion || (puedeIncluirActivos && incluirActivos) ? 'vigente' : 'validacion_vacante',
               ...(hospitalId && { efector: hospitalId }),
               ...(codigoRegistroId && { codigoRegistro: codigoRegistroId }),
               ...(busqueda.length >= 2 && { search: busqueda }),
@@ -167,6 +170,16 @@ function ModalBuscarCargo({
                 : 'Filtrá por sigla, código, puesto, especialidad o persona'}
             </p>
           </div>
+          {puedeIncluirActivos && (
+            <button
+              type="button"
+              onClick={() => setIncluirActivos((v) => !v)}
+              className={incluirActivos ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
+              title="Por defecto se muestran los cargos En validación. Activalo para elegir un cargo activo (Vigente) para el concurso."
+            >
+              {incluirActivos ? 'Mostrando cargos activos' : 'Habilitar cargos activos'}
+            </button>
+          )}
           <button onClick={onCerrar} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
         </div>
         <div className="px-6 py-4 border-b border-gray-100 space-y-3">

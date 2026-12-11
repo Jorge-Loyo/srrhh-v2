@@ -325,7 +325,7 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
   const persona = await personaDeLaBaja(c.motivoOrigen === 'ampliacion' ? null : c.idSialRolBaja, c.codigoCargo)
   // Etapa 1: la baja tiene que haber impactado en las bajas semanales para pasar a la etapa 2.
   const bajaSemanal = await bajaImpactadaEnSemanales(c)
-  const rolBaja = c.motivoOrigen !== 'ampliacion' && /^\d{6,}-\d+$/.test(c.idSialRolBaja ?? '') ? c.idSialRolBaja : null
+  const rolBaja = c.motivoOrigen !== 'ampliacion' && /^\d{6,}-\d+$/.test(c.idSialRolBaja ?? '') ? c.idSialRolBaja : (bajaSemanal.idSialRol ?? null)
   const puestoRolBaja = rolBaja ? (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { literalPuesto: true } }))?.literalPuesto ?? null : null
   const nombre = (u: { nombre: string | null; apellido: string | null; username: string } | null) =>
     u ? [u.nombre, u.apellido].filter(Boolean).join(' ') || u.username : null
@@ -511,7 +511,7 @@ export async function guardarEtapa1Service(
       throw error422('La especialidad difiere de la del cargo: indicá el motivo del cambio')
     }
 
-    // La etapa 1 ya no pide autorización: una pendiente que haya quedado se reemplaza al guardar.
+    // Una autorización pendiente que haya quedado se reemplaza al guardar (se vuelve a pedir si corresponde).
     const esSgrasv = await usuarioTienePermiso(tx, usuario.id, 'autorizaciones', 'resolver_sgrasv')
     const pendientes = await tx.dimAutorizacion.findMany({ where: { referenciaId: id, referenciaTipo: 'dim_concurso', estado: 'pendiente' }, select: { id: true } })
     if (pendientes.length > 0) {
@@ -522,7 +522,10 @@ export async function guardarEtapa1Service(
     }
 
     const ev = r.evaluacion
-    const autorizacion = ev.autorizacion
+    // Pasar a la etapa 2 lo autoriza SGRASV (decisión de Jorge, 11/12/2026): quien no tiene ese permiso (p. ej. un
+    // Supervisor de Concursos) guarda la etapa 1 y queda pendiente de SGRASV. SGRASV la aplica directo. Sin paso Director.
+    const pasaAEtapa2 = estaEnEtapa1(tipo, hijaDe(c).subEstado, c.etapa)
+    const autorizacion: ResultadoGuardado['autorizacion'] = pasaAEtapa2 && !esSgrasv ? 'sgrasv' : 'ninguna'
 
     // Lo que no necesita autorización se aplica ya: IF y primera carga del expediente.
     const primeraCarga = !(c.eeConcurso ?? c.ceetps?.expedienteConcurso) && !!body.eeConcurso
@@ -536,7 +539,7 @@ export async function guardarEtapa1Service(
 
     const base: Omit<PayloadEtapa1, 'paso'> = {
       version: 1,
-      requiereDirector: ev.requiereDirector,
+      requiereDirector: false,
       cambios: ev.cambios,
       propuesta,
     }
