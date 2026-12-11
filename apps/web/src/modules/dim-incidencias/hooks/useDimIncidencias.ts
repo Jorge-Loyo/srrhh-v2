@@ -72,7 +72,6 @@ export interface DimConcursoCeetps {
   tipoGestion: string | null
   subEstado: string | null
   suspendido?: boolean
-  concursoCeetpsLegacyId?: string | null
 }
 
 export interface DimConcurso {

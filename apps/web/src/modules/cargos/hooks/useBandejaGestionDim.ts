@@ -33,7 +33,7 @@ function puestoReal(literalPuesto: string | null | undefined, especialidad: stri
 function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
   const idNavegacion =
     c.tipo === 'cph'    ? (c.cph?.concursoCphLegacyId    ?? c.id) :
-    c.tipo === 'ceetps' ? (c.ceetps?.concursoCeetpsLegacyId ?? c.id) :
+    c.tipo === 'ceetps' ? c.id :
     c.id
 
   const puesto = puestoReal(c.literalPuesto, c.especialidad)
