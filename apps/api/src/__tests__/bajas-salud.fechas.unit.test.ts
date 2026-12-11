@@ -5,8 +5,18 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx')
 
+// La carga cierra las actividades con UPDATE ... RETURNING: se simula que cierra todas las del archivo
+// (el caso que cubren estas pruebas) y que Cargos Salud no cerró ninguna en la sesión.
+const cerrarTodas = async (_sql: unknown, ...valores: unknown[]) =>
+  valores
+    .flatMap((v) => (v as { values?: unknown[] })?.values ?? [v])
+    .filter((x): x is string => typeof x === 'string')
+    .map((id_sial_rol) => ({ id_sial_rol }))
+const dimCargaDiff = { findMany: async () => [] }
 const prismaMock = {
   $executeRaw: vi.fn(),
+  $queryRaw: cerrarTodas,
+  dimCargaDiff,
   dimActividadHechos: { findMany: vi.fn() },
   dimPersonas: { updateMany: vi.fn() },
   dimCargos: { updateMany: vi.fn(), findMany: vi.fn() },
@@ -16,6 +26,11 @@ const prismaMock = {
   dimCargaPadronSnapshot: { createMany: vi.fn() },
 }
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
+// Catálogo que acepta cualquier sigla y carrera: estas pruebas no cubren los valores fuera de catálogo.
+vi.mock('../modules/carga-semanal/procesadores/catalogosCarga.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../modules/carga-semanal/procesadores/catalogosCarga.js')>()),
+  cargarCatalogosCarga: async () => ({ siglas: { has: () => true }, carreras: { has: () => true } }),
+}))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({
   clasificarGestionablesBulk: vi.fn(async (items: { id: string }[]) => new Map(items.map((i) => [i.id, 'baja']))),
 }))
@@ -61,7 +76,11 @@ describe('aplicarCambiosBajasSalud: fechas d/m/aaaa (B-19)', () => {
 
 describe('aplicarCambiosBajasSalud: estado de dim_cargos (B-15)', () => {
   it("deja los cargos en estado 'En validación' / 'Vacante' (vocabulario de dim_cargos)", async () => {
-    prismaMock.dimActividadHechos.findMany.mockResolvedValue([{ idSialRol: '100', codigoCargo: 'CPH-P-00001' }])
+    // Después de la baja el cargo queda sin ocupante: la consulta de actividades abiertas no devuelve nada.
+    prismaMock.dimActividadHechos.findMany.mockImplementation(async (args: { where: { fechaHasta?: null } }) =>
+      'fechaHasta' in args.where ? [] : [{ idSialRol: '100', codigoCargo: 'CPH-P-00001' }])
+    // Solo pasa a Vacante un cargo que estaba Ocupado y no está No vigente.
+    prismaMock.dimCargos.findMany.mockResolvedValue([{ codigoCargo: 'CPH-P-00001', estado: 'Vigente', subEstado: 'Ocupado' }])
     await aplicarCambiosBajasSalud('s1', xlsx([fila('100', '20111111111', '2026-01-31')]), {} as never)
     expect(prismaMock.dimCargos.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { estado: 'En validación', subEstado: 'Vacante' } }),

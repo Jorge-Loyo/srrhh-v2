@@ -23,10 +23,23 @@ const dimCeetpsJefaturaBase = { findMany: vi.fn(async () => []) }
 const dimPersonas = { updateMany: vi.fn() }
 const dimCargaPadronSnapshot = { createMany: vi.fn() }
 const executeRaw = vi.fn()
+// La carga cierra las actividades con UPDATE ... RETURNING: se simula que cierra todas las del archivo
+// (el caso que cubren estas pruebas) y que Cargos Salud no cerró ninguna en la sesión.
+const cerrarTodas = async (_sql: unknown, ...valores: unknown[]) =>
+  valores
+    .flatMap((v) => (v as { values?: unknown[] })?.values ?? [v])
+    .filter((x): x is string => typeof x === 'string')
+    .map((id_sial_rol) => ({ id_sial_rol }))
+const dimCargaDiff = { findMany: async () => [] }
 const clasificar = vi.fn()
 
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { dimIncidencia, dimActividadHechos, dimCargos, dimPuestos, dimCeetpsJefaturaBase, dimPersonas, dimCargaPadronSnapshot, $executeRaw: executeRaw },
+  prisma: { dimIncidencia, dimActividadHechos, dimCargos, dimPuestos, dimCeetpsJefaturaBase, dimPersonas, dimCargaPadronSnapshot, dimCargaDiff, $executeRaw: executeRaw, $queryRaw: cerrarTodas },
+}))
+// Catálogo que acepta cualquier sigla y carrera: estas pruebas no cubren los valores fuera de catálogo.
+vi.mock('../modules/carga-semanal/procesadores/catalogosCarga.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../modules/carga-semanal/procesadores/catalogosCarga.js')>()),
+  cargarCatalogosCarga: async () => ({ siglas: { has: () => true }, carreras: { has: () => true } }),
 }))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({ clasificarGestionablesBulk: clasificar }))
 
@@ -94,10 +107,12 @@ describe('aplicarCambiosBajasSalud — incidencias de baja', () => {
   })
 
   it('B-15: código de cargo solo si existe en dim_cargos; si es código de carrera ("37") queda null', async () => {
-    dimActividadHechos.findMany.mockResolvedValue([
-      { idSialRol: 'R1', codigoCargo: 'MED-001' },
-      { idSialRol: 'R2', codigoCargo: '37' },
-    ])
+    // Después de la baja el cargo queda sin ocupante: la consulta de actividades abiertas no devuelve nada.
+    dimActividadHechos.findMany.mockImplementation(async (args: { where: { fechaHasta?: null } }) =>
+      'fechaHasta' in args.where ? [] : [
+        { idSialRol: 'R1', codigoCargo: 'MED-001' },
+        { idSialRol: 'R2', codigoCargo: '37' },
+      ])
     dimCargos.findMany.mockResolvedValue([{ codigoCargo: 'MED-001' }])
     await aplicarCambiosBajasSalud('s7', xlsx([fila('R1'), fila('R2')]), {} as never)
     const porRol = Object.fromEntries((dimIncidencia.createMany.mock.calls.flatMap((c) => c[0].data) as { idSialRol: string; codigoCargo: string | null }[]).map((i) => [i.idSialRol, i.codigoCargo]))

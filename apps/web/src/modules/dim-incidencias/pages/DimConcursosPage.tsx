@@ -46,8 +46,8 @@ function badgeEstado(estado: string) {
 function linkLegacy(data: DimConcurso): string | null {
   if (data.tipo === 'cph' && data.cph?.concursoCphLegacyId)
     return `/concursos/cph/${data.cph.concursoCphLegacyId}/wizard`
-  if (data.tipo === 'ceetps' && data.ceetps?.concursoCeetpsLegacyId)
-    return `/concursos/ceetps/${data.ceetps.concursoCeetpsLegacyId}`
+  // CEETPS ya no tiene concurso legacy: el wizard trabaja con el id de dim_concurso.
+  if (data.tipo === 'ceetps') return `/concursos/ceetps/${data.id}/wizard`
   return null
 }
 

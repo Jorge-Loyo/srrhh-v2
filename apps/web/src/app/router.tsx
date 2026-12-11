@@ -58,7 +58,6 @@ const ConcursoCphDimWizard = lazy(() => import('../modules/concursos-dim/pages/C
 const ConcursoCeetpsDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoCeetpsDimWizard })))
 const ConcursoGestionDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoGestionDimWizard })))
 const ConcursosCeetpsPage = lazy(() => import('../modules/concursos-ceetps/pages/ConcursosCeetpsPage').then((m) => ({ default: m.ConcursosCeetpsPage })))
-const ConcursoCeetpsDetail = lazy(() => import('../modules/concursos-ceetps/pages/ConcursoCeetpsDetail').then((m) => ({ default: m.ConcursoCeetpsDetail })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
 const BajasPage = lazy(() => import('../modules/bajas/pages/BajasPage').then((m) => ({ default: m.BajasPage })))
 // FASE 6: /bajas/validacion (ValidacionBajasPage) jubilada de la navegación —
@@ -255,7 +254,8 @@ export const router = createBrowserRouter([
           { path: 'concursos/cph/nuevo/wizard', element: <ConcursoCphWizard /> },
           { path: 'concursos/cph/:id/wizard', element: <ConcursoCphDimWizard /> },
           { path: 'concursos/ceetps', element: <ConcursosCeetpsPage /> },
-          { path: 'concursos/ceetps/:id', element: <ConcursoCeetpsDetail /> },
+          // El detalle legacy leía concursos_ceetps (vacía): el id que llega es de dim_concurso y abre su wizard.
+          { path: 'concursos/ceetps/:id', element: <Navigate to="wizard" replace /> },
           { path: 'concursos/ceetps/:id/wizard', element: <ConcursoCeetpsDimWizard /> },
           { path: 'concursos/ceetps/:id/etapas', element: <ConcursoCeetpsDimWizard /> },
           // Bajas con pestañas sincronizadas con la URL (BajasLayout + Outlet):
