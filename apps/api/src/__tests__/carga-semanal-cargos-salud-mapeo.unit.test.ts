@@ -21,6 +21,11 @@ const p = {
   $queryRaw: vi.fn(async (_q?: any) => [] as unknown[]),
 }
 vi.mock('../shared/prisma.js', () => ({ prisma: p }))
+// Catálogo que acepta cualquier sigla y carrera: estas pruebas no cubren los valores fuera de catálogo.
+vi.mock('../modules/carga-semanal/procesadores/catalogosCarga.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../modules/carga-semanal/procesadores/catalogosCarga.js')>()),
+  cargarCatalogosCarga: async () => ({ siglas: { has: () => true }, carreras: { has: () => true } }),
+}))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({
   clasificarGestionablesBulk: vi.fn(async () => new Map()), // ninguno gestionable → cargo directo
 }))

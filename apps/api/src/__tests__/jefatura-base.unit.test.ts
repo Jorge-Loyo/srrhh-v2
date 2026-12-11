@@ -16,8 +16,18 @@ const dimPersonas = { updateMany: vi.fn() }
 const dimCargaPadronSnapshot = { createMany: vi.fn() }
 const dimCeetpsJefaturaBase = { findMany: vi.fn() }
 const clasificar = vi.fn()
+// Cierre de actividades (UPDATE … RETURNING): todas las bajas del archivo cierran una actividad abierta.
+const cerrarTodas = async (_sql: unknown, ...valores: unknown[]) =>
+  valores.flatMap((v) => (v as { values?: unknown[] })?.values ?? [v])
+    .filter((x): x is string => typeof x === 'string').map((id_sial_rol) => ({ id_sial_rol }))
+const dimCargaDiff = { findMany: async () => [] }
 vi.mock('../shared/prisma.js', () => ({
-  prisma: { dimIncidencia, dimActividadHechos, dimCargos, dimPuestos, dimPersonas, dimCargaPadronSnapshot, dimCeetpsJefaturaBase, $executeRaw: vi.fn() },
+  prisma: { dimIncidencia, dimActividadHechos, dimCargos, dimPuestos, dimPersonas, dimCargaPadronSnapshot, dimCeetpsJefaturaBase, dimCargaDiff, $executeRaw: vi.fn(), $queryRaw: cerrarTodas },
+}))
+// Catálogo que acepta cualquier sigla y carrera: estas pruebas no cubren los valores fuera de catálogo.
+vi.mock('../modules/carga-semanal/procesadores/catalogosCarga.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../modules/carga-semanal/procesadores/catalogosCarga.js')>()),
+  cargarCatalogosCarga: async () => ({ siglas: { has: () => true }, carreras: { has: () => true } }),
 }))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({ clasificarGestionablesBulk: clasificar }))
 const { aplicarCambiosBajasSalud } = await import('../modules/carga-semanal/procesadores/bajas-salud.js')
@@ -37,7 +47,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'log').mockImplementation(() => {})
   dimIncidencia.findMany.mockResolvedValue([])
-  dimCargos.findMany.mockResolvedValue([{ codigoCargo: 'ENF-J-00001' }])
+  // Ambos cargos existen y estaban Ocupados (solo un cargo Ocupado puede pasar a Vacante).
+  dimCargos.findMany.mockImplementation(async ({ where }: { where: { codigoCargo: { in: string[] } } }) =>
+    where.codigoCargo.in.filter((c) => c === 'ENF-J-00001' || c === 'ENF-00001')
+      .map((codigoCargo) => ({ codigoCargo, estado: 'Vigente', subEstado: 'Ocupado' })))
   dimPuestos.findMany.mockResolvedValue([])
   dimCeetpsJefaturaBase.findMany.mockResolvedValue([VINCULO])
   clasificar.mockImplementation(async (items: { id: string }[]) => new Map(items.map((i) => [i.id, { tipo: 'ceetps' }])))
@@ -69,10 +82,12 @@ describe('basesConJefaturaOcupada', () => {
   })
 })
 describe('bajas-salud: recálculo a Vacante respeta el vínculo jefatura <-> base', () => {
-  it('base vinculado con jefatura ocupada: NO pasa a Vacante; la jefatura sí', async () => {
+  // Si la jefatura sigue con ocupante abierto, tampoco pasa a Vacante (regla general): no cambia ninguno.
+  // La prueba siguiente muestra que, sin esa protección, el base sí pasaría.
+  it('base vinculado con jefatura ocupada: NO pasa a Vacante', async () => {
     actividades(true)
     await aplicarCambiosBajasSalud('s1', xlsx([filaBaja]), {} as never)
-    expect(aVacante()).toEqual(['ENF-J-00001'])
+    expect(aVacante()).toEqual([])
   })
   it('jefatura liberada: el base pasa a Vacante por la regla normal', async () => {
     actividades(false)
