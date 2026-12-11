@@ -11,6 +11,7 @@ import {
   listarPropuestas, resolverPropuesta, aceptarTodasPropuestas,
 } from './actualizadores.service.js'
 import { cargarMapeoCargo, informeDiscrepancias } from './mapeo-cargo.service.js'
+import { cargosRoutes } from './cargos/cargos.routes.js'
 
 const VER = { modulo: 'actualizadores', accion: 'ver' }
 const SUBIR = { modulo: 'actualizadores', accion: 'subir' }
@@ -39,6 +40,7 @@ export async function actualizadoresRoutes(app: FastifyInstance) {
     return reply.status(202).send({ sesionId })
   })
 
+  await app.register(cargosRoutes)
   app.get('/sesiones', { preHandler: requirePermiso(VER) }, async (request) => {
     return listarSesiones(listSesionesQuerySchema.parse(request.query))
   })
