@@ -218,3 +218,36 @@ describe('calcularCambios: concursos en cargos R-', () => {
     expect(cambios.map((c) => c.campo)).not.toContain('codigo_cargo_mapeo')
   })
 })
+
+describe('destino único por cargo (concursos que nacen de una baja)', () => {
+  const nueva = (n: number, cargoDestino: string | null): any => ({
+    origen: 'cph', hoja: 'h', filaOrigen: n, sigla: 'HGA', motivoOrigen: 'baja', origenCrudo: 'Baja', origenDesconocido: false,
+    eeBaja: `2025-${n}`, idSialRolBaja: `00000000${n}-1`, eeConcurso: `2026-${n}`, estado: 'activo', sinEstado: false, noProspera: false,
+    subEstado: null, fechaBaja: null, escalafon: 'POF', puestoSolicitado: null, puestoBaja: null, especialidadSolicitada: null,
+    especialidadBaja: null, cambioEspecialidad: null, codigoSeguimiento: null, etapa: 1, tipificadorObraServicio: null, tipificadores: [],
+    cargoDestino,
+  })
+  const abierto = (id: string, codigoCargo: string): any => ({
+    id, tipo: 'cph', efector: 'HGA', motivoOrigen: 'baja', eeBaja: null, idSialRolBaja: null, eeConcurso: `2020-${id}`, codigoCargo,
+    codigoCargoMapeo: null, estado: 'activo', etapa: 1, tipoCargoId: null, especialidadId: null, fechaBaja: null, subEstado: null,
+    cambioEspecialidad: null, puestoSolicitado: null, especialidadSolicitada: null,
+  })
+  it('dos filas nuevas al mismo cargo: la segunda queda ambigua', () => {
+    const r = resolverFilas([nueva(1, 'CPH-P-00001'), nueva(2, 'CPH-P-00001'), nueva(3, 'CPH-P-00002')], [])
+    expect(r.map((x) => x.estado)).toEqual(['nuevo', 'ambiguo', 'nuevo'])
+    expect(r[1].motivo).toMatch(/ya recibe otro concurso nuevo/)
+  })
+  it('un destino con concurso abierto en la base queda ambiguo', () => {
+    const [r] = resolverFilas([nueva(1, 'R-CPH-P-00001')], [abierto('x', 'R-CPH-P-00001')])
+    expect(r.estado).toBe('ambiguo')
+    expect(r.motivo).toMatch(/ya tiene un concurso abierto/)
+  })
+  it('un destino con concurso finalizado no bloquea', () => {
+    const [r] = resolverFilas([nueva(1, 'CPH-P-00001')], [{ ...abierto('x', 'CPH-P-00001'), estado: 'finalizado' }])
+    expect(r.estado).toBe('nuevo')
+  })
+  it('sin destino (propuesta) no se comparan cargos', () => {
+    const r = resolverFilas([nueva(1, null), nueva(2, null)], [])
+    expect(r.map((x) => x.estado)).toEqual(['nuevo', 'nuevo'])
+  })
+})

@@ -49,6 +49,9 @@ export interface FilaConcursoNormalizada {
   tipoCargoId?: number | null
   especialidadId?: number | null
   codigoCargoMapeo?: string | null
+  /** Cargo al que irá el concurso nuevo (cargo de la baja o su R-); lo fija el service con resolverCargoBaja. */
+  cargoDestino?: string | null
+  resolucionCargo?: ResolucionCargo
 }
 
 /** Concurso de la BD (dim_concurso + hijo cph/ceetps) ya cargado en memoria. */
@@ -89,3 +92,28 @@ export interface CambioCampo {
   anterior: unknown
   nuevo: unknown
 }
+
+// ─── Cargo de la baja (concursos que nacen de una baja) ────────────────────────
+export type MotivoPropuestaCargo = 'sin_cargo' | 'sin_baja' | 'cargo_ocupado' | 'sin_regla'
+/** Datos con los que se crearía el cargo propuesto. */
+export interface DatosPropuestaCargo {
+  efector: string | null
+  codigoRegistro: string
+  tipoCargoId: number | null
+  especialidadId: number | null
+  literalPuesto: string | null
+  especialidad: string | null
+  /** Cargo de la baja cuando se resolvió pero está ocupado por otra persona. */
+  codigoCargoBaja: string | null
+  ocupante: string | null
+}
+/**
+ * Cómo se resolvió el cargo del concurso que nace de una baja:
+ * - vinculado: el cargo de la persona de la baja (libre u ocupado solo por ella).
+ * - retencion: la persona retiene ese cargo; el concurso es del cargo de reemplazo R-<cargo>.
+ * - propuesta: no hay cargo que vincular; se propone crear uno (lo acepta o rechaza el usuario).
+ */
+export type ResolucionCargo =
+  | { tipo: 'vinculado'; codigoCargo: string; fuente: 'actividad' | 'mapeo' }
+  | { tipo: 'retencion'; codigoCargo: string; cargoRetenido: string; fuente: 'actividad' | 'mapeo' }
+  | { tipo: 'propuesta'; motivo: MotivoPropuestaCargo; detalle: string; prefijo: string | null; datos: DatosPropuestaCargo }

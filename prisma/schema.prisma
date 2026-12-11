@@ -2004,6 +2004,7 @@ model DimActualizadorSesion {
   finalizadoAt DateTime? @map("finalizado_at") @db.Timestamptz(6)
   archivos     DimActualizadorArchivo[]
   items        DimActualizadorItem[]
+  propuestasCargo DimActualizadorPropuestaCargo[]
 
   @@index([tipo, estado])
   @@index([createdAt])
@@ -2039,10 +2040,34 @@ model DimActualizadorItem {
   aplicar    Boolean  @default(true)
   sesion     DimActualizadorSesion  @relation(fields: [sesionId], references: [id], onDelete: Cascade)
   archivo    DimActualizadorArchivo @relation(fields: [archivoId], references: [id], onDelete: Cascade)
+  propuestaCargo DimActualizadorPropuestaCargo?
 
   @@index([sesionId, categoria])
   @@index([archivoId])
   @@map("dim_actualizador_items")
+}
+
+/// Cargo nuevo que el Actualizador de concursos PROPONE crear (no se crea solo): el usuario acepta o rechaza cada uno.
+/// El número del código se asigna al aplicar la sesión (siguienteCodigoCargoDim); `prefijo` es solo la serie.
+model DimActualizadorPropuestaCargo {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sesionId          String    @map("sesion_id") @db.Uuid
+  itemId            String    @unique @map("item_id") @db.Uuid
+  /// sin_cargo | sin_baja | cargo_ocupado | sin_regla
+  motivo            String    @db.VarChar(30)
+  detalle           String?
+  prefijo           String?   @db.VarChar(20)
+  datos             Json
+  /// pendiente | aceptada | rechazada | creada
+  estado            String    @default("pendiente") @db.VarChar(15)
+  codigoCargoCreado String?   @map("codigo_cargo_creado") @db.VarChar(30)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resueltoAt        DateTime? @map("resuelto_at") @db.Timestamptz(6)
+  sesion            DimActualizadorSesion @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  item              DimActualizadorItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([sesionId, estado])
+  @@map("dim_actualizador_propuesta_cargo")
 }
 
 model DimConcursoCph {

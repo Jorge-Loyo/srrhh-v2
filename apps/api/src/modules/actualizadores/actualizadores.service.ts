@@ -9,10 +9,15 @@ import { recalcularSubEstadoCeetpsTx } from './concursos/subEstadoCeetps.js'
 import { resolverFilas } from './concursos/matcher.js'
 import { clasificarFila, soloSistema, type BajaPuesto } from './concursos/diff.js'
 import type {
-  CambioCampo, CategoriaItem, ConcursoExistente, FilaConcursoNormalizada, OrigenArchivo,
+  CambioCampo, CategoriaItem, ConcursoExistente, DatosPropuestaCargo, FilaConcursoNormalizada, OrigenArchivo, ResolucionCargo,
 } from './concursos/tipos.js'
 import { codigoRegistroDe, crearCatalogos } from './catalogos.js'
 import { guardarBuffer, leerBuffers, limpiarBuffers } from './buffers.js'
+import { resolverCargoBaja, codigoReemplazo, type ContextoCargoBaja, type PuestoPrevio, type OcupanteCargo } from './concursos/cargoBaja.js'
+import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
+import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
+import { esSituacionRetencion } from '../../shared/situacionRevista.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 
 const LOTE = 1000
 const TIMEOUT_TX_MS = 5 * 60 * 1000
@@ -104,6 +109,67 @@ async function cargarExistentes(): Promise<Existentes> {
 }
 
 /**
+ * Arma el contexto de resolverCargoBaja con consultas por lote: ocupantes abiertos de los cargos resueltos y
+ * situación de revista de la persona de la baja en el padrón de la última carga (para detectar retención).
+ */
+async function cargarContextoCargoBaja(
+  idsSial: string[],
+  base: { puestoPorRol: Map<string, PuestoPrevio>; mapeoPorId: Map<string, string>; actividadPorId: Map<string, string>; catalogos: ContextoCargoBaja['catalogos'] },
+): Promise<ContextoCargoBaja> {
+  const ocupantesPorCargo = new Map<string, OcupanteCargo[]>()
+  const padronPorRol = new Map<string, { situacionRevista: string | null; cuil: string | null }>()
+  const cargosAbiertosPorCuil = new Map<string, string[]>()
+  const cargos = [...new Set([...base.actividadPorId.values(), ...base.mapeoPorId.values()])]
+  for (const lote of trozos(cargos, 5000)) {
+    const abiertas = await prisma.dimActividadHechos.findMany({
+      where: { codigoCargo: { in: lote }, fechaHasta: null },
+      select: { idSialRol: true, cuil: true, codigoCargo: true },
+    })
+    for (const a of abiertas as any[]) {
+      if (!a.codigoCargo) continue
+      const l = ocupantesPorCargo.get(a.codigoCargo) ?? []
+      l.push({ idSialRol: a.idSialRol, cuil: a.cuil ?? null })
+      ocupantesPorCargo.set(a.codigoCargo, l)
+    }
+  }
+  // Padrón de la última carga con snapshot (situación de revista de la persona de la baja).
+  const ultima = idsSial.length
+    ? await prisma.dimCargaSesion.findFirst({
+      where: { snapshots: { some: {} } },
+      orderBy: [{ fechaArchivo: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+      select: { id: true },
+    })
+    : null
+  if (ultima) {
+    for (const lote of trozos(idsSial, 5000)) {
+      const filas = await prisma.dimCargaPadronSnapshot.findMany({
+        where: { sesionId: ultima.id, idSialRol: { in: lote } },
+        select: { idSialRol: true, cuil: true, situacionRevista: true },
+      })
+      for (const f of filas as any[]) padronPorRol.set(f.idSialRol, { situacionRevista: f.situacionRevista ?? null, cuil: f.cuil ?? null })
+    }
+    // Solo quienes figuran con retención de cargo necesitan saber cuántos cargos abiertos tienen.
+    const cuilsRetencion = [...new Set([...padronPorRol.values()]
+      .filter((p) => p.cuil && esSituacionRetencion(p.situacionRevista)).map((p) => p.cuil as string))]
+    for (const lote of trozos(cuilsRetencion, 5000)) {
+      const abiertas = await prisma.dimActividadHechos.findMany({
+        where: { cuil: { in: lote }, fechaHasta: null, codigoCargo: { not: null } },
+        select: { cuil: true, codigoCargo: true },
+      })
+      for (const a of abiertas as any[]) {
+        const l = cargosAbiertosPorCuil.get(a.cuil) ?? []
+        l.push(a.codigoCargo)
+        cargosAbiertosPorCuil.set(a.cuil, l)
+      }
+    }
+  }
+  return {
+    cargoPorActividad: base.actividadPorId, cargoPorMapeo: base.mapeoPorId, puestoPorRol: base.puestoPorRol,
+    ocupantesPorCargo, padronPorRol, cargosAbiertosPorCuil, catalogos: base.catalogos,
+  }
+}
+
+/**
  * Lee los dos Excel (buffers de la sesión), los compara contra dim_concurso y guarda los ítems.
  * No escribe en dim_concurso* ni en sus hijos: solo en dim_actualizador_*.
  */
@@ -137,9 +203,13 @@ export async function generarPreview(sesionId: string): Promise<void> {
     const bajasPorIdSialRol = new Map<string, BajaPuesto>()
     const mapeoPorId = new Map<string, string>()
     const actividadPorId = new Map<string, string>()
+    const puestoPorRol = new Map<string, PuestoPrevio>()
     for (const lote of trozos(idsSial, 5000)) {
       const [puestos, mapeo, actividad] = await Promise.all([
-        prisma.dimPuestos.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, puestoHasta: true } }),
+        prisma.dimPuestos.findMany({
+          where: { idSialRol: { in: lote } },
+          select: { idSialRol: true, puestoHasta: true, literalPuesto: true, especialidad: true, codigoRegistro: true, hospitalSigla: true },
+        }),
         prisma.dimMapeoCargo.findMany({ where: { idSialRol: { in: lote } }, select: { idSialRol: true, codigoCargo: true } }),
         // Cargo del puesto de la baja: la actividad abierta y, si no hay, la última cerrada (la baja deja ese cargo).
         prisma.dimActividadHechos.findMany({
@@ -148,10 +218,18 @@ export async function generarPreview(sesionId: string): Promise<void> {
           orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
         }),
       ])
-      for (const p of puestos as any[]) bajasPorIdSialRol.set(p.idSialRol, { puestoHasta: p.puestoHasta ?? null })
+      for (const p of puestos as any[]) {
+        bajasPorIdSialRol.set(p.idSialRol, { puestoHasta: p.puestoHasta ?? null })
+        puestoPorRol.set(p.idSialRol, {
+          literalPuesto: p.literalPuesto ?? null, especialidad: p.especialidad ?? null,
+          codigoRegistro: p.codigoRegistro ?? null, hospitalSigla: p.hospitalSigla ?? null,
+        })
+      }
       for (const m of mapeo as any[]) if (m.idSialRol && !mapeoPorId.has(m.idSialRol)) mapeoPorId.set(m.idSialRol, m.codigoCargo)
       for (const a of actividad as any[]) if (a.codigoCargo && !actividadPorId.has(a.idSialRol)) actividadPorId.set(a.idSialRol, a.codigoCargo)
     }
+
+    const ctxCargo = await cargarContextoCargoBaja(idsSial, { puestoPorRol, mapeoPorId, actividadPorId, catalogos })
 
     // Completa los campos que resuelve el service (el parseo no conoce la BD).
     for (const f of todas) {
@@ -161,10 +239,17 @@ export async function generarPreview(sesionId: string): Promise<void> {
       f.codigoCargoMapeo = f.idSialRolBaja
         ? (mapeoPorId.get(f.idSialRolBaja) ?? actividadPorId.get(f.idSialRolBaja) ?? null)
         : null
+      // Cargo del concurso nuevo: el de la persona de la baja (o su R-); si no se resuelve, queda en propuesta.
+      f.resolucionCargo = resolverCargoBaja(f, ctxCargo)
+      f.cargoDestino = f.resolucionCargo.tipo === 'propuesta' ? null : f.resolucionCargo.codigoCargo
     }
 
-    const informe: Record<string, any> = { porArchivo: {}, totales: Object.fromEntries(CATEGORIAS.map((c) => [c, 0])) }
+    const informe: Record<string, any> = {
+      porArchivo: {}, totales: Object.fromEntries(CATEGORIAS.map((c) => [c, 0])),
+      cargos: { vinculados: 0, retenciones: 0, propuestas: 0, rACrear: [] as string[] },
+    }
     const items: any[] = []
+    const propuestas: any[] = []
 
     for (const origen of ORIGENES) {
       const filas = filasPor[origen]
@@ -176,19 +261,37 @@ export async function generarPreview(sesionId: string): Promise<void> {
         const existente = match.concursoId ? (existentes.porId.get(match.concursoId) ?? null) : null
         const cl = clasificarFila(fila, match, existente, { efectores, bajasPorIdSialRol })
         conteo[cl.categoria]++
-        const aplicar = cl.categoria === 'nuevo' || cl.categoria === 'modificado'
+        const res = cl.categoria === 'nuevo' ? fila.resolucionCargo : undefined
+        const esPropuesta = res?.tipo === 'propuesta'
+        // Una propuesta de cargo nuevo no se aplica hasta que el usuario la acepte.
+        const aplicar = (cl.categoria === 'nuevo' && !esPropuesta) || cl.categoria === 'modificado'
+        const itemId = randomUUID()
+        if (res) {
+          if (res.tipo === 'vinculado') informe.cargos.vinculados++
+          else if (res.tipo === 'retencion') {
+            informe.cargos.retenciones++
+            if (!informe.cargos.rACrear.includes(res.codigoCargo)) informe.cargos.rACrear.push(res.codigoCargo)
+          } else {
+            informe.cargos.propuestas++
+            propuestas.push({
+              sesionId, itemId, motivo: res.motivo, detalle: res.detalle, prefijo: res.prefijo, datos: aJson(res.datos),
+            })
+          }
+        }
         items.push({
+          id: itemId,
           sesionId,
           archivoId: aid,
           categoria: cl.categoria,
           clave: cortar(match.clave, 200),
           concursoId: match.concursoId,
           filaOrigen: fila.filaOrigen,
-          motivo: cortar(cl.motivo, 200),
+          motivo: cortar(esPropuesta ? `Cargo nuevo propuesto: ${(res as any).detalle}` : cl.motivo, 200),
           payload: aJson({
             ...fila,
             codigoRegistro: codigoRegistroDe(fila.origen, fila.escalafon),
-            codigoCargo: fila.codigoCargoMapeo ?? fila.codigoSeguimiento ?? null,
+            // Concurso nuevo: solo el cargo resuelto (vinculado o R-); sin cargo resuelto queda null hasta aceptar la propuesta.
+            codigoCargo: res ? (fila.cargoDestino ?? null) : (fila.codigoCargoMapeo ?? fila.codigoSeguimiento ?? null),
           }),
           cambios: cl.cambios.length ? aJson(cl.cambios) : undefined,
           aplicar,
@@ -209,6 +312,9 @@ export async function generarPreview(sesionId: string): Promise<void> {
 
     for (const lote of trozos(items, LOTE)) {
       await prisma.dimActualizadorItem.createMany({ data: lote })
+    }
+    for (const lote of trozos(propuestas, LOTE)) {
+      await prisma.dimActualizadorPropuestaCargo.createMany({ data: lote })
     }
     await prisma.dimActualizadorSesion.update({
       where: { id: sesionId },
@@ -273,7 +379,76 @@ export async function getSesion(id: string) {
     const origen = (sesion as any).archivos.find((a: any) => a.id === g.archivoId)?.origen ?? g.archivoId
     ;(conteos[origen] ??= {})[g.categoria] = g._count._all
   }
-  return { ...sesion, conteos }
+  return { ...sesion, conteos, propuestas: await conteoPropuestas(id) }
+}
+
+// ─── Propuestas de cargo nuevo ─────────────────────────────────────────────────
+
+const ESTADOS_PROPUESTA = ['pendiente', 'aceptada', 'rechazada', 'creada'] as const
+type EstadoPropuesta = (typeof ESTADOS_PROPUESTA)[number]
+
+async function conteoPropuestas(sesionId: string): Promise<Record<EstadoPropuesta, number>> {
+  const grupos = await prisma.dimActualizadorPropuestaCargo.groupBy({ by: ['estado'], where: { sesionId }, _count: { _all: true } })
+  const out = Object.fromEntries(ESTADOS_PROPUESTA.map((e) => [e, 0])) as Record<EstadoPropuesta, number>
+  for (const g of grupos as any[]) if (g.estado in out) out[g.estado as EstadoPropuesta] = g._count._all
+  return out
+}
+
+export async function listarPropuestas(sesionId: string, q: { estado?: EstadoPropuesta; limit: number; offset: number }) {
+  const where: Record<string, unknown> = { sesionId }
+  if (q.estado) where.estado = q.estado
+  const limit = Math.min(q.limit, 500)
+  const [total, data] = await Promise.all([
+    prisma.dimActualizadorPropuestaCargo.count({ where }),
+    prisma.dimActualizadorPropuestaCargo.findMany({
+      where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, skip: q.offset,
+      include: { item: { select: { filaOrigen: true, payload: true, archivo: { select: { origen: true } } } } },
+    }),
+  ])
+  return { total, data }
+}
+
+async function exigirSesionPendiente(sesionId: string): Promise<void> {
+  const sesion = await prisma.dimActualizadorSesion.findUnique({ where: { id: sesionId }, select: { estado: true } })
+  if (!sesion) throw AppError.notFound('Sesión no encontrada')
+  if (sesion.estado !== 'pendiente_confirmacion') {
+    throw AppError.badRequest('Las propuestas solo se pueden resolver mientras la sesión está pendiente de confirmación')
+  }
+}
+
+/** Acepta (el ítem se aplica y el cargo se crea al confirmar) o rechaza (el concurso no se carga). Reversible mientras la sesión esté pendiente. */
+export async function resolverPropuesta(sesionId: string, propuestaId: string, accion: 'aceptar' | 'rechazar') {
+  await exigirSesionPendiente(sesionId)
+  const propuesta = await prisma.dimActualizadorPropuestaCargo.findFirst({ where: { id: propuestaId, sesionId } })
+  if (!propuesta) throw AppError.notFound('Propuesta no encontrada')
+  if (propuesta.estado === 'creada') throw AppError.conflict('El cargo de esta propuesta ya se creó')
+  if (accion === 'aceptar' && !propuesta.prefijo) {
+    throw AppError.badRequest('No hay regla de código de cargo para esta carrera: no se puede aceptar')
+  }
+  const aceptar = accion === 'aceptar'
+  return prisma.$transaction(async (tx: any) => {
+    const r = await tx.dimActualizadorPropuestaCargo.update({
+      where: { id: propuestaId }, data: { estado: aceptar ? 'aceptada' : 'rechazada', resueltoAt: new Date() },
+    })
+    await tx.dimActualizadorItem.update({ where: { id: propuesta.itemId }, data: { aplicar: aceptar } })
+    return r
+  })
+}
+
+/** Acepta todas las propuestas pendientes que tienen regla de código (las rechazadas a mano no se tocan). */
+export async function aceptarTodasPropuestas(sesionId: string): Promise<{ aceptadas: number }> {
+  await exigirSesionPendiente(sesionId)
+  const pendientes: { id: string; itemId: string }[] = await prisma.dimActualizadorPropuestaCargo.findMany({
+    where: { sesionId, estado: 'pendiente', prefijo: { not: null } }, select: { id: true, itemId: true },
+  })
+  if (!pendientes.length) return { aceptadas: 0 }
+  await prisma.$transaction(async (tx: any) => {
+    await tx.dimActualizadorPropuestaCargo.updateMany({
+      where: { id: { in: pendientes.map((p) => p.id) } }, data: { estado: 'aceptada', resueltoAt: new Date() },
+    })
+    await tx.dimActualizadorItem.updateMany({ where: { id: { in: pendientes.map((p) => p.itemId) } }, data: { aplicar: true } })
+  })
+  return { aceptadas: pendientes.length }
 }
 
 export async function listarItems(
@@ -353,7 +528,55 @@ export function esConfirmacionHuerfana(sesion: { estado: string; informe?: unkno
  * cada tanda en su propia transacción. Cada ítem aplicado queda con aplicar=false EN LA MISMA transacción,
  * así un reintento solo aplica lo que faltó (sin duplicar altas).
  */
-async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise<{ altas: number; modificados: number; etiquetas: number }> {
+export interface ResultadoAplicarArchivo {
+  altas: number
+  modificados: number
+  etiquetas: number
+  /** Cargos de reemplazo R- creados (o reactivados) por retención: se listan en el informe. */
+  rCreados: string[]
+  /** Cargos nuevos creados a partir de propuestas aceptadas. */
+  cargosCreados: { filaOrigen: number | null; codigoCargo: string }[]
+  /** Altas que no se cargaron (propuesta sin aceptar, cargo ya con concurso abierto, etc.) con su motivo. */
+  omitidos: { filaOrigen: number | null; motivo: string }[]
+}
+
+/**
+ * Cargo de reemplazo R-<cargo retenido>: se deriva de un cargo existente, así que se crea solo (o se reactiva si quedó
+ * sin uso). Mismos datos que retenciones.service#registrarRetencionTx. Devuelve ok=false (con motivo) si no se puede usar.
+ */
+async function asegurarCargoReemplazoTx(tx: any, cargoRetenido: string, codigoCargo: string): Promise<{ ok: true; creado: boolean } | { ok: false; motivo: string }> {
+  const previo = await tx.dimCargos.findUnique({ where: { codigoCargo } })
+  if (previo) {
+    const ocupado = await tx.dimActividadHechos.findFirst({ where: { codigoCargo, fechaHasta: null }, select: { id: true } })
+    if (ocupado) return { ok: false, motivo: `El cargo de reemplazo ${codigoCargo} ya está ocupado` }
+    if (previo.estado === DIM_CARGO_ESTADO.VIGENTE) return { ok: true, creado: false }
+    await tx.dimCargos.update({ where: { codigoCargo }, data: { estado: DIM_CARGO_ESTADO.VIGENTE, subEstado: DIM_CARGO_SUB_ESTADO.VACANTE } })
+    return { ok: true, creado: true }
+  }
+  const base = await tx.dimCargos.findUnique({ where: { codigoCargo: cargoRetenido } })
+  if (!base) return { ok: false, motivo: `No existe el cargo retenido ${cargoRetenido}` }
+  await tx.dimCargos.create({
+    data: {
+      codigoCargo,
+      codigoRegistro: base.codigoRegistro,
+      tipoCargoid: base.tipoCargoid,
+      especialidadId: base.especialidadId,
+      efector: base.efector,
+      modalidad: base.modalidad,
+      jornadaEnfermeria: base.jornadaEnfermeria,
+      literalPuestoLegacy: base.literalPuestoLegacy,
+      especialidadLegacy: base.especialidadLegacy,
+      estado: DIM_CARGO_ESTADO.VIGENTE,
+      subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
+      tipoOrigen: 'R',
+      cargoRetenidoCodigo: base.codigoCargo,
+      cargoBaseCodigo: base.cargoBaseCodigo ?? base.codigoCargo,
+    },
+  })
+  return { ok: true, creado: true }
+}
+
+async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise<ResultadoAplicarArchivo> {
   const items: any[] = await prisma.dimActualizadorItem.findMany({
     where: { archivoId, aplicar: true, categoria: { in: ['nuevo', 'modificado'] } },
     orderBy: { filaOrigen: 'asc' },
@@ -361,14 +584,69 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
   const nuevos = items.filter((i) => i.categoria === 'nuevo')
   const modificados = items.filter((i) => i.categoria === 'modificado')
   let etiquetasAsignadas = 0
+  let rCreados: string[] = []
+  let cargosCreados: ResultadoAplicarArchivo['cargosCreados'] = []
+  let omitidos: ResultadoAplicarArchivo['omitidos'] = []
+  let altasAplicadas = 0
 
   // Fase 1: altas
   if (nuevos.length) {
     await prisma.$transaction(async (tx: any) => {
+      // La transacción puede reintentarse desde cero: los acumuladores se reinician.
+      rCreados = []; cargosCreados = []; omitidos = []
       const padres: any[] = []
       const hijos: any[] = []
+      const aplicados: any[] = []
+      const usados = new Set<string>()
+      const hayPropuestas = nuevos.some((i) => i.payload?.resolucionCargo?.tipo === 'propuesta')
+      const propuestaPorItem = new Map<string, any>(hayPropuestas
+        ? (await tx.dimActualizadorPropuestaCargo.findMany({ where: { itemId: { in: nuevos.map((i) => i.id) } } })).map((x: any) => [x.itemId, x])
+        : [])
       for (const it of nuevos) {
         const p = it.payload
+        const res = p.resolucionCargo as ResolucionCargo | undefined
+        const omitir = (motivo: string) => { omitidos.push({ filaOrigen: it.filaOrigen ?? null, motivo }) }
+        let codigoCargo = cortar(p.codigoCargo, 30)
+        let propuesta: any = null
+        if (res?.tipo === 'propuesta') {
+          propuesta = propuestaPorItem.get(it.id)
+          if (!propuesta || propuesta.estado !== 'aceptada') { omitir('Cargo nuevo propuesto sin aceptar'); continue }
+          if (!propuesta.prefijo) { omitir(propuesta.detalle ?? 'Sin regla de código de cargo'); continue }
+          codigoCargo = null
+        } else {
+          // Un solo concurso abierto por cargo (dim_concurso_cargo_abierto_uk): se revisa antes de insertar.
+          if (codigoCargo && (usados.has(codigoCargo) || await concursoAbiertoDeCargo(tx, codigoCargo))) {
+            omitir(`El cargo ${codigoCargo} ya tiene un concurso abierto`); continue
+          }
+          if (res?.tipo === 'retencion') {
+            const r = await asegurarCargoReemplazoTx(tx, res.cargoRetenido, res.codigoCargo)
+            if (!r.ok) { omitir(r.motivo); continue }
+            if (r.creado) rCreados.push(res.codigoCargo)
+          }
+        }
+        if (propuesta) {
+          const d = propuesta.datos as DatosPropuestaCargo
+          codigoCargo = await siguienteCodigoCargoDim(propuesta.prefijo, tx)
+          await tx.dimCargos.create({
+            data: {
+              codigoCargo,
+              codigoRegistro: d.codigoRegistro,
+              tipoCargoid: d.tipoCargoId ?? null,
+              especialidadId: d.especialidadId ?? null,
+              efector: d.efector ? String(d.efector).toUpperCase() : null,
+              estado: DIM_CARGO_ESTADO.VIGENTE,
+              subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
+              literalPuestoLegacy: cortar(d.literalPuesto, 150),
+              especialidadLegacy: d.especialidad ?? null,
+            },
+          })
+          await tx.dimActualizadorPropuestaCargo.update({
+            where: { id: propuesta.id }, data: { estado: 'creada', codigoCargoCreado: codigoCargo, resueltoAt: new Date() },
+          })
+          cargosCreados.push({ filaOrigen: it.filaOrigen ?? null, codigoCargo })
+        }
+        if (codigoCargo) usados.add(codigoCargo)
+        aplicados.push(it)
         const id = randomUUID()
         padres.push({
           id,
@@ -378,7 +656,7 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
           codigoRegistro: p.codigoRegistro,
           tipoCargoid: p.tipoCargoId ?? null,
           especialidadId: p.especialidadId ?? null,
-          codigoCargo: cortar(p.codigoCargo, 30),
+          codigoCargo,
           estado: p.estado,
           etapa: p.etapa ?? null,
           eeBaja: cortar(p.eeBajaCompleto ?? p.eeBaja, 150) ?? null,
@@ -402,7 +680,8 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
       for (const lote of trozos(hijos, LOTE)) await modeloHijo.createMany({ data: lote })
       // CEETPS: el sub-estado se calcula con los datos cargados (no viene en el Excel).
       if (origen === 'ceetps') await recalcularSubEstadoCeetpsTx(tx, padres.map((p) => p.id as string))
-      etiquetasAsignadas += await asignarEtiquetasTx(tx, nuevos.map((it, i) => ({ concursoId: padres[i].id, tipificadores: it.payload?.tipificadores })))
+      altasAplicadas = padres.length
+      etiquetasAsignadas += await asignarEtiquetasTx(tx, aplicados.map((it, i) => ({ concursoId: padres[i].id, tipificadores: it.payload?.tipificadores })))
       await tx.dimActualizadorItem.updateMany({ where: { id: { in: nuevos.map((i) => i.id) } }, data: { aplicar: false } })
     }, { timeout: TIMEOUT_TX_MS, maxWait: 10_000 })
   }
@@ -446,7 +725,7 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
   // Fase 4: un concurso suspendido (p-suspendido) es un concurso cancelado: su cargo vacante pasa a No vigente.
   // Un cargo con una persona activa no se toca. Idempotente.
   if (origen === 'cph') await cargosDeSuspendidosANoVigente()
-  return { altas: nuevos.length, modificados: modificados.length, etiquetas: etiquetasAsignadas }
+  return { altas: altasAplicadas, modificados: modificados.length, etiquetas: etiquetasAsignadas, rCreados, cargosCreados, omitidos }
 }
 
 async function cargosDeSuspendidosANoVigente(): Promise<void> {
@@ -558,6 +837,8 @@ export async function confirmarSesion(sesionId: string, _usuarioId?: string) {
       await prisma.dimActualizadorArchivo.update({ where: { id: archivo.id }, data: { estado: 'error' } })
     }
   }
+  // Propuestas de cargo nuevo: las pendientes y rechazadas no se cargaron (el concurso queda sin aplicar).
+  informe.propuestas = await conteoPropuestas(sesionId)
   await prisma.dimActualizadorSesion.update({
     where: { id: sesionId },
     data: {

@@ -1,0 +1,111 @@
+// Cargo al que va un concurso que nace de una baja (lógica pura, sin BD). Decisión de Jorge (12/2026):
+// el concurso cubre EL MISMO cargo que dejó la persona de la baja; solo si no se puede resolver se PROPONE
+// un cargo nuevo (no se crea solo). Si la persona retiene ese cargo, el concurso es del cargo de reemplazo R-.
+import { prefijoCodigoMsgc } from '../../../shared/acronimoMsgc.js'
+import { esSituacionRetencion } from '../../../shared/situacionRevista.js'
+import { normTexto, normClave } from './normalizar.js'
+import { codigoRegistroDe, type CatalogosCargo } from '../catalogos.js'
+import type { DatosPropuestaCargo, FilaConcursoNormalizada, MotivoPropuestaCargo, ResolucionCargo } from './tipos.js'
+
+/** Código del cargo de reemplazo de una retención (misma regla que retenciones.service#codigoRemplazante). */
+export const codigoReemplazo = (codigoRetenido: string): string => `R-${codigoRetenido}`
+
+/** Datos del puesto anterior de la persona de la baja (dim_puestos, también las bajas semanales). */
+export interface PuestoPrevio {
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  hospitalSigla: string | null
+}
+export interface OcupanteCargo { idSialRol: string; cuil: string | null }
+
+/** Todo lo que la resolución necesita de la BD, ya cargado en memoria por lote. */
+export interface ContextoCargoBaja {
+  /** codigo_cargo de la actividad más reciente del id_sial_rol (abierta primero). */
+  cargoPorActividad: Map<string, string>
+  /** codigo_cargo de dim_mapeo_cargo por id_sial_rol. */
+  cargoPorMapeo: Map<string, string>
+  puestoPorRol: Map<string, PuestoPrevio>
+  /** Actividades abiertas (fecha_hasta null) por codigo_cargo. */
+  ocupantesPorCargo: Map<string, OcupanteCargo[]>
+  /** Fila del padrón (última carga) por id_sial_rol. */
+  padronPorRol: Map<string, { situacionRevista: string | null; cuil: string | null }>
+  /** Cargos con actividad abierta por cuil. */
+  cargosAbiertosPorCuil: Map<string, string[]>
+  catalogos: CatalogosCargo
+}
+
+/** Prefijo del código del cargo propuesto, o null si no hay regla para la carrera. */
+export function prefijoPropuesta(cr: string, literalPuesto: string | null, especialidad: string | null): string | null {
+  const prefijo = prefijoCodigoMsgc({ cr, literalPuesto: literalPuesto ?? '', tieneLineaArbol: false })
+  if (prefijo === 'ENF' && cr === '87' && /(^|[^a-z])atp([^a-z]|$)/.test(normClave(especialidad) ?? '')) return 'ENF-ATP'
+  return prefijo
+}
+
+function proponer(
+  fila: FilaConcursoNormalizada,
+  ctx: ContextoCargoBaja,
+  motivo: MotivoPropuestaCargo,
+  detalle: string,
+  extra: { codigoCargoBaja?: string | null; ocupante?: string | null } = {},
+): ResolucionCargo {
+  const previo = fila.idSialRolBaja ? ctx.puestoPorRol.get(fila.idSialRolBaja) : undefined
+  // Datos del ocupante anterior cuando se conocen; si no, los de la fila del Excel.
+  const cr = previo?.codigoRegistro ?? codigoRegistroDe(fila.origen, fila.escalafon)
+  const literalPuesto = previo?.literalPuesto ?? fila.puestoSolicitado ?? fila.puestoBaja
+  const especialidad = previo?.especialidad ?? fila.especialidadSolicitada ?? fila.especialidadBaja
+  const tipoPrevio = previo?.literalPuesto ? ctx.catalogos.resolverTipoCargoId(cr, previo.literalPuesto) : null
+  const tipoCargoId = tipoPrevio ?? fila.tipoCargoId ?? null
+  const especialidadId = tipoPrevio
+    ? ctx.catalogos.resolverEspecialidadId(tipoPrevio, previo?.especialidad)
+    : fila.especialidadId ?? null
+  const datos: DatosPropuestaCargo = {
+    efector: previo?.hospitalSigla ?? fila.sigla,
+    codigoRegistro: cr,
+    tipoCargoId,
+    especialidadId,
+    literalPuesto: literalPuesto ?? null,
+    especialidad: especialidad ?? null,
+    codigoCargoBaja: extra.codigoCargoBaja ?? null,
+    ocupante: extra.ocupante ?? null,
+  }
+  const prefijo = prefijoPropuesta(cr, literalPuesto ?? null, especialidad ?? null)
+  if (!prefijo) {
+    return { tipo: 'propuesta', motivo: 'sin_regla', detalle: `Sin regla de código de cargo para la carrera ${cr}`, prefijo: null, datos }
+  }
+  return { tipo: 'propuesta', motivo, detalle, prefijo, datos }
+}
+
+/**
+ * Resuelve el cargo de un concurso nuevo. Orden:
+ * 1. Sin persona de la baja (ampliación, sin CARGO BAJA) o sin cargo conocido de esa persona → propuesta.
+ * 2. La persona retiene el cargo (padrón: retención de cargo + otro cargo abierto) → R-<cargo>.
+ * 3. El cargo lo ocupa otra persona → propuesta (no se pisa).
+ * 4. Si no → el cargo de la persona de la baja.
+ */
+export function resolverCargoBaja(fila: FilaConcursoNormalizada, ctx: ContextoCargoBaja): ResolucionCargo {
+  const rol = normTexto(fila.idSialRolBaja)
+  if (!rol || fila.motivoOrigen === 'ampliacion') {
+    return proponer(fila, ctx, 'sin_baja', 'Ampliación o concurso sin persona de baja: no hay cargo previo')
+  }
+  const deActividad = ctx.cargoPorActividad.get(rol)
+  const cargo = deActividad ?? ctx.cargoPorMapeo.get(rol) ?? null
+  if (!cargo) return proponer(fila, ctx, 'sin_cargo', `No se encontró el cargo de la persona de la baja (${rol})`)
+  const fuente = deActividad ? 'actividad' : 'mapeo'
+
+  const padron = ctx.padronPorRol.get(rol)
+  const otroCargoAbierto = padron?.cuil
+    ? (ctx.cargosAbiertosPorCuil.get(padron.cuil) ?? []).some((c) => c !== cargo)
+    : false
+  if (esSituacionRetencion(padron?.situacionRevista) && otroCargoAbierto) {
+    return { tipo: 'retencion', codigoCargo: codigoReemplazo(cargo), cargoRetenido: cargo, fuente }
+  }
+
+  const ocupantes = ctx.ocupantesPorCargo.get(cargo) ?? []
+  const cuilBaja = padron?.cuil ?? ocupantes.find((o) => o.idSialRol === rol)?.cuil ?? null
+  const otro = ocupantes.find((o) => o.idSialRol !== rol && !(cuilBaja && o.cuil === cuilBaja))
+  if (otro) {
+    return proponer(fila, ctx, 'cargo_ocupado', `El cargo ${cargo} lo ocupa otra persona (${otro.idSialRol})`, { codigoCargoBaja: cargo, ocupante: otro.idSialRol })
+  }
+  return { tipo: 'vinculado', codigoCargo: cargo, fuente }
+}

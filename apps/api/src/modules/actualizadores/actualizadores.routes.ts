@@ -4,10 +4,11 @@ import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import {
-  listSesionesQuerySchema, itemsQuerySchema, discrepanciasQuerySchema, sesionParamsSchema,
+  listSesionesQuerySchema, itemsQuerySchema, discrepanciasQuerySchema, sesionParamsSchema, propuestasQuerySchema, propuestaParamsSchema,
 } from './actualizadores.schema.js'
 import {
   crearSesionConcursos, generarPreview, listarSesiones, getSesion, listarItems, descartarSesion, confirmarSesion,
+  listarPropuestas, resolverPropuesta, aceptarTodasPropuestas,
 } from './actualizadores.service.js'
 import { cargarMapeoCargo, informeDiscrepancias } from './mapeo-cargo.service.js'
 
@@ -52,6 +53,22 @@ export async function actualizadoresRoutes(app: FastifyInstance) {
     return listarItems(id, itemsQuerySchema.parse(request.query))
   })
 
+  app.get('/sesiones/:id/propuestas', { preHandler: requirePermiso(VER) }, async (request) => {
+    const { id } = sesionParamsSchema.parse(request.params)
+    return listarPropuestas(id, propuestasQuerySchema.parse(request.query))
+  })
+  app.post('/sesiones/:id/propuestas/aceptar-todas', { preHandler: requirePermiso(SUBIR) }, async (request) => {
+    const { id } = sesionParamsSchema.parse(request.params)
+    return aceptarTodasPropuestas(id)
+  })
+  app.post('/sesiones/:id/propuestas/:propuestaId/aceptar', { preHandler: requirePermiso(SUBIR) }, async (request) => {
+    const { id, propuestaId } = propuestaParamsSchema.parse(request.params)
+    return resolverPropuesta(id, propuestaId, 'aceptar')
+  })
+  app.post('/sesiones/:id/propuestas/:propuestaId/rechazar', { preHandler: requirePermiso(SUBIR) }, async (request) => {
+    const { id, propuestaId } = propuestaParamsSchema.parse(request.params)
+    return resolverPropuesta(id, propuestaId, 'rechazar')
+  })
   app.post('/sesiones/:id/confirmar', { preHandler: requirePermiso(SUBIR) }, async (request) => {
     const { id } = sesionParamsSchema.parse(request.params)
     return confirmarSesion(id, (request as any).user?.id as string | undefined)

@@ -92,7 +92,7 @@ export function resolverFilas(filas: FilaConcursoNormalizada[], existentes: Conc
 
   // Código de cargo de la fila: el de seguimiento del Excel o el resuelto por mapeo / actividad.
   const codigosFila = (f: FilaConcursoNormalizada): string[] =>
-    [...new Set([normTexto(f.codigoSeguimiento), normTexto(f.codigoCargoMapeo)].filter((x): x is string => !!x).map((x) => x.toUpperCase()))]
+    [...new Set([normTexto(f.codigoSeguimiento), normTexto(f.cargoDestino), normTexto(f.codigoCargoMapeo)].filter((x): x is string => !!x).map((x) => x.toUpperCase()))]
   const porCodigoFila = (f: FilaConcursoNormalizada): ResultadoMatch | null => {
     for (const cod of codigosFila(f)) {
       const r = unico(porCodigo.get(`${f.origen}:${cod}`), `cod:${cod}`)
@@ -100,11 +100,19 @@ export function resolverFilas(filas: FilaConcursoNormalizada[], existentes: Conc
     }
     return null
   }
-  // Una fila nueva no puede abrir un segundo concurso sobre un cargo que ya tiene uno abierto.
+  // Una fila nueva no puede abrir un segundo concurso sobre un cargo que ya tiene uno abierto (en la BD ni en el archivo).
+  const destinosNuevos = new Set<string>()
   const nuevoOCargoOcupado = (f: FilaConcursoNormalizada, clave: string): ResultadoMatch => {
-    const cod = normTexto(f.codigoCargoMapeo)?.toUpperCase() ?? normTexto(f.codigoSeguimiento)?.toUpperCase()
+    const destino = normTexto(f.cargoDestino)?.toUpperCase() ?? null
+    const cod = destino ?? normTexto(f.codigoCargoMapeo)?.toUpperCase() ?? normTexto(f.codigoSeguimiento)?.toUpperCase()
     if (cod && abiertoPorCodigo.has(cod)) {
       return { estado: 'ambiguo', concursoId: null, clave, motivo: `el cargo ${cod} ya tiene un concurso abierto con otro expediente` }
+    }
+    if (destino) {
+      if (destinosNuevos.has(destino)) {
+        return { estado: 'ambiguo', concursoId: null, clave, motivo: `el cargo ${destino} ya recibe otro concurso nuevo en este archivo` }
+      }
+      destinosNuevos.add(destino)
     }
     return { estado: 'nuevo', concursoId: null, clave }
   }

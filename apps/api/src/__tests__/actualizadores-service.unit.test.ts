@@ -12,7 +12,7 @@ const dimActualizadorSesion = {
   create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn(), count: vi.fn(), findMany: vi.fn(),
 }
 const dimActualizadorArchivo = { findMany: vi.fn(), update: vi.fn() }
-const dimActualizadorItem = { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn(), updateMany: vi.fn() }
+const dimActualizadorItem = { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn(), updateMany: vi.fn(), update: vi.fn() }
 const dimConcurso = { findMany: vi.fn(), create: vi.fn(), update: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), delete: vi.fn() }
 const dimConcursoCph = { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() }
 const dimConcursoCeetps = { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() }
@@ -21,19 +21,27 @@ const dimTiposCargos = { findMany: vi.fn() }
 const dimEspecialidades = { findMany: vi.fn() }
 const dimPuestos = { findMany: vi.fn() }
 const dimMapeoCargo = { findMany: vi.fn() }
-const dimActividadHechos = { findMany: vi.fn() }
-
-const tx = { dimConcurso, dimConcursoCph, dimConcursoCeetps, dimActualizadorItem }
+const dimActividadHechos = { findMany: vi.fn(), findFirst: vi.fn() }
+const dimCargaSesion = { findFirst: vi.fn() }
+const dimCargaPadronSnapshot = { findMany: vi.fn() }
+const dimCargos = { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }
+const dimActualizadorPropuestaCargo = {
+  createMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), groupBy: vi.fn(), update: vi.fn(), updateMany: vi.fn(),
+}
+const siguienteCodigoCargoDim = vi.fn()
+const tx = { dimConcurso, dimConcursoCph, dimConcursoCeetps, dimActualizadorItem, dimActualizadorPropuestaCargo, dimCargos, dimActividadHechos }
 const $transaction = vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx))
 
 vi.mock('../shared/prisma.js', () => ({
   prisma: {
     dimActualizadorSesion, dimActualizadorArchivo, dimActualizadorItem, dimConcurso, dimConcursoCph, dimConcursoCeetps,
     dimEfectores, dimTiposCargos, dimEspecialidades, dimPuestos, dimMapeoCargo, dimActividadHechos, $transaction,
+    dimCargaSesion, dimCargaPadronSnapshot, dimCargos, dimActualizadorPropuestaCargo,
     $executeRaw: vi.fn(async () => 0),
   },
 }))
 
+vi.mock('../shared/codigoCargoDim.js', () => ({ siguienteCodigoCargoDim }))
 const filasCph: any[] = []
 const filasCeetps: any[] = []
 vi.mock('../modules/actualizadores/concursos/parse-cph.js', () => ({ parsearCph: () => filasCph }))
@@ -44,7 +52,10 @@ vi.mock('../modules/actualizadores/buffers.js', () => ({
   limpiarBuffers: vi.fn(),
 }))
 
-const { generarPreview, confirmarSesion, datosDeCambios, esConfirmacionHuerfana } = await import('../modules/actualizadores/actualizadores.service.js')
+const {
+  generarPreview, confirmarSesion, datosDeCambios, esConfirmacionHuerfana,
+  resolverPropuesta, aceptarTodasPropuestas, listarPropuestas,
+} = await import('../modules/actualizadores/actualizadores.service.js')
 
 function fila(origen: 'cph' | 'ceetps', n: number, extra: Record<string, unknown> = {}) {
   return {
@@ -77,6 +88,14 @@ beforeEach(() => {
   dimPuestos.findMany.mockResolvedValue([])
   dimMapeoCargo.findMany.mockResolvedValue([])
   dimActividadHechos.findMany.mockResolvedValue([])
+  dimActividadHechos.findFirst.mockResolvedValue(null)
+  dimCargaSesion.findFirst.mockResolvedValue(null)
+  dimCargaPadronSnapshot.findMany.mockResolvedValue([])
+  dimCargos.findUnique.mockResolvedValue(null)
+  dimActualizadorPropuestaCargo.findMany.mockResolvedValue([])
+  dimActualizadorPropuestaCargo.groupBy.mockResolvedValue([])
+  dimConcurso.findFirst = vi.fn().mockResolvedValue(null)
+  siguienteCodigoCargoDim.mockResolvedValue('CPH-P-09999')
   dimConcurso.findMany.mockResolvedValue([])
   dimConcurso.createMany.mockImplementation(async () => { log.push('alta') })
   dimConcurso.update.mockImplementation(async () => { log.push('update') })
@@ -268,5 +287,184 @@ describe('confirmarSesion', () => {
     dimActualizadorSesion.updateMany.mockResolvedValue({ count: 0 })
     await expect(confirmarSesion('s1')).rejects.toMatchObject({ statusCode: 400 })
     expect($transaction).not.toHaveBeenCalled()
+  })
+})
+
+// ─── Concursos que nacen de una baja: cargo de la persona de la baja ────────────
+describe('generarPreview: cargo de la baja', () => {
+  const ROL = '001704821-2'
+  const baja = (n: number, extra: Record<string, unknown> = {}) =>
+    fila('cph', n, { motivoOrigen: 'baja', idSialRolBaja: ROL, eeBaja: '2025-10', fechaBaja: new Date('2025-03-01'), puestoSolicitado: 'Médico', ...extra })
+  const itemsGuardados = () => dimActualizadorItem.createMany.mock.calls.flatMap((c: any[]) => c[0].data)
+  beforeEach(() => {
+    dimPuestos.findMany.mockResolvedValue([{
+      idSialRol: ROL, puestoHasta: new Date('2025-03-01'), literalPuesto: 'medico/a de planta', especialidad: 'clinica medica', codigoRegistro: '37', hospitalSigla: 'HGA',
+    }])
+  })
+
+  it('vincula el concurso al cargo de la persona de la baja (sin crear cargos ni propuestas)', async () => {
+    filasCph.push(baja(1))
+    dimActividadHechos.findMany.mockImplementation(async ({ where }: any) =>
+      where.idSialRol ? [{ idSialRol: ROL, codigoCargo: 'CPH-P-00001' }] : [{ idSialRol: ROL, cuil: '20111111112', codigoCargo: 'CPH-P-00001' }])
+    await generarPreview('s1')
+    const [item] = itemsGuardados()
+    expect(item).toMatchObject({ categoria: 'nuevo', aplicar: true })
+    expect(item.payload.codigoCargo).toBe('CPH-P-00001')
+    expect(dimCargos.create).not.toHaveBeenCalled()
+    expect(dimActualizadorPropuestaCargo.createMany).not.toHaveBeenCalled()
+    const informe = dimActualizadorSesion.update.mock.calls.at(-1)![0].data.informe
+    expect(informe.cargos).toMatchObject({ vinculados: 1, retenciones: 0, propuestas: 0 })
+  })
+
+  it('si la persona retiene el cargo y tiene otro abierto, el concurso va al R- (se informa)', async () => {
+    filasCph.push(baja(1))
+    dimActividadHechos.findMany.mockImplementation(async ({ where }: any) => {
+      if (where.idSialRol) return [{ idSialRol: ROL, codigoCargo: 'CPH-P-00001' }]
+      if (where.cuil) return [{ cuil: '20111111112', codigoCargo: 'CPH-P-00001' }, { cuil: '20111111112', codigoCargo: 'CPH-P-00002' }]
+      return [{ idSialRol: ROL, cuil: '20111111112', codigoCargo: 'CPH-P-00001' }]
+    })
+    dimCargaSesion.findFirst.mockResolvedValue({ id: 'carga1' })
+    dimCargaPadronSnapshot.findMany.mockResolvedValue([{ idSialRol: ROL, cuil: '20111111112', situacionRevista: 'Retención de cargo' }])
+    await generarPreview('s1')
+    const [item] = itemsGuardados()
+    expect(item.payload.codigoCargo).toBe('R-CPH-P-00001')
+    expect(item.payload.resolucionCargo).toMatchObject({ tipo: 'retencion', cargoRetenido: 'CPH-P-00001' })
+    expect(item.aplicar).toBe(true)
+    expect(dimCargos.create).not.toHaveBeenCalled() // el R- se crea al confirmar
+    const informe = dimActualizadorSesion.update.mock.calls.at(-1)![0].data.informe
+    expect(informe.cargos).toMatchObject({ retenciones: 1, rACrear: ['R-CPH-P-00001'] })
+  })
+
+  it('sin cargo resuelto PROPONE un cargo nuevo: ítem sin aplicar y ningún cargo creado', async () => {
+    filasCph.push(baja(1), fila('cph', 2)) // la segunda es una ampliación
+    await generarPreview('s1')
+    const items = itemsGuardados().filter((i: any) => i.categoria === 'nuevo')
+    expect(items).toHaveLength(2)
+    for (const i of items) {
+      expect(i.aplicar).toBe(false)
+      expect(i.payload.codigoCargo).toBeNull()
+    }
+    const propuestas = dimActualizadorPropuestaCargo.createMany.mock.calls.flatMap((c: any[]) => c[0].data)
+    expect(propuestas).toHaveLength(2)
+    expect(propuestas.map((p: any) => p.itemId).sort()).toEqual(items.map((i: any) => i.id).sort())
+    expect(propuestas.map((p: any) => p.motivo).sort()).toEqual(['sin_baja', 'sin_cargo'])
+    expect(propuestas.every((p: any) => p.prefijo === 'CPH-P')).toBe(true)
+    expect(dimCargos.create).not.toHaveBeenCalled()
+    expect(dimConcurso.createMany).not.toHaveBeenCalled()
+  })
+
+  it('si el cargo de la baja lo ocupa otra persona, propone en vez de vincular', async () => {
+    filasCph.push(baja(1))
+    dimActividadHechos.findMany.mockImplementation(async ({ where }: any) =>
+      where.idSialRol ? [{ idSialRol: ROL, codigoCargo: 'CPH-P-00001' }] : [{ idSialRol: '009999999-9', cuil: '20222222223', codigoCargo: 'CPH-P-00001' }])
+    await generarPreview('s1')
+    const [item] = itemsGuardados()
+    expect(item.aplicar).toBe(false)
+    const [prop] = dimActualizadorPropuestaCargo.createMany.mock.calls.flatMap((c: any[]) => c[0].data)
+    expect(prop).toMatchObject({ motivo: 'cargo_ocupado', itemId: item.id })
+    expect(prop.datos.codigoCargoBaja).toBe('CPH-P-00001')
+  })
+})
+
+describe('confirmarSesion: cargos propuestos y R-', () => {
+  const sesion = { id: 's1', estado: 'pendiente_confirmacion', informe: {}, archivos: [{ id: 'a-cph', origen: 'cph' }, { id: 'a-ceetps', origen: 'ceetps' }] }
+  const nuevo = (id: string, n: number, resolucionCargo: any, codigoCargo: string | null = null) => ({
+    id, categoria: 'nuevo', concursoId: null, filaOrigen: n, aplicar: true, cambios: null,
+    payload: { ...fila('cph', n), codigoRegistro: '37', codigoCargo, resolucionCargo, tipoCargoId: null, especialidadId: null, codigoCargoMapeo: null, fechaBaja: null },
+  })
+  const propuestaRes = { tipo: 'propuesta', motivo: 'sin_cargo', detalle: 'x', prefijo: 'CPH-P', datos: {} }
+  const datosProp = { efector: 'HGA', codigoRegistro: '37', tipoCargoId: 5, especialidadId: 7, literalPuesto: 'medico/a de planta', especialidad: 'clinica medica' }
+  const cargarItems = (items: any[]) => dimActualizadorItem.findMany.mockImplementation(async ({ where }: any) => (where.archivoId === 'a-cph' ? items : []))
+  beforeEach(() => {
+    dimActualizadorSesion.findUnique.mockResolvedValue(sesion)
+    dimActualizadorSesion.updateMany.mockResolvedValue({ count: 1 })
+  })
+
+  it('una propuesta aceptada crea el cargo (Vigente, Vacante) y el concurso lo usa', async () => {
+    cargarItems([nuevo('n1', 1, propuestaRes)])
+    dimActualizadorPropuestaCargo.findMany.mockResolvedValue([{ id: 'p1', itemId: 'n1', estado: 'aceptada', prefijo: 'CPH-P', datos: datosProp }])
+    const r = await confirmarSesion('s1')
+    expect(siguienteCodigoCargoDim).toHaveBeenCalledWith('CPH-P', tx)
+    expect(dimCargos.create.mock.calls[0][0].data).toMatchObject({
+      codigoCargo: 'CPH-P-09999', estado: 'Vigente', subEstado: 'Vacante', efector: 'HGA', codigoRegistro: '37', tipoCargoid: 5, especialidadId: 7,
+    })
+    expect(dimConcurso.createMany.mock.calls[0][0].data[0].codigoCargo).toBe('CPH-P-09999')
+    expect(dimActualizadorPropuestaCargo.update.mock.calls[0][0]).toMatchObject({ where: { id: 'p1' }, data: { estado: 'creada', codigoCargoCreado: 'CPH-P-09999' } })
+    expect((r.informe as any).cph.cargosCreados).toEqual([{ filaOrigen: 1, codigoCargo: 'CPH-P-09999' }])
+  })
+
+  it('una propuesta no aceptada no crea cargo ni concurso y queda informada', async () => {
+    cargarItems([nuevo('n1', 1, propuestaRes)])
+    dimActualizadorPropuestaCargo.findMany.mockResolvedValue([{ id: 'p1', itemId: 'n1', estado: 'rechazada', prefijo: 'CPH-P', datos: datosProp }])
+    dimActualizadorPropuestaCargo.groupBy.mockResolvedValue([{ estado: 'rechazada', _count: { _all: 1 } }])
+    const r = await confirmarSesion('s1')
+    expect(dimCargos.create).not.toHaveBeenCalled()
+    expect(dimConcurso.createMany).not.toHaveBeenCalled()
+    expect((r.informe as any).cph.omitidos).toHaveLength(1)
+    expect(dimActualizadorSesion.update.mock.calls.at(-1)![0].data.informe.propuestas).toMatchObject({ rechazada: 1, pendiente: 0 })
+  })
+
+  it('crea el R- una sola vez, lo informa y no abre dos concursos sobre él', async () => {
+    const res = { tipo: 'retencion', codigoCargo: 'R-CPH-P-00001', cargoRetenido: 'CPH-P-00001', fuente: 'actividad' }
+    cargarItems([nuevo('n1', 1, res, 'R-CPH-P-00001'), nuevo('n2', 2, res, 'R-CPH-P-00001')])
+    dimCargos.findUnique.mockImplementation(async ({ where }: any) =>
+      where.codigoCargo === 'CPH-P-00001' ? { codigoCargo: 'CPH-P-00001', codigoRegistro: '37', efector: 'HGA', tipoCargoid: 5, especialidadId: 7, cargoBaseCodigo: null } : null)
+    const r = await confirmarSesion('s1')
+    expect(dimCargos.create).toHaveBeenCalledTimes(1)
+    expect(dimCargos.create.mock.calls[0][0].data).toMatchObject({
+      codigoCargo: 'R-CPH-P-00001', tipoOrigen: 'R', cargoRetenidoCodigo: 'CPH-P-00001', cargoBaseCodigo: 'CPH-P-00001', estado: 'Vigente', subEstado: 'Vacante',
+    })
+    expect((r.informe as any).cph.rCreados).toEqual(['R-CPH-P-00001'])
+    expect(dimConcurso.createMany.mock.calls[0][0].data).toHaveLength(1)
+    expect((r.informe as any).cph.omitidos).toHaveLength(1)
+  })
+
+  it('un cargo vinculado que ya tiene concurso abierto no se carga (no rompe la transacción)', async () => {
+    cargarItems([nuevo('n1', 1, { tipo: 'vinculado', codigoCargo: 'CPH-P-00001', fuente: 'actividad' }, 'CPH-P-00001')])
+    dimConcurso.findFirst.mockResolvedValue({ id: 'otro' })
+    const r = await confirmarSesion('s1')
+    expect(dimConcurso.createMany).not.toHaveBeenCalled()
+    expect((r.informe as any).cph.omitidos[0].motivo).toMatch(/concurso abierto/)
+    expect(r.estado).toBe('completado')
+  })
+})
+
+describe('propuestas: aceptar / rechazar', () => {
+  beforeEach(() => {
+    dimActualizadorSesion.findUnique.mockResolvedValue({ estado: 'pendiente_confirmacion' })
+    dimActualizadorPropuestaCargo.findFirst.mockResolvedValue({ id: 'p1', itemId: 'n1', estado: 'pendiente', prefijo: 'CPH-P' })
+  })
+  it('aceptar marca la propuesta y deja el ítem para aplicar', async () => {
+    await resolverPropuesta('s1', 'p1', 'aceptar')
+    expect(dimActualizadorPropuestaCargo.update.mock.calls[0][0]).toMatchObject({ where: { id: 'p1' }, data: { estado: 'aceptada' } })
+    expect(dimActualizadorItem.update).toHaveBeenCalledWith({ where: { id: 'n1' }, data: { aplicar: true } })
+  })
+  it('rechazar marca la propuesta y saca el ítem de lo que se aplica', async () => {
+    await resolverPropuesta('s1', 'p1', 'rechazar')
+    expect(dimActualizadorPropuestaCargo.update.mock.calls[0][0]).toMatchObject({ data: { estado: 'rechazada' } })
+    expect(dimActualizadorItem.update).toHaveBeenCalledWith({ where: { id: 'n1' }, data: { aplicar: false } })
+  })
+  it('no se puede aceptar una propuesta sin regla de código', async () => {
+    dimActualizadorPropuestaCargo.findFirst.mockResolvedValue({ id: 'p1', itemId: 'n1', estado: 'pendiente', prefijo: null })
+    await expect(resolverPropuesta('s1', 'p1', 'aceptar')).rejects.toMatchObject({ statusCode: 400 })
+  })
+  it('aceptar todas acepta solo las pendientes con regla', async () => {
+    dimActualizadorPropuestaCargo.findMany.mockResolvedValue([{ id: 'p1', itemId: 'n1' }, { id: 'p2', itemId: 'n2' }])
+    const r = await aceptarTodasPropuestas('s1')
+    expect(r).toEqual({ aceptadas: 2 })
+    expect(dimActualizadorPropuestaCargo.findMany.mock.calls[0][0].where).toEqual({ sesionId: 's1', estado: 'pendiente', prefijo: { not: null } })
+    expect(dimActualizadorItem.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['n1', 'n2'] } }, data: { aplicar: true } })
+  })
+  it('solo se resuelven con la sesión pendiente de confirmación', async () => {
+    dimActualizadorSesion.findUnique.mockResolvedValue({ estado: 'completado' })
+    await expect(resolverPropuesta('s1', 'p1', 'aceptar')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(aceptarTodasPropuestas('s1')).rejects.toMatchObject({ statusCode: 400 })
+    expect(dimActualizadorPropuestaCargo.update).not.toHaveBeenCalled()
+  })
+  it('listarPropuestas filtra por sesión y estado', async () => {
+    dimActualizadorPropuestaCargo.count.mockResolvedValue(0)
+    dimActualizadorPropuestaCargo.findMany.mockResolvedValue([])
+    await listarPropuestas('s1', { estado: 'pendiente', limit: 10, offset: 0 })
+    expect(dimActualizadorPropuestaCargo.findMany.mock.calls[0][0].where).toEqual({ sesionId: 's1', estado: 'pendiente' })
   })
 })
