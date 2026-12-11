@@ -559,8 +559,9 @@ export async function getPersonaSialRolesService(id: string) {
   `)
 }
 
-// Bajas SIAL de la persona: puestos suyos con puesto_hasta (fechas reparadas el
-// 2026-12-02, B-19) y el motivo / documento de baja que trae dim_puestos.
+// Bajas SIAL de la persona: puestos suyos que figuran en las bajas semanales (bajas_exist), con el motivo y el
+// documento de baja. Un puesto_hasta que viene solo del padrón es el fin del mandato o del período (jefaturas,
+// conducción), no una baja: no se muestra como baja (Jorge, 11/12/2026).
 export async function getPersonaBajasSialService(id: string) {
   await assertCuil(id)
   return prisma.$queryRaw<
@@ -600,6 +601,7 @@ export async function getPersonaBajasSialService(id: string) {
     FROM dim_puestos pu
     LEFT JOIN dim_carreras dc ON dc.codigo_registro = pu.codigo_registro
     WHERE pu.puesto_hasta IS NOT NULL
+      AND pu.bajas_exist IS NOT NULL
       AND EXISTS (
         SELECT 1 FROM dim_actividad_hechos a
         WHERE a.cuil = ${id} AND a.id_sial_rol = pu.id_sial_rol

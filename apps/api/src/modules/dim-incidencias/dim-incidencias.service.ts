@@ -681,11 +681,12 @@ export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
     return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: { actual: sesionActual, anterior: sesionAnterior } }
   }
 
-  // Filtrar los que SÍ tienen baja registrada (puestoHasta != null) — esos no son incidencia
+  // Filtrar los que SÍ tienen baja registrada en las bajas semanales (bajasExist): esos no son incidencia. Un
+  // puestoHasta que viene solo del padrón es el fin del mandato, no una baja.
   const idsConBaja = new Set<string>()
   for (const lote of enLotes(idsDesaparecidos)) {
     const conBaja = await prisma.dimPuestos.findMany({
-      where:  { idSialRol: { in: lote }, puestoHasta: { not: null } },
+      where:  { idSialRol: { in: lote }, puestoHasta: { not: null }, bajasExist: { not: null } },
       select: { idSialRol: true },
     })
     for (const p of conBaja) idsConBaja.add(p.idSialRol)
