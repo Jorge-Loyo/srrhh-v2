@@ -54,7 +54,9 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
           <Dato etiqueta={esNuevoCargo ? 'Documento de creación' : esAmpliacion ? 'Expediente de ampliación' : 'Expediente de baja'} valor={concurso.documentoOrigen} />
           <Dato etiqueta={esNuevoCargo ? 'Fecha de alta' : esAmpliacion ? 'Fecha de ampliación' : 'Fecha de baja'} valor={fecha(baja.fechaBaja)} />
           <Dato etiqueta="Cargo" valor={concurso.codigoCargo} />
-          <Dato etiqueta="Puesto del cargo" valor={concurso.cargo?.tipoCargo} />
+          {sinBaja && <Dato etiqueta="Puesto del cargo" valor={concurso.cargo?.tipoCargo} />}
+          {!sinBaja && <Dato etiqueta="ID SIAL rol de la baja" valor={baja.idSialRol ?? null} />}
+          {!sinBaja && <Dato etiqueta="Puesto (del rol de la baja)" valor={baja.puestoRol ? capitalizar(baja.puestoRol) : null} />}
           <Dato etiqueta={etiquetaPersona} valor={baja.persona ? `${baja.persona.apellidoNombre ?? ''} (${baja.persona.cuil})` : null} />
           <Dato etiqueta="Especialidad del cargo" valor={concurso.cargo?.especialidad} />
           {!sinBaja && <Dato etiqueta="Tipo de baja" valor={baja.tipoBaja} />}

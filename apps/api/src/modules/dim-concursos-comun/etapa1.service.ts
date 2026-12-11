@@ -325,6 +325,8 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
   const persona = await personaDeLaBaja(c.motivoOrigen === 'ampliacion' ? null : c.idSialRolBaja, c.codigoCargo)
   // Etapa 1: la baja tiene que haber impactado en las bajas semanales para pasar a la etapa 2.
   const bajaSemanal = await bajaImpactadaEnSemanales(c)
+  const rolBaja = c.motivoOrigen !== 'ampliacion' && /^\d{6,}-\d+$/.test(c.idSialRolBaja ?? '') ? c.idSialRolBaja : null
+  const puestoRolBaja = rolBaja ? (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { literalPuesto: true } }))?.literalPuesto ?? null : null
   const nombre = (u: { nombre: string | null; apellido: string | null; username: string } | null) =>
     u ? [u.nombre, u.apellido].filter(Boolean).join(' ') || u.username : null
   const historial = auts.map((a) => ({
@@ -368,6 +370,9 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
     baja: {
       persona,
       sinImpactarEnSemanales: bajaSemanal.aplica && !bajaSemanal.impactada,
+      // Rol de la baja y el puesto de ese rol (literal del padrón), no el del cargo.
+      idSialRol: rolBaja,
+      puestoRol: puestoRolBaja,
       tipoBaja: c.tipoBaja,
       docRespaldatoria: c.docRespaldatoria,
       partidaPresupuestaria: c.partidaPresupuestaria,
