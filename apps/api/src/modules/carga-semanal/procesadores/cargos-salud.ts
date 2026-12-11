@@ -646,6 +646,7 @@ export async function aplicarCambiosCargosSalud(
     const puestosPadron: PuestoEnPadron[] = filas.map((f) => ({
       idSialRol: f.idSialRol, cuil: f.cuil || null, situacionRevista: f.sitRev, codigoRegistro: f.codReg,
       literalPuesto: f.litPuesto, especialidad: f.especialidad, efector: siglaConocida(catalogos, f.sigla),
+      vigente: !f.cargoHasta || f.cargoHasta >= fechaCorte,
     }))
     const sinJustificar: PuestoSinJustificar[] = []
     const plan = await planificarActividadesFaltantes(puestosPadron, prisma, sinJustificar)

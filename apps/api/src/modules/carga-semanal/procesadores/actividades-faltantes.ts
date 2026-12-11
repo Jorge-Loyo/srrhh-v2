@@ -15,6 +15,8 @@ export interface PuestoEnPadron {
   literalPuesto: string | null
   especialidad: string | null
   efector: string | null
+  /** El padrón lo trae vigente (cargo_hasta vacío o futuro). El padrón es ley: debe tener actividad abierta. */
+  vigente?: boolean
 }
 
 export interface ActividadAAbrir {
@@ -25,7 +27,7 @@ export interface ActividadAAbrir {
   origenCodigo: 'ultima_actividad' | 'mapeo' | 'sin_codigo'
   /** Sin código y gestionable: queda vacío y se genera una incidencia. */
   conIncidencia: boolean
-  /** Qu� justifica abrirla: documento de respaldo del puesto y/o concurso abierto cargado desde los Excel. */
+  /** Qu� justifica abrirla: documento de respaldo del puesto y/o concurso abierto cargado desde los Excel. */
   justificacion: Justificacion
 }
 
@@ -36,7 +38,7 @@ export interface Justificacion {
   concurso: string | null
 }
 
-/** Puesto que no se abri� por no tener justificaci�n (ni documento ni concurso abierto). */
+/** Puesto que no se abri� por no tener justificaci�n (ni documento ni concurso abierto). */
 export interface PuestoSinJustificar { idSialRol: string; categoria: CategoriaSinAbierta }
 
 type Db = Pick<typeof prisma, '$queryRaw' | 'dimActividadHechos' | 'dimIncidencia'>
@@ -45,7 +47,7 @@ export type CategoriaSinAbierta = 'sin_actividad' | 'cerradas_mismo_dia' | 'hist
 
 /**
  * Clasifica puestos que no tienen actividad abierta: sin ninguna actividad, con solo actividades abiertas
- * y cerradas el mismo d�a (artefacto de la carga), o con historial cerrado con fecha real.
+ * y cerradas el mismo d�a (artefacto de la carga), o con historial cerrado con fecha real.
  */
 export async function clasificarSinAbierta(ids: string[], db: Db = prisma): Promise<Map<string, CategoriaSinAbierta>> {
   const out = new Map<string, CategoriaSinAbierta>(ids.map((id) => [id, 'sin_actividad']))
@@ -61,7 +63,7 @@ export async function clasificarSinAbierta(ids: string[], db: Db = prisma): Prom
 }
 
 /**
- * Justificaci�n de un puesto: documento de respaldo en dim_puestos (doc_respald_alta, si no sr_doc_respald,
+ * Justificaci�n de un puesto: documento de respaldo en dim_puestos (doc_respald_alta, si no sr_doc_respald,
  * si no doc_resp) y/o un concurso abierto (no_iniciado, autorizado, activo) cargado desde los Excel, ya sea
  * porque su id_sial_rol es la baja del concurso o porque la persona designada tiene el CUIL del puesto.
  */
@@ -114,13 +116,15 @@ export async function planificarActividadesFaltantes(
   const sinAbierta = ids.filter((id) => !abiertas.has(id))
   if (!sinAbierta.length) return []
   const categorias = await clasificarSinAbierta(sinAbierta, db)
-  const candidatos = sinAbierta.filter((id) => categorias.get(id) !== 'historial_cerrado')
+  // El padrón es ley (Jorge, 11/12/2026): un puesto vigente en el padrón se reabre aunque tenga historial cerrado
+  // (vuelve con otra fecha de alta, o una baja semanal lo cerró y el padrón lo sigue trayendo).
+  const candidatos = sinAbierta.filter((id) => categorias.get(id) !== 'historial_cerrado' || porId.get(id)!.vigente === true)
   if (!candidatos.length) return []
-  // Solo se abre con justificaci�n: documento de respaldo O concurso abierto. Sin ninguna, no se inventa.
+  // Se abre con justificación: el padrón lo trae vigente, o tiene documento de respaldo o concurso abierto.
   const justif = await justificarPuestos(candidatos.map((id) => porId.get(id)!), db)
   const faltantes = candidatos.filter((id) => {
     const j = justif.get(id)
-    const ok = !!j && (!!j.documento || !!j.concurso)
+    const ok = porId.get(id)!.vigente === true || (!!j && (!!j.documento || !!j.concurso))
     if (!ok) sinJustificar.push({ idSialRol: id, categoria: categorias.get(id)! })
     return ok
   })
@@ -138,6 +142,16 @@ export async function planificarActividadesFaltantes(
         ultimoCodigo.set(a.idSialRol, a.codigoCargo)
       }
     }
+  }
+  // El código anterior no se reusa si hoy lo ocupa otra persona (el cargo ya se reasignó).
+  const codigosPrevios = [...new Set(ultimoCodigo.values())]
+  for (let i = 0; i < codigosPrevios.length; i += LOTE) {
+    const r = await db.dimActividadHechos.findMany({
+      where: { codigoCargo: { in: codigosPrevios.slice(i, i + LOTE) }, fechaHasta: null },
+      select: { codigoCargo: true, idSialRol: true },
+    })
+    const ocupados = new Map(r.map((a) => [a.codigoCargo, a.idSialRol]))
+    for (const [rol, cod] of ultimoCodigo) if (ocupados.has(cod) && ocupados.get(cod) !== rol) ultimoCodigo.delete(rol)
   }
   const sinUltimo = faltantes.filter((id) => !ultimoCodigo.has(id))
   const mapeo = sinUltimo.length ? await codigosMapeoPorRol(sinUltimo) : new Map<string, string>()

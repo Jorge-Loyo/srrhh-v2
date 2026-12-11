@@ -55,7 +55,7 @@ beforeEach(() => {
     return { count: data.length }
   })
   p.dimActividadHechos.findMany.mockImplementation(async ({ where }: any) =>
-    where.fechaHasta === null ? abiertas.filter((a) => where.idSialRol.in.includes(a.idSialRol)) : [])
+    where.fechaHasta === null ? abiertas.filter((a) => where.idSialRol ? where.idSialRol.in.includes(a.idSialRol) : where.codigoCargo?.in?.includes(a.codigoCargo)) : [])
   p.dimIncidencia.findMany.mockResolvedValue([])
   p.dimCargos.findMany.mockResolvedValue([])
   p.dimMapeoCargo.findMany.mockResolvedValue([{ idSialRol: 'R1', codigoCargo: 'EG-00107' }])

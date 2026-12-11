@@ -29,8 +29,10 @@ function fakeDb(acts: Act[]) {
   const db = {
     $queryRaw,
     dimActividadHechos: {
-      findMany: vi.fn(async ({ where }: { where: { idSialRol: { in: string[] }; fechaHasta?: null; codigoCargo?: unknown } }) => {
-        const r = acts.filter((a) => where.idSialRol.in.includes(a.idSialRol))
+      findMany: vi.fn(async ({ where }: { where: { idSialRol?: { in: string[] }; fechaHasta?: null; codigoCargo?: unknown } }) => {
+        const enCod = (where.codigoCargo as { in?: string[] } | undefined)?.in
+        if (enCod) return acts.filter((a) => a.fechaHasta === null && a.codigoCargo !== null && enCod.includes(a.codigoCargo))
+        const r = acts.filter((a) => where.idSialRol!.in.includes(a.idSialRol))
         if (where.fechaHasta === null) return r.filter((a) => a.fechaHasta === null)
         return r.filter((a) => a.codigoCargo !== null).sort((x, y) => y.fechaDesde.getTime() - x.fechaDesde.getTime() || y.id - x.id)
       }),
@@ -59,6 +61,21 @@ describe('actividades faltantes de puestos presentes en el padrón', () => {
     mapeo.clear()
     const { db } = fakeDb([{ id: 1, idSialRol: 'R6', codigoCargo: 'A-1', fechaDesde: d('2025-01-01'), fechaHasta: d('2026-03-01') }])
     expect(await planificarActividadesFaltantes([puesto('R6')], db)).toEqual([])
+  })
+  it('padrón es ley: un puesto vigente en el padrón con historial cerrado se reabre aunque no tenga documento', async () => {
+    mapeo.clear(); conDoc()
+    const { db } = fakeDb([{ id: 1, idSialRol: 'R7', codigoCargo: 'CPH-G-00001', fechaDesde: d('2025-01-01'), fechaHasta: d('2026-11-01') }])
+    const plan = await planificarActividadesFaltantes([{ ...puesto('R7'), vigente: true }], db)
+    expect(plan).toEqual([expect.objectContaining({ idSialRol: 'R7', codigoCargo: 'CPH-G-00001', origenCodigo: 'ultima_actividad' })])
+  })
+  it('no reusa el código anterior si hoy lo ocupa otra persona', async () => {
+    mapeo.clear(); conDoc()
+    const { db } = fakeDb([
+      { id: 1, idSialRol: 'R8', codigoCargo: 'CPH-P-00009', fechaDesde: d('2025-01-01'), fechaHasta: d('2026-11-01') },
+      { id: 2, idSialRol: 'OTRO', codigoCargo: 'CPH-P-00009', fechaDesde: d('2026-11-02'), fechaHasta: null },
+    ])
+    const plan = await planificarActividadesFaltantes([{ ...puesto('R8'), vigente: true }], db)
+    expect(plan[0]).toMatchObject({ idSialRol: 'R8', codigoCargo: null })
   })
   it('sin documento ni concurso abierto no se abre y queda informado', async () => {
     mapeo.clear(); conDoc()

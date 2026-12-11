@@ -41,6 +41,10 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
   const puestoElegido = puestos.find((p) => p.id === form.tipoCargoId)
   const puedeDividir = form.codigoRegistro === '87' && /enfermer/i.test(puestoElegido?.nombre ?? '') && !concurso.division?.esHermano && (concurso.division?.hermanos.length ?? 0) === 0
   const esNuevoCargo = concurso.motivoOrigen === 'nuevo_cargo'
+  // Cargo de guardia (CPH-G): solo se concursa por uno igual, sus atributos no se cambian al caratular.
+  const esGuardia = /^(R-)?CPH-G-/.test(concurso.codigoCargo ?? '')
+  const fijoPuesto = esGuardia && concurso.puesto?.id != null
+  const fijoEspecialidad = esGuardia && concurso.especialidadConcurso?.id != null
   // La ampliación no surge de una baja: no se muestran los datos propios de la baja y la persona es el último ocupante.
   const esAmpliacion = concurso.motivoOrigen === 'ampliacion'
   const sinBaja = esNuevoCargo || esAmpliacion
@@ -68,6 +72,11 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
         </div>
       </section>
 
+      {esGuardia && !soloLectura && (
+        <p className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+          Cargo de guardia (CPH-G): se concursa por uno igual. Efector, carrera, puesto y especialidad no se cambian.
+        </p>
+      )}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Campo etiqueta="Expediente de concurso *">
           <input className={CLS} value={form.eeConcurso} maxLength={150} disabled={soloLectura}
@@ -78,26 +87,26 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
             onChange={(e) => cambiar({ ifAutorizacion: e.target.value })} />
         </Campo>
         <Campo etiqueta="Efector *">
-          <select className={CLS} value={form.efector} disabled={soloLectura} onChange={(e) => cambiar({ efector: e.target.value })}>
+          <select className={CLS} value={form.efector} disabled={soloLectura || esGuardia} onChange={(e) => cambiar({ efector: e.target.value })}>
             {!catalogos.efectores.some((e) => e.sigla === form.efector) && <option value={form.efector}>{form.efector}</option>}
             {catalogos.efectores.map((e) => <option key={e.sigla} value={e.sigla}>{e.sigla}{e.nombre ? ` — ${capitalizar(e.nombre)}` : ''}</option>)}
           </select>
         </Campo>
         <Campo etiqueta="Carrera *">
-          <select className={CLS} value={form.codigoRegistro} disabled={soloLectura} onChange={(e) => cambiar({ codigoRegistro: e.target.value })}>
+          <select className={CLS} value={form.codigoRegistro} disabled={soloLectura || esGuardia} onChange={(e) => cambiar({ codigoRegistro: e.target.value })}>
             {!catalogos.carreras.some((c) => c.codigoRegistro === form.codigoRegistro) && <option value={form.codigoRegistro}>{form.codigoRegistro}</option>}
             {catalogos.carreras.map((c) => <option key={c.codigoRegistro} value={c.codigoRegistro}>{c.codigoRegistro} — {capitalizar(c.litCodReg)} ({c.tipoConcurso.toUpperCase()})</option>)}
           </select>
         </Campo>
         <Campo etiqueta="Puesto *">
-          <select className={CLS} value={form.tipoCargoId ?? ''} disabled={soloLectura}
+          <select className={CLS} value={form.tipoCargoId ?? ''} disabled={soloLectura || fijoPuesto}
             onChange={(e) => cambiar({ tipoCargoId: e.target.value ? Number(e.target.value) : null })}>
             <option value="">Elegí el puesto</option>
             {puestos.map((p) => <option key={p.id} value={p.id}>{capitalizar(p.nombre)}</option>)}
           </select>
         </Campo>
         <Campo etiqueta={`Especialidad del concurso${especialidades.length > 0 ? ' *' : ''}`}>
-          <select className={CLS} value={form.especialidadId ?? ''} disabled={soloLectura || especialidades.length === 0}
+          <select className={CLS} value={form.especialidadId ?? ''} disabled={soloLectura || especialidades.length === 0 || fijoEspecialidad}
             onChange={(e) => cambiar({ especialidadId: e.target.value ? Number(e.target.value) : null })}>
             <option value="">{especialidades.length === 0 ? 'El puesto no tiene especialidades' : 'Elegí la especialidad'}</option>
             {especialidades.map((e) => <option key={e.id} value={e.id}>{capitalizar(e.nombre)}</option>)}
