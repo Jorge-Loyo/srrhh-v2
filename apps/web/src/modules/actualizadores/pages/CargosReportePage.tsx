@@ -310,6 +310,15 @@ export function CargosReportePage() {
             </div>
           </div>
 
+          {informe.soloCodigo && (
+            <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-4 py-3">
+              No se listan por ser solo de código: {fmtN(informe.soloCodigo.otroCodigoMismaNomenclatura)} personas con otro número del mismo acrónimo,
+              {' '}{fmtN(informe.soloCodigo.ocupadoEnOtroCodigo)} ocupado/vacante porque la persona está en otro código,
+              {' '}{fmtN(informe.soloCodigo.reemplazosVacantes)} cargos de reemplazo (R-/TTR) vacantes y
+              {' '}{fmtN(informe.soloCodigo.vacantesEnConcurso)} vacantes en concurso que el Excel no lista.
+              {informe.concursos ? ` Concursos abiertos cruzados con la Traza: ${fmtN(informe.concursos.enTraza)} de ${fmtN(informe.concursos.abiertos)}.` : ''}
+            </p>
+          )}
           <div className="bg-white rounded-lg shadow-sm p-6 space-y-3">
             <h2 className="text-sm font-semibold text-gray-800">
               Diferencias graves <span className="text-gray-400 font-normal">({fmtN(informe.graves)})</span>

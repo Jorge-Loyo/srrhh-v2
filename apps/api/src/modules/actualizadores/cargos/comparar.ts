@@ -3,8 +3,28 @@ import { normClave } from '../concursos/normalizar.js'
 import {
   acronimoDeCodigo, CATEGORIAS_CARGOS, ETIQUETAS_CATEGORIA, GRAVES,
   type ActividadSistema, type CategoriaCargos, type DatosSistema, type FilaExcelCargo, type FilaRetencion,
-  type FilaSistemaCargo, type ItemReporte, type ResultadoComparacion, type ResumenLado,
+  type FilaSistemaCargo, type FilaTraza, type ItemReporte, type ResultadoComparacion, type ResumenLado,
 } from './tipos.js'
+
+/** Nomenclatura del Excel: "<código>-R" es nuestro "R-<código>" (reemplazo). */
+export function normalizarCodigoExcel(codigo: string): string {
+  const c = codigo.trim().toUpperCase()
+  return /-R$/.test(c) ? `R-${c.replace(/-R$/, '')}` : c
+}
+/** El Excel trae los cargos AS de dirección con sigla "DGAH<sigla>": es el mismo efector (<sigla>). */
+export function normalizarSiglaExcel(sigla: string | null): string | null {
+  if (!sigla) return sigla
+  const u = sigla.trim().toUpperCase()
+  return /^DGAH./.test(u) ? u.slice(3) : u
+}
+/** Cargo de reemplazo de una retención: R-… (tipo R) o …-TTR (conducción). */
+const esReemplazo = (c: FilaSistemaCargo): boolean =>
+  c.tipoOrigen === 'R' || c.tipoOrigen === 'TTR' || /^(R|TTR)-/.test(c.codigo) || /-TTR$/.test(c.codigo)
+/** Expediente reducido a año-número para cruzar (EX-2026-046624599- -GCABA-X -> 2026-46624599). */
+function claveExpediente(v: string | null | undefined): string | null {
+  const m = /(\d{4})-0*(\d{5,})/.exec((v ?? '').replace(/\s+/g, ''))
+  return m ? `${m[1]}-${m[2]}` : null
+}
 
 /**
  * Mapeo Estado/Situación (una sola tabla para ajustar fácil). Estado se compara con dim_cargos.estado y
@@ -70,10 +90,16 @@ const recortar = (s: string): string => s.slice(0, LIMITE_TEXTO)
 export function compararCargos(input: {
   excel: FilaExcelCargo[]
   retenciones: FilaRetencion[]
+  traza?: FilaTraza[]
   sistema: DatosSistema
   avisos?: string[]
 }): ResultadoComparacion {
-  const { excel, retenciones, sistema } = input
+  const { sistema } = input
+  // Nomenclatura del Excel llevada a la del sistema (-R → R-, DGAH<sigla> → <sigla>).
+  const excel = input.excel.map((f) => ({ ...f, codigo: normalizarCodigoExcel(f.codigo), sigla: normalizarSiglaExcel(f.sigla) }))
+  const retenciones = input.retenciones.map((r) => ({ ...r, codigo: normalizarCodigoExcel(r.codigo), sigla: normalizarSiglaExcel(r.sigla) }))
+  // Lo que no es diferencia de datos (solo de código): se cuenta aparte, no genera ítems.
+  const ruido = { otroCodigoMismaNomenclatura: 0, ocupadoEnOtroCodigo: 0, reemplazosVacantes: 0, vacantesEnConcurso: 0 }
   const items: ItemReporte[] = []
   const agregar = (categoria: CategoriaCargos, clave: string, motivo: string, payload: Record<string, unknown>, fila?: number): void => {
     items.push({ categoria, clave: recortar(clave), motivo: recortar(motivo), filaOrigen: fila ?? null, payload })
@@ -94,6 +120,8 @@ export function compararCargos(input: {
   for (const c of sistema.cargos) sisPorCodigo.set(c.codigo, c)
   const actPorId = new Map<string, ActividadSistema>()
   for (const a of sistema.actividades) if (!actPorId.has(a.idSialRol)) actPorId.set(a.idSialRol, a)
+  const ocupantePorCodigo = new Map<string, string>()
+  for (const a of sistema.actividades) if (a.codigo && !ocupantePorCodigo.has(a.codigo)) ocupantePorCodigo.set(a.codigo, a.idSialRol)
   const retenidosSistema = new Set<string>()
   for (const c of sistema.cargos) if (c.cargoRetenidoCodigo) retenidosSistema.add(c.cargoRetenidoCodigo)
   const anterioresExcel = new Set<string>()
@@ -189,6 +217,11 @@ export function compararCargos(input: {
     }
     if (!coincidente) {
       const f0 = filas[0]!
+      // Persona primero (Jorge, 11/12/2026): el código exacto no importa si la nomenclatura (acrónimo) coincide.
+      if (a.codigo && filas.some((f) => acronimoDeCodigo(f.codigo) === acronimoDeCodigo(a.codigo!))) {
+        ruido.otroCodigoMismaNomenclatura++
+        continue
+      }
       agregar('id_otro_cargo', id, `El Excel lo tiene en ${filas.map((f) => f.codigo).join(' / ')} y el sistema en ${a.codigo ?? '(sin código)'}`, {
         ...base, sigla: f0.sigla ?? sisCargo?.sigla ?? null, acronimo: acrExcel(f0),
         codigosExcel: filas.map((f) => f.codigo), codigoSistema: a.codigo,
@@ -229,12 +262,22 @@ export function compararCargos(input: {
     const base = { sigla: f.sigla ?? c.sigla, acronimo: acrExcel(f), codigoExcel: f.codigo, codigoSistema: c.codigo, idSialRol: f.idSialRol }
     const sisInfo = { estado: c.estado, situacion: c.subEstado, efector: c.sigla, codigoRegistro: c.codigoRegistro }
     const le = excLado(f)
-    const ls = sisLado(c)
+    let ls = sisLado(c)
+    // Ocupado/Vacante por código: si la persona del Excel está activa en el sistema en otro código (o el ocupante
+    // del sistema figura en el Excel en otro), es diferencia de código, no de situación: solo se compara el estado.
+    const sitE = k(f.situacion)
+    const sitS = k(c.subEstado)
+    const ocupS = ocupantePorCodigo.get(c.codigo)
+    if ((sitE === MAPEO_ESTADO.ocupado && sitS !== MAPEO_ESTADO.ocupado && !!f.idSialRol && actPorId.has(f.idSialRol))
+      || (sitS === MAPEO_ESTADO.ocupado && sitE !== MAPEO_ESTADO.ocupado && !!ocupS && excelPorId.has(ocupS))) {
+      ruido.ocupadoEnOtroCodigo++
+      ls = { estado: c.estado, situacion: f.situacion }
+    }
     if ((esVigenteOcupado(le) && esNoVigenteOVacante(ls)) || (esVigenteOcupado(ls) && esNoVigenteOVacante(le))) {
       agregar('estado_grave', f.codigo,
         `Excel ${f.estado ?? '-'}/${f.situacion ?? '-'} vs sistema ${c.estado ?? '-'}/${c.subEstado ?? '-'}`,
         { ...base, excel: excelInfo, sistema: sisInfo }, f.fila)
-    } else if (k(f.estado) !== k(c.estado) || k(f.situacion) !== k(c.subEstado)) {
+    } else if (k(f.estado) !== k(c.estado) || k(f.situacion) !== k(ls.situacion)) {
       agregar('dif_estado', f.codigo,
         `Excel ${f.estado ?? '-'}/${f.situacion ?? '-'} vs sistema ${c.estado ?? '-'}/${c.subEstado ?? '-'}`,
         { ...base, excel: excelInfo, sistema: sisInfo }, f.fila)
@@ -250,6 +293,10 @@ export function compararCargos(input: {
   }
   for (const c of sistema.cargos) {
     if (excelPorCodigo.has(c.codigo)) continue
+    const vacante = k(c.subEstado) !== MAPEO_ESTADO.ocupado
+    // El Excel no lista los cargos de reemplazo vacantes ni las vacantes en concurso con nuestro código.
+    if (vacante && esReemplazo(c)) { ruido.reemplazosVacantes++; continue }
+    if (vacante && sistema.cargosConConcurso?.has(c.codigo)) { ruido.vacantesEnConcurso++; continue }
     const renombre = anterioresExcel.has(c.codigo)
     agregar('cargo_solo_sistema', c.codigo,
       `Solo en el sistema (${c.estado ?? '-'} / ${c.subEstado ?? '-'})${renombre ? '; es el Código anterior de un cargo del Excel' : ''}`,
@@ -267,6 +314,24 @@ export function compararCargos(input: {
       `${r.codigo} figura retenido en el Excel; el sistema ${a ? `tiene al ID en ${a.revista ?? a.situacionRevistaRaw ?? 'sin revista'}` : 'no tiene actividad abierta'} y ningún cargo lo retiene`,
       { sigla: r.sigla ?? ex?.sigla ?? null, acronimo: r.acronimo ?? acronimoDeCodigo(r.codigo), idSialRol: r.idSialRol,
         cuil: r.cuilTitular, nombre: ex?.apellidoNombre ?? null, codigoExcel: r.codigo, codigoSistema: a?.codigo ?? null, puesto: r.puesto })
+  }
+
+  // ── Concursos abiertos vs Traza (por expediente) ─────────────────────────
+  const trazaPorEe = new Map<string, FilaTraza>()
+  for (const t of input.traza ?? []) {
+    const kk = claveExpediente(t.expediente)
+    if (kk && !trazaPorEe.has(kk)) trazaPorEe.set(kk, { ...t, codigo: normalizarCodigoExcel(t.codigo) })
+  }
+  let concursosEnTraza = 0
+  for (const cc of sistema.concursos ?? []) {
+    const t = trazaPorEe.get(claveExpediente(cc.eeConcurso) ?? '') ?? trazaPorEe.get(claveExpediente(cc.eeBaja) ?? '')
+    if (!t) continue
+    concursosEnTraza++
+    if (t.codigo === cc.codigo) continue
+    agregar('concurso_dif_cargo', cc.codigo ?? cc.id,
+      `El concurso (${cc.eeConcurso ?? cc.eeBaja}) está en ${cc.codigo ?? '(sin cargo)'} y la Traza lo pone en ${t.codigo} (${t.destino ?? '-'}, ${t.instancia ?? '-'})`,
+      { sigla: cc.efector, concursoId: cc.id, codigoSistema: cc.codigo, codigoExcel: t.codigo, expediente: t.expediente,
+        excel: { estado: `Traza: ${t.codigo}`, situacion: t.destino ?? undefined }, sistema: { estado: `Concurso: ${cc.codigo ?? '-'}` } }, t.fila)
   }
 
   // ── Informe ──────────────────────────────────────────────────────────────
@@ -298,6 +363,10 @@ export function compararCargos(input: {
     graves,
     totalDiferencias: items.length,
     avisos: input.avisos ?? [],
+    // Diferencias solo de código (no se listan): misma persona con otro número del mismo acrónimo, ocupado/vacante
+    // por estar la persona en otro código, reemplazos (R-/TTR) vacantes y vacantes en concurso que el Excel no lista.
+    soloCodigo: ruido,
+    concursos: { abiertos: sistema.concursos?.length ?? 0, enTraza: concursosEnTraza },
   }
   return { informe, items }
 }

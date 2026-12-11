@@ -45,9 +45,9 @@ export function generarReporteCargos(sesionId: string, buffer: Buffer): Promise<
   return enSemaforo(async () => {
     try {
       const archivo = await prisma.dimActualizadorArchivo.findFirstOrThrow({ where: { sesionId }, select: { id: true } })
-      const { cargos, retenciones, avisos } = parsearSeguimientoCargos(buffer)
+      const { cargos, retenciones, traza, avisos } = parsearSeguimientoCargos(buffer)
       const sistema = await cargarSistema(prisma)
-      const { informe, items } = compararCargos({ excel: cargos, retenciones, sistema, avisos })
+      const { informe, items } = compararCargos({ excel: cargos, retenciones, traza, sistema, avisos })
       await prisma.dimActualizadorItem.deleteMany({ where: { sesionId } })
       for (let i = 0; i < items.length; i += LOTE_ITEMS) {
         await prisma.dimActualizadorItem.createMany({

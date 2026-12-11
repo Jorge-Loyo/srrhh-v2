@@ -3,10 +3,11 @@
 import { AppError } from '../../../shared/errors/AppError.js'
 import { claveEncabezado, XLSX } from '../concursos/hojas.js'
 import { normCuil, normTexto } from '../concursos/normalizar.js'
-import { normalizarRevista, type FilaExcelCargo, type FilaRetencion } from './tipos.js'
+import { normalizarRevista, type FilaExcelCargo, type FilaRetencion, type FilaTraza } from './tipos.js'
 
 export const HOJA_NOMINAL = 'NOMINAL DE CARGOS'
 export const HOJA_RETENCIONES = 'Retenciones'
+export const HOJA_TRAZA = 'Traza concursos'
 const FILAS_BUSQUEDA_ENCABEZADO = 5
 
 type Fila = unknown[]
@@ -41,14 +42,16 @@ const val = (f: Fila, i: number): string | null => (i >= 0 ? normTexto(f[i]) : n
 export function parsearSeguimientoCargos(buffer: Buffer): {
   cargos: FilaExcelCargo[]
   retenciones: FilaRetencion[]
+  traza: FilaTraza[]
   avisos: string[]
 } {
   const avisos: string[] = []
   let filasNominal: Fila[] = []
   let filasRet: Fila[] | null = null
+  let filasTraza: Fila[] | null = null
   {
     let wb: { SheetNames: string[]; Sheets: Record<string, unknown> } | null = XLSX.read(buffer, {
-      type: 'buffer', sheets: [HOJA_NOMINAL, HOJA_RETENCIONES], dense: true,
+      type: 'buffer', sheets: [HOJA_NOMINAL, HOJA_RETENCIONES, HOJA_TRAZA], dense: true,
       cellStyles: false, cellHTML: false, cellFormula: false, cellNF: false, cellText: false,
     })
     const wsNominal = wb.Sheets[HOJA_NOMINAL]
@@ -57,6 +60,8 @@ export function parsearSeguimientoCargos(buffer: Buffer): {
     const wsRet = wb.Sheets[HOJA_RETENCIONES]
     if (wsRet) filasRet = XLSX.utils.sheet_to_json(wsRet, { header: 1, raw: true, defval: null, blankrows: false })
     else avisos.push(`El archivo no tiene la hoja "${HOJA_RETENCIONES}": no se verifican las retenciones`)
+    const wsTraza = wb.Sheets[HOJA_TRAZA]
+    if (wsTraza) filasTraza = XLSX.utils.sheet_to_json(wsTraza, { header: 1, raw: true, defval: null, blankrows: false })
     wb = null // suelta el workbook
   }
 
@@ -139,5 +144,23 @@ export function parsearSeguimientoCargos(buffer: Buffer): {
       }
     }
   }
-  return { cargos, retenciones, avisos }
+  const traza: FilaTraza[] = []
+  if (filasTraza) {
+    const ht = buscarEncabezado(filasTraza, ['expediente'])
+    if (ht >= 0) {
+      const c = indiceColumnas(filasTraza[ht]!)
+      const tEe = c('Expediente')
+      const tCod = c('Código de cargo')
+      const tDest = c('Destino 06-12', 'Destino')
+      const tInst = c('Instancia 07-12', 'Instancia')
+      for (let r = ht + 1; r < filasTraza.length; r++) {
+        const f = filasTraza[r]!
+        const expediente = val(f, tEe)
+        const codigo = val(f, tCod)
+        if (expediente && codigo) traza.push({ expediente, codigo, destino: val(f, tDest), instancia: val(f, tInst), fila: r + 1 })
+      }
+    }
+    filasTraza = null
+  }
+  return { cargos, retenciones, traza, avisos }
 }

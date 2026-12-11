@@ -50,5 +50,12 @@ export async function cargarSistema(prisma: PrismaClient): Promise<DatosSistema>
         SELECT 1 FROM dim_concurso k
         WHERE k.codigo_cargo = c.codigo_cargo AND k.estado::text NOT IN ('finalizado', 'suspendido')
       )`)
-  return { cargos, actividades, puestos, nombres, vacantesSinConcurso: filas[0]?.n ?? 0 }
+  // Concursos abiertos: para no contar como "solo en el sistema" la vacante en concurso y cruzar con la Traza.
+  const concursosDb = await prisma.dimConcurso.findMany({
+    where: { estado: { notIn: ['finalizado', 'suspendido'] } },
+    select: { id: true, codigoCargo: true, eeConcurso: true, eeBaja: true, efector: true },
+  })
+  const concursos = concursosDb.map((c) => ({ id: c.id, codigo: c.codigoCargo, eeConcurso: c.eeConcurso, eeBaja: c.eeBaja, efector: c.efector }))
+  const cargosConConcurso = new Set(concursos.map((c) => c.codigo).filter((c): c is string => !!c))
+  return { cargos, actividades, puestos, nombres, vacantesSinConcurso: filas[0]?.n ?? 0, cargosConConcurso, concursos }
 }

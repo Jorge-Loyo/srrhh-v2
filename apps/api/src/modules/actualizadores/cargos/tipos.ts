@@ -53,6 +53,10 @@ export interface ActividadSistema {
   situacionRevistaRaw: string | null
 }
 
+/** Hoja 'Traza concursos': expediente del concurso y cargo que le asigna MSGC. */
+export interface FilaTraza { expediente: string; codigo: string; destino: string | null; instancia: string | null; fila: number }
+/** Concurso abierto del sistema (para cruzar con la Traza por expediente). */
+export interface ConcursoSistema { id: string; codigo: string | null; eeConcurso: string | null; eeBaja: string | null; efector: string | null }
 export interface PuestoSistema { literalPuesto: string | null; sigla: string | null }
 
 export interface DatosSistema {
@@ -64,6 +68,10 @@ export interface DatosSistema {
   nombres: Map<string, string>
   /** Vacantes de dim_cargos sin concurso activo (solo conteo). */
   vacantesSinConcurso: number
+  /** Códigos de cargo con un concurso abierto. */
+  cargosConConcurso?: Set<string>
+  /** Concursos abiertos (para cruzar con la Traza). */
+  concursos?: ConcursoSistema[]
 }
 
 /** Normaliza una situación de revista a las 3 que deben estar en ambos lados. */
@@ -84,11 +92,12 @@ export function acronimoDeCodigo(codigo: string): string {
 export type CategoriaCargos =
   | 'pers_solo_excel' | 'pers_solo_sistema' | 'id_otro_cargo' | 'estado_grave' | 'ret_sin_sistema'
   | 'cargo_solo_excel' | 'cargo_solo_sistema' | 'dif_efector' | 'dif_carrera' | 'dif_puesto'
-  | 'dif_revista' | 'dif_estado'
+  | 'dif_revista' | 'dif_estado' | 'concurso_dif_cargo'
 
 export const CATEGORIAS_CARGOS: CategoriaCargos[] = [
   'pers_solo_excel', 'pers_solo_sistema', 'id_otro_cargo', 'estado_grave', 'ret_sin_sistema',
   'cargo_solo_excel', 'cargo_solo_sistema', 'dif_efector', 'dif_carrera', 'dif_puesto', 'dif_revista', 'dif_estado',
+  'concurso_dif_cargo',
 ]
 
 export const GRAVES: Set<CategoriaCargos> = new Set([
@@ -108,6 +117,7 @@ export const ETIQUETAS_CATEGORIA: Record<CategoriaCargos, string> = {
   dif_puesto: 'Distinto puesto del ID SIAL Rol',
   dif_revista: 'Distinta situación de revista',
   dif_estado: 'Distinto estado / situación',
+  concurso_dif_cargo: 'Concurso en otro cargo que el de la Traza (por expediente)',
 }
 
 export interface ItemReporte {

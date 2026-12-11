@@ -16,6 +16,7 @@ export type CategoriaCargos =
   | 'dif_puesto'
   | 'dif_revista'
   | 'dif_estado'
+  | 'concurso_dif_cargo'
 
 export const LABEL_CATEGORIA_CARGOS: Record<CategoriaCargos, string> = {
   pers_solo_excel: 'Personas solo en el Excel',
@@ -30,6 +31,7 @@ export const LABEL_CATEGORIA_CARGOS: Record<CategoriaCargos, string> = {
   dif_puesto: 'Diferencia de puesto',
   dif_revista: 'Diferencia de revista',
   dif_estado: 'Diferencia de estado',
+  concurso_dif_cargo: 'Concurso en otro cargo que la Traza',
 }
 
 export const CATEGORIAS_GRAVES: CategoriaCargos[] = [
@@ -47,6 +49,7 @@ export const CATEGORIAS_NO_GRAVES: CategoriaCargos[] = [
   'dif_carrera',
   'dif_puesto',
   'dif_revista',
+  'concurso_dif_cargo',
 ]
 export const GRAVES = new Set<CategoriaCargos>(CATEGORIAS_GRAVES)
 
@@ -95,6 +98,9 @@ export interface InformeCargos {
   graves: number
   totalDiferencias: number
   avisos: string[]
+  /** Diferencias solo de código (no se listan como ítems). */
+  soloCodigo?: { otroCodigoMismaNomenclatura: number; ocupadoEnOtroCodigo: number; reemplazosVacantes: number; vacantesEnConcurso: number }
+  concursos?: { abiertos: number; enTraza: number }
 }
 
 export interface ArchivoCargos {

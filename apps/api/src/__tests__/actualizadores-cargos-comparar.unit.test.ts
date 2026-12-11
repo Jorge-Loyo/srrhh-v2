@@ -107,4 +107,47 @@ describe('compararCargos', () => {
     expect((r.informe.excel as any).filasSinIdSialRol).toBe(3)
     expect((r.informe.personas as any)).toMatchObject({ excel: 1, soloExcel: 0 })
   })
+  it('misma persona con otro número del mismo acrónimo: no es diferencia (solo de código)', () => {
+    const r = compararCargos({
+      excel: [ex({ codigo: 'CPH-P-00001', idSialRol: '1-1', revista: 'activo' })], retenciones: [],
+      sistema: sis({ cargos: [sc({ codigo: 'CPH-P-00001', subEstado: 'Vacante' }), sc({ codigo: 'CPH-P-00002' })], actividades: [ac({ idSialRol: '1-1', codigo: 'CPH-P-00002' })] }),
+    })
+    expect(cat(r, 'id_otro_cargo')).toHaveLength(0)
+    expect(cat(r, 'estado_grave')).toHaveLength(0)
+    expect((r.informe.soloCodigo as any)).toMatchObject({ otroCodigoMismaNomenclatura: 1, ocupadoEnOtroCodigo: 1 })
+  })
+  it('el -R del Excel es nuestro R- y DGAH<sigla> es la misma sigla', () => {
+    const r = compararCargos({
+      excel: [ex({ codigo: 'CPH-P-00007-R', sigla: 'HGAP' }), ex({ codigo: 'AS-00003', sigla: 'DGAHBR' })], retenciones: [],
+      sistema: sis({ cargos: [sc({ codigo: 'R-CPH-P-00007', sigla: 'HGAP' }), sc({ codigo: 'AS-00003', sigla: 'HBR' })] }),
+    })
+    expect(cat(r, 'cargo_solo_excel')).toHaveLength(0)
+    expect(cat(r, 'cargo_solo_sistema')).toHaveLength(0)
+    expect(cat(r, 'dif_efector')).toHaveLength(0)
+  })
+  it('reemplazos vacantes y vacantes en concurso no cuentan como solo en el sistema', () => {
+    const r = compararCargos({
+      excel: [], retenciones: [],
+      sistema: sis({
+        cargos: [sc({ codigo: 'R-CPH-P-00001', subEstado: 'Vacante', tipoOrigen: 'R' }), sc({ codigo: 'CPH-J-POF-00001-TTR', subEstado: 'Vacante' }),
+          sc({ codigo: 'CPH-P-00009', subEstado: 'Vacante' }), sc({ codigo: 'CPH-P-00010', subEstado: 'Vacante' })],
+        cargosConConcurso: new Set(['CPH-P-00009']),
+      }),
+    })
+    expect(cat(r, 'cargo_solo_sistema').map((i) => i.clave)).toEqual(['CPH-P-00010'])
+    expect((r.informe.soloCodigo as any)).toMatchObject({ reemplazosVacantes: 2, vacantesEnConcurso: 1 })
+  })
+  it('concurso abierto en otro cargo que el de la Traza (por expediente)', () => {
+    const r = compararCargos({
+      excel: [], retenciones: [],
+      traza: [{ expediente: 'EX-2026-046624599- -GCABA-HGAIP', codigo: 'CPH-P-00020', destino: 'Concurso', instancia: 'A-CARATULADO', fila: 2 },
+        { expediente: 'EX-2026-1111111- -GCABA-X', codigo: 'CPH-P-00030', destino: 'Concurso', instancia: null, fila: 3 }],
+      sistema: sis({ concursos: [
+        { id: 'c1', codigo: 'CPH-P-00021', eeConcurso: 'EX-2026-46624599-GCABA-HGAIP', eeBaja: null, efector: 'HGAIP' },
+        { id: 'c2', codigo: 'CPH-P-00030', eeConcurso: null, eeBaja: 'EX-2026-01111111- -GCABA-X', efector: 'X' },
+      ] }),
+    })
+    expect(cat(r, 'concurso_dif_cargo').map((i) => i.payload.concursoId)).toEqual(['c1'])
+    expect((r.informe.concursos as any)).toEqual({ abiertos: 2, enTraza: 2 })
+  })
 })
