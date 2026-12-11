@@ -234,13 +234,7 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
                 </p>
               )}
               {motivoLectura && <p className="rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">{motivoLectura}</p>}
-              {concurso.etapa1 && concurso.baja.sinImpactarEnSemanales && (
-                <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                  <strong>La baja todavía no impactó en las bajas semanales.</strong> El concurso no puede pasar a la etapa 2 ni mandarse a
-                  autorizar hasta que la baja{baja.persona?.cuil ? ` de ${baja.persona.apellidoNombre ?? baja.persona.cuil}` : ''} figure en la carga semanal
-                  {concurso.documentoOrigen ? ` (expediente ${concurso.documentoOrigen})` : ''}.
-                </p>
-              )}
+              
               {form && catalogos ? (
                 <Etapa1Form concurso={concurso} catalogos={catalogos} form={form} onChange={setForm} soloLectura={soloLectura} />
               ) : (
@@ -250,7 +244,7 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
               {!soloLectura && (
                 <div className="flex items-center justify-end gap-3">
                   {errores.length > 0 && <span className="text-sm text-gray-500">{errores[0]}</span>}
-                  <button className="btn-primary" disabled={errores.length > 0 || evaluar.isPending || !!baja.sinImpactarEnSemanales} title={baja.sinImpactarEnSemanales ? 'La baja todavía no impactó en las bajas semanales' : undefined} onClick={pedirEvaluacion}>
+                  <button className="btn-primary" disabled={errores.length > 0 || evaluar.isPending} onClick={pedirEvaluacion}>
                     {evaluar.isPending ? 'Evaluando…' : 'Guardar y continuar'}
                   </button>
                 </div>

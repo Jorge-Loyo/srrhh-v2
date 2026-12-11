@@ -144,6 +144,13 @@ describe('un solo concurso abierto por cargo y otras reglas', () => {
     db.dimCargos.findUnique.mockResolvedValue({ ...CARGO, codigoCargo: 'ENF-J-00001' })
     await expect(guardarEtapa1Service('ceetps', ID, body() as never, USER)).rejects.toMatchObject({ statusCode: 409 })
   })
+  it('cargo de guardia (CPH-G): no se cambian sus atributos al caratular', async () => {
+    esSgrasv = true
+    db.dimCargos.findUnique.mockResolvedValue({ ...CARGO, codigoCargo: 'CPH-G-00010' })
+    await expect(guardarEtapa1Service('ceetps', ID, body({ efector: 'HGNPM' }) as never, USER)).rejects.toMatchObject({ statusCode: 409 })
+    db.dimCargos.findUnique.mockResolvedValue({ ...CARGO, codigoCargo: 'CPH-G-00010' })
+    await expect(guardarEtapa1Service('ceetps', ID, body() as never, USER)).resolves.toMatchObject({ aplicado: true })
+  })
   it('un cargo No vigente no puede tener concurso', async () => {
     db.dimCargos.findUnique.mockResolvedValue({ ...CARGO, estado: 'No vigente' })
     await expect(guardarEtapa1Service('ceetps', ID, body() as never, USER)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('no está vigente') })
