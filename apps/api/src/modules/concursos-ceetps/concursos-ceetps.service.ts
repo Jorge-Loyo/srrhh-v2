@@ -225,6 +225,7 @@ export async function designarConcursoCeetpsService(id: string, body: DesignarCe
         designadoRefCuil: body.personaId,
         designadoRefNombre: designado.nombre,
         designadoRefIdSialRol: body.idSialRol ?? null,
+        designadoFechaDesde: new Date(body.fechaDesde),
         personaDesignadaId: designado.personaViejaId,
         subEstado: 'i-designado',
       },
@@ -256,6 +257,7 @@ export async function asignarDesignadoCeetpsService(id: string, body: AsignarDes
       designadoRefCuil: body.refCuil,
       designadoRefNombre: body.refNombre,
       designadoRefIdSialRol: body.idSialRol ?? null,
+      designadoFechaDesde: null,
       personaDesignadaId: designado.personaViejaId,
     }
   } else {
@@ -266,6 +268,7 @@ export async function asignarDesignadoCeetpsService(id: string, body: AsignarDes
       designadoRefCuil: cuil,
       designadoRefNombre: designado.nombre,
       designadoRefIdSialRol: null,
+      designadoFechaDesde: null,
       personaDesignadaId: designado.personaViejaId,
     }
   }
@@ -337,6 +340,7 @@ export async function registrarNoAptoCeetpsService(id: string) {
         designadoRefCuil: null,
         designadoRefNombre: null,
         designadoRefIdSialRol: null,
+        designadoFechaDesde: null,
         personaDesignadaId: null,
       },
     })

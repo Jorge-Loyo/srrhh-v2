@@ -35,6 +35,7 @@ import { ceetpsComoCph, cphPatchACeetps } from '../lib/ceetpsComoCph'
 import { camposDesignacion, designacionCompleta, desigFormDesde } from '../lib/designacionCampos'
 import { DesignacionCeetps } from '../components/DesignacionCeetps'
 import { pasoActual } from '../lib/pasosVista'
+import { etapaInicialPorDatos } from '../lib/etapaInicial'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 import { CorregirTipoControl } from '@/modules/concursos-cph/components/CorregirTipoControl'
@@ -980,6 +981,16 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   const etapaActiva = etapasVisibles.some((e) => e.id === etapaActivaRaw)
     ? etapaActivaRaw
     : etapasVisibles[0]?.id
+  // Al abrir un concurso por primera vez se va a la etapa más avanzada que ya tiene datos
+  // (ver lib/etapaInicial.ts); un concurso sin datos posteriores abre en la etapa 2.
+  const concursoConEtapaElegida = useRef<string | null>(null)
+  useEffect(() => {
+    if (!cphData || !id || concursoConEtapaElegida.current === id) return
+    concursoConEtapaElegida.current = id
+    const inicial = etapaInicialPorDatos(cphData.ceetps)
+    if (inicial && etapasVisibles.some((e) => e.id === inicial)) setEtapaActivaRaw(inicial)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cphData, id])
   function setEtapaActiva(etapaId: string) {
     if (!etapasVisibles.some((e) => e.id === etapaId) && etapasVisibles.length > 0) {
       toast.info('El concurso volvió a la primera etapa disponible')
@@ -3736,6 +3747,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                             <p className="text-xs text-gray-600">
                               {cphData.designadoRefCuil && <>CUIL <span className="font-mono">{cphData.designadoRefCuil}</span></>}
                               {cphData.designadoRefIdSialRol && <> · ID SIAL rol <span className="font-mono">{cphData.designadoRefIdSialRol}</span></>}
+                              {(cphData as unknown as { designadoFechaDesde?: string | null }).designadoFechaDesde && (
+                                <> · desde {new Date((cphData as unknown as { designadoFechaDesde: string }).designadoFechaDesde.slice(0, 10) + 'T00:00:00').toLocaleDateString('es-AR')}</>
+                              )}
                             </p>
                             <p className="text-xs text-blue-600 mt-0.5">
                               {cphData.personaDesignadaId

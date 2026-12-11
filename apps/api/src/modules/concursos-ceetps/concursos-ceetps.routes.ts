@@ -65,10 +65,14 @@ export async function concursosCeetpsRoutes(app: FastifyInstance) {
     }
   )
 
-  // POST /:id/corregir-tipo — Paso 5a: CEETPS -> CPH. No disponible sobre dim_* todavía (D4 de
-  // Doc/Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md): implica crear el concurso CPH y borrar el CEETPS.
+  // POST /:id/corregir-tipo — Paso 5a: CEETPS -> CPH. Ya no aplica en este módulo (D4 de
+  // Doc/Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md): solo valía para cargos nuevos todavía sin
+  // autorizar (etapa 1) y en dim el cambio de tipo se resuelve en la etapa 1 de Gestión de Cargos, al
+  // elegir otra carrera (cambiarTipoConcursoTx). Este módulo trabaja desde la etapa 2.
   app.post<{ Params: { id: string } }>('/:id/corregir-tipo', async () => {
-    throw AppError.conflict('Corregir el tipo de concurso todavía no está disponible.')
+    throw AppError.conflict(
+      'El tipo de concurso (CPH o CEETPS) se corrige en la etapa 1, desde Gestión de Cargos, cambiando la carrera. Desde la etapa 2 ya no se puede cambiar.',
+    )
   })
   // POST /:id/designar — S16-2: registra la designación, crea Ocupacion, avanza a finalizado
   app.post<{ Params: { id: string } }>(

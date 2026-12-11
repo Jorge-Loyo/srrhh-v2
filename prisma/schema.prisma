@@ -2211,6 +2211,7 @@ model DimConcursoCeetps {
   designadoRefCuil          String?     @map("designado_ref_cuil") @db.VarChar(11)
   designadoRefNombre        String?     @map("designado_ref_nombre") @db.VarChar(200)
   designadoRefIdSialRol     String?     @map("designado_ref_id_sial_rol") @db.VarChar(50)
+  designadoFechaDesde       DateTime?   @map("designado_fecha_desde") @db.Date // migración 20261228000000
   cargaDocumentacion        Boolean?    @map("carga_documentacion")
   tramiteDesignacion        String?     @map("tramite_designacion") @db.VarChar(10) // 'tad' | 'gene1303'
   fechaAptoMedico           DateTime?   @map("fecha_apto_medico") @db.Date
