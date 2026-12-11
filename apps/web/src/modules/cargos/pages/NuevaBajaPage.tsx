@@ -368,7 +368,6 @@ function derivarDesdeCargoDim(c: CargoDim) {
     nombreApellido: c.ocupante?.apellidoNombre ?? '',
     codigoRegistro: c.codigoRegistro ?? '37',
     escalafon: c.carrera ?? '',
-    pouPof: codigo.includes('POF') ? 'POF' : codigo.includes('POU') ? 'POU' : '',
     puesto: c.puesto ?? '',
     especialidad: c.especialidad ?? '',
   }
@@ -394,7 +393,6 @@ export function NuevaBajaPage() {
   const [nombreApellido, setNombreApellido] = useState('')
   const [codigoRegistro, setCodigoRegistro] = useState('37')
   const [escalafon, setEscalfon] = useState('')
-  const [pouPof, setPouPof] = useState('')
   const [puesto, setPuesto] = useState('')
   const [especialidad, setEspecialidad] = useState('')
   // Si el cargo trajo la especialidad VACÍA pero hay un puesto, el usuario
@@ -471,7 +469,6 @@ export function NuevaBajaPage() {
     setNombreApellido(d.nombreApellido)
     setCodigoRegistro(d.codigoRegistro)
     setEscalfon(d.escalafon)
-    setPouPof(d.pouPof)
     setPuesto(d.puesto)
     setEspecialidad(d.especialidad)
     if (c.docRespBaja && !exBaja) setExBaja(c.docRespBaja)
@@ -762,9 +759,6 @@ export function NuevaBajaPage() {
                   <Field label="Carrera">
                     <ReadonlyInput value={escalafon} />
                   </Field>
-                  <Field label="POU/POF">
-                    <ReadonlyInput value={pouPof} />
-                  </Field>
                   <Field label="Puesto">
                     <ReadonlyInput value={puesto} />
                   </Field>
@@ -919,7 +913,6 @@ export function NuevaBajaPage() {
                 <Row label="CUIL"             value={cuil} />
                 <Row label="Código registro"  value={codigoRegistro} />
                 <Row label="Carrera"          value={escalafon} />
-                <Row label="POU/POF"          value={pouPof} />
                 <Row label="Puesto"           value={puesto} />
                 <Row label="Especialidad"     value={especialidad} />
                 <Row label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} value={fechaBaja} />
