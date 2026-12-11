@@ -91,8 +91,8 @@ describe('acronimoMsgc', () => {
       '%s -> SGAII',
       (p) => expect(acronimoMsgc(base({ cr: '83', literalPuesto: p }))).toBe('SGAII'),
     )
-    it.each(['Capellan', 'Chofer de funcionario'])('%s sale del Anexo II -> EG', (p) =>
-      expect(acronimoMsgc(base({ cr: '83', literalPuesto: p }))).toBe('EG'),
+    it.each(['Capellan', 'Chofer de funcionario', 'Hermana de caridad'])('%s es Anexo II -> SGAII (Jorge, 11/12/2026)', (p) =>
+      expect(acronimoMsgc(base({ cr: '83', literalPuesto: p }))).toBe('SGAII'),
     )
   })
 

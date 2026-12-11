@@ -8,7 +8,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { normalizarTexto } from '@srrhh/normalizacion'
 
-// Anexo II de la 83 (lista del Excel, hoja Criterios). Jorge: Capellán y Chofer de funcionario SALEN.
+// Anexo II de la 83 (lista del Excel, hoja Criterios). Jorge (11/12/2026): Capellán, Chofer de funcionario y Hermana de
+// caridad SON Anexo II (antes se habían sacado).
 // Literales normalizados (el Excel trae 'Chofer de Ambulancias' en plural en 5 filas).
 export const ANEXO_II_EXCEL: ReadonlySet<string> = new Set<string>([
   'ayudante de laboratorio, hemoterapia, farmacia y drogueria',
@@ -20,6 +21,9 @@ export const ANEXO_II_EXCEL: ReadonlySet<string> = new Set<string>([
   'oxigenista',
   'radio operador',
   'radio operador de emergencias',
+  'capellan',
+  'chofer de funcionario',
+  'hermana de caridad',
 ])
 
 export function esAnexoIIExcel(literal: string | null | undefined): boolean {
