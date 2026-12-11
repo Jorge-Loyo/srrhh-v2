@@ -107,8 +107,15 @@ export const patchConcursoCeetpsSchema = z
 export type PatchConcursoCeetpsBody = z.infer<typeof patchConcursoCeetpsSchema>
 
 // S16-2: registrar designación CEETPS — mismo contrato que CPH.
+// D3 (CEETPS_MODULO_SOBRE_DIM.md): la persona se identifica por CUIL; el buscador /personas usa el CUIL como id.
+const cuilPersona = z
+  .string()
+  .trim()
+  .transform((s) => s.replace(/\D/g, ''))
+  .refine((s) => s.length === 11, 'El CUIL debe tener 11 dígitos')
+
 export const designarCeetpsSchema = z.object({
-  personaId: z.string().uuid(),
+  personaId: cuilPersona,
   fechaDesde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD requerido'),
   idSialRol: z.string().trim().max(50).optional(),
 })
@@ -117,7 +124,7 @@ export const designarCeetpsSchema = z.object({
 // cuando la persona aparezca en el padrón). Mismo contrato que CPH: o una
 // persona ya existente, o una referencia (CUIL + nombre).
 export const asignarDesignadoCeetpsSchema = z.union([
-  z.object({ personaId: z.string().uuid() }).strict(),
+  z.object({ personaId: cuilPersona }).strict(),
   z
     .object({
       refCuil: z

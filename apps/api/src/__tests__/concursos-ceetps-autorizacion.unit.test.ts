@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // =============================================================================
 // Paso 2b — autorización SGRASV en concursos CEETPS de cargo nuevo.
-// Lógica pura + patch/get/designar + aprobar/rechazar con prisma simulado.
+// Lógica pura + aprobar/rechazar (autorizaciones.service) con prisma simulado.
 // =============================================================================
 const concursoCeetps = {
   findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), updateMany: vi.fn(),
@@ -37,9 +37,6 @@ vi.mock('../modules/tareas/tareas.service.js', () => ({
 const {
   camposEtapa2Modificados, validarBloqueoEtapa2Ceetps, debeSolicitarAperturaCeetps,
 } = await import('../modules/concursos-ceetps/autorizacionNuevoCargo.js')
-const {
-  patchConcursoCeetpsService, getConcursoCeetpsByIdService, designarConcursoCeetpsService,
-} = await import('../modules/concursos-ceetps/concursos-ceetps.service.js')
 const { aprobarAutorizacionService, rechazarAutorizacionService } =
   await import('../modules/autorizaciones/autorizaciones.service.js')
 
@@ -105,152 +102,9 @@ describe('lógica pura CEETPS', () => {
   })
 })
 
-describe('patchConcursoCeetpsService', () => {
-  const etapa1 = { expedienteConcurso: 'EE-1', ifAutorizacion: 'IF-1' }
-  function dado(concursoRow: object, fila: object = {}) {
-    concursoCeetps.findUnique.mockResolvedValue({ ...filaBase, ...fila, concurso: { ...concursoRow, cargo: { codigo: 'CEE-1' } } })
-  }
-
-  it('Etapa 2+ cambiada en nuevo_cargo sin autorizar => 409 y no escribe', async () => {
-    dado(nuevoSin)
-    await expect(patchConcursoCeetpsService('ce1', { dispoLlamado: 'D-1' }, 'u1')).rejects.toMatchObject({ statusCode: 409, message: MSG })
-    expect(concursoCeetps.update).not.toHaveBeenCalled()
-  })
-
-  it('expediente sin IF => solicita la autorización (el IF es opcional)', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r1', slug: 'concursales_ceetps' } })
-    await patchConcursoCeetpsService('ce1', { expedienteConcurso: 'EE-1' }, 'u1')
-    expect(autorizacion.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ tipo: 'concurso_ceetps', referenciaId: 'ce1', solicitadoPorId: 'u1' }),
-    })
-    expect(concursoCeetps.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ estado: 'sin_autorizar', subEstado: 'A_AUTORIZACION' }),
-    }))
-  })
-  it('sin expediente (solo IF) no solicita autorización y sigue bloqueado', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r1', slug: 'concursales_ceetps' } })
-    await patchConcursoCeetpsService('ce1', { ifAutorizacion: 'IF-1' }, 'u1')
-    expect(autorizacion.create).not.toHaveBeenCalled()
-    await expect(patchConcursoCeetpsService('ce1', { dispoLlamado: 'D-1' }, 'u1')).rejects.toMatchObject({ statusCode: 409, message: MSG })
-  })
-  it('con permiso: auto-aprueba con solo el expediente (sin IF)', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r0', slug: 'admin' } })
-    concurso.findUnique.mockResolvedValue({ cargoId: 'cg1', ...nuevoSin })
-    await patchConcursoCeetpsService('ce1', { expedienteConcurso: 'EE-1' }, 'u1')
-    expect(autorizacion.create).toHaveBeenCalledWith({ data: expect.objectContaining({ estado: 'aprobada' }) })
-  })
-  it('ya autorizado: el IF se puede editar después sin nueva solicitud ni cambio de estado', async () => {
-    dado({ ...nuevoSin, autorizadoAt: new Date('2026-02-01') }, { expedienteConcurso: 'EE-1' })
-    await patchConcursoCeetpsService('ce1', { ifAutorizacion: 'IF-9' }, 'u1')
-    expect(autorizacion.create).not.toHaveBeenCalled()
-    expect(concursoCeetps.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ ifAutorizacion: 'IF-9', estado: 'autorizado' }),
-    }))
-  })
-
-  it('sin permiso: crea autorización pendiente y deja A_AUTORIZACION', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r1', slug: 'concursales_ceetps' } })
-    await patchConcursoCeetpsService('ce1', etapa1, 'u1')
-    expect(autorizacion.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ tipo: 'concurso_ceetps', referenciaId: 'ce1', solicitadoPorId: 'u1', resolverPorRolSlug: 'sgrasv_x' }),
-    })
-    expect(concursoCeetps.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ estado: 'sin_autorizar', subEstado: 'A_AUTORIZACION' }),
-    }))
-    expect(concurso.updateMany).not.toHaveBeenCalled()
-    expect(notificarSgrasvYHijos).toHaveBeenCalledTimes(1)
-  })
-
-  it('con permiso: autoaprueba (traza aprobada, autorizado_at, fechaAutorizacion, estado autorizado)', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r1', slug: 'sgrasv_x' } })
-    rolePermiso.findFirst.mockResolvedValue({ id: 'rp' })
-    concurso.findUnique.mockResolvedValue({ cargoId: 'cg1', ...nuevoSin })
-    concursoCeetps.findUnique
-      .mockResolvedValueOnce({ ...filaBase, concurso: { ...nuevoSin, cargo: { codigo: 'CEE-1' } } }) // patch
-      .mockResolvedValue({ ...filaBase, ...etapa1 }) // recalcularCalcCeetps
-    await patchConcursoCeetpsService('ce1', etapa1, 'u1')
-    expect(autorizacion.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ tipo: 'concurso_ceetps', estado: 'aprobada', resueltoPorId: 'u1', solicitadoPorId: 'u1' }),
-    })
-    expect(concurso.updateMany).toHaveBeenCalledWith({ where: { id: 'c1', autorizadoAt: null }, data: { autorizadoAt: expect.any(Date) } })
-    expect(concursoCeetps.updateMany).toHaveBeenCalledWith({ where: { id: 'ce1', fechaAutorizacion: null }, data: { fechaAutorizacion: expect.any(Date) } })
-    expect(concursoCeetps.update).toHaveBeenLastCalledWith({ where: { id: 'ce1' }, data: { estado: 'autorizado', subEstado: null } })
-  })
-
-  it('admin también autoaprueba', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r0', slug: 'admin' } })
-    concurso.findUnique.mockResolvedValue({ cargoId: 'cg1', ...nuevoSin })
-    await patchConcursoCeetpsService('ce1', etapa1, 'u1')
-    expect(autorizacion.create).toHaveBeenCalledWith({ data: expect.objectContaining({ estado: 'aprobada' }) })
-  })
-
-  it('concurso que no es nuevo_cargo: sin autorizaciones ni bloqueo, puesto => autorizado', async () => {
-    dado(otroMotivo)
-    await patchConcursoCeetpsService('ce1', { ...etapa1, dispoLlamado: 'D-1', puestoSolicitado: 'X' }, 'u1')
-    expect(autorizacion.create).not.toHaveBeenCalled()
-    expect(autorizacion.findFirst).not.toHaveBeenCalled()
-    expect(concursoCeetps.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ estado: 'en_proceso', subEstado: 'DISPO_LLAMADO' }),
-    }))
-  })
-
-  it('carrera de hayPendiente: otra pendiente aparece entre la lectura y la tx => no crea ni notifica de nuevo', async () => {
-    dado(nuevoSin)
-    usuario.findUnique.mockResolvedValue({ role: { id: 'r1', slug: 'concursales_ceetps' } })
-    // 1ª lectura (fuera de la tx): sin pendiente; relectura dentro de la tx: ya hay una.
-    autorizacion.findFirst.mockResolvedValueOnce(null).mockResolvedValue({ id: 'pend' })
-    await patchConcursoCeetpsService('ce1', etapa1, 'u1')
-    expect(autorizacion.create).not.toHaveBeenCalled()
-    expect(notificarSgrasvYHijos).not.toHaveBeenCalled()
-  })
-  it('con autorización pendiente no crea otra y queda A_AUTORIZACION', async () => {
-    dado(nuevoSin, { expedienteConcurso: 'EE-1', ifAutorizacion: 'IF-1' })
-    autorizacion.findFirst.mockResolvedValue({ id: 'pend' })
-    await patchConcursoCeetpsService('ce1', { observaciones: 'nota' }, 'u1')
-    expect(autorizacion.create).not.toHaveBeenCalled()
-    expect(concursoCeetps.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ subEstado: 'A_AUTORIZACION' }),
-    }))
-  })
-})
-
-describe('getConcursoCeetpsByIdService', () => {
-  it('nuevo_cargo sin autorizar: trae pendiente y último rechazo', async () => {
-    concursoCeetps.findUnique.mockResolvedValue({ ...filaBase, concurso: nuevoSin })
-    autorizacion.findFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: 'r1', observaciones: 'falta IF', updatedAt: new Date('2026-02-01'),
-        resueltoPor: { nombre: 'Ana', apellido: 'Paz', username: 'apaz' },
-      })
-    const r = await getConcursoCeetpsByIdService('ce1')
-    expect(r.autorizacionPendiente).toBeNull()
-    expect(r.ultimaAutorizacionRechazada).toMatchObject({ observaciones: 'falta IF', resueltaPor: 'Ana Paz' })
-  })
-
-  it('otro motivo o ya autorizado: null y sin consultar autorizaciones', async () => {
-    concursoCeetps.findUnique.mockResolvedValue({ ...filaBase, concurso: nuevoOk })
-    const r = await getConcursoCeetpsByIdService('ce1')
-    expect(r.autorizacionPendiente).toBeNull()
-    expect(r.ultimaAutorizacionRechazada).toBeNull()
-    expect(autorizacion.findFirst).not.toHaveBeenCalled()
-  })
-})
-
-describe('designarConcursoCeetpsService', () => {
-  it('nuevo_cargo sin autorizar => 409', async () => {
-    concursoCeetps.findUnique.mockResolvedValue({ ...filaBase, concurso: { ...nuevoSin, cargo: { codigo: 'C' } } })
-    await expect(designarConcursoCeetpsService('ce1', { personaId: 'p1', fechaDesde: '2026-05-01' })).rejects
-      .toMatchObject({ statusCode: 409, message: MSG })
-    expect(persona.findUnique).not.toHaveBeenCalled()
-  })
-})
+// patch / get / designar del módulo: desde el 11/12/2026 el módulo lee dim_* y la autorización del cargo
+// nuevo es de la etapa 1 en Gestión de Cargos (D5, CEETPS_MODULO_SOBRE_DIM.md). Sus pruebas están en
+// concursos-ceetps-dim.unit.test.ts y concursos-ceetps-etapa5.unit.test.ts.
 
 describe('aprobar / rechazar concurso_ceetps', () => {
   const aut = {

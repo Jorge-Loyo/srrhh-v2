@@ -1,38 +1,34 @@
-import { Prisma } from '@prisma/client'
-import { aplanarFechasCeetps, documentoOrigenDeConcurso, errorEnCadenaFechas } from '@srrhh/types'
+// =============================================================================
+// Concursos CEETPS — servicio del módulo (Sprint 27) sobre dim_*
+// =============================================================================
+// Desde el 11/12/2026 el módulo lee y escribe dim_concurso + dim_concurso_ceetps
+// con el mismo contrato que antes (rutas y forma de respuesta). Decisiones y
+// motivos en Doc/Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md:
+//   D1 estado/sub-estado: se guardan con la regla de dim; la respuesta los traduce
+//      al vocabulario del módulo.
+//   D2 designación: finaliza el concurso con su designado; no crea ocupación (en
+//      dim la ocupación sale de la carga semanal).
+//   D3 personas por CUIL (dim_personas).
+//   D5 el módulo trabaja desde la etapa 2: los campos de la etapa 1 no se cambian acá.
+//   D6 división 1 → 2: jurado, inscriptos, lugares y mínimos son los del principal.
+import type { Prisma } from '@prisma/client'
+import { aplanarFechasCeetps, errorEnCadenaFechas } from '@srrhh/types'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import type { ConcursosCeetpsQuery, PatchConcursoCeetpsBody, DesignarCeetpsBody, AsignarDesignadoCeetpsBody } from './concursos-ceetps.schema.js'
-import { cargarConcursoCeetps, cargarConcursoCeetpsEditable } from './concursoEditable.js'
 import { quitarTrazasEtl } from './observaciones.js'
 import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
-import { calcEstadoCeetps } from './concursosCeetps.calc.js'
 import {
-  MENSAJE_BLOQUEO_ETAPA_2,
-  autorizacionParaCalcCeetps,
-  debeSolicitarAperturaCeetps,
-  excluirNuevoCargoSinAutorizar,
-  esNuevoCargoSinAutorizar,
-  validarBloqueoEtapa2Ceetps,
-} from './autorizacionNuevoCargo.js'
-import { autoAprobarConcurso, resolverSlugPorPermiso, usuarioPuedeResolverSgrasv } from '../autorizaciones/autorizaciones.service.js'
-import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
-import { listarCorreccionesTipo } from '../concursos/corregirTipo.service.js'
+  cargarCeetpsDim,
+  cargarCeetpsDimEditable,
+  concursoDeDatos,
+  fechasDimDelCronograma,
+  recalcularEstadoDimTx,
+  type ConcursoCeetpsDim,
+} from './dim/ceetpsDim.js'
+import { camposDelModulo, respuestaModulo } from './dim/respuestaModulo.js'
 
-const include = {
-  // cargo.codigoRegistro: clasificador fino de la carrera —
-  // Enfermería(87)/Técnicos(85)/Administrativa(83). Ver comentario en el
-  // include original: escalafonId ya separa las tres carreras; codigoRegistro
-  // sigue siendo el clasificador fino que usan los documentos exportables.
-  concurso: { include: { cargo: { include: { codigoRegistro: true } }, persona: true, baja: true } },
-  hospital: true,
-  escalafon: true,
-  personaDesignada: true,
-  etiquetas: { include: { etiqueta: true } },
-} satisfies Prisma.ConcursoCeetpsInclude
-
-// Campos cuyo valor string YYYY-MM-DD debe convertirse a Date antes de
-// escribir a Prisma (tipo DateTime/Date en el schema).
+// Campos cuyo valor string YYYY-MM-DD se guarda como fecha.
 const CAMPOS_FECHA = new Set<keyof PatchConcursoCeetpsBody>([
   'fechaCaratulacion',
   'fechaAutorizacion',
@@ -44,387 +40,237 @@ const CAMPOS_FECHA = new Set<keyof PatchConcursoCeetpsBody>([
   'fechaResolucion',
 ])
 
-// ─── Helper: aplicar rango de fechas al where de Prisma ─────────────────────
-function rangoFecha(desde?: string, hasta?: string): Prisma.DateTimeNullableFilter | undefined {
-  if (!desde && !hasta) return undefined
-  return {
-    ...(desde && { gte: new Date(desde) }),
-    ...(hasta && { lte: new Date(hasta) }),
-  }
+// D5: campos de la etapa 1 (caratulación). Se aceptan solo si no cambian (el wizard
+// reenvía todos los campos del formulario); cambiarlos es de Gestión de Cargos.
+const CAMPOS_ETAPA1 = [
+  'expedienteConcurso',
+  'ifAutorizacion',
+  'fechaCaratulacion',
+  'tipificadorOrigen',
+  'puestoCargoSolicitadoId',
+  'puestoSolicitado',
+  'cambioEspecialidad',
+  'docCambioEspecialidad',
+] as const
+
+// D6: se guardan en el concurso principal cuando el concurso es un hermano de la división 1 → 2.
+const CAMPOS_DEL_PRINCIPAL = new Set(['puntajeMinimoExamen', 'puntajeMinimoCv', 'puntajeMinimoEntrevista'])
+
+const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null)
+const comparable = (v: unknown) => (v instanceof Date ? iso(v) : v ?? null)
+
+// ─── S5-1: listado paginado ──────────────────────────────────────────────────
+// En el front con ruta, el listado del módulo es la bandeja dim (useBandejaGestionDim). Este endpoint
+// queda por compatibilidad: filtra por estado del módulo y búsqueda; hospitalId/escalafonId eran ids
+// de las tablas viejas y no aplican en dim.
+const ESTADO_DIM_DEL_MODULO: Record<string, Prisma.DimConcursoWhereInput> = {
+  sin_autorizar: { estado: 'no_iniciado' },
+  autorizado: { estado: { in: ['autorizado', 'activo'] } },
+  en_proceso: { estado: { in: ['autorizado', 'activo'] } },
+  finalizado: { estado: { in: ['finalizado', 'suspendido'] } },
+  desierto: { ceetps: { subEstado: 'k-desierto' } },
 }
 
-// ─── S5-1: listado paginado con filtros ─────────────────────────────────────
 export async function listConcursosCeetpsService(query: ConcursosCeetpsQuery) {
-  const {
-    page, limit,
-    hospitalId, escalafonId, estado, subEstado,
-    fechaCaratulacionDesde, fechaCaratulacionHasta,
-    fechaAutorizacionDesde, fechaAutorizacionHasta,
-    fechaIfacsDesde, fechaIfacsHasta,
-    fechaInsalDesde, fechaInsalHasta,
-    search,
-  } = query
-  const offset = (page - 1) * limit
-
-  const rCaratulacion  = rangoFecha(fechaCaratulacionDesde, fechaCaratulacionHasta)
-  const rAutorizacion  = rangoFecha(fechaAutorizacionDesde, fechaAutorizacionHasta)
-  const rIfacs         = rangoFecha(fechaIfacsDesde, fechaIfacsHasta)
-  const rInsal         = rangoFecha(fechaInsalDesde, fechaInsalHasta)
-
-  const where: Prisma.ConcursoCeetpsWhereInput = {
-    ...(hospitalId      && { hospitalId }),
-    ...(escalafonId     && { escalafonId }),
-    ...(estado          && { estado }),
-    ...(subEstado       && { subEstado }),
-    ...(rCaratulacion   && { fechaCaratulacion: rCaratulacion }),
-    ...(rAutorizacion   && { fechaAutorizacion: rAutorizacion }),
-    ...(rIfacs          && { fechaIfacs: rIfacs }),
-    ...(rInsal          && { fechaInsal: rInsal }),
+  const { page, limit, estado, search } = query
+  const where: Prisma.DimConcursoWhereInput = {
+    tipo: 'ceetps',
+    // Como en el Sprint 27 (excluirNuevoCargoSinAutorizar): el cargo nuevo sin autorizar sigue en la etapa 1.
+    NOT: { motivoOrigen: 'nuevo_cargo', estado: 'no_iniciado' },
+    ...(estado ? ESTADO_DIM_DEL_MODULO[estado] : {}),
     ...(search && {
       OR: [
-        { expedienteConcurso:    { contains: search, mode: 'insensitive' } },
-        { expedienteConcurso2:   { contains: search, mode: 'insensitive' } },
-        { tipificadorOrigen:     { contains: search, mode: 'insensitive' } },
-        { puestoSolicitado:      { contains: search, mode: 'insensitive' } },
-        { dispoLlamado:          { contains: search, mode: 'insensitive' } },
-        { expedienteDesignacion: { contains: search, mode: 'insensitive' } },
-        { dispoDesignacion:      { contains: search, mode: 'insensitive' } },
-        { resolucionDesignacion: { contains: search, mode: 'insensitive' } },
-        { puestoDesignado:       { contains: search, mode: 'insensitive' } },
-        { numeroAptoMedico:      { contains: search, mode: 'insensitive' } },
-        { codigoSial:            { contains: search, mode: 'insensitive' } },
-        { observaciones:         { contains: search, mode: 'insensitive' } },
+        { codigoCargo: { contains: search, mode: 'insensitive' } },
+        { eeConcurso: { contains: search, mode: 'insensitive' } },
+        { efector: { contains: search, mode: 'insensitive' } },
+        { ceetps: { expedienteConcurso: { contains: search, mode: 'insensitive' } } },
+        { ceetps: { expedienteDesignacion: { contains: search, mode: 'insensitive' } } },
+        { ceetps: { observaciones: { contains: search, mode: 'insensitive' } } },
       ],
     }),
   }
-
-  // Listado de /concursos/ceetps: los nuevo_cargo sin autorizar (Etapa 1) no se
-  // muestran; siguen en Nuevos cargos y en la bandeja Gestión de Concursos.
-  where.AND = [excluirNuevoCargoSinAutorizar()]
-  const [total, data] = await Promise.all([
-    prisma.concursoCeetps.count({ where }),
-    prisma.concursoCeetps.findMany({
+  const [total, filas] = await Promise.all([
+    prisma.dimConcurso.count({ where }),
+    prisma.dimConcurso.findMany({
       where,
-      include,
+      include: { ceetps: true, efectorRel: { select: { sigla: true, nombre: true } } },
       orderBy: { updatedAt: 'desc' },
-      skip: offset,
+      skip: (page - 1) * limit,
       take: limit,
     }),
   ])
-
+  const data = filas
+    .filter((f): f is typeof f & ConcursoCeetpsDim => !!f.ceetps)
+    .map((f) => ({
+      ...camposDelModulo(f),
+      hospital: { id: f.efector, sigla: f.efector, nombre: f.efectorRel?.nombre ?? f.efector },
+      escalafon: { id: f.codigoRegistro, nombre: f.codigoRegistro },
+    }))
+    .filter((f) => !estado || f.estado === estado)
   return { data, meta: { total, page, limit, pages: Math.ceil(total / limit) } }
 }
 
 // ─── S5-1: detalle completo ──────────────────────────────────────────────────
 export async function getConcursoCeetpsByIdService(id: string) {
-  const concursoCeetps = await prisma.concursoCeetps.findUnique({ where: { id }, include })
-  if (!concursoCeetps) throw AppError.notFound('Concurso CEETPS no encontrado')
-  // Paso 2b: autorización pendiente y último rechazo, solo para nuevo_cargo sin
-  // autorizar. Las Autorizacion concurso_ceetps guardan referenciaId = ConcursoCeetps.id.
-  const correccionesTipo = await listarCorreccionesTipo(id)
-  // Documento de origen (Etapa 1): campo ADITIVO, no toca lo que usa calcEstadoCeetps.
-  const documentoOrigen = documentoOrigenDeConcurso({
-    motivoConcurso: concursoCeetps.concurso?.motivoConcurso ?? null,
-    eeBaja: concursoCeetps.concurso?.baja?.eeBaja ?? null,
-    expedienteConcurso: concursoCeetps.concurso?.expediente ?? null,
-    expedienteCargo: concursoCeetps.concurso?.cargo?.expediente ?? null,
-  })
-  if (!esNuevoCargoSinAutorizar(concursoCeetps.concurso)) {
-    return {
-      ...concursoCeetps,
-      autorizacionPendiente: null,
-      ultimaAutorizacionRechazada: null,
-      correccionesTipo,
-      documentoOrigen,
-    }
-  }
-  const [autorizacionPendiente, rechazada] = await Promise.all([
-    prisma.dimAutorizacion.findFirst({
-      where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'pendiente' },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, resolverPorRolSlug: true, createdAt: true },
-    }),
-    prisma.dimAutorizacion.findFirst({
-      where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'rechazada' },
-      orderBy: { updatedAt: 'desc' },
-      select: {
-        id: true,
-        observaciones: true,
-        updatedAt: true,
-        resueltoPor: { select: { nombre: true, apellido: true, username: true } },
-      },
-    }),
-  ])
-  const ultimaAutorizacionRechazada =
-    !autorizacionPendiente && rechazada
-      ? {
-          id: rechazada.id,
-          observaciones: rechazada.observaciones,
-          resueltaAt: rechazada.updatedAt,
-          resueltaPor: rechazada.resueltoPor
-            ? [rechazada.resueltoPor.nombre, rechazada.resueltoPor.apellido].filter(Boolean).join(' ') ||
-              rechazada.resueltoPor.username
-            : null,
-        }
-      : null
-  return {
-    ...concursoCeetps,
-    observaciones: quitarTrazasEtl(concursoCeetps.observaciones),
-    autorizacionPendiente,
-    ultimaAutorizacionRechazada,
-    correccionesTipo,
-    documentoOrigen,
-  }
+  return respuestaModulo(id)
 }
 
-// ─── S5-1: actualizar campos por fase — estado y subEstado se recalculan ─────
-export async function patchConcursoCeetpsService(id: string, body: PatchConcursoCeetpsBody, usuarioId: string) {
-  const existingConConcurso = await prisma.concursoCeetps.findUnique({
-    where: { id },
-    include: { concurso: { select: { motivoConcurso: true, autorizadoAt: true, cargo: { select: { codigo: true } } } } },
-  })
-  if (!existingConConcurso) throw AppError.notFound('Concurso CEETPS no encontrado')
-  const { concurso: concursoBase, ...existing } = existingConConcurso
+// ─── S5-1: actualizar campos por fase — estado y sub-estado se recalculan (D1) ─
+export async function patchConcursoCeetpsService(id: string, body: PatchConcursoCeetpsBody, _usuarioId: string) {
+  const c = await cargarCeetpsDimEditable(prisma, id)
+  const h = c.ceetps
+  const datos = await concursoDeDatos(prisma, c)
 
-  if (existing.estado === 'finalizado' || existing.estado === 'desierto') {
-    throw AppError.conflict(`No se puede modificar un concurso ${existing.estado}`)
+  // D5: los campos de la etapa 1 solo se aceptan si no cambian.
+  const actuales: Record<string, unknown> = { ...h, expedienteConcurso: h.expedienteConcurso ?? c.eeConcurso }
+  const cambiados = CAMPOS_ETAPA1.filter(
+    (k) => body[k] !== undefined && comparable(body[k]) !== comparable(actuales[k]),
+  )
+  if (cambiados.length > 0) {
+    throw AppError.badRequest(
+      `Los datos de la etapa 1 (${cambiados.join(', ')}) se modifican desde Gestión de Cargos.`,
+    )
   }
 
-  // Paso 2b — cargo nuevo: la Etapa 2+ requiere la autorización de SGRASV (409
-  // solo si el valor CAMBIA: el formulario reenvía todos los campos). El IF de
-  // autorización es opcional: solo el expediente es obligatorio para solicitar.
-  validarBloqueoEtapa2Ceetps(concursoBase, body, existing)
-
   // Las fechas del concurso no pueden ir para atrás (solo se controlan las que cambian).
-  const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
   const errorFechas = errorEnCadenaFechas(
     aplanarFechasCeetps({
-      fechaCaratulacion: iso(existing.fechaCaratulacion),
-      fechaAutorizacion: iso(existing.fechaAutorizacion),
-      fechaIfacs: iso(existing.fechaIfacs),
-      fechaInsal: iso(existing.fechaInsal),
-      fechaAptoMedico: iso(existing.fechaAptoMedico),
-      fechaDispoDesignacion: iso(existing.fechaDispoDesignacion),
-      cronograma: (existing.cronograma ?? {}) as Record<string, string | null>,
+      fechaCaratulacion: iso(h.fechaCaratulacion),
+      fechaAutorizacion: iso(h.fechaAutorizacion),
+      fechaIfacs: iso(h.fechaIfacs),
+      fechaInsal: iso(h.fechaInsal),
+      fechaAptoMedico: iso(h.fechaAptoMedico),
+      fechaDispoDesignacion: iso(h.fechaDispoDesignacion),
+      cronograma: (h.cronograma ?? {}) as Record<string, string | null>,
     }),
     aplanarFechasCeetps(body),
   )
   if (errorFechas) throw AppError.badRequest(errorFechas)
-  const nuevoSinAutorizar = esNuevoCargoSinAutorizar(concursoBase)
-  const hayPendiente = nuevoSinAutorizar
-    ? !!(await prisma.dimAutorizacion.findFirst({
-        where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'pendiente' },
-        select: { id: true },
-      }))
-    : false
-  const solicitaAutorizacion = debeSolicitarAperturaCeetps({
-    concurso: concursoBase,
-    body,
-    existing,
-    pendienteAutorizacion: hayPendiente,
-  })
-  // Quien completa la Etapa 1 y puede resolver como SGRASV (o es admin) auto-aprueba.
-  const autoAprobar = solicitaAutorizacion && (await usuarioPuedeResolverSgrasv(prisma, usuarioId))
 
-  // Etapa 4: el candidato reservado y los que rechazaron deben ser inscriptos de ESTE concurso.
+  // Etapa 4: el candidato reservado y los que rechazaron deben ser inscriptos de ESTE concurso (D6: del principal).
   const idsInscriptos = [
     ...(body.inscriptoReservadoId ? [body.inscriptoReservadoId] : []),
     ...(body.insalRechazados ?? []),
   ]
   if (idsInscriptos.length > 0) {
     const unicos = [...new Set(idsInscriptos)]
-    const propios = await prisma.inscriptoCeetps.count({
-      where: { id: { in: unicos }, concursoCeetpsId: id },
-    })
+    const propios = await prisma.dimInscriptoCeetps.count({ where: { id: { in: unicos }, concursoId: datos.id } })
     if (propios !== unicos.length) {
       throw AppError.badRequest('El candidato no pertenece a los inscriptos de este concurso')
     }
   }
 
-  const patch: Prisma.ConcursoCeetpsUpdateInput = {}
+  const patch: Record<string, unknown> = {}
+  const patchPrincipal: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(body) as [keyof PatchConcursoCeetpsBody, unknown][]) {
-    if (value === undefined) continue
-    const isFecha = CAMPOS_FECHA.has(key)
-    ;(patch as Record<string, unknown>)[key] =
+    if (value === undefined || (CAMPOS_ETAPA1 as readonly string[]).includes(key)) continue
+    const destino = CAMPOS_DEL_PRINCIPAL.has(key) ? patchPrincipal : patch
+    destino[key] =
       key === 'observaciones' && typeof value === 'string'
         ? quitarTrazasEtl(value)
-        : isFecha && typeof value === 'string'
+        : CAMPOS_FECHA.has(key) && typeof value === 'string'
           ? new Date(value)
           : value
   }
+  // D1: las fechas del cronograma que usa la regla de dim para ubicar la etapa 3.
+  if (body.cronograma) Object.assign(patch, fechasDimDelCronograma(body.cronograma))
 
-  // S20-10: puestoSolicitado (auditoría) se recalcula del catálogo cuando se
-  // manda puestoCargoSolicitadoId — el combobox ya no manda el string a mano.
-  if ('puestoCargoSolicitadoId' in body) {
-    const puestoCargoSolicitadoId = body.puestoCargoSolicitadoId
-    if (puestoCargoSolicitadoId) {
-      const puesto = await prisma.puestoCargo.findUnique({ where: { id: puestoCargoSolicitadoId } })
-      if (!puesto) throw AppError.notFound('Puesto no encontrado en el catálogo')
-      patch.puestoSolicitado = puesto.nombre
-    } else {
-      patch.puestoSolicitado = null
+  await prisma.$transaction(async (tx) => {
+    if (Object.keys(patch).length > 0) {
+      await tx.dimConcursoCeetps.update({ where: { concursoId: id }, data: patch as Prisma.DimConcursoCeetpsUncheckedUpdateInput })
     }
-  }
-
-  // Recalcular estado + subEstado a partir del estado merged
-  const merged = { ...existing, ...(patch as Partial<typeof existing>) }
-  const { estado, subEstado } = calcEstadoCeetps({
-    ...merged,
-    autorizacionNuevoCargo: autorizacionParaCalcCeetps(concursoBase, {
-      pendiente: hayPendiente || solicitaAutorizacion,
-      autoAprobar,
-    }),
-  })
-
-  if (!solicitaAutorizacion) {
-    return prisma.concursoCeetps.update({
-      where: { id },
-      data: { ...patch, estado, subEstado },
-      include,
-    })
-  }
-
-  const cargoCodigo = concursoBase.cargo?.codigo ?? id.slice(0, 8)
-  const updated = await prisma.$transaction(async (tx) => {
-    await tx.concursoCeetps.update({ where: { id }, data: { ...patch, estado, subEstado } })
-    if (autoAprobar) {
-      // Autorizada en el acto: traza aprobada + autorizado_at + fechaAutorizacion + recálculo.
-      await autoAprobarConcurso(tx, {
-        tipo: 'concurso_ceetps',
-        referenciaId: id,
-        concursoId: existing.concursoId,
-        usuarioId,
-      })
-      await notificarSgrasvYHijos({
-        tipo: 'autorizacion_pendiente',
-        titulo: `Concurso autorizado automáticamente — ${cargoCodigo}`,
-        mensaje: `El concurso CEETPS ${cargoCodigo} fue autorizado automáticamente al completar la Etapa 1 un usuario con permiso de SGRASV.`,
-        origenTipo: 'concurso_ceetps',
-        origenId: id,
-        origenKey: `autorizacion_automatica:${id}`,
-      }, tx)
-    } else {
-      // Paso 3 (2b-c): se relee dentro de la transacción si ya hay una pendiente
-      // (el hayPendiente de afuera puede haber quedado viejo por una carrera) y
-      // no se crea una segunda autorización ni se duplica el aviso.
-      const yaPendiente = await tx.dimAutorizacion.findFirst({
-        where: { referenciaId: id, tipo: 'concurso_ceetps', estado: 'pendiente' },
-        select: { id: true },
-      })
-      if (yaPendiente) return tx.concursoCeetps.findUniqueOrThrow({ where: { id }, include })
-      const slugSgrasv = await resolverSlugPorPermiso(tx, 'autorizaciones', 'resolver_sgrasv')
-      const aut = await tx.dimAutorizacion.create({
-        data: {
-          tipo: 'concurso_ceetps',
-          referenciaId: id,
-          referenciaTipo: 'concurso_ceetps',
-          solicitadoPorId: usuarioId,
-          resolverPorRolSlug: slugSgrasv,
-        },
-      })
-      // notificarSgrasvYHijos cubre SGRASV + descendientes (no se usa crearAutorizacion
-      // para no duplicar el aviso al rol SGRASV).
-      await notificarSgrasvYHijos({
-        tipo: 'autorizacion_pendiente',
-        titulo: `Autorización de concurso CEETPS pendiente — ${cargoCodigo}`,
-        mensaje: `Hay una autorización de apertura del concurso CEETPS ${cargoCodigo} esperando la resolución de SGRASV.`,
-        origenTipo: 'autorizacion',
-        origenId: aut.id,
-        origenKey: `autorizacion_pendiente:${aut.id}`,
-      }, tx)
+    if (Object.keys(patchPrincipal).length > 0) {
+      await tx.dimConcursoCeetps.update({ where: { concursoId: datos.id }, data: patchPrincipal as Prisma.DimConcursoCeetpsUncheckedUpdateInput })
     }
-    return tx.concursoCeetps.findUniqueOrThrow({ where: { id }, include })
+    await recalcularEstadoDimTx(tx, id)
   })
-  return updated
+  return respuestaModulo(id)
 }
 
-// ─── S16-2: registrar designación — crea Ocupacion, avanza estado a finalizado ──
+/** Persona del designado por CUIL (D3): nombre de dim_personas y, si existe, la persona de la tabla vieja. */
+async function designadoPorCuil(cuil: string, nombreManual?: string) {
+  const [dim, vieja] = await Promise.all([
+    prisma.dimPersonas.findUnique({ where: { cuil }, select: { apellidoNombre: true } }),
+    // persona_designada_id apunta a la tabla vieja `personas`: se completa solo si la persona existe ahí.
+    prisma.persona.findUnique({ where: { cuil }, select: { id: true } }),
+  ])
+  return { nombre: nombreManual ?? dim?.apellidoNombre ?? null, personaViejaId: vieja?.id ?? null, existeEnDim: !!dim }
+}
+
+// ─── S16-2: registrar designación (D2) ───────────────────────────────────────
+// Antes creaba la ocupación en la tabla vieja y marcaba el cargo ocupado. En dim la ocupación sale de
+// la carga semanal: acá el concurso queda finalizado con su designado (como la designación dim de CPH).
 export async function designarConcursoCeetpsService(id: string, body: DesignarCeetpsBody) {
-  const concurso = await prisma.concursoCeetps.findUnique({
-    where: { id },
-    include: { concurso: { include: { cargo: true } } },
-  })
-  if (!concurso) throw AppError.notFound('Concurso CEETPS no encontrado')
-  if (concurso.estado === 'finalizado') throw AppError.conflict('El concurso ya está finalizado')
-  if (concurso.estado === 'desierto')   throw AppError.conflict('El concurso está desierto')
-  // Paso 2b: un cargo nuevo no se puede designar sin la autorización de SGRASV.
-  if (esNuevoCargoSinAutorizar(concurso.concurso)) throw AppError.conflict(MENSAJE_BLOQUEO_ETAPA_2)
+  const c = await cargarCeetpsDim(prisma, id)
+  if (c.estado === 'finalizado') throw AppError.conflict('El concurso ya está finalizado')
+  if (c.ceetps.subEstado === 'k-desierto') throw AppError.conflict('El concurso está desierto')
+  await cargarCeetpsDimEditable(prisma, id)
 
-  const persona = await prisma.persona.findUnique({ where: { id: body.personaId } })
-  if (!persona) throw AppError.notFound('Persona no encontrada')
+  const designado = await designadoPorCuil(body.personaId)
+  if (!designado.existeEnDim) throw AppError.notFound('Persona no encontrada')
 
-  const cargoId = concurso.cargoId
+  if (c.codigoCargo) {
+    const ocupante = await prisma.dimActividadHechos.findFirst({
+      where: { codigoCargo: c.codigoCargo, fechaHasta: null },
+      select: { id: true },
+    })
+    if (ocupante) throw AppError.conflict('El cargo ya tiene una ocupación activa')
+  }
 
-  const ocupActiva = await prisma.ocupacion.findFirst({ where: { cargoId, hasta: null } })
-  if (ocupActiva) throw AppError.conflict('El cargo ya tiene una ocupación activa')
-
-  const idSialRol = body.idSialRol ?? `MANUAL-${cargoId.slice(0, 8)}-${body.fechaDesde}`
-
-  return prisma.$transaction(async (tx) => {
-    await tx.ocupacion.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.dimConcurso.update({ where: { id }, data: { estado: 'finalizado' } })
+    await tx.dimConcursoCeetps.update({
+      where: { concursoId: id },
       data: {
-        personaId: body.personaId,
-        cargoId,
-        idSialRol,
-        desde: new Date(body.fechaDesde),
-        hasta: null,
+        designadoRefCuil: body.personaId,
+        designadoRefNombre: designado.nombre,
+        designadoRefIdSialRol: body.idSialRol ?? null,
+        personaDesignadaId: designado.personaViejaId,
+        subEstado: 'i-designado',
       },
     })
-
-    // Designación CEETPS: el cargo queda vigente con ocupación viva -> 'ocupado'.
-    await tx.cargo.update({
-      where: { id: cargoId },
-      data: { estado: 'vigente', estadoDesde: new Date(body.fechaDesde), subEstado: 'ocupado' },
-    })
-
-    const updated = await tx.concursoCeetps.update({
-      where: { id },
-      data: {
-        personaDesignadaId: body.personaId,
-        estado: 'finalizado',
-        subEstado: null,
-      },
-      include,
-    })
-
-    const cargoCodigo = concurso.concurso.cargo?.codigo ?? id.slice(0, 8)
-    await crearNotificacion({
-      tipo:       'autorizacion_resuelta',
-      rolSlug:    'concursales_ceetps',
-      titulo:     `Designación registrada — ${cargoCodigo}`,
-      mensaje:    `${persona.apellidoNombre} fue designado/a en el cargo ${cargoCodigo}.`,
-      origenTipo: 'concurso_ceetps',
-      origenId:   id,
-      origenKey:  `designacion_ceetps:${id}`,
-    })
-
-    return updated
   })
+
+  const cargoCodigo = c.codigoCargo ?? id.slice(0, 8)
+  await crearNotificacion({
+    tipo:       'autorizacion_resuelta',
+    rolSlug:    'concursales_ceetps',
+    titulo:     `Designación registrada — ${cargoCodigo}`,
+    mensaje:    `${designado.nombre ?? body.personaId} fue designado/a en el cargo ${cargoCodigo}.`,
+    origenTipo: 'concurso_ceetps',
+    origenId:   id,
+    origenKey:  `designacion_ceetps:${id}`,
+  })
+  return respuestaModulo(id)
 }
 
 // ─── Etapa 5: asignar el designado SIN ocupar el cargo ───────────────────────
-// Guarda a quien firmó el INSAL: o una persona ya existente, o una referencia
-// (CUIL + nombre). NO crea Persona, NO crea Ocupación y NO toca el Cargo: el
-// cargo pasa a ocupado cuando la persona aparezca en el padrón. Si el CUIL de la
-// referencia ya es una Persona de la base, se la vincula también.
+// Guarda a quien firmó el INSAL, por CUIL (D3): una persona del buscador o una referencia
+// (CUIL + nombre). No toca el cargo: pasa a ocupado cuando la persona aparezca en la carga semanal.
 export async function asignarDesignadoCeetpsService(id: string, body: AsignarDesignadoCeetpsBody) {
-  await cargarConcursoCeetpsEditable(id)
-  const data: Prisma.ConcursoCeetpsUpdateInput = {}
+  await cargarCeetpsDimEditable(prisma, id)
+  let data: Prisma.DimConcursoCeetpsUncheckedUpdateInput
   if ('refCuil' in body) {
-    data.designadoRefCuil = body.refCuil
-    data.designadoRefNombre = body.refNombre
-    data.designadoRefIdSialRol = body.idSialRol ?? null
-    const persona = await prisma.persona.findUnique({ where: { cuil: body.refCuil } })
-    data.personaDesignada = persona ? { connect: { id: persona.id } } : { disconnect: true }
+    const designado = await designadoPorCuil(body.refCuil, body.refNombre)
+    data = {
+      designadoRefCuil: body.refCuil,
+      designadoRefNombre: body.refNombre,
+      designadoRefIdSialRol: body.idSialRol ?? null,
+      personaDesignadaId: designado.personaViejaId,
+    }
   } else {
-    const persona = await prisma.persona.findUnique({ where: { id: (body as { personaId: string }).personaId } })
-    if (!persona) throw AppError.notFound('Persona no encontrada')
-    data.personaDesignada = { connect: { id: persona.id } }
-    data.designadoRefCuil = null
-    data.designadoRefNombre = null
-    data.designadoRefIdSialRol = null
+    const cuil = (body as { personaId: string }).personaId
+    const designado = await designadoPorCuil(cuil)
+    if (!designado.existeEnDim) throw AppError.notFound('Persona no encontrada')
+    data = {
+      designadoRefCuil: cuil,
+      designadoRefNombre: designado.nombre,
+      designadoRefIdSialRol: null,
+      personaDesignadaId: designado.personaViejaId,
+    }
   }
-  return prisma.concursoCeetps.update({ where: { id }, data, include })
+  await prisma.dimConcursoCeetps.update({ where: { concursoId: id }, data })
+  return respuestaModulo(id)
 }
 
 // ─── Etapa 5: el candidato no fue apto → vuelve a la asignación de candidato ──
@@ -433,88 +279,78 @@ export async function asignarDesignadoCeetpsService(id: string, body: AsignarDes
 // INSAL) en blanco para el próximo candidato. El concurso vuelve a la Etapa 4.
 // Si el padrón ya enganchó un ID SIAL, ya no se puede devolver.
 export async function registrarNoAptoCeetpsService(id: string) {
-  const base = await cargarConcursoCeetpsEditable(id)
-  const c = await prisma.concursoCeetps.findUniqueOrThrow({ where: { id } })
-  if (c.codigoSial) {
+  const c = await cargarCeetpsDimEditable(prisma, id)
+  const h = c.ceetps
+  if (h.codigoSial) {
     throw AppError.conflict('El cargo ya tiene un ID SIAL vinculado con el padrón: no se puede devolver el concurso.')
   }
 
-  const inscripto = c.inscriptoReservadoId
-    ? await prisma.inscriptoCeetps.findUnique({ where: { id: c.inscriptoReservadoId } })
+  const inscripto = h.inscriptoReservadoId
+    ? await prisma.dimInscriptoCeetps.findUnique({ where: { id: h.inscriptoReservadoId } })
     : null
-  const apellidoNombre = inscripto
-    ? `${inscripto.apellido}, ${inscripto.nombre}`
-    : c.designadoRefNombre
+  const apellidoNombre = inscripto ? `${inscripto.apellido}, ${inscripto.nombre}` : h.designadoRefNombre
   if (!apellidoNombre) throw AppError.conflict('No hay un candidato propuesto para marcar como No apto.')
 
-  const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
   const datos = {
-    expedienteDesignacion: c.expedienteDesignacion,
-    fechaAptoMedico: iso(c.fechaAptoMedico),
+    expedienteDesignacion: h.expedienteDesignacion,
+    fechaAptoMedico: iso(h.fechaAptoMedico),
     estadoApto: 'NO APTO',
-    numeroAptoMedico: c.numeroAptoMedico,
-    proyectoResolucion: c.proyectoResolucion,
-    dispoDesignacion: c.dispoDesignacion,
-    fechaDispoDesignacion: iso(c.fechaDispoDesignacion),
-    resoALaFirma: c.resoALaFirma,
-    resolucionConvalidacion: c.resolucionConvalidacion,
-    fechaIfacs: iso(c.fechaIfacs),
-    fechaInsal: iso(c.fechaInsal),
+    numeroAptoMedico: h.numeroAptoMedico,
+    proyectoResolucion: h.proyectoResolucion,
+    dispoDesignacion: h.dispoDesignacion,
+    fechaDispoDesignacion: iso(h.fechaDispoDesignacion),
+    resoALaFirma: h.resoALaFirma,
+    resolucionConvalidacion: h.resolucionConvalidacion,
+    fechaIfacs: iso(h.fechaIfacs),
+    fechaInsal: iso(h.fechaInsal),
   }
 
-  const limpio = {
-    expedienteDesignacion: null,
-    fechaAptoMedico: null,
-    estadoApto: null,
-    numeroAptoMedico: null,
-    proyectoResolucion: null,
-    dispoDesignacion: null,
-    fechaDispoDesignacion: null,
-    resolucionConvalidacion: null,
-    resoALaFirma: null,
-    fechaInsal: null,
-  }
-  const { estado, subEstado } = calcEstadoCeetps({
-    ...c,
-    ...limpio,
-    autorizacionNuevoCargo: autorizacionParaCalcCeetps(base.concurso, { pendiente: false, autoAprobar: false }),
-  })
-
-  return prisma.$transaction(async (tx) => {
-    await tx.designacionHistorialCeetps.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.dimDesignacionHistorialCeetps.create({
       data: {
-        concursoCeetpsId: id,
+        concursoId: id,
         inscriptoId: inscripto?.id ?? null,
         apellidoNombre,
-        cuil: inscripto?.cuil ?? c.designadoRefCuil,
+        cuil: inscripto?.cuil ?? h.designadoRefCuil,
         motivo: 'no_apto',
-        numeroNota: c.numeroAptoMedico,
+        numeroNota: h.numeroAptoMedico,
         datos,
       },
     })
-    return tx.concursoCeetps.update({
-      where: { id },
+    const rechazados = h.insalRechazados ?? []
+    await tx.dimConcursoCeetps.update({
+      where: { concursoId: id },
       data: {
-        ...limpio,
+        expedienteDesignacion: null,
+        fechaAptoMedico: null,
+        estadoApto: null,
+        numeroAptoMedico: null,
+        proyectoResolucion: null,
+        dispoDesignacion: null,
+        fechaDispoDesignacion: null,
+        resolucionConvalidacion: null,
+        resoALaFirma: null,
+        fechaInsal: null,
         inscriptoReservadoId: null,
         insalAceptado: null,
-        insalRechazados: inscripto ? [...new Set([...c.insalRechazados, inscripto.id])] : c.insalRechazados,
+        insalRechazados: inscripto ? [...new Set([...rechazados, inscripto.id])] : rechazados,
         designadoRefCuil: null,
         designadoRefNombre: null,
         designadoRefIdSialRol: null,
         personaDesignadaId: null,
-        estado,
-        subEstado,
       },
-      include,
     })
+    await recalcularEstadoDimTx(tx, id)
   })
+  return respuestaModulo(id)
 }
 
 export async function listarHistorialDesignacionCeetpsService(id: string) {
-  await cargarConcursoCeetps(id)
-  return prisma.designacionHistorialCeetps.findMany({
-    where: { concursoCeetpsId: id },
+  await cargarCeetpsDim(prisma, id)
+  const filas = await prisma.dimDesignacionHistorialCeetps.findMany({
+    where: { concursoId: id },
     orderBy: { createdAt: 'desc' },
   })
+  // Forma del Sprint 27 (concursoCeetpsId).
+  return filas.map((f) => ({ ...f, concursoCeetpsId: f.concursoId }))
 }

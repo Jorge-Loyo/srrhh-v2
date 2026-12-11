@@ -1,23 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { concursoDim } from './ceetpsDim.fixture.js'
 
 // =============================================================================
 // Wizard CEETPS — campos nuevos del PATCH: Etapa 5 (designación), puntajes
 // mínimos y cronograma de la Etapa 3. Schema + guardado con prisma simulado.
 // =============================================================================
-const concursoCeetps = { findUnique: vi.fn(), update: vi.fn() }
-const autorizacion = { findFirst: vi.fn() }
-const usuario = { findUnique: vi.fn() }
-const tx = { concursoCeetps, autorizacion, usuario }
+// Sobre dim_* (CEETPS_MODULO_SOBRE_DIM.md): el PATCH guarda en dim_concurso_ceetps.
+let concurso: ReturnType<typeof concursoDim>
+const dimConcurso = { findUnique: vi.fn(async (_args?: { where: { id: string } }) => concurso), update: vi.fn() }
+const dimConcursoCeetps = { update: vi.fn() }
+const tx = { dimConcurso, dimConcursoCeetps }
 vi.mock('../shared/prisma.js', () => ({
   prisma: { ...tx, $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(tx)) },
 }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({
   crearNotificacion: vi.fn(),
 }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
-vi.mock('../modules/tareas/tareas.service.js', () => ({
-  crearTareaPendiente: vi.fn(),
-  mensajeTareaRechazo: vi.fn(() => 'motivo'),
+vi.mock('../modules/concursos-ceetps/dim/respuestaModulo.js', async (orig) => ({
+  ...(await orig<object>()),
+  respuestaModulo: vi.fn(async (id: string) => ({ id })),
 }))
 
 const { patchConcursoCeetpsSchema } =
@@ -27,10 +28,7 @@ const { patchConcursoCeetpsService } =
 const { camposEtapa2Modificados } =
   await import('../modules/concursos-ceetps/autorizacionNuevoCargo.js')
 
-const MSG = 'El concurso necesita la autorización de SGRASV para avanzar a la Etapa 2'
-const nuevoSin = { motivoConcurso: 'nuevo_cargo', autorizadoAt: null }
-const otroMotivo = { motivoConcurso: 'alta_por_baja', autorizadoAt: null }
-
+// Fila del Sprint 27 para camposEtapa2Modificados (lógica pura, sin base).
 const filaBase = {
   id: 'ce1',
   concursoId: 'c1',
@@ -59,18 +57,10 @@ const filaBase = {
   cronograma: {},
 }
 
-function dado(concursoRow: object, fila: object = {}) {
-  concursoCeetps.findUnique.mockResolvedValue({
-    ...filaBase,
-    ...fila,
-    concurso: { ...concursoRow, cargo: { codigo: 'CEE-1' } },
-  })
-}
-
 beforeEach(() => {
   vi.clearAllMocks()
-  concursoCeetps.update.mockResolvedValue({ id: 'ce1' })
-  autorizacion.findFirst.mockResolvedValue(null)
+  concurso = concursoDim()
+  dimConcurso.findUnique.mockImplementation(async () => concurso)
 })
 
 describe('patchConcursoCeetpsSchema — campos nuevos', () => {
@@ -119,7 +109,6 @@ describe('patchConcursoCeetpsSchema — campos nuevos', () => {
 
 describe('patchConcursoCeetpsService — campos nuevos', () => {
   it('convierte las fechas nuevas a Date al guardar', async () => {
-    dado(otroMotivo)
     await patchConcursoCeetpsService(
       'ce1',
       {
@@ -129,24 +118,47 @@ describe('patchConcursoCeetpsService — campos nuevos', () => {
       },
       'u1',
     )
-    const data = concursoCeetps.update.mock.calls[0][0].data
+    const data = dimConcursoCeetps.update.mock.calls[0][0].data
     expect(data.fechaResolucion).toBeInstanceOf(Date)
     expect(data.fechaAptoMedico).toBeInstanceOf(Date)
     expect(data.fechaDispoDesignacion).toBeInstanceOf(Date)
   })
 
   it('guarda el cronograma tal cual (las fechas quedan como texto dentro del JSON)', async () => {
-    dado(otroMotivo)
     await patchConcursoCeetpsService('ce1', { cronograma: { examen: '2026-09-10' } }, 'u1')
-    expect(concursoCeetps.update.mock.calls[0][0].data.cronograma).toEqual({ examen: '2026-09-10' })
+    const data = dimConcursoCeetps.update.mock.calls[0][0].data
+    expect(data.cronograma).toEqual({ examen: '2026-09-10' })
+    // D1: además copia la fecha a la columna que usa la regla de dim para la etapa 3.
+    expect(data.fechaExamen).toEqual(new Date('2026-09-10'))
   })
 
-  it('cargo nuevo sin autorizar: cambiar tramiteDesignacion devuelve 409 y no escribe', async () => {
-    dado(nuevoSin)
+  it('D6: los puntajes mínimos se guardan en el concurso principal de la división 1 → 2', async () => {
+    const hermano = concursoDim({ concursoPrincipalId: 'p1' })
+    const principal = concursoDim({ id: 'p1' })
+    dimConcurso.findUnique.mockImplementation(async (args) => (args?.where.id === 'p1' ? principal : hermano))
+    await patchConcursoCeetpsService('ce1', { puntajeMinimoExamen: 60, tramiteDesignacion: 'tad' }, 'u1')
+    expect(dimConcursoCeetps.update).toHaveBeenCalledWith({ where: { concursoId: 'ce1' }, data: { tramiteDesignacion: 'tad' } })
+    expect(dimConcursoCeetps.update).toHaveBeenCalledWith({ where: { concursoId: 'p1' }, data: { puntajeMinimoExamen: 60 } })
+  })
+
+  it('D5: los datos de la etapa 1 sin cambios se ignoran (el wizard los reenvía)', async () => {
+    await patchConcursoCeetpsService('ce1', { expedienteConcurso: 'EX-2026-1', puestoSolicitado: 'Enfermero profesional', dispoLlamado: 'DI-2' }, 'u1')
+    expect(dimConcursoCeetps.update.mock.calls[0][0].data).toEqual({ dispoLlamado: 'DI-2' })
+  })
+
+  it('D5: cambiar un dato de la etapa 1 devuelve 400 y no escribe', async () => {
+    await expect(
+      patchConcursoCeetpsService('ce1', { expedienteConcurso: 'EX-OTRO' }, 'u1'),
+    ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('Gestión de Cargos') })
+    expect(dimConcursoCeetps.update).not.toHaveBeenCalled()
+  })
+
+  it('D5: concurso todavía en la etapa 1: cambiar tramiteDesignacion devuelve 409 y no escribe', async () => {
+    concurso = concursoDim({ etapa: 1 }, { subEstado: 'a-caratulado' })
     await expect(
       patchConcursoCeetpsService('ce1', { tramiteDesignacion: 'tad' }, 'u1'),
-    ).rejects.toMatchObject({ statusCode: 409, message: MSG })
-    expect(concursoCeetps.update).not.toHaveBeenCalled()
+    ).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('etapa 1') })
+    expect(dimConcursoCeetps.update).not.toHaveBeenCalled()
   })
 })
 

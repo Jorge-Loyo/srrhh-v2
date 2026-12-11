@@ -2207,6 +2207,27 @@ model DimConcursoCeetps {
   // ── Desierto ─────────────────────────────────────────────────────────────
   dispoDesierta             String?     @map("dispo_desierta") @db.VarChar(50)
   fechaDispoDesierta        DateTime?   @map("fecha_dispo_desierta") @db.Date
+  // Módulo Concursos CEETPS (Sprint 27) sobre dim_* — migración 20261227000000
+  designadoRefCuil          String?     @map("designado_ref_cuil") @db.VarChar(11)
+  designadoRefNombre        String?     @map("designado_ref_nombre") @db.VarChar(200)
+  designadoRefIdSialRol     String?     @map("designado_ref_id_sial_rol") @db.VarChar(50)
+  cargaDocumentacion        Boolean?    @map("carga_documentacion")
+  tramiteDesignacion        String?     @map("tramite_designacion") @db.VarChar(10) // 'tad' | 'gene1303'
+  fechaAptoMedico           DateTime?   @map("fecha_apto_medico") @db.Date
+  fechaDispoDesignacion     DateTime?   @map("fecha_dispo_designacion") @db.Date
+  resolucionConvalidacion   String?     @map("resolucion_convalidacion") @db.VarChar(500)
+  proyectoResolucion        Boolean?    @map("proyecto_resolucion") // "Designación a la firma"
+  resoALaFirma              Boolean?    @map("reso_a_la_firma") // "Resolución a la firma"
+  fechaResolucion           DateTime?   @map("fecha_resolucion") @db.Date
+  insalAceptado             Boolean?    @map("insal_aceptado")
+  insalRechazados           String[]    @default([]) @map("insal_rechazados") @db.Uuid
+  inscriptoReservadoId      String?     @map("inscripto_reservado_id") @db.Uuid
+  juradoCantTitulares       Int?        @map("jurado_cant_titulares")
+  juradoCantSuplentes       Int?        @map("jurado_cant_suplentes")
+  puntajeMinimoExamen       Float?      @map("puntaje_minimo_examen")
+  puntajeMinimoCv           Float?      @map("puntaje_minimo_cv")
+  puntajeMinimoEntrevista   Float?      @map("puntaje_minimo_entrevista")
+  cronograma                Json        @default("{}") @db.JsonB
   // ── Timestamps ───────────────────────────────────────────────────────────
   createdAt                 DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -2215,7 +2236,9 @@ model DimConcursoCeetps {
   puestoCargoSolicitado     PuestoCargo? @relation("DimCeetpsPuestoCargo", fields: [puestoCargoSolicitadoId], references: [id])
   personaDesignada          Persona?     @relation("DimCeetpsPersonaDesignada", fields: [personaDesignadaId], references: [id])
   listaPuesto               DimListaPuestos? @relation("DimCeetpsListaPuesto", fields: [listaPuestoId], references: [id])
-  inscriptos                DimInscriptoCeetps[]
+  inscriptos                DimInscriptoCeetps[]     @relation("DimInscriptosCeetps")
+  inscriptoReservado        DimInscriptoCeetps?      @relation("DimInscriptoReservadoCeetps", fields: [inscriptoReservadoId], references: [id], onDelete: SetNull)
+  historialDesignaciones    DimDesignacionHistorialCeetps[]
   miembrosJurado            DimMiembroJuradoCeetps[]
   ordenesMerito             DimOrdenMeritoCeetps[]
 
@@ -2316,6 +2339,8 @@ model DimMiembroJuradoCeetps {
   cuil           String             @db.VarChar(11)
   especialidad   String?            @db.VarChar(200)
   observaciones  String?
+  hospitalNombre String?            @map("hospital_nombre") @db.VarChar(200)
+  puesto         String?            @db.VarChar(200)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   concurso       DimConcursoCeetps  @relation(fields: [concursoId], references: [concursoId])
   persona        Persona?           @relation(fields: [personaId], references: [id])
@@ -2323,6 +2348,24 @@ model DimMiembroJuradoCeetps {
   @@index([concursoId])
   @@map("dim_miembro_jurado_ceetps")
 }
+/// Historial de "no apto" de la etapa 5 del módulo Concursos CEETPS (Sprint 27) — migración 20261227000000.
+model DimDesignacionHistorialCeetps {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  concursoId     String            @map("concurso_id") @db.Uuid
+  inscriptoId    String?           @map("inscripto_id") @db.Uuid
+  apellidoNombre String            @map("apellido_nombre") @db.VarChar(200)
+  cuil           String?           @db.VarChar(20)
+  motivo         String            @db.VarChar(20) // 'no_apto'
+  numeroNota     String?           @map("numero_nota") @db.VarChar(100)
+  datos          Json              @default("{}") @db.JsonB
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  concurso       DimConcursoCeetps @relation(fields: [concursoId], references: [concursoId], onDelete: Cascade)
+
+  @@index([concursoId])
+  @@map("dim_designacion_historial_ceetps")
+}
+
 
 model DimInscriptoCph {
   id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -2375,10 +2418,21 @@ model DimInscriptoCeetps {
   presentoExamen  Boolean            @default(false) @map("presento_examen")
   nota            Float?
   ordenMerito     Int?               @map("orden_merito")
+  // Pasos de la etapa 3 (Sprint 27) — migración 20261227000000. La nota del examen es `nota`.
+  entregoDocumentacion          Boolean  @default(false) @map("entrego_documentacion")
+  admitido                      Boolean? // null = pendiente
+  motivoNoAdmision              String?  @map("motivo_no_admision") @db.Text
+  reclamoAdmisibilidad          Boolean  @default(false) @map("reclamo_admisibilidad")
+  resultadoReclamoAdmisibilidad String?  @map("resultado_reclamo_admisibilidad") @db.Text
+  reclamoExamen                 Boolean  @default(false) @map("reclamo_examen")
+  resultadoReclamoExamen        String?  @map("resultado_reclamo_examen") @db.Text
+  puntajeCv                     Float?   @map("puntaje_cv")
+  puntajeEntrevista             Float?   @map("puntaje_entrevista")
   observaciones   String?
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  concurso        DimConcursoCeetps  @relation(fields: [concursoId], references: [concursoId], onDelete: Cascade)
+  concurso        DimConcursoCeetps  @relation("DimInscriptosCeetps", fields: [concursoId], references: [concursoId], onDelete: Cascade)
+  reservadoEn     DimConcursoCeetps[] @relation("DimInscriptoReservadoCeetps")
   persona         Persona?           @relation(fields: [personaId], references: [id])
 
   @@index([concursoId])

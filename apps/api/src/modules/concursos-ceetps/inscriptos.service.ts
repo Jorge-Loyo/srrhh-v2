@@ -4,8 +4,12 @@
 // Alta manual o por Excel, edición de cualquier paso en cualquier momento del
 // concurso. Quién aprobó cada paso y la posición en el orden de mérito final se
 // calculan al leer (inscriptos.calc.ts) contra los mínimos del concurso.
+//
+// Sobre dim_* desde el 11/12/2026 (CEETPS_MODULO_SOBRE_DIM.md): los inscriptos viven en
+// dim_inscripto_ceetps. La nota del examen es la columna `nota` de dim (en el módulo se
+// sigue llamando notaExamen) y, en la división 1 → 2, los inscriptos son los del principal (D6).
 
-import type { InscriptoCeetps, Prisma } from '@prisma/client'
+import type { DimInscriptoCeetps, Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { cargarConcursoCeetps, cargarConcursoCeetpsEditable } from './concursoEditable.js'
@@ -16,6 +20,20 @@ import type {
   InscriptoCeetpsBody,
   InscriptoCeetpsPatchBody,
 } from './inscriptos.schema.js'
+
+/** Inscripto con la forma del Sprint 27 (notaExamen, concursoCeetpsId). */
+type InscriptoCeetps = Omit<DimInscriptoCeetps, 'nota'> & { notaExamen: number | null; concursoCeetpsId: string }
+
+function aInscripto(row: DimInscriptoCeetps): InscriptoCeetps {
+  const { nota, ...resto } = row
+  return { ...resto, notaExamen: nota, concursoCeetpsId: row.concursoId }
+}
+
+/** Cambios del módulo → columnas de dim_inscripto_ceetps (notaExamen se guarda en `nota`). */
+function aDatosDim(cambios: object): Prisma.DimInscriptoCeetpsUncheckedUpdateInput {
+  const { notaExamen, ...resto } = cambios as Record<string, unknown>
+  return (notaExamen === undefined ? resto : { ...resto, nota: notaExamen }) as Prisma.DimInscriptoCeetpsUncheckedUpdateInput
+}
 
 type ConcursoConMinimos = {
   puntajeMinimoExamen: number | null
@@ -43,25 +61,26 @@ function conPasos(inscriptos: InscriptoCeetps[], minimos: MinimosPasos) {
   }))
 }
 
-async function listarConPasos(concursoId: string, minimos: MinimosPasos) {
-  const inscriptos = await prisma.inscriptoCeetps.findMany({
-    where: { concursoCeetpsId: concursoId },
+/** `datosId`: concurso cuyos inscriptos se usan (el propio o el principal, D6). */
+async function listarConPasos(datosId: string, minimos: MinimosPasos) {
+  const inscriptos = await prisma.dimInscriptoCeetps.findMany({
+    where: { concursoId: datosId },
     orderBy: [{ apellido: 'asc' }, { nombre: 'asc' }],
   })
-  return conPasos(inscriptos, minimos)
+  return conPasos(inscriptos.map(aInscripto), minimos)
 }
 
-async function buscarInscripto(concursoId: string, inscriptoId: string) {
-  const inscripto = await prisma.inscriptoCeetps.findFirst({
-    where: { id: inscriptoId, concursoCeetpsId: concursoId },
+async function buscarInscripto(datosId: string, inscriptoId: string) {
+  const inscripto = await prisma.dimInscriptoCeetps.findFirst({
+    where: { id: inscriptoId, concursoId: datosId },
   })
   if (!inscripto) throw AppError.notFound('Inscripto no encontrado')
-  return inscripto
+  return aInscripto(inscripto)
 }
 
 export async function listInscriptosCeetpsService(concursoId: string) {
   const c = await cargarConcursoCeetps(concursoId)
-  return listarConPasos(concursoId, minimosDe(c))
+  return listarConPasos(c.datosId, minimosDe(c))
 }
 
 export async function createInscriptoCeetpsService(concursoId: string, body: InscriptoCeetpsBody) {
@@ -69,11 +88,11 @@ export async function createInscriptoCeetpsService(concursoId: string, body: Ins
   // apps/api tiene strict:false: Zod tipa apellido/nombre como opcionales aunque
   // el schema los exige; el cast refleja lo que ya validó el parse.
   const data = {
-    concursoCeetpsId: concursoId,
-    ...body,
-  } as Prisma.InscriptoCeetpsUncheckedCreateInput
-  const creado = await prisma.inscriptoCeetps.create({ data })
-  const lista = await listarConPasos(concursoId, minimosDe(c))
+    concursoId: c.datosId,
+    ...aDatosDim(body),
+  } as Prisma.DimInscriptoCeetpsUncheckedCreateInput
+  const creado = await prisma.dimInscriptoCeetps.create({ data })
+  const lista = await listarConPasos(c.datosId, minimosDe(c))
   return lista.find((i) => i.id === creado.id)!
 }
 
@@ -83,9 +102,8 @@ export async function updateInscriptoCeetpsService(
   body: InscriptoCeetpsPatchBody,
 ) {
   const c = await cargarConcursoCeetpsEditable(concursoId)
-  const existente = await buscarInscripto(concursoId, inscriptoId)
+  const existente = await buscarInscripto(c.datosId, inscriptoId)
   const minimos = minimosDe(c)
-
   // Reclamo de la nota de examen: solo puede iniciarlo quien NO aprobó. Si ya
   // había un reclamo, se conserva aunque la nota corregida ahora apruebe.
   if (body.reclamoExamen === true && !existente.reclamoExamen) {
@@ -94,23 +112,22 @@ export async function updateInscriptoCeetpsService(
       throw AppError.conflict('Solo puede reclamar la nota quien no alcanzó el puntaje mínimo del examen.')
     }
   }
-
-  await prisma.inscriptoCeetps.update({ where: { id: inscriptoId }, data: body })
-  const lista = await listarConPasos(concursoId, minimos)
+  await prisma.dimInscriptoCeetps.update({ where: { id: inscriptoId }, data: aDatosDim(body) })
+  const lista = await listarConPasos(c.datosId, minimos)
   return lista.find((i) => i.id === inscriptoId)!
 }
 
 export async function deleteInscriptoCeetpsService(concursoId: string, inscriptoId: string) {
-  await cargarConcursoCeetpsEditable(concursoId)
-  await buscarInscripto(concursoId, inscriptoId)
-  await prisma.inscriptoCeetps.delete({ where: { id: inscriptoId } })
+  const c = await cargarConcursoCeetpsEditable(concursoId)
+  await buscarInscripto(c.datosId, inscriptoId)
+  await prisma.dimInscriptoCeetps.delete({ where: { id: inscriptoId } })
 }
 
 /** "Todos entregaron documentación": marca (o desmarca) a todos los inscriptos del concurso. */
 export async function marcarDocumentacionCeetpsService(concursoId: string, entregoDocumentacion: boolean) {
-  await cargarConcursoCeetpsEditable(concursoId)
-  const r = await prisma.inscriptoCeetps.updateMany({
-    where: { concursoCeetpsId: concursoId },
+  const c = await cargarConcursoCeetpsEditable(concursoId)
+  const r = await prisma.dimInscriptoCeetps.updateMany({
+    where: { concursoId: c.datosId },
     data: { entregoDocumentacion },
   })
   return { actualizados: r.count }
@@ -135,8 +152,8 @@ export async function importarInscriptosCeetpsService(
   concursoId: string,
   body: ImportarInscriptosBody,
 ): Promise<ResultadoImportacion> {
-  await cargarConcursoCeetpsEditable(concursoId)
-  const existentes = await prisma.inscriptoCeetps.findMany({ where: { concursoCeetpsId: concursoId } })
+  const c = await cargarConcursoCeetpsEditable(concursoId)
+  const existentes = (await prisma.dimInscriptoCeetps.findMany({ where: { concursoId: c.datosId } })).map(aInscripto)
   const porDni = new Map<string, InscriptoCeetps>()
   const porCuil = new Map<string, InscriptoCeetps>()
   const indexar = (i: InscriptoCeetps) => {
@@ -166,11 +183,11 @@ export async function importarInscriptosCeetpsService(
 
       const existente = (dni ? porDni.get(dni) : undefined) ?? (cuil ? porCuil.get(cuil) : undefined)
       if (existente) {
-        const actualizado = await tx.inscriptoCeetps.update({
+        const actualizado = await tx.dimInscriptoCeetps.update({
           where: { id: existente.id },
-          data: cambios as Prisma.InscriptoCeetpsUpdateInput,
+          data: aDatosDim(cambios),
         })
-        indexar(actualizado)
+        indexar(aInscripto(actualizado))
         resultado.actualizados++
         continue
       }
@@ -182,12 +199,13 @@ export async function importarInscriptosCeetpsService(
         resultado.errores.push({ fila: numero, motivo: 'Para inscribir a una persona nueva faltan Apellido y Nombre.' })
         continue
       }
-      const creado = await tx.inscriptoCeetps.create({
-        data: { concursoCeetpsId: concursoId, ...cambios } as Prisma.InscriptoCeetpsUncheckedCreateInput,
+      const creado = await tx.dimInscriptoCeetps.create({
+        data: { concursoId: c.datosId, ...aDatosDim(cambios) } as Prisma.DimInscriptoCeetpsUncheckedCreateInput,
       })
-      indexar(creado)
+      indexar(aInscripto(creado))
       resultado.creados++
     }
   })
+
   return resultado
 }
