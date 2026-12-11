@@ -779,6 +779,8 @@ export interface ConcursoCeetps {
   designadoRefCuil: string | null
   designadoRefNombre: string | null
   designadoRefIdSialRol: string | null
+  // Fecha de inicio que se pidió al confirmar la designación (informativa: la ocupación sale de la carga semanal).
+  designadoFechaDesde?: string | null
   // Etapa 5 (dispoDesignacion, arriba, es la "Disposición de designación").
   cargaDocumentacion: boolean | null
   tramiteDesignacion: 'tad' | 'gene1303' | null

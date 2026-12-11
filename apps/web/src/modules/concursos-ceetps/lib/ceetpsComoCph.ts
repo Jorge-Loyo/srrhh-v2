@@ -131,6 +131,7 @@ export function ceetpsComoCph(c: ConcursoCeetps): ConcursoCphDesdeCeetps {
     designadoRefCuil: c.designadoRefCuil ?? null,
     designadoRefNombre: c.designadoRefNombre ?? null,
     designadoRefIdSialRol: c.designadoRefIdSialRol ?? null,
+    designadoFechaDesde: c.designadoFechaDesde ?? null,
     suspendido: false,
     validado: false,
     cambioEspecialidad: c.cambioEspecialidad,

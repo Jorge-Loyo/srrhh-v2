@@ -50,15 +50,16 @@ Estado: escrita y validada contra el esquema de Prisma. **Aplicar en laboratorio
 - **Qué:** el concurso queda finalizado con su designado (`sub_estado` `i-designado`), igual que la designación `dim` de CPH. **No** se crea ocupación ni se toca el cargo.
 - **Por qué:** en `dim` las ocupaciones salen solo de la carga semanal. Es la misma idea del "asignar designado" del Sprint 27: el cargo pasa a ocupado cuando la persona aparece en el padrón.
 - **Controles que se mantienen:** 409 si el concurso ya está finalizado o desierto, 404 si la persona no está en `dim_personas`, 409 si el cargo ya tiene una actividad abierta en `dim_actividad_hechos`.
-- **Diferencia:** la "fecha desde" que pide el formulario se valida pero no se guarda (era la fecha de la ocupación, que ya no se crea). Si se quiere conservar, hay que agregar una columna.
+- **Fecha de inicio:** el formulario la sigue pidiendo y ahora se guarda en `dim_concurso_ceetps.designado_fecha_desde` (migración `20261228000000_dim_ceetps_designado_fecha_desde`, una columna). Es informativa: la ocupación sale de la carga semanal con las fechas del padrón. Se muestra como "desde dd/mm/aaaa" en la tarjeta del designado de la etapa 5. Se borra al asignar otro designado o marcar "no apto".
 
 ### D3. Personas (jurado y designado)
 - **Qué:** las personas se identifican por **CUIL** en `dim_personas` (el buscador `/personas` ya devuelve el CUIL como id). "Cargo vigente ocupado" se comprueba con una actividad abierta en `dim_actividad_hechos` sobre un cargo `Vigente` de `dim_cargos` (el mismo criterio que ya usa `/personas?conCargoVigente=true`). El jurado guarda CUIL, nombre, hospital y puesto; `persona_id` queda vacío. El designado se guarda en `designado_ref_cuil` / `designado_ref_nombre`; `persona_designada_id` (que apunta a la tabla vieja `personas`) solo se completa si existe esa persona en la tabla vieja, como hacía el Sprint 27.
 - **Por qué:** `/personas` ya pasó a `dim_personas`; las columnas `persona_id` apuntan a la tabla vieja `personas`.
 
 ### D4. Corregir tipo (CEETPS ↔ CPH)
-- **Qué:** **no se porta por ahora.** El endpoint `POST /:id/corregir-tipo` responde 409 "Corregir el tipo de concurso todavía no está disponible".
-- **Por qué:** en `dim` implica crear el registro CPH y borrar el CEETPS, y está en la etapa de la baja, que ahora vive en Gestión de Cargos.
+- **Qué:** **no aplica en este módulo.** `POST /:id/corregir-tipo` responde 409 y explica que el tipo se corrige en la etapa 1, desde Gestión de Cargos, cambiando la carrera.
+- **Por qué:** la función del Sprint 27 solo valía para cargos nuevos todavía **sin autorizar**, o sea, en la etapa 1. En `dim`, el cambio de tipo ya está resuelto dentro de la etapa 1 de Gestión de Cargos (`cambiarTipoConcursoTx`, de Jorge, al elegir otra carrera). El módulo trabaja desde la etapa 2, donde esa función ya no se puede usar (el mensaje del Sprint 27 era "El concurso ya fue autorizado: el tipo ya no se puede corregir"). El control del wizard solo se mostraba en la etapa 1, que ahora no se ve.
+- Cerrado el 11/12. Nota: `POST /concursos-cph/:id/corregir-tipo` (CPH → CEETPS) sigue usando las tablas viejas; es del módulo CPH.
 
 ### D5. Etapa 1 y autorización de cargo nuevo
 - **Qué:** el módulo trabaja desde la etapa 2. Las escrituras (PATCH, jurado, inscriptos, designación, no apto) responden 409 si el concurso sigue en la etapa 1 (`estaEnEtapa1` de Jorge). El PATCH acepta los campos de la etapa 1 (expediente, IF, fecha de caratulación, tipificador, puesto solicitado, cambio de especialidad) **solo si no cambian** —el wizard reenvía todo el formulario— y los ignora; si cambian, responde 400 "se modifican desde Gestión de Cargos".
@@ -74,10 +75,13 @@ Estado: escrita y validada contra el esquema de Prisma. **Aplicar en laboratorio
 - En el front la lista de Concursos CEETPS es la bandeja `dim` (Jorge). Este endpoint queda por compatibilidad: filtra por estado del módulo (traducido a `dim`) y por búsqueda (cargo, expediente, efector, observaciones). `hospitalId` y `escalafonId` eran ids de las tablas viejas: se ignoran.
 - Como en el Sprint 27, no muestra los cargos nuevos sin autorizar (`motivo_origen = nuevo_cargo` y `estado = no_iniciado`).
 
-### Pendiente: etapa en la que abre el wizard (anotado el 11/12, decisión de Agustín: por ahora queda así)
-- Un concurso que llega desde Gestión de Cargos abre en la etapa 2, como corresponde.
-- Los concursos que vinieron de la carga inicial con datos de etapas 3 a 5 (unos 500 en laboratorio) **también abren en la etapa 2 marcada "En curso"**: la regla del Sprint 27 completa la etapa 2 con el tipo de gestión y el jurado, que la carga no trajo. Los datos de las etapas siguientes se ven entrando a cada etapa.
-- Alternativa si se quiere cambiar: abrir en la etapa más avanzada con datos, sin cambiar qué cuenta como completo (cambio chico en el front).
+### Etapa en la que abre el wizard (resuelto el 11/12)
+- El wizard siempre abre en la primera etapa visible (ya era así en el Sprint 27, porque la etapa se elige antes de que el concurso termine de cargar). Un concurso que llega de Gestión de Cargos no tiene datos de las etapas 3 a 5 y abre en la etapa 2.
+- Los que vinieron de la carga inicial (unos 500 en laboratorio) traen datos de etapas más avanzadas pero no el tipo de gestión ni el jurado, así que la etapa 2 seguiría "en curso". Ahora, al abrir un concurso por primera vez, se va a **la etapa más avanzada que ya tiene datos** (`lib/etapaInicial.ts`): etapa 5 si hay datos de designación, etapa 4 si hay IFACS, INSAL o candidato reservado, etapa 3 si hay fechas en el cronograma, y si no, etapa 2.
+- No cambia qué etapa se considera completa (esa regla sigue siendo la del Sprint 27); solo dónde se abre. Probado en laboratorio (solo lectura).
+
+### Pantallas de autorización y correcciones (revisado el 11/12: no requieren cambios)
+- `autorizacionPendiente`, `ultimaAutorizacionRechazada` y `correccionesTipo` vienen vacíos, y el wizard dibuja esos bloques solo cuando hay una autorización pendiente o rechazada, algo que existe solo en la etapa 1. Con el módulo desde la etapa 2, no se ve nada vacío. Queda una consulta de lectura a `/autorizaciones` sin efecto.
 
 ### Enganche con el padrón (a coordinar con Jorge)
 En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el cargo pasaba a ocupado. En `dim` eso corresponde a la carga semanal (Jorge), que ya lo hace para CPH en la etapa 5. Hay que extenderlo a CEETPS: **pendiente, avisar a Jorge**.
@@ -96,6 +100,8 @@ En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el car
   - Pruebas reemplazadas: las de autorización de cargo nuevo dentro del módulo (patch/get/designar) pasan a pruebas de D5 en `concursos-ceetps-dim.unit.test.ts`; las de GET (documento de origen) y del listado CEETPS también se movieron ahí.
 - [x] Rutas del front (11/12): `/concursos/ceetps/:id/wizard` y `/etapas` abren el wizard del Sprint 27 (`ConcursoCeetpsWizard desdeEtapa={2}`). La caratulación sigue en Gestión de Cargos con el wizard `dim` de Jorge (`/cargos/concurso/:tipo/:id`). Pruebas del front: 304 pasan.
 - [x] Migración aplicada en laboratorio (11/12, con OK de Agustín). Sin cambios de datos.
+- [x] Opcionales resueltos (11/12): corregir tipo (no aplica, D4), etapa en la que abre, fecha de inicio de la designación, pantallas de autorización (sin cambios). Datos de prueba: no se cargó nada en laboratorio, no hay nada que limpiar.
+- [x] Migración `20261228000000_dim_ceetps_designado_fecha_desde` aplicada en laboratorio (2026-12-11). Pendiente en producción cuando Jorge avise.
 - [x] Prueba en el navegador, solo lectura (11/12): 7 concursos en distintas situaciones, listado y "Ver"; sin errores y la base sin diferencias.
 - [x] Prueba en el navegador con escritura (11/12, con OK de Agustín; foto de las 111 tablas y de las filas de los concursos, reversión verificada con 0 diferencias):
   - `SGAII-01778` (etapa 3): lugares del jurado; alta de titular y suplente por CUIL (con hospital y puesto); quitar y volver a asignar; tipo de gestión; "Guardar y continuar" reenviando los datos de la etapa 1 sin cambios (D5, sin error); cronograma (inscripción y examen); alta de inscripto, documentación, admisión, presentación y nota del examen, reclamo bloqueado para quien aprobó, baja del inscripto. El sub-estado `dim` pasó de `b-dispo llamado` a `c-examen publicado` al cargar la fecha del examen (D1).

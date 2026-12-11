@@ -109,7 +109,7 @@ describe('GET /concursos-ceetps/:id — forma del Sprint 27 desde dim', () => {
 })
 
 describe('designarConcursoCeetpsService (D2)', () => {
-  it('finaliza el concurso con su designado por CUIL, sin crear ocupación', async () => {
+  it('finaliza el concurso con su designado por CUIL y guarda la fecha de inicio, sin crear ocupación', async () => {
     concurso = concursoDim({ etapa: 5 }, { subEstado: 'h-dispo designacion' })
     await designarConcursoCeetpsService('ce1', { personaId: CUIL, fechaDesde: '2026-12-01', idSialRol: 'R-1' })
     expect(prismaMock.dimConcurso.update).toHaveBeenCalledWith({ where: { id: 'ce1' }, data: { estado: 'finalizado' } })
@@ -119,6 +119,7 @@ describe('designarConcursoCeetpsService (D2)', () => {
         designadoRefCuil: CUIL,
         designadoRefNombre: 'PEREZ, ANA',
         designadoRefIdSialRol: 'R-1',
+        designadoFechaDesde: new Date('2026-12-01'),
         personaDesignadaId: null,
         subEstado: 'i-designado',
       },

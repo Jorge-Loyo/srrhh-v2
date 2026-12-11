@@ -43,6 +43,7 @@ function etapa5(hija: Record<string, unknown> = {}, padre: Record<string, unknow
       insalRechazados: ['i0'],
       designadoRefCuil: '20111111112',
       designadoRefNombre: 'PEREZ, ANA',
+      designadoFechaDesde: new Date('2026-06-20'),
       expedienteDesignacion: 'EX-1',
       fechaAptoMedico: new Date('2026-07-10'),
       numeroAptoMedico: 'NO-123',
@@ -92,6 +93,7 @@ describe('registrarNoAptoCeetpsService', () => {
       proyectoResolucion: null,
       fechaInsal: null,
       designadoRefCuil: null,
+      designadoFechaDesde: null,
       personaDesignadaId: null,
     })
     expect(upd.fechaIfacs).toBeUndefined() // IFACS es del concurso: se conserva
