@@ -23,8 +23,8 @@ describe('bajaImpactadaEnSemanales', () => {
   it('impactada si el rol figura en las bajas semanales', async () => {
     expect(await bajaImpactadaEnSemanales(base, db({ bajasExist: new Date() }, null))).toEqual({ aplica: true, impactada: true })
   })
-  it('impactada si el número del expediente está en el documento de baja', async () => {
-    expect(await bajaImpactadaEnSemanales(base, db(null, { idSialRol: 'x' }))).toEqual({ aplica: true, impactada: true })
+  it('el documento de baja no cuenta: solo el rol', async () => {
+    expect(await bajaImpactadaEnSemanales(base, db(null, { idSialRol: 'x' }))).toEqual({ aplica: true, impactada: false })
   })
   it('sin rol ni expediente en las bajas semanales: no impactada', async () => {
     expect(await bajaImpactadaEnSemanales(base, db({ bajasExist: null }, null))).toEqual({ aplica: true, impactada: false })

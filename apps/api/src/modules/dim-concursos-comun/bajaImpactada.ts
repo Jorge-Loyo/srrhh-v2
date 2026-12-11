@@ -1,7 +1,8 @@
 // ¿La baja que origina el concurso ya impactó en las bajas semanales (Bajas Salud de la carga semanal)?
 // Regla de Jorge (10/12/2026): sin la baja impactada, el concurso no sale de la etapa 1 ni se manda a autorizar.
 // Las bajas semanales quedan en dim_puestos (bajas_exist = fecha de la carga, doc_resp_baja = documento de baja).
-// Se reconoce la baja por el id_sial_rol de la persona o por el número del expediente de baja dentro del documento.
+// Se reconoce la baja por el id_sial_rol de la persona (decisión de Jorge, 11/12/2026): el documento de baja de la carga
+// semanal trae la resolución, no el expediente, así que no sirve para cruzar.
 import { prisma } from '../../shared/prisma.js'
 
 /** Motivos de concurso que nacen de una baja (la retención no: la persona conserva el cargo). */
@@ -19,12 +20,6 @@ export function normalizarExpediente(valor: string | null | undefined): string |
   return m ? `${m[1]}-${m[2]}` : s
 }
 
-/** Número del expediente sin el año ("2026-46624599" -> "46624599"); los documentos de baja lo traen sin año. */
-function numeroExpediente(normalizado: string | null): string | null {
-  const m = normalizado ? /-(\d{5,})$/.exec(normalizado) : null
-  return m ? m[1] : null
-}
-
 type Db = Pick<typeof prisma, 'dimPuestos'>
 
 export async function bajaImpactadaEnSemanales(
@@ -36,11 +31,6 @@ export async function bajaImpactadaEnSemanales(
   if (/^\d{6,}-\d+$/.test(rol)) {
     const p = await db.dimPuestos.findUnique({ where: { idSialRol: rol }, select: { bajasExist: true } })
     if (p?.bajasExist) return { aplica: true, impactada: true }
-  }
-  const num = numeroExpediente(normalizarExpediente(c.eeBaja))
-  if (num) {
-    const p = await db.dimPuestos.findFirst({ where: { bajasExist: { not: null }, docRespBaja: { contains: num } }, select: { idSialRol: true } })
-    if (p) return { aplica: true, impactada: true }
   }
   return { aplica: true, impactada: false }
 }
