@@ -1,5 +1,6 @@
 // Diff y clasificación puros de filas del Excel contra concursos de la BD.
 import { parseFecha, sonIguales } from './normalizar.js'
+import { esCodigoReemplazo } from '../../../shared/codigoReemplazo.js'
 import type {
   CambioCampo, CategoriaItem, ConcursoExistente, FilaConcursoNormalizada, ResultadoMatch,
 } from './tipos.js'
@@ -71,7 +72,7 @@ export function calcularCambios(
     if (campo === 'estado' && existente.estado === 'finalizado') continue
     // Un concurso en un cargo de reemplazo (R-) ya está donde corresponde: el mapeo del Excel apunta al cargo
     // del titular que retuvo y no se copia.
-    if (campo === 'codigo_cargo_mapeo' && /^(R|TTR)-/.test(existente.codigoCargo ?? '')) continue
+    if (campo === 'codigo_cargo_mapeo' && esCodigoReemplazo(existente.codigoCargo)) continue
     // El sub-estado CPH (a- ... o-) nunca retrocede, igual que la etapa.
     if (campo === 'sub_estado' && subEstadoRetrocede(anterior, nuevo)) continue
     if (delSistema && !vacio(anterior)) {

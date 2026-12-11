@@ -15,6 +15,7 @@ import { codigoRegistroDe, crearCatalogos } from './catalogos.js'
 import { guardarBuffer, leerBuffers, limpiarBuffers } from './buffers.js'
 import { resolverCargoBaja, codigoReemplazo, type ContextoCargoBaja, type PuestoPrevio, type OcupanteCargo } from './concursos/cargoBaja.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
+import { tipoOrigenReemplazo } from '../../shared/codigoReemplazo.js'
 import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
 import { esSituacionRetencion } from '../../shared/situacionRevista.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
@@ -575,7 +576,7 @@ async function asegurarCargoReemplazoTx(tx: any, cargoRetenido: string, codigoCa
       especialidadLegacy: base.especialidadLegacy,
       estado: DIM_CARGO_ESTADO.VIGENTE,
       subEstado: DIM_CARGO_SUB_ESTADO.VACANTE,
-      tipoOrigen: 'R',
+      tipoOrigen: tipoOrigenReemplazo(base.codigoCargo),
       cargoRetenidoCodigo: base.codigoCargo,
       cargoBaseCodigo: base.cargoBaseCodigo ?? base.codigoCargo,
     },

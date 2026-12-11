@@ -164,7 +164,7 @@ describe('registrarRetencionService (dim)', () => {
       periodoHasta: '2030-01-01',
     })
     const data = dim.dimCargos.create.mock.calls[0]![0].data
-    expect(data.codigoCargo).toBe('R-R-CPH-J-POF-00002')
+    expect(data.codigoCargo).toBe('R-CPH-J-POF-00002-TTR')
     expect(data.cargoBaseCodigo).toBe('CPH-J-POF-00001')
     expect(data.periodoHasta).toEqual(new Date('2030-01-01'))
   })
@@ -520,7 +520,7 @@ describe('listVencimientosService (dim)', () => {
     const r = await svc.listVencimientosService()
     expect(dim.dimCargos.findMany.mock.calls[0]![0].where).toMatchObject({
       estado: 'Vigente',
-      tipoOrigen: 'R',
+      tipoOrigen: { in: ['R', 'TTR'] },
       periodoHasta: { not: null },
     })
     expect(r[0]).toMatchObject({

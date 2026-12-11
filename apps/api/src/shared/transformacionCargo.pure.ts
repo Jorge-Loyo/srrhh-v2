@@ -1,8 +1,8 @@
 import { prefijoCodigoMsgc } from './acronimoMsgc.js'
 
-/** Prefijo de un código de cargo: `ENF-ATP-00012` -> `ENF-ATP`, `R-CPH-G-000123` -> `R-CPH-G`. */
+/** Prefijo de un código de cargo: `ENF-ATP-00012` -> `ENF-ATP`, `R-CPH-G-000123` -> `R-CPH-G`, `CPH-J-POF-00039-TTR` -> `CPH-J-POF`. */
 export function prefijoDeCodigo(codigoCargo: string): string {
-  return codigoCargo.trim().toUpperCase().replace(/-\d+$/, '')
+  return codigoCargo.trim().toUpperCase().replace(/-TTR$/, '').replace(/-\d+$/, '')
 }
 
 const esEnfermeria = (literalPuesto: string) => /enfermer/i.test(literalPuesto)

@@ -7,8 +7,9 @@ import { normTexto, normClave } from './normalizar.js'
 import { codigoRegistroDe, type CatalogosCargo } from '../catalogos.js'
 import type { DatosPropuestaCargo, FilaConcursoNormalizada, MotivoPropuestaCargo, ResolucionCargo } from './tipos.js'
 
-/** Código del cargo de reemplazo de una retención (misma regla que retenciones.service#codigoRemplazante). */
-export const codigoReemplazo = (codigoRetenido: string): string => `R-${codigoRetenido}`
+/** Código del cargo de reemplazo de una retención (R-… o …-TTR en conducción; shared/codigoReemplazo). */
+export { codigoReemplazo } from '../../../shared/codigoReemplazo.js'
+import { codigoReemplazo } from '../../../shared/codigoReemplazo.js'
 
 /** Datos del puesto anterior de la persona de la baja (dim_puestos, también las bajas semanales). */
 export interface PuestoPrevio {

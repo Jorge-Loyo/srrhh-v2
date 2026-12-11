@@ -9,6 +9,7 @@ import {
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import { esSituacionRetencion, esSituacionComision } from '../../shared/situacionRevista.js'
 import { diasRestantesHasta } from '../../shared/diasRestantes.js'
+import { codigoReemplazo, tipoOrigenReemplazo } from '../../shared/codigoReemplazo.js'
 import type { RegistrarRetencionBody, TitularCesaBody, RenovarPeriodoBody } from './retenciones.schema.js'
 
 // B-16: todo sobre dim_cargos (PK codigo_cargo), dim_actividad_hechos (fecha_hasta null = abierta),
@@ -96,8 +97,8 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
   if (!actividad) throw AppError.conflict('El cargo no tiene una ocupación activa para retener')
 
   const conduccion = esCargoDeConduccion(cargo)
-  // Todo remplazante es R. La conducción se identifica por el prefijo/literal del cargo.
-  const tipoOrigen = 'R'
+  // Remplazante: TTR (…-TTR) en conducción, R (R-…) en el resto. La conducción se identifica por el prefijo/literal del cargo.
+  const tipoOrigen = tipoOrigenReemplazo(cargo.codigoCargo, conduccion)
   if (conduccion && (!body.periodoDesde || !body.periodoHasta)) {
     throw AppError.badRequest('periodoDesde y periodoHasta son obligatorios para retener un cargo de conducción')
   }
@@ -139,7 +140,7 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
 
   // El remplazante lleva el mismo código del cargo retenido con R- adelante (CPH-P-04500 -> R-CPH-P-04500),
   // decisión de Jorge del 10/12/2026. Si ese R- ya existe de una retención anterior y quedó sin ocupante, se reusa.
-  const codigoCargo = codigoRemplazante(cargo.codigoCargo)
+  const codigoCargo = codigoRemplazante(cargo.codigoCargo, conduccion)
   const datosRemplazante = {
       codigoRegistro: cargo.codigoRegistro,
       tipoCargoid: cargo.tipoCargoid,
@@ -518,7 +519,7 @@ export async function titularCesaService(body: TitularCesaBody) {
 
     // estado Vigente: si hubo un ciclo anterior puede haber un R viejo (No vigente) además del actual.
     const cargoR = await tx.dimCargos.findFirst({
-      where: { cargoRetenidoCodigo: cargo.codigoCargo, tipoOrigen: 'R', estado: DIM_CARGO_ESTADO.VIGENTE },
+      where: { cargoRetenidoCodigo: cargo.codigoCargo, tipoOrigen: { in: ['R', 'TTR'] }, estado: DIM_CARGO_ESTADO.VIGENTE },
     })
     if (!cargoR) throw AppError.notFound('El cargo no tiene un cargo R asociado')
 
@@ -558,8 +559,8 @@ export async function titularCesaService(body: TitularCesaBody) {
 export async function renovarPeriodoService(codigoCargo: string, body: RenovarPeriodoBody) {
   const cargo = await prisma.dimCargos.findUnique({ where: { codigoCargo }, include })
   if (!cargo) throw AppError.notFound('Cargo no encontrado')
-  if (cargo.tipoOrigen !== 'R') {
-    throw AppError.badRequest('Solo se puede renovar el período de un cargo remplazante (R)')
+  if (cargo.tipoOrigen !== 'R' && cargo.tipoOrigen !== 'TTR') {
+    throw AppError.badRequest('Solo se puede renovar el período de un cargo remplazante (R / TTR)')
   }
   if (!esCargoDeConduccion(cargo)) {
     throw AppError.badRequest('Solo se puede renovar el período de un cargo de conducción')
@@ -613,7 +614,7 @@ function urgenciaDeDias(dias: number): 'ok' | 'aviso' | 'recordatorio' | 'critic
 export async function listVencimientosService() {
   // Vigila los remplazantes R de conducción con período asignado.
   const cargos = await prisma.dimCargos.findMany({
-    where: { estado: DIM_CARGO_ESTADO.VIGENTE, tipoOrigen: 'R', periodoHasta: { not: null } },
+    where: { estado: DIM_CARGO_ESTADO.VIGENTE, tipoOrigen: { in: ['R', 'TTR'] }, periodoHasta: { not: null } },
     include,
     orderBy: { periodoHasta: 'asc' },
   })
@@ -646,7 +647,7 @@ export async function listVencimientosService() {
   })
 }
 
-/** Código del cargo de remplazo: el del cargo retenido con R- adelante (CPH-P-04500 -> R-CPH-P-04500). */
-export function codigoRemplazante(codigoRetenido: string): string {
-  return `R-${codigoRetenido}`
+/** Código del cargo de remplazo: R-<código> (CPH-P-04500 -> R-CPH-P-04500), o <código>-TTR en conducción. */
+export function codigoRemplazante(codigoRetenido: string, conduccion?: boolean): string {
+  return codigoReemplazo(codigoRetenido, conduccion)
 }
