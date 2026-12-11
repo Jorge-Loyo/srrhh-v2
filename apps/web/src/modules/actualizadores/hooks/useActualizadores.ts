@@ -58,6 +58,36 @@ export interface ActualizadorSesion {
   archivos: ActualizadorArchivo[]
   /** Solo en el detalle: conteo por archivo y categoría. */
   conteos?: Partial<Record<ArchivoOrigen, Partial<Record<CategoriaItem, number>>>>
+  /** Solo en el detalle: propuestas de cargo nuevo por estado. */
+  propuestas?: ConteoPropuestas
+}
+export type EstadoPropuesta = 'pendiente' | 'aceptada' | 'rechazada' | 'creada'
+export type ConteoPropuestas = Record<EstadoPropuesta, number>
+export type MotivoPropuesta = 'sin_cargo' | 'sin_baja' | 'cargo_ocupado' | 'sin_regla'
+export const LABEL_MOTIVO_PROPUESTA: Record<MotivoPropuesta, string> = {
+  sin_cargo: 'No se encontró el cargo de la persona de la baja',
+  sin_baja: 'Ampliación o concurso sin persona de baja: no hay cargo previo',
+  cargo_ocupado: 'El cargo de la baja lo ocupa otra persona',
+  sin_regla: 'No hay regla de código para esta carrera',
+}
+export interface PropuestaCargo {
+  id: string
+  itemId: string
+  motivo: MotivoPropuesta
+  detalle: string | null
+  /** Serie del código (p. ej. CPH-P); el número se asigna al aplicar. Null = sin regla, no se puede aceptar. */
+  prefijo: string | null
+  datos: {
+    efector: string | null
+    codigoRegistro: string
+    literalPuesto: string | null
+    especialidad: string | null
+    codigoCargoBaja: string | null
+    ocupante: string | null
+  }
+  estado: EstadoPropuesta
+  codigoCargoCreado: string | null
+  item: { filaOrigen: number | null; payload: Record<string, any> | null; archivo: { origen: ArchivoOrigen } }
 }
 
 export interface CambioCampo {
@@ -84,6 +114,12 @@ export interface ResultadoArchivo {
   altas?: number
   modificados?: number
   error?: string
+  /** Cargos de reemplazo R- creados por retención. */
+  rCreados?: string[]
+  /** Cargos nuevos creados desde propuestas aceptadas. */
+  cargosCreados?: { filaOrigen: number | null; codigoCargo: string }[]
+  /** Altas que no se cargaron, con el motivo. */
+  omitidos?: { filaOrigen: number | null; motivo: string }[]
 }
 
 export interface ResultadoConfirmar {
@@ -174,6 +210,40 @@ export function useDescartarActualizador() {
   return useMutation({
     mutationFn: async (sesionId: string) => {
       await apiClient.delete(`${BASE}/sesiones/${sesionId}`)
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['actualizadores'] }),
+  })
+}
+
+export function usePropuestasActualizador(sesionId: string | undefined, habilitado: boolean) {
+  return useQuery({
+    queryKey: ['actualizadores', 'propuestas', sesionId],
+    enabled: !!sesionId && habilitado,
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: PropuestaCargo[]; total: number }>(
+        `${BASE}/sesiones/${sesionId}/propuestas`,
+        { params: { limit: 500 } },
+      )
+      return res.data
+    },
+  })
+}
+export function useResolverPropuesta() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ sesionId, propuestaId, accion }: { sesionId: string; propuestaId: string; accion: 'aceptar' | 'rechazar' }) => {
+      const res = await apiClient.post(`${BASE}/sesiones/${sesionId}/propuestas/${propuestaId}/${accion}`)
+      return res.data
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['actualizadores'] }),
+  })
+}
+export function useAceptarTodasPropuestas() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (sesionId: string) => {
+      const res = await apiClient.post<{ aceptadas: number }>(`${BASE}/sesiones/${sesionId}/propuestas/aceptar-todas`)
+      return res.data
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['actualizadores'] }),
   })

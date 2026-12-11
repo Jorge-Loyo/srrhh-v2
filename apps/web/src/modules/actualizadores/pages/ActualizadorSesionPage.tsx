@@ -6,7 +6,11 @@ import {
   useActualizadorItems,
   useConfirmarActualizador,
   useDescartarActualizador,
+  usePropuestasActualizador,
+  useResolverPropuesta,
+  useAceptarTodasPropuestas,
   ITEMS_POR_PAGINA,
+  LABEL_MOTIVO_PROPUESTA,
   LABEL_ARCHIVO,
   LABEL_CATEGORIA,
   COLOR_ESTADO_ACT,
@@ -15,6 +19,7 @@ import {
   type EstadoActualizador,
   type ActualizadorItem,
   type ResultadoArchivo,
+  type PropuestaCargo,
 } from '../hooks/useActualizadores'
 
 const ARCHIVOS: ArchivoOrigen[] = ['cph', 'ceetps']
@@ -56,10 +61,148 @@ function ResultadoPorArchivo({ resultados, aplicadas }: { resultados: Partial<Re
             {r.ok === false
               ? `error (${r.error ?? 'sin detalle'})`
               : `${r.altas ?? 0} alta(s), ${r.modificados ?? 0} modificación(es)${aplicadas ? ' aplicadas' : ''}`}
+            {!!r.cargosCreados?.length && (
+              <div>Cargos nuevos creados: {r.cargosCreados.map((c) => c.codigoCargo).join(', ')}</div>
+            )}
+            {!!r.rCreados?.length && (
+              <div>Cargos de reemplazo (R-) creados por retención: {r.rCreados.join(', ')}</div>
+            )}
+            {!!r.omitidos?.length && (
+              <div className="text-orange-700">
+                No cargados ({r.omitidos.length}): {r.omitidos.map((o) => `fila ${o.filaOrigen ?? '—'}: ${o.motivo}`).join('; ')}
+              </div>
+            )}
           </li>
         )
       })}
     </ul>
+  )
+}
+
+const COLOR_ESTADO_PROPUESTA: Record<PropuestaCargo['estado'], string> = {
+  pendiente: 'bg-yellow-100 text-yellow-800',
+  aceptada: 'bg-green-100 text-green-800',
+  rechazada: 'bg-red-100 text-red-800',
+  creada: 'bg-blue-100 text-blue-800',
+}
+
+/** Cargos nuevos que el Actualizador propone crear: nada se crea hasta que se acepta cada uno (o todos). */
+function PanelPropuestas({ sesionId, editable }: { sesionId: string; editable: boolean }) {
+  const { data, isLoading, isError } = usePropuestasActualizador(sesionId, true)
+  const resolver = useResolverPropuesta()
+  const aceptarTodas = useAceptarTodasPropuestas()
+  const [error, setError] = useState('')
+  const [confirmarTodas, setConfirmarTodas] = useState(false)
+  const propuestas = data?.data ?? []
+  if (isLoading || isError || propuestas.length === 0) return null
+  const pendientes = propuestas.filter((x) => x.estado === 'pendiente' && x.prefijo).length
+  const ocupado = resolver.isPending || aceptarTodas.isPending
+
+  async function resolverUna(p: PropuestaCargo, accion: 'aceptar' | 'rechazar') {
+    setError('')
+    try {
+      await resolver.mutateAsync({ sesionId, propuestaId: p.id, accion })
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    }
+  }
+  async function handleAceptarTodas() {
+    setConfirmarTodas(false)
+    setError('')
+    try {
+      await aceptarTodas.mutateAsync(sesionId)
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-lg shadow-sm p-4 space-y-3">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-800">Cargos nuevos propuestos ({propuestas.length})</h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Estos concursos no tienen un cargo existente al que vincularse. El cargo no se crea solo: si lo aceptás se crea
+            al confirmar la sesión (Vigente, Vacante) y el concurso queda en él; si lo rechazás, el concurso no se carga.
+          </p>
+        </div>
+        {editable && pendientes > 0 && (
+          <button
+            type="button"
+            className="btn-outline text-xs disabled:opacity-40"
+            disabled={ocupado}
+            onClick={() => setConfirmarTodas(true)}
+          >
+            Aceptar todas ({pendientes})
+          </button>
+        )}
+      </div>
+      {confirmarTodas && (
+        <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs px-3 py-2 rounded flex items-center justify-between gap-3 flex-wrap">
+          <span>Se van a aceptar {pendientes} propuesta(s) pendiente(s). Los cargos se crean al confirmar la sesión.</span>
+          <span className="flex gap-2">
+            <button type="button" className="btn-outline text-xs" onClick={() => setConfirmarTodas(false)}>Cancelar</button>
+            <button type="button" className="btn-primary text-xs" onClick={() => { void handleAceptarTodas() }}>Aceptar todas</button>
+          </span>
+        </div>
+      )}
+      {error && <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2 rounded">{error}</div>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs border-collapse">
+          <thead>
+            <tr className="border-b border-gray-200">
+              {['Archivo / fila', 'Efector', 'Puesto', 'Especialidad', 'Código propuesto', 'Motivo', 'Estado', ''].map((h) => (
+                <th key={h} className="px-3 py-2 text-left font-semibold text-gray-600">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {propuestas.map((p) => {
+              const puedeResolver = editable && p.estado !== 'creada'
+              return (
+                <tr key={p.id} className="border-b border-gray-100 align-top">
+                  <td className="px-3 py-1.5 whitespace-nowrap text-gray-600">
+                    {LABEL_ARCHIVO[p.item.archivo.origen]} · {p.item.filaOrigen ?? '—'}
+                  </td>
+                  <td className="px-3 py-1.5 text-gray-700">{p.datos.efector ?? '—'}</td>
+                  <td className="px-3 py-1.5 text-gray-700">{p.datos.literalPuesto ?? '—'}</td>
+                  <td className="px-3 py-1.5 text-gray-700">{p.datos.especialidad ?? '—'}</td>
+                  <td className="px-3 py-1.5 font-mono text-gray-700">
+                    {p.estado === 'creada' && p.codigoCargoCreado ? p.codigoCargoCreado : p.prefijo ? `${p.prefijo}-#####` : '—'}
+                  </td>
+                  <td className="px-3 py-1.5 text-gray-600">
+                    {LABEL_MOTIVO_PROPUESTA[p.motivo]}
+                    {p.detalle && p.motivo !== 'sin_baja' && <div className="text-[11px] text-gray-400">{p.detalle}</div>}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${COLOR_ESTADO_PROPUESTA[p.estado]}`}>{p.estado}</span>
+                  </td>
+                  <td className="px-3 py-1.5 whitespace-nowrap">
+                    {puedeResolver && (
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          className="px-2 py-1 rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-40"
+                          disabled={ocupado || p.estado === 'aceptada' || !p.prefijo}
+                          title={p.prefijo ? undefined : 'No se puede aceptar: no hay regla de código para esta carrera'}
+                          onClick={() => { void resolverUna(p, 'aceptar') }}
+                        >Aceptar</button>
+                        <button
+                          type="button"
+                          className="px-2 py-1 rounded bg-red-400 text-white hover:bg-red-500 disabled:opacity-40"
+                          disabled={ocupado || p.estado === 'rechazada'}
+                          onClick={() => { void resolverUna(p, 'rechazar') }}
+                        >Rechazar</button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
@@ -162,7 +305,10 @@ export function ActualizadorSesionPage() {
 
   const conteos = sesion.conteos ?? {}
   const n = (a: ArchivoOrigen, c: CategoriaItem) => conteos[a]?.[c] ?? 0
-  const altas = n('cph', 'nuevo') + n('ceetps', 'nuevo')
+  const props = sesion.propuestas
+  const propuestasSinAceptar = (props?.pendiente ?? 0) + (props?.rechazada ?? 0)
+  // Los nuevos con propuesta sin aceptar no se cargan.
+  const altas = n('cph', 'nuevo') + n('ceetps', 'nuevo') - (sesion.estado === 'pendiente_confirmacion' ? propuestasSinAceptar : 0)
   const modificaciones = n('cph', 'modificado') + n('ceetps', 'modificado')
   const listo = sesion.estado === 'pendiente_confirmacion'
   const hayItems = sesion.estado !== 'procesando' && (sesion.estado !== 'error' || !!sesion.informe?.porArchivo)
@@ -208,6 +354,13 @@ export function ActualizadorSesionPage() {
               <p className="text-sm text-gray-600">
                 Se van a escribir <strong>{altas}</strong> alta(s) y <strong>{modificaciones}</strong> modificación(es) en
                 concursos (CPH y CEETPS), y se cargan las etiquetas de los tipificadores.
+                {!!(props?.pendiente || props?.aceptada || props?.rechazada) && (
+                  <>
+                    {' '}Cargos nuevos propuestos: <strong>{props?.aceptada ?? 0}</strong> aceptado(s) (se crean ahora),{' '}
+                    <strong>{props?.pendiente ?? 0}</strong> pendiente(s) y <strong>{props?.rechazada ?? 0}</strong> rechazado(s):
+                    esos concursos no se cargan.
+                  </>
+                )}
               </p>
             ) : (
               <p className="text-sm text-gray-600">¿Descartar esta sesión? No se escribe nada en el sistema.</p>
@@ -312,6 +465,10 @@ export function ActualizadorSesionPage() {
               </div>
             ))}
           </div>
+
+          {props && props.pendiente + props.aceptada + props.rechazada + props.creada > 0 && (
+            <PanelPropuestas sesionId={sesion.id} editable={listo} />
+          )}
 
           <div className="bg-white rounded-lg shadow-sm p-4 space-y-3">
             <div className="flex gap-1 border-b border-gray-200">
