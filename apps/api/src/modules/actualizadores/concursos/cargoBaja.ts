@@ -82,7 +82,7 @@ function proponer(
  * Resuelve el cargo de un concurso nuevo. Orden:
  * 1. Sin persona de la baja (ampliación, sin CARGO BAJA) o sin cargo conocido de esa persona → propuesta
  *    (automática si la baja está confirmada en Bajas SIAL / bajas semanales y hay regla de código).
- * 2. La persona retiene el cargo (padrón: retención de cargo + otro cargo abierto) → R-<cargo>.
+ * 2. La persona retiene el cargo (padrón: retención de cargo, o el concurso es por retención) → R-<cargo>.
  * 3. El cargo lo ocupa otra persona → propuesta (no se pisa).
  * 4. Si no → el cargo de la persona de la baja.
  */
@@ -104,10 +104,9 @@ export function resolverCargoBaja(fila: FilaConcursoNormalizada, ctx: ContextoCa
   const fuente = deActividad ? 'actividad' : 'mapeo'
 
   const padron = ctx.padronPorRol.get(rol)
-  const otroCargoAbierto = padron?.cuil
-    ? (ctx.cargosAbiertosPorCuil.get(padron.cuil) ?? []).some((c) => c !== cargo)
-    : false
-  if (esSituacionRetencion(padron?.situacionRevista) && otroCargoAbierto) {
+  // Toda retención de cargo (situación de revista del padrón o concurso con origen retención) va a su R-.
+  // Decisión de Jorge 12/2026: por cada retención de cargo hay un R-, tenga o no otro cargo abierto.
+  if (esSituacionRetencion(padron?.situacionRevista) || fila.motivoOrigen === 'retencion') {
     return { tipo: 'retencion', codigoCargo: codigoReemplazo(cargo), cargoRetenido: cargo, fuente }
   }
 

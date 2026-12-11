@@ -65,13 +65,17 @@ describe('resolverCargoBaja', () => {
     }))
     expect(r).toEqual({ tipo: 'retencion', codigoCargo: 'R-CPH-P-00001', cargoRetenido: 'CPH-P-00001', fuente: 'actividad' })
   })
-  it('retención sin otro cargo abierto no es retención', () => {
+  it('retención de cargo en el padrón sin otro cargo abierto también va al R-', () => {
     const r = resolverCargoBaja(fila(), ctx({
       cargoPorActividad: new Map([[ROL, 'CPH-P-00001']]),
       padronPorRol: new Map([[ROL, { situacionRevista: 'Retención de cargo', cuil: '20111111112' }]]),
       cargosAbiertosPorCuil: new Map([['20111111112', ['CPH-P-00001']]]),
     }))
-    expect(r.tipo).toBe('vinculado')
+    expect(r).toMatchObject({ tipo: 'retencion', codigoCargo: 'R-CPH-P-00001' })
+  })
+  it('concurso con origen retención va al R- del cargo de la persona aunque el padrón no lo diga', () => {
+    const r = resolverCargoBaja(fila({ motivoOrigen: 'retencion' }), ctx({ cargoPorActividad: new Map([[ROL, 'CPH-P-00003']]) }))
+    expect(r).toMatchObject({ tipo: 'retencion', codigoCargo: 'R-CPH-P-00003', cargoRetenido: 'CPH-P-00003' })
   })
   it('baja sin cargo conocido → propuesta sin_cargo con los datos del puesto anterior', () => {
     const r = resolverCargoBaja(fila(), ctx({
