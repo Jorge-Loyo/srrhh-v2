@@ -845,7 +845,7 @@ export async function getBloqueadosService(q: PaginadoQuery) {
 // ─── Puestos del padrón vigente sin cargo ────────────────────────────────────
 // Puestos del último padrón de Cargos Salud que no tienen una actividad abierta con un
 // código de cargo existente en dim_cargos: el sistema todavía no les asignó cargo.
-export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente'
+export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente' | 'cargo_no_vigente'
 
 export interface FilaPuestoSinCargo {
   idSialRol: string
@@ -888,9 +888,11 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
   const base = Prisma.sql`
     FROM dim_puestos pu
     WHERE pu.padron_exist = (SELECT max(padron_exist) FROM dim_puestos)
+      -- Solo puestos vigentes del último padrón (sin fecha de fin o con fin desde el corte en adelante).
+      AND (pu.puesto_hasta IS NULL OR pu.puesto_hasta >= pu.padron_exist)
       AND NOT EXISTS (
         SELECT 1 FROM dim_actividad_hechos a JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
-        WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL)
+        WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL AND c.estado IS DISTINCT FROM 'No vigente')
       -- Un puesto que figura en Bajas SIAL y ya no tiene actividad abierta no está vigente (SIAL lo dejó en el padrón).
       AND NOT (pu.bajas_exist IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM dim_actividad_hechos a WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL))
@@ -906,6 +908,7 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
              act.fecha_desde AS "actividadDesde",
              CASE WHEN act.id_sial_rol IS NULL THEN 'sin_actividad'
                   WHEN act.codigo_cargo IS NULL THEN 'sin_codigo'
+                  WHEN EXISTS (SELECT 1 FROM dim_cargos c WHERE c.codigo_cargo = act.codigo_cargo) THEN 'cargo_no_vigente'
                   ELSE 'codigo_inexistente' END AS motivo
       FROM (
         SELECT pu.* ${base}

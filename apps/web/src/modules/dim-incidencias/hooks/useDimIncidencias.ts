@@ -413,7 +413,7 @@ export const useCamposCambiados     = (f: FiltrosAnalisis) => useAnalisis<FilaCa
 export const useBloqueados          = (f: FiltrosAnalisis) => useAnalisis<FilaBloqueado>('bloqueados', f)
 
 /** Puesto del último padrón de Cargos Salud sin cargo en dim_cargos. */
-export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente'
+export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente' | 'cargo_no_vigente'
 export interface FilaPuestoSinCargo {
   idSialRol: string
   literalPuesto: string | null
@@ -435,6 +435,7 @@ export const LABEL_MOTIVO_SIN_CARGO: Record<MotivoSinCargo, string> = {
   sin_codigo:         'Actividad sin código de cargo',
   sin_actividad:      'Sin actividad abierta',
   codigo_inexistente: 'Código que no existe en cargos',
+  cargo_no_vigente: 'Su cargo está No vigente',
 }
 export const usePuestosSinCargo = (f: FiltrosAnalisis) => useAnalisis<FilaPuestoSinCargo>('puestos-sin-cargo', f)
 

@@ -463,7 +463,11 @@ async function bulkUpsertPuestos(filas: FilaCargo[], fechaCorte: Date): Promise<
         efector            = EXCLUDED.efector,
         situacion_revista  = EXCLUDED.situacion_revista,
         puesto_desde       = EXCLUDED.puesto_desde,
-        puesto_hasta       = COALESCE(EXCLUDED.puesto_hasta, dim_puestos.puesto_hasta),
+        -- Un período nuevo (otra fecha de alta) trae su propia fecha de fin, aunque venga vacía; en el mismo
+        -- período, un "hasta" vacío no borra el que ya había.
+        puesto_hasta       = CASE WHEN EXCLUDED.puesto_desde IS DISTINCT FROM dim_puestos.puesto_desde
+                                  THEN EXCLUDED.puesto_hasta
+                                  ELSE COALESCE(EXCLUDED.puesto_hasta, dim_puestos.puesto_hasta) END,
         doc_respald_alta   = EXCLUDED.doc_respald_alta,
         doc_resp_baja      = EXCLUDED.doc_resp_baja,
         sr_doc_respald     = EXCLUDED.sr_doc_respald,
