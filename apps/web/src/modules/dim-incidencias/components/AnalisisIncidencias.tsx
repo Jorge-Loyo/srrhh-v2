@@ -153,24 +153,6 @@ export function TabCamposCambiados({ filtros, onPage }: PropsTab) {
   )
 }
 
-function BotonCopiar({ texto }: { texto: string }) {
-  const [copiado, setCopiado] = useState(false)
-  return (
-    <button
-      type="button"
-      className="text-xs text-blue-600 hover:underline whitespace-nowrap"
-      onClick={() => {
-        void navigator.clipboard?.writeText(texto).then(() => {
-          setCopiado(true)
-          setTimeout(() => setCopiado(false), 1500)
-        })
-      }}
-    >
-      {copiado ? 'Copiado' : 'Copiar id'}
-    </button>
-  )
-}
-
 function CampoDetalle({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
@@ -179,67 +161,118 @@ function CampoDetalle({ label, value }: { label: string; value: ReactNode }) {
     </div>
   )
 }
-
+/** Color del motivo del bloqueo: la baja en trámite es la más común y la que más importa seguir. */
+function claseMotivo(m: string | null): string {
+  const k = (m ?? '').toLowerCase()
+  if (k.includes('baja') || k.includes('cese') || k.includes('defunci')) return 'border-red-200 bg-red-50 text-red-700'
+  if (k.includes('licencia') || k.includes('inasist')) return 'border-amber-200 bg-amber-50 text-amber-800'
+  if (k.includes('retenci')) return 'border-violet-200 bg-violet-50 text-violet-700'
+  return 'border-gray-200 bg-gray-50 text-gray-700'
+}
 function PanelBloqueado({ puesto, onClose }: { puesto: FilaBloqueado; onClose: () => void }) {
   return (
     <aside className="w-96 shrink-0 border-l bg-white overflow-y-auto">
       <div className="flex items-start justify-between gap-2 p-4 border-b">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-red-600 uppercase tracking-wide">Puesto bloqueado</p>
-          <p className="text-sm font-semibold text-gray-900 truncate">{puesto.literalPuesto ?? puesto.idSialRol}</p>
-          <p className="font-mono text-xs text-gray-500">{puesto.idSialRol}</p>
+          <p className="text-sm font-semibold text-gray-900">{nombrePersona(puesto.apellidoNombre) || 'Sin persona'}</p>
+          <p className="text-xs text-gray-500">{capitalizar(puesto.literalPuesto) || '—'}</p>
         </div>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none" aria-label="Cerrar">×</button>
       </div>
       <div className="p-4 space-y-4">
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-2">
-          <CampoDetalle label="Bloqueado desde" value={fecha(puesto.bloqDesde)} />
+        <div className={`rounded-lg border p-3 space-y-2 ${claseMotivo(puesto.blMotivo)}`}>
           <CampoDetalle label="Motivo del bloqueo" value={puesto.blMotivo ?? 'Sin motivo registrado'} />
+          <CampoDetalle label="Bloqueado desde" value={`${fecha(puesto.bloqDesde)}${puesto.dias != null ? ` (${puesto.dias} días)` : ''}`} />
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <CampoDetalle label="Efector" value={<>{puesto.hospitalSigla}{puesto.efector?.nombre && <span className="text-gray-400"> · {puesto.efector.nombre}</span>}</>} />
-          <CampoDetalle label="Carrera" value={puesto.codigoRegistro ? `CR ${puesto.codigoRegistro}${puesto.carrera?.litCodReg ? ` · ${puesto.carrera.litCodReg}` : ''}` : null} />
-          <CampoDetalle label="Especialidad" value={puesto.especialidad} />
+          <CampoDetalle label="ID SIAL rol" value={<span className="font-mono">{puesto.idSialRol}</span>} />
+          <CampoDetalle label="CUIL" value={puesto.cuil && <span className="font-mono">{puesto.cuil}</span>} />
+          <CampoDetalle label="Cargo" value={puesto.codigoCargo && <span className="font-mono">{puesto.codigoCargo}</span>} />
+          <CampoDetalle label="Situación de revista" value={capitalizar(puesto.situacionRevista)} />
+          <CampoDetalle label="Efector" value={<>{puesto.hospitalSigla}{puesto.efectorNombre && <span className="text-gray-400"> · {capitalizarEtiqueta(puesto.efectorNombre)}</span>}</>} />
+          <CampoDetalle label="Carrera" value={puesto.codigoRegistro ? `CR ${puesto.codigoRegistro}${puesto.litCodReg ? ` · ${capitalizarEtiqueta(puesto.litCodReg)}` : ''}` : null} />
+          <CampoDetalle label="Especialidad" value={capitalizar(puesto.especialidad)} />
           <CampoDetalle label="JCAT" value={puesto.jcat} />
-          <CampoDetalle label="Situación de revista" value={puesto.situacionRevista} />
           <CampoDetalle label="Puesto desde" value={fecha(puesto.puestoDesde)} />
-          <CampoDetalle label="Cod. repartición" value={puesto.codRep} />
-          <CampoDetalle label="Repartición" value={puesto.descRep} />
+          <CampoDetalle label="Puesto hasta" value={puesto.puestoHasta ? fecha(puesto.puestoHasta) : 'Sin fecha de fin'} />
+          <CampoDetalle label="Repartición" value={puesto.descRep ? capitalizarEtiqueta(puesto.descRep) : puesto.codRep} />
           <CampoDetalle label="Doc. de alta" value={puesto.docRespaldAlta} />
         </div>
-        <BotonCopiar texto={puesto.idSialRol} />
       </div>
     </aside>
   )
 }
-
 export function TabBloqueados({ filtros, onPage }: PropsTab) {
-  const q = useBloqueados(filtros)
+  const [texto, setTexto] = useState('')
+  const buscar = useDebounce(texto.trim(), 300)
+  const [motivo, setMotivo] = useState<string | undefined>()
+  const q = useBloqueados({ ...filtros, buscar: buscar || undefined, motivo })
   const [seleccionado, setSeleccionado] = useState<FilaBloqueado | null>(null)
+  const motivos = q.data?.motivos ?? []
+  const totalMotivos = motivos.reduce((a, m) => a + m.n, 0)
   return (
-    <div className="flex flex-col flex-1 overflow-hidden">
-      <p className="px-4 py-2 text-xs text-gray-500 border-b">Puestos activos con bloqueo vigente. Tocá una fila para ver el detalle del puesto.</p>
-      <div className="flex flex-1 overflow-hidden">
-      <div className="flex-1 overflow-auto">
-        <Estado cargando={q.isLoading} error={q.isError} vacio={!!q.data && !q.data.rows.length} mensajeVacio="No hay puestos bloqueados con estos filtros." />
-        {!!q.data?.rows.length && (
-          <Tabla cabeceras={['id_sial_rol', 'Puesto', 'Carrera', 'Efector', 'Bloqueado desde', 'Motivo', '']}>
-            {q.data.rows.map((r) => (
-              <tr key={r.idSialRol} onClick={() => setSeleccionado((p) => (p?.idSialRol === r.idSialRol ? null : r))}
-                className={`cursor-pointer hover:bg-gray-50 ${seleccionado?.idSialRol === r.idSialRol ? 'bg-blue-50' : ''}`}>
-                <td className="px-3 py-2 font-mono text-xs">{r.idSialRol}</td>
-                <td className="px-3 py-2">{r.literalPuesto ?? '—'}{r.especialidad && <span className="text-gray-400"> · {r.especialidad}</span>}</td>
-                <td className="px-3 py-2 text-xs text-gray-600">{r.codigoRegistro ? `CR ${r.codigoRegistro}` : '—'}{r.carrera?.litCodReg && <span className="text-gray-400"> · {r.carrera.litCodReg}</span>}</td>
-                <td className="px-3 py-2 text-xs"><span className="font-mono">{r.hospitalSigla ?? '—'}</span>{r.efector?.nombre && <span className="text-gray-400"> · {r.efector.nombre}</span>}</td>
-                <td className="px-3 py-2 text-xs whitespace-nowrap">{fecha(r.bloqDesde)}</td>
-                <td className="px-3 py-2 text-xs text-gray-700">{r.blMotivo ?? <span className="text-gray-400">Sin motivo registrado</span>}</td>
-                <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}><BotonCopiar texto={r.idSialRol} /></td>
-              </tr>
-            ))}
-          </Tabla>
-        )}
+    <div className="flex flex-col flex-1 overflow-hidden bg-gray-50">
+      <div className="px-6 pt-4 flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-sm">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden>🔍</span>
+          <input type="search" value={texto} onChange={(e) => { setTexto(e.target.value); onPage(1) }}
+            placeholder="Buscar por nombre, CUIL, id SIAL rol o cargo"
+            className="w-full h-10 pl-9 pr-3 rounded-lg border border-gray-300 bg-white text-sm shadow-sm focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/30" />
+        </div>
+        <p className="text-sm text-gray-600">Puestos vigentes del último padrón con un bloqueo en SIAL.</p>
       </div>
-      {seleccionado && <PanelBloqueado puesto={seleccionado} onClose={() => setSeleccionado(null)} />}
+      <div className="px-6 pt-3 pb-3 flex flex-wrap gap-2">
+        <button onClick={() => { setMotivo(undefined); onPage(1) }}
+          className={`rounded-full border px-3 py-1 text-xs font-semibold ${!motivo ? 'border-navy bg-navy text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100'}`}>
+          Todos ({totalMotivos})
+        </button>
+        {motivos.map((m) => (
+          <button key={m.motivo} onClick={() => { setMotivo(motivo === m.motivo ? undefined : m.motivo); onPage(1) }}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${motivo === m.motivo ? 'border-navy bg-navy text-white' : `${claseMotivo(m.motivo)} hover:opacity-80`}`}>
+            {m.motivo} ({m.n})
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-1 overflow-hidden px-6 pb-4 gap-4">
+        <div className="flex-1 overflow-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+          <Estado cargando={q.isLoading} error={q.isError} vacio={!!q.data && !q.data.rows.length} mensajeVacio="No hay puestos bloqueados con estos filtros." />
+          {!!q.data?.rows.length && (
+            <table className="min-w-full text-sm">
+              <thead className="bg-navy sticky top-0 z-10">
+                <tr>{['Persona', 'Puesto', 'Efector', 'Cargo', 'Bloqueado desde', 'Motivo'].map((h) => <th key={h} className={TH}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {q.data.rows.map((r) => (
+                  <tr key={r.idSialRol} onClick={() => setSeleccionado((p) => (p?.idSialRol === r.idSialRol ? null : r))}
+                    className={`cursor-pointer border-b border-gray-200 last:border-b-0 transition-colors ${seleccionado?.idSialRol === r.idSialRol ? 'bg-blue-50' : 'odd:bg-white even:bg-gray-50 hover:bg-primary/10'}`}>
+                    <td className="px-4 py-3 align-top">
+                      <p className="text-gray-900">{nombrePersona(r.apellidoNombre) || '—'}</p>
+                      <p className="font-mono text-[11px] text-gray-400">{r.idSialRol}</p>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-medium text-gray-900">{capitalizar(r.literalPuesto) || '—'}</p>
+                      {r.especialidad && <p className="text-xs text-gray-500">{capitalizar(r.especialidad)}</p>}
+                      {r.codigoRegistro && <span className="mt-1 inline-flex rounded-md bg-secondary/10 px-2 py-0.5 text-[11px] font-semibold text-secondary-dark">CR {r.codigoRegistro}</span>}
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-mono text-xs font-semibold text-gray-800">{r.hospitalSigla ?? '—'}</p>
+                      {r.efectorNombre && r.efectorNombre !== r.hospitalSigla && <p className="text-xs text-gray-500">{capitalizarEtiqueta(r.efectorNombre)}</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top font-mono text-xs text-gray-800">{r.codigoCargo ?? '—'}</td>
+                    <td className="px-4 py-3 align-top whitespace-nowrap">
+                      <p className="text-gray-900">{fecha(r.bloqDesde)}</p>
+                      {r.dias != null && <p className="text-xs text-gray-500">{r.dias} días</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${claseMotivo(r.blMotivo)}`}>{r.blMotivo ?? 'Sin motivo'}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        {seleccionado && <PanelBloqueado puesto={seleccionado} onClose={() => setSeleccionado(null)} />}
       </div>
       {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
     </div>

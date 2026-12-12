@@ -9,6 +9,7 @@ import {
   dimConcursosQuerySchema,
   paginadoQuerySchema,
   bajasSinConcursoQuerySchema,
+  bloqueadosQuerySchema,
   bajasNoVigenteBodySchema,
   dimCargosQuerySchema,
   borradorAltaPorBajaBodySchema,
@@ -243,7 +244,7 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     '/analisis/bloqueados',
     { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
     async (request, reply) => {
-      const query = paginadoQuerySchema.parse(request.query)
+      const query = bloqueadosQuerySchema.parse(request.query)
       return reply.send({ data: await getBloqueadosService(query) })
     },
   )

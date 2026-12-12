@@ -29,6 +29,12 @@ export const bajasSinConcursoQuerySchema = paginadoQuerySchema.extend({
 })
 export type BajasSinConcursoQuery = z.infer<typeof bajasSinConcursoQuerySchema>
 
+/** Bloqueados: filtro opcional por motivo del bloqueo ('(sin motivo)' para los vacíos). */
+export const bloqueadosQuerySchema = paginadoQuerySchema.extend({
+  motivo: z.string().trim().min(1).max(200).optional(),
+})
+export type BloqueadosQuery = z.infer<typeof bloqueadosQuerySchema>
+
 export const bajasNoVigenteBodySchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(500),
 })

@@ -11,7 +11,7 @@ import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-ges
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
-import type { BajasSinConcursoQuery } from './dim-incidencias.schema.js'
+import type { BajasSinConcursoQuery, BloqueadosQuery } from './dim-incidencias.schema.js'
 import { prefijoPropuesta } from '../actualizadores/concursos/cargoBaja.js'
 import { crearCatalogos } from '../actualizadores/catalogos.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
@@ -784,26 +784,71 @@ export async function getCamposCambiadosService(q: PaginadoQuery) {
 // ─── I-J5: Bloqueados ────────────────────────────────────────────────────────
 // Puestos con bloqDesde != null y puestoHasta = null (activos pero bloqueados).
 
-export async function getBloqueadosService(q: PaginadoQuery) {
-  const where = {
-    bloqDesde:   { not: null as null },
-    puestoHasta: null,
-    ...(q.efector        && { hospitalSigla:    q.efector }),
-    ...(q.codigoRegistro && { codigoRegistro: q.codigoRegistro }),
-  }
+// Puestos vigentes del último padrón con bloqueo (bloq_desde) en SIAL. Vigente = sin fecha de fin o con fin desde el
+// corte en adelante (las jefaturas con mandato también cuentan). Se informa la persona, su cargo y el motivo.
+export interface FilaBloqueado {
+  idSialRol: string
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  litCodReg: string | null
+  hospitalSigla: string | null
+  efectorNombre: string | null
+  situacionRevista: string | null
+  jcat: string | null
+  codRep: string | null
+  descRep: string | null
+  puestoDesde: Date | null
+  puestoHasta: Date | null
+  docRespaldAlta: string | null
+  bloqDesde: Date | null
+  blMotivo: string | null
+  dias: number | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+}
 
-  const [rows, total] = await Promise.all([
-    prisma.dimPuestos.findMany({
-      where,
-      orderBy: { bloqDesde: 'desc' },
-      skip:    (q.page - 1) * q.limit,
-      take:    q.limit,
-      include: { efector: { select: { nombre: true } }, carrera: { select: { litCodReg: true } } },
-    }),
-    prisma.dimPuestos.count({ where }),
+export async function getBloqueadosService(q: BloqueadosQuery) {
+  const texto = q.buscar ? `%${q.buscar}%` : null
+  const base = Prisma.sql`
+    FROM dim_puestos pu
+    LEFT JOIN LATERAL (SELECT a.cuil, a.codigo_cargo FROM dim_actividad_hechos a
+      WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL ORDER BY a.fecha_desde DESC LIMIT 1) act ON true
+    LEFT JOIN dim_personas per ON per.cuil = act.cuil
+    LEFT JOIN dim_carreras ca ON ca.codigo_registro = pu.codigo_registro
+    LEFT JOIN dim_efectores ef ON ef.sigla = pu.efector
+    WHERE pu.bloq_desde IS NOT NULL
+      AND pu.padron_exist = (SELECT max(padron_exist) FROM dim_puestos)
+      AND (pu.puesto_hasta IS NULL OR pu.puesto_hasta >= pu.padron_exist)
+      ${q.efector ? Prisma.sql`AND pu.efector = ${q.efector}` : Prisma.empty}
+      ${q.codigoRegistro ? Prisma.sql`AND pu.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}
+      ${texto ? Prisma.sql`AND (pu.id_sial_rol ILIKE ${texto} OR per.apellido_nombre ILIKE ${texto} OR act.cuil ILIKE ${texto} OR act.codigo_cargo ILIKE ${texto})` : Prisma.empty}`
+  const porMotivo = q.motivo
+    ? (q.motivo === '(sin motivo)' ? Prisma.sql`AND NULLIF(btrim(pu.bl_motivo), '') IS NULL` : Prisma.sql`AND pu.bl_motivo = ${q.motivo}`)
+    : Prisma.empty
+  const [rows, motivos] = await Promise.all([
+    prisma.$queryRaw<(FilaBloqueado & { total: number })[]>(Prisma.sql`
+      SELECT pu.id_sial_rol AS "idSialRol", pu.literal_puesto AS "literalPuesto", pu.especialidad,
+        pu.codigo_registro AS "codigoRegistro", ca.lit_cod_reg AS "litCodReg", pu.efector AS "hospitalSigla", ef.nombre AS "efectorNombre",
+        pu.situacion_revista AS "situacionRevista", pu.jcat, pu.cod_rep AS "codRep", pu.desc_rep AS "descRep",
+        pu.puesto_desde AS "puestoDesde", pu.puesto_hasta AS "puestoHasta", pu.doc_respald_alta AS "docRespaldAlta",
+        pu.bloq_desde AS "bloqDesde", NULLIF(btrim(pu.bl_motivo), '') AS "blMotivo", (pu.padron_exist - pu.bloq_desde)::int AS dias,
+        act.cuil, per.apellido_nombre AS "apellidoNombre", act.codigo_cargo AS "codigoCargo",
+        count(*) OVER ()::int AS total
+      ${base} ${porMotivo}
+      ORDER BY pu.bloq_desde DESC, pu.id_sial_rol
+      LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`),
+    prisma.$queryRaw<{ motivo: string; n: number }[]>(Prisma.sql`
+      SELECT COALESCE(NULLIF(btrim(pu.bl_motivo), ''), '(sin motivo)') AS motivo, count(*)::int AS n ${base}
+      GROUP BY 1 ORDER BY 2 DESC`),
   ])
-
-  return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+  const total = rows[0]?.total ?? 0
+  return {
+    rows: rows.map(({ total: _t, ...r }) => r),
+    total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit),
+    motivos,
+  }
 }
 
 // ─── Puestos del padrón vigente sin cargo ────────────────────────────────────

@@ -385,13 +385,20 @@ export interface FilaCamposCambiados {
 }
 
 export interface FilaBloqueado extends PuestoResumen {
+  litCodReg: string | null
+  efectorNombre: string | null
   codRep: string | null
   descRep: string | null
   jcat: string | null
   docRespaldAlta: string | null
-  motivoBaja: string | null
-  efector: { nombre: string | null } | null
-  carrera: { litCodReg: string | null } | null
+  /** Días desde el bloqueo hasta el corte del padrón. */
+  dias: number | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+}
+export interface PaginaBloqueados extends PaginaAnalisis<FilaBloqueado> {
+  motivos: { motivo: string; n: number }[]
 }
 
 function useAnalisis<T>(ruta: string, filtros: FiltrosAnalisis) {
@@ -410,7 +417,20 @@ function useAnalisis<T>(ruta: string, filtros: FiltrosAnalisis) {
 
 export const useDesaparicionSinBaja = (f: FiltrosAnalisis) => useAnalisis<FilaDesaparicion>('desaparicion-sin-baja', f)
 export const useCamposCambiados     = (f: FiltrosAnalisis) => useAnalisis<FilaCamposCambiados>('campos-cambiados', f)
-export const useBloqueados          = (f: FiltrosAnalisis) => useAnalisis<FilaBloqueado>('bloqueados', f)
+export function useBloqueados(f: FiltrosAnalisis & { motivo?: string }) {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'analisis', 'bloqueados', f],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { page: f.page, limit: f.limit }
+      if (f.efector) params.efector = f.efector
+      if (f.codigoRegistro) params.codigoRegistro = f.codigoRegistro
+      if (f.buscar) params.buscar = f.buscar
+      if (f.motivo) params.motivo = f.motivo
+      const res = await apiClient.get<{ data: PaginaBloqueados }>('/api/v1/dim-incidencias/analisis/bloqueados', { params })
+      return res.data.data
+    },
+  })
+}
 
 /** Puesto del último padrón de Cargos Salud sin cargo en dim_cargos. */
 export type MotivoSinCargo = 'sin_actividad' | 'sin_codigo' | 'codigo_inexistente' | 'cargo_no_vigente'
