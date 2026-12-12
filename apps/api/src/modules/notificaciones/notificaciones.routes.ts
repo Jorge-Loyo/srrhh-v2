@@ -8,9 +8,17 @@ import {
   marcarLeidaService,
   marcarTodasLeidasService,
   materializarAlertasEstancamiento,
-  materializarAlertasVencimiento,
   obtenerDetalleService,
 } from './notificaciones.service.js'
+import { materializarAlertasVencimientoPuestos } from '../dim-incidencias/vencimientos.service.js'
+
+// Las alertas de vencimiento por rol se materializan a lo sumo cada 10 minutos (el badge consulta seguido).
+let ultimaMaterializacion = 0
+async function materializarVencimientos() {
+  if (Date.now() - ultimaMaterializacion < 10 * 60_000) return
+  ultimaMaterializacion = Date.now()
+  await materializarAlertasVencimientoPuestos().catch(() => { ultimaMaterializacion = 0 })
+}
 
 export async function notificacionesRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
@@ -21,7 +29,7 @@ export async function notificacionesRoutes(app: FastifyInstance) {
     const user = request.user as { rolSlug: string; id: string }
     const query = notificacionesQuerySchema.parse(request.query)
     await materializarAlertasEstancamiento()
-    await materializarAlertasVencimiento()
+    await materializarVencimientos()
     const result = await listNotificacionesService(user.rolSlug, query, user.id)
     return reply.send(result)
   })
@@ -29,6 +37,7 @@ export async function notificacionesRoutes(app: FastifyInstance) {
   // GET /no-leidas — contador para el badge del header
   app.get('/no-leidas', async (request, reply) => {
     const user = request.user as { rolSlug: string; id: string }
+    await materializarVencimientos()
     const count = await countNoLeidasService(user.rolSlug, user.id)
     return reply.send({ count })
   })

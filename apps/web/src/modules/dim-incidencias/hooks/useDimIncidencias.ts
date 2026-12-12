@@ -660,3 +660,80 @@ export function useRetenciones(f: FiltrosAnalisis & { estado: EstadoRetencion })
     },
   })
 }
+
+// ─── Vencimientos de conducción y estructura + alertas por rol ──────────────
+export type TipoVencimiento = 'conduccion' | 'estructura'
+export type RangoVencimiento = 'vencidos' | '30' | '90' | '365' | 'todos'
+export interface FilaVencimiento {
+  idSialRol: string
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  efector: string | null
+  efectorNombre: string | null
+  descRep: string | null
+  puestoDesde: string | null
+  puestoHasta: string
+  situacionRevista: string | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  tipo: TipoVencimiento
+  dias: number
+}
+export interface PaginaVencimientos {
+  rows: FilaVencimiento[]
+  total: number
+  page: number
+  limit: number
+  pages: number
+  conteos: { vencidos: number; d30: number; d90: number; d365: number; todos: number }
+}
+export function useVencimientos(f: FiltrosAnalisis & { rango: RangoVencimiento; tipo?: TipoVencimiento }) {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'analisis', 'vencimientos', f],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { page: f.page, limit: f.limit, rango: f.rango }
+      if (f.tipo) params.tipo = f.tipo
+      if (f.efector) params.efector = f.efector
+      if (f.codigoRegistro) params.codigoRegistro = f.codigoRegistro
+      if (f.buscar) params.buscar = f.buscar
+      const res = await apiClient.get<{ data: PaginaVencimientos }>('/api/v1/dim-incidencias/analisis/vencimientos', { params })
+      return res.data.data
+    },
+  })
+}
+export interface AlertaVencimiento {
+  id: string
+  rolSlug: string
+  dias: number
+  tipo: TipoVencimiento | null
+  efector: string | null
+  activa: boolean
+  rol: { nombre: string }
+}
+export function useAlertasVencimiento() {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'alertas-vencimiento'],
+    queryFn: async () => (await apiClient.get<{ data: { alertas: AlertaVencimiento[]; roles: { slug: string; nombre: string }[] } }>('/api/v1/dim-incidencias/alertas-vencimiento')).data.data,
+  })
+}
+export function useGuardarAlertaVencimiento() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (a: { id?: string; rolSlug?: string; dias?: number; tipo?: TipoVencimiento | null; efector?: string | null; activa?: boolean }) => {
+      const { id, ...body } = a
+      return id
+        ? (await apiClient.patch(`/api/v1/dim-incidencias/alertas-vencimiento/${id}`, body)).data
+        : (await apiClient.post('/api/v1/dim-incidencias/alertas-vencimiento', body)).data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias', 'alertas-vencimiento'] }),
+  })
+}
+export function useEliminarAlertaVencimiento() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await apiClient.delete(`/api/v1/dim-incidencias/alertas-vencimiento/${id}`)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias', 'alertas-vencimiento'] }),
+  })
+}

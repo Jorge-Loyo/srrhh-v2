@@ -11,6 +11,8 @@ import {
   bajasSinConcursoQuerySchema,
   bloqueadosQuerySchema,
   retencionesQuerySchema,
+  vencimientosQuerySchema,
+  alertaVencimientoBodySchema,
   bajasNoVigenteBodySchema,
   dimCargosQuerySchema,
   borradorAltaPorBajaBodySchema,
@@ -38,6 +40,13 @@ import {
   altaPorBajaService,
   listDimCargosService,
 } from './dim-incidencias.service.js'
+import {
+  getVencimientosService,
+  listAlertasVencimientoService,
+  crearAlertaVencimientoService,
+  actualizarAlertaVencimientoService,
+  eliminarAlertaVencimientoService,
+} from './vencimientos.service.js'
 
 /**
  * Selector de cargos del wizard de /cargos/alta: además de dim_incidencias:ver, lo puede usar quien crea
@@ -248,6 +257,45 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const query = bloqueadosQuerySchema.parse(request.query)
       return reply.send({ data: await getBloqueadosService(query) })
+    },
+  )
+  // ── Vencimientos de conducción y estructura + alertas por rol ────────────
+  app.get(
+    '/analisis/vencimientos',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = vencimientosQuerySchema.parse(request.query)
+      return reply.send({ data: await getVencimientosService(query) })
+    },
+  )
+  app.get(
+    '/alertas-vencimiento',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (_request, reply) => reply.send({ data: await listAlertasVencimientoService() }),
+  )
+  app.post(
+    '/alertas-vencimiento',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const body = alertaVencimientoBodySchema.parse(request.body)
+      return reply.code(201).send({ data: await crearAlertaVencimientoService(body, (request.user as { id: string }).id) })
+    },
+  )
+  app.patch(
+    '/alertas-vencimiento/:id',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const body = alertaVencimientoBodySchema.partial().parse(request.body)
+      return reply.send({ data: await actualizarAlertaVencimientoService(id, body) })
+    },
+  )
+  app.delete(
+    '/alertas-vencimiento/:id',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      return reply.send({ data: await eliminarAlertaVencimientoService(id) })
     },
   )
   // ── Retenciones: titular → destino y suplentes ───────────────────────────

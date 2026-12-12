@@ -21,6 +21,7 @@ const TIPO_LABELS: Record<string, string> = {
   concurso_iniciado:      'Concurso iniciado',
   vencimiento_conduccion: 'Vencimiento de conducción',
   concurso_asignado:      'Concurso asignado',
+  vencimiento_puesto:     'Vencimiento de puesto',
 }
 
 const TIPO_BADGE: Record<string, string> = {
@@ -31,6 +32,7 @@ const TIPO_BADGE: Record<string, string> = {
   concurso_iniciado:      'badge-info',
   vencimiento_conduccion: 'badge-warning',
   concurso_asignado:      'badge-success',
+  vencimiento_puesto:     'badge-warning',
 }
 
 // Pestañas: cada una agrupa uno o más tipos de notificación.
@@ -41,7 +43,7 @@ const TABS: { id: TabId; label: string; tipos: TipoNotificacion[] }[] = [
   { id: 'autorizaciones', label: 'Autorizaciones',  tipos: ['autorizacion_pendiente', 'autorizacion_resuelta'] },
   { id: 'concursos',      label: 'Concursos',       tipos: ['concurso_estancado', 'concurso_iniciado', 'concurso_asignado'] },
   { id: 'bajas',          label: 'Bajas',           tipos: ['baja_pendiente'] },
-  { id: 'vencimientos',   label: 'Vencimientos',    tipos: ['vencimiento_conduccion'] },
+  { id: 'vencimientos',   label: 'Vencimientos',    tipos: ['vencimiento_conduccion', 'vencimiento_puesto'] },
 ]
 
 function formatFecha(iso: string) {

@@ -9,6 +9,7 @@ export const TIPOS_NOTIFICACION = [
   'concurso_iniciado',
   'vencimiento_conduccion',
   'concurso_asignado',
+  'vencimiento_puesto',
 ] as const
 
 export const notificacionesQuerySchema = z.object({

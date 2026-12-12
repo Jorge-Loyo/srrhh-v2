@@ -41,6 +41,18 @@ export const retencionesQuerySchema = paginadoQuerySchema.extend({
 })
 export type RetencionesQuery = z.infer<typeof retencionesQuerySchema>
 
+export const vencimientosQuerySchema = paginadoQuerySchema.extend({
+  rango: z.enum(['vencidos', '30', '90', '365', 'todos']).default('90'),
+  tipo:  z.enum(['conduccion', 'estructura']).optional(),
+})
+export const alertaVencimientoBodySchema = z.object({
+  rolSlug: z.string().trim().min(1).max(40),
+  dias:    z.coerce.number().int().min(0).max(730),
+  tipo:    z.enum(['conduccion', 'estructura']).nullable().optional(),
+  efector: z.string().trim().max(20).nullable().optional(),
+  activa:  z.boolean().optional(),
+})
+
 export const bajasNoVigenteBodySchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(500),
 })

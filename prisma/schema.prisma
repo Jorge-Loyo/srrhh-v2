@@ -1055,6 +1055,7 @@ model Role {
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   permisos    RolePermiso[]
   usuarios    Usuario[]
+  alertasVencimiento DimAlertaVencimiento[]
 
   @@map("roles")
 }
@@ -2741,6 +2742,7 @@ enum TipoNotificacion {
   autorizacion_resuelta
   vencimiento_conduccion
   concurso_asignado
+  vencimiento_puesto
 }
 
 enum TipoCargaSemanal {
@@ -2767,4 +2769,22 @@ enum DimEstadoIncidencia {
   pendiente
   resuelta
   descartada
+}
+/// Alerta de vencimiento (conducción / estructura) configurada por rol: notifica al rol cuando a un puesto le faltan
+/// `dias` días o menos para su fecha de fin.
+model DimAlertaVencimiento {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rolSlug     String   @map("rol_slug") @db.VarChar(40)
+  dias        Int
+  /// conduccion | estructura | null = ambos
+  tipo        String?  @db.VarChar(20)
+  efector     String?  @db.VarChar(20)
+  activa      Boolean  @default(true)
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  rol         Role     @relation(fields: [rolSlug], references: [slug], onDelete: Cascade)
+
+  @@index([rolSlug])
+  @@map("dim_alertas_vencimiento")
 }

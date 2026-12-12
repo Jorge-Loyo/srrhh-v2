@@ -6,7 +6,7 @@ import { useNotificacionesNoLeidas } from '../../../modules/notificaciones/hooks
 import { useAutorizacionesPendientes } from '../../../modules/autorizaciones/hooks/useAutorizaciones'
 import { useTareasPendientes } from '../../../modules/tareas/hooks/useTareas'
 import { can } from '../../lib/can'
-import { itemGestionActivo, bajasActivo, organigramaActivo } from '../../lib/sidebarActivo'
+import { itemGestionActivo, organigramaActivo } from '../../lib/sidebarActivo'
 import { SuspenseFallback } from '../SuspenseFallback'
 
 // Permisos por pestaña `tab:*`: el sidebar oculta exactamente lo que el layout
@@ -24,14 +24,6 @@ const CARGOS_GESTION_SUBITEMS = [
   { to: '/cargos/alta',          label: 'Alta de cargo',         permiso: { modulo: 'cargos', accion: 'tab:alta-cargo' } },
   { to: '/cargos/baja',          label: 'Baja de cargo',         permiso: { modulo: 'cargos', accion: 'tab:baja-cargo' } },
   { to: '/cargos/alta-por-baja', label: 'Cobertura de vacantes', permiso: { modulo: 'cargos', accion: 'tab:cobertura-vacantes' } },
-]
-
-const BAJAS_SUBITEMS = [
-  { to: '/bajas',            permiso: { modulo: 'bajas', accion: 'tab:bajas' } },
-  // FASE 6: pestaña /bajas/validacion (ValidacionBajasPage) jubilada — su
-  // función la cubren las pestañas nuevas de Incidencias. El permiso
-  // bajas/tab:validacion queda sin UI (no se borra; F6 no lleva migración).
-  { to: '/bajas/vinculacion', permiso: { modulo: 'bajas', accion: 'tab:vinculaciones' } },
 ]
 
 const IMPORTACION_SUBITEMS = [
@@ -83,7 +75,6 @@ export function AppShell() {
   // Cada ítem/grupo se filtra por lo que el usuario puede hacer de verdad
   // (user.permisos, calculado server-side en el login) — no por rolSlug a mano.
   const cargosGestionSubitems = CARGOS_GESTION_SUBITEMS.filter((item) => can(user, item.permiso.modulo, item.permiso.accion))
-  const bajasSubitems = BAJAS_SUBITEMS.filter((item) => can(user, item.permiso.modulo, item.permiso.accion))
   const importacionSubitems = IMPORTACION_SUBITEMS.filter((item) => can(user, item.permiso.modulo, item.permiso.accion))
   const configuracionSubitems = CONFIGURACION_SUBITEMS.filter((item) => can(user, item.permiso.modulo, item.permiso.accion))
 
@@ -97,8 +88,6 @@ export function AppShell() {
   const verOrganigrama  = can(user, 'organigrama', 'ver')
   const verPou          = can(user, 'pou', 'ver')
   const verPersonas     = can(user, 'personas', 'ver')
-  const verBajas        = bajasSubitems.length > 0
-  const verRetenciones  = can(user, 'retenciones', 'ver')
   const verCargos       = can(user, CARGOS_VER_PERMISO.modulo, CARGOS_VER_PERMISO.accion)
 
   const verGestionCargos = cargosGestionSubitems.length > 0
@@ -113,7 +102,7 @@ export function AppShell() {
   const verConfiguracion = configuracionSubitems.length > 0
 
   // Un grupo es visible si al menos uno de sus ítems lo es.
-  const grupoVisualizacion = verInicio || verReportes || verKpis || verDotacion || verOrganigrama || verPou || verPersonas || verBajas || verRetenciones || verCargos
+  const grupoVisualizacion = verInicio || verReportes || verKpis || verDotacion || verOrganigrama || verPou || verPersonas || verCargos
   const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verDimIncidencias || verKanbanDim || verKanbanSgrasv || verKanbanSupervisor
   const grupoVistaAdmin    = verImportacion || verConfiguracion
 
@@ -226,29 +215,6 @@ export function AppShell() {
             <NavLink to="/personas" className={itemClass} title={collapsed ? 'Personas' : undefined}>
               <span className="text-base shrink-0">👤</span>
               {!collapsed && <span className="truncate">Personas</span>}
-            </NavLink>
-          )}
-
-          {/* Bajas — página con pestañas internas (Bajas / Validación / Vinculaciones).
-              Visible si el usuario ve al menos una pestaña; el link va a la primera
-              pestaña visible (mismo patrón que Importación). */}
-          {verBajas && (
-            <NavLink to={bajasSubitems[0].to} end
-              className={() => `flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-colors ${
-                bajasActivo(location.pathname) ? 'bg-primary text-black' : 'text-gray-700 hover:bg-gray-100'
-              }`}
-              title={collapsed ? 'Bajas' : undefined}>
-              <span className="text-base shrink-0">🗑️</span>
-              {!collapsed && <span className="truncate">Bajas</span>}
-            </NavLink>
-          )}
-
-          {/* Retenciones (Sprint 18) — pestañas Validación / Retenciones.
-              Visible con permiso de lectura (ver): admin/sgrasv/editor. */}
-          {verRetenciones && (
-            <NavLink to="/retenciones/validacion" className={itemClass} title={collapsed ? 'Retenciones' : undefined}>
-              <span className="text-base shrink-0">🔁</span>
-              {!collapsed && <span className="truncate">Retenciones</span>}
             </NavLink>
           )}
 

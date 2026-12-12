@@ -7,7 +7,7 @@ import type { NotificacionesQuery } from './notificaciones.schema.js'
 
 // ─── Helper: crear una notificación (con deduplicación por origenKey) ────────
 export async function crearNotificacion(data: {
-  tipo: 'concurso_estancado' | 'baja_pendiente' | 'autorizacion_pendiente' | 'autorizacion_resuelta' | 'concurso_iniciado' | 'vencimiento_conduccion' | 'concurso_asignado'
+  tipo: 'concurso_estancado' | 'baja_pendiente' | 'autorizacion_pendiente' | 'autorizacion_resuelta' | 'concurso_iniciado' | 'vencimiento_conduccion' | 'concurso_asignado' | 'vencimiento_puesto'
   rolSlug: string
   /** Destinatario puntual dentro del rol (sin valor: todo el rol). */
   usuarioId?: string | null

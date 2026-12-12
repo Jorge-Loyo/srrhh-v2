@@ -60,14 +60,6 @@ const ConcursoCeetpsWizard = lazy(() => import('../modules/concursos-ceetps/page
 const ConcursoGestionDimWizard = lazy(() => import('../modules/concursos-dim/pages/ConcursoDimWizard').then((m) => ({ default: m.ConcursoGestionDimWizard })))
 const ConcursosCeetpsPage = lazy(() => import('../modules/concursos-ceetps/pages/ConcursosCeetpsPage').then((m) => ({ default: m.ConcursosCeetpsPage })))
 const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) => ({ default: m.KpisPage })))
-const BajasPage = lazy(() => import('../modules/bajas/pages/BajasPage').then((m) => ({ default: m.BajasPage })))
-// FASE 6: /bajas/validacion (ValidacionBajasPage) jubilada de la navegación —
-// su función la cubren las pestañas nuevas de Incidencias (cayó del padrón /
-// baja sin concurso / validación). Ya no se importa ni se enruta; queda un
-// redirect a /bajas por si alguien la tiene en favoritos (ver más abajo).
-const BajaVinculacionPage = lazy(() => import('../modules/bajas/pages/BajaVinculacionPage').then((m) => ({ default: m.BajaVinculacionPage })))
-const BajasLayout = lazy(() => import('../modules/bajas/components/BajasLayout').then((m) => ({ default: m.BajasLayout })))
-const RetencionesPage = lazy(() => import('../modules/retenciones/pages/RetencionesPage').then((m) => ({ default: m.RetencionesPage })))
 const NotificacionesPage = lazy(() => import('../modules/notificaciones/pages/NotificacionesPage').then((m) => ({ default: m.NotificacionesPage })))
 const AutorizacionesPage = lazy(() => import('../modules/autorizaciones/pages/AutorizacionesPage').then((m) => ({ default: m.AutorizacionesPage })))
 const TareasPage = lazy(() => import('../modules/tareas/pages/TareasPage').then((m) => ({ default: m.TareasPage })))
@@ -259,30 +251,11 @@ export const router = createBrowserRouter([
           // Wizard del Sprint 27 sobre dim_* (CEETPS_MODULO_SOBRE_DIM.md): etapas 2 a 5; la etapa 1 es de Gestión de Cargos (D5).
           { path: 'concursos/ceetps/:id/wizard', element: <ConcursoCeetpsWizard desdeEtapa={2} /> },
           { path: 'concursos/ceetps/:id/etapas', element: <ConcursoCeetpsWizard desdeEtapa={2} /> },
-          // Bajas con pestañas sincronizadas con la URL (BajasLayout + Outlet):
-          // Bajas / Validación / Vinculaciones. Cada una conserva su ruta.
-          {
-            element: <BajasLayout />,
-            children: [
-              {
-                element: <RequirePermiso permiso={{ modulo: 'bajas', accion: 'tab:bajas' }} />,
-                children: [{ path: 'bajas', element: <BajasPage /> }],
-              },
-              {
-                element: <RequirePermiso permiso={{ modulo: 'bajas', accion: 'tab:vinculaciones' }} />,
-                children: [{ path: 'bajas/vinculacion', element: <BajaVinculacionPage /> }],
-              },
-            ],
-          },
-          // FASE 6: /bajas/validacion (ValidacionBajasPage) jubilada — su función
-          // la cubren las pestañas nuevas de Incidencias. Redirect a /bajas por si
-          // alguien la tiene guardada en favoritos (mismo patrón que las rutas
-          // viejas de concursos/admin). El permiso bajas/tab:validacion queda
-          // huérfano en la BD (sin UI); no se borra (F6 no lleva migración).
-          { path: 'bajas/validacion', element: <Navigate to="/bajas" replace /> },
-          { path: 'retenciones/validacion', element: <RetencionesPage /> },
-          { path: 'retenciones/retenidos', element: <RetencionesPage /> },
-          { path: 'retenciones/vencimientos', element: <RetencionesPage /> },
+          // Bajas y Retenciones viejas: reemplazadas por las pestañas de Incidencias (Bajas sin concurso,
+          // Retenciones, Vencimientos). Las rutas guardadas redirigen.
+          { path: 'bajas/*', element: <Navigate to="/dim-incidencias" replace /> },
+          { path: 'bajas', element: <Navigate to="/dim-incidencias" replace /> },
+          { path: 'retenciones/*', element: <Navigate to="/dim-incidencias" replace /> },
           { path: 'notificaciones', element: <NotificacionesPage /> },
           {
             element: <RequirePermiso permiso={{ modulo: 'autorizaciones', accion: 'ver' }} />,
