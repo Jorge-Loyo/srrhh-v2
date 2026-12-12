@@ -10,6 +10,7 @@ import {
   paginadoQuerySchema,
   bajasSinConcursoQuerySchema,
   bloqueadosQuerySchema,
+  retencionesQuerySchema,
   bajasNoVigenteBodySchema,
   dimCargosQuerySchema,
   borradorAltaPorBajaBodySchema,
@@ -27,6 +28,7 @@ import {
   getDesaparicionSinBajaService,
   getCamposCambiadosService,
   getBloqueadosService,
+  getRetencionesService,
   getPuestosSinCargoService,
   getBajasSinConcursoService,
   bajasANoVigenteService,
@@ -246,6 +248,15 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const query = bloqueadosQuerySchema.parse(request.query)
       return reply.send({ data: await getBloqueadosService(query) })
+    },
+  )
+  // ── Retenciones: titular → destino y suplentes ───────────────────────────
+  app.get(
+    '/analisis/retenciones',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = retencionesQuerySchema.parse(request.query)
+      return reply.send({ data: await getRetencionesService(query) })
     },
   )
 }

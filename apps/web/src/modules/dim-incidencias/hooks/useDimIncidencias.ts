@@ -606,3 +606,57 @@ export function useCrearCargoBaja() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias'] }),
   })
 }
+
+// ─── Retenciones: titular → destino y suplentes ─────────────────────────────
+export type EstadoRetencion = 'todas' | 'con_suplente' | 'sin_suplente' | 'sin_destino'
+export interface PersonaRetencion {
+  idSialRol: string
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  literalPuesto: string | null
+  especialidad: string | null
+  efector: string | null
+  situacionRevista: string | null
+  desde: string | null
+}
+export interface FilaRetencion {
+  idSialRol: string
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  efector: string | null
+  efectorNombre: string | null
+  desde: string | null
+  puestoHasta: string | null
+  docRetencion: string | null
+  reemplazo: string | null
+  reemplazoTipo: string | null
+  reemplazoEstado: string | null
+  suplentes: PersonaRetencion[]
+  destinos: PersonaRetencion[]
+}
+export interface PaginaRetenciones {
+  rows: FilaRetencion[]
+  total: number
+  page: number
+  limit: number
+  pages: number
+  conteos: { todas: number; conSuplente: number; sinSuplente: number; sinDestino: number }
+}
+export function useRetenciones(f: FiltrosAnalisis & { estado: EstadoRetencion }) {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'analisis', 'retenciones', f],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { page: f.page, limit: f.limit, estado: f.estado }
+      if (f.efector) params.efector = f.efector
+      if (f.codigoRegistro) params.codigoRegistro = f.codigoRegistro
+      if (f.buscar) params.buscar = f.buscar
+      const res = await apiClient.get<{ data: PaginaRetenciones }>('/api/v1/dim-incidencias/analisis/retenciones', { params })
+      return res.data.data
+    },
+  })
+}

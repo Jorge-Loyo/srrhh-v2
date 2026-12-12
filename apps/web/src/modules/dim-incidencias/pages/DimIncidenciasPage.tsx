@@ -14,10 +14,11 @@ import { useDimEfectores, useDimCarreras } from '../../dotacion/hooks/useDimDota
 import { PanelContexto } from '../components/PanelContexto'
 import { TabDesaparicion, TabCamposCambiados, TabBloqueados, TabPuestosSinCargo } from '../components/AnalisisIncidencias'
 import { TabBajasSinConcurso } from '../components/TabBajasSinConcurso'
+import { TabRetenciones } from '../components/TabRetenciones'
 
 // Las 5 vistas del módulo. Las dos primeras son incidencias de la carga con acciones;
 // las otras tres son análisis del padrón (solo lectura).
-type Vista = 'puestos_nuevos' | 'bajas' | 'desaparicion' | 'campos' | 'bloqueados'
+type Vista = 'puestos_nuevos' | 'bajas' | 'desaparicion' | 'campos' | 'bloqueados' | 'retenciones'
 
 const VISTAS: { key: Vista; label: string; tipo?: TipoIncidencia }[] = [
   { key: 'puestos_nuevos', label: 'Puestos sin cargo' },
@@ -25,6 +26,7 @@ const VISTAS: { key: Vista; label: string; tipo?: TipoIncidencia }[] = [
   { key: 'desaparicion',   label: 'Desaparición sin baja SIAL' },
   { key: 'campos',         label: 'Cambios de campos' },
   { key: 'bloqueados',     label: 'Bloqueados' },
+  { key: 'retenciones',    label: 'Retenciones' },
 ]
 
 const PAGE_SIZE = 100
@@ -249,6 +251,7 @@ export function DimIncidenciasPage() {
       {vista === 'desaparicion' && <TabDesaparicion filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'campos'       && <TabCamposCambiados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'bloqueados'   && <TabBloqueados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
+      {vista === 'retenciones'  && <TabRetenciones filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
 
       {/* Lista + panel */}
       {esIncidencia && (

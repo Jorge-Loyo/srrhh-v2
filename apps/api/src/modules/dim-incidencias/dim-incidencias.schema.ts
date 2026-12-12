@@ -35,6 +35,12 @@ export const bloqueadosQuerySchema = paginadoQuerySchema.extend({
 })
 export type BloqueadosQuery = z.infer<typeof bloqueadosQuerySchema>
 
+/** Retenciones: filtro por estado del reemplazo / destino del titular. */
+export const retencionesQuerySchema = paginadoQuerySchema.extend({
+  estado: z.enum(['todas', 'con_suplente', 'sin_suplente', 'sin_destino']).default('todas'),
+})
+export type RetencionesQuery = z.infer<typeof retencionesQuerySchema>
+
 export const bajasNoVigenteBodySchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(500),
 })

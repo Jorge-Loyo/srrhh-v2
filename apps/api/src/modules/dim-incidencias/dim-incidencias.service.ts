@@ -11,7 +11,7 @@ import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-ges
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
-import type { BajasSinConcursoQuery, BloqueadosQuery } from './dim-incidencias.schema.js'
+import type { BajasSinConcursoQuery, BloqueadosQuery, RetencionesQuery } from './dim-incidencias.schema.js'
 import { prefijoPropuesta } from '../actualizadores/concursos/cargoBaja.js'
 import { crearCatalogos } from '../actualizadores/catalogos.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
@@ -848,6 +848,104 @@ export async function getBloqueadosService(q: BloqueadosQuery) {
     rows: rows.map(({ total: _t, ...r }) => r),
     total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit),
     motivos,
+  }
+}
+
+// ─── Retenciones: mapa titular → destino y suplentes ─────────────────────────
+// Cada actividad abierta en "Retención de cargo" es un titular que conserva su cargo. Se muestra a dónde se fue
+// (sus otras actividades abiertas, por CUIL) y quién lo suple (ocupantes del cargo de reemplazo R-/TTR).
+export interface PersonaRetencion {
+  idSialRol: string
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  literalPuesto: string | null
+  especialidad: string | null
+  efector: string | null
+  situacionRevista: string | null
+  desde: string | null
+}
+export interface FilaRetencion {
+  idSialRol: string
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  literalPuesto: string | null
+  especialidad: string | null
+  codigoRegistro: string | null
+  efector: string | null
+  efectorNombre: string | null
+  desde: Date | null
+  puestoHasta: Date | null
+  docRetencion: string | null
+  reemplazo: string | null
+  reemplazoTipo: string | null
+  reemplazoEstado: string | null
+  suplentes: PersonaRetencion[]
+  destinos: PersonaRetencion[]
+}
+
+export async function getRetencionesService(q: RetencionesQuery) {
+  const texto = q.buscar ? `%${q.buscar}%` : null
+  const base = Prisma.sql`
+    WITH ret AS (
+      SELECT a.id_sial_rol, a.cuil, a.codigo_cargo, a.fecha_desde, pu.literal_puesto, pu.especialidad, pu.codigo_registro,
+             COALESCE(g.efector, pu.efector) AS efector, pu.puesto_hasta, NULLIF(btrim(pu.sr_doc_respald), '') AS doc
+      FROM dim_actividad_hechos a
+      LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
+      LEFT JOIN dim_cargos g ON g.codigo_cargo = a.codigo_cargo
+      WHERE a.fecha_hasta IS NULL AND lower(unaccent(btrim(coalesce(a.situacion_revista, '')))) = 'retencion de cargo'
+        ${q.efector ? Prisma.sql`AND COALESCE(g.efector, pu.efector) = ${q.efector}` : Prisma.empty}
+        ${q.codigoRegistro ? Prisma.sql`AND pu.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}
+    ), x AS (
+      SELECT ret.*, per.apellido_nombre, ef.nombre AS efector_nombre,
+        rem.codigo_cargo AS reemplazo, rem.tipo_origen AS reemplazo_tipo, rem.sub_estado AS reemplazo_estado,
+        COALESCE((SELECT json_agg(json_build_object(
+            'idSialRol', s.id_sial_rol, 'cuil', s.cuil, 'apellidoNombre', ps.apellido_nombre, 'codigoCargo', s.codigo_cargo,
+            'literalPuesto', sp.literal_puesto, 'especialidad', sp.especialidad, 'efector', sp.efector,
+            'situacionRevista', s.situacion_revista, 'desde', s.fecha_desde) ORDER BY s.fecha_desde)
+          FROM dim_actividad_hechos s LEFT JOIN dim_personas ps ON ps.cuil = s.cuil LEFT JOIN dim_puestos sp ON sp.id_sial_rol = s.id_sial_rol
+          WHERE s.codigo_cargo = rem.codigo_cargo AND s.fecha_hasta IS NULL), '[]'::json) AS suplentes,
+        COALESCE((SELECT json_agg(json_build_object(
+            'idSialRol', d.id_sial_rol, 'cuil', d.cuil, 'apellidoNombre', null, 'codigoCargo', d.codigo_cargo,
+            'literalPuesto', dp.literal_puesto, 'especialidad', dp.especialidad, 'efector', COALESCE(dg.efector, dp.efector),
+            'situacionRevista', d.situacion_revista, 'desde', d.fecha_desde) ORDER BY d.fecha_desde DESC)
+          FROM dim_actividad_hechos d LEFT JOIN dim_puestos dp ON dp.id_sial_rol = d.id_sial_rol LEFT JOIN dim_cargos dg ON dg.codigo_cargo = d.codigo_cargo
+          WHERE ret.cuil IS NOT NULL AND d.cuil = ret.cuil AND d.id_sial_rol <> ret.id_sial_rol AND d.fecha_hasta IS NULL), '[]'::json) AS destinos
+      FROM ret
+      LEFT JOIN dim_personas per ON per.cuil = ret.cuil
+      LEFT JOIN dim_efectores ef ON ef.sigla = ret.efector
+      LEFT JOIN LATERAL (SELECT r.codigo_cargo, r.tipo_origen, r.sub_estado FROM dim_cargos r
+        WHERE r.cargo_retenido_codigo = ret.codigo_cargo AND r.tipo_origen IN ('R', 'TTR') AND r.estado = 'Vigente' LIMIT 1) rem ON true
+      ${texto ? Prisma.sql`WHERE (ret.id_sial_rol ILIKE ${texto} OR ret.cuil ILIKE ${texto} OR per.apellido_nombre ILIKE ${texto} OR ret.codigo_cargo ILIKE ${texto})` : Prisma.empty}
+    )`
+  const filtro = q.estado === 'con_suplente' ? Prisma.sql`WHERE json_array_length(suplentes) > 0`
+    : q.estado === 'sin_suplente' ? Prisma.sql`WHERE json_array_length(suplentes) = 0`
+    : q.estado === 'sin_destino' ? Prisma.sql`WHERE json_array_length(destinos) = 0`
+    : Prisma.empty
+  const [rows, conteo] = await Promise.all([
+    prisma.$queryRaw<(FilaRetencion & { total: number })[]>(Prisma.sql`${base}
+      SELECT id_sial_rol AS "idSialRol", cuil, apellido_nombre AS "apellidoNombre", codigo_cargo AS "codigoCargo",
+        literal_puesto AS "literalPuesto", especialidad, codigo_registro AS "codigoRegistro", efector, efector_nombre AS "efectorNombre",
+        fecha_desde AS desde, puesto_hasta AS "puestoHasta", doc AS "docRetencion",
+        reemplazo, reemplazo_tipo AS "reemplazoTipo", reemplazo_estado AS "reemplazoEstado", suplentes, destinos,
+        count(*) OVER ()::int AS total
+      FROM x ${filtro}
+      ORDER BY efector NULLS LAST, apellido_nombre NULLS LAST, id_sial_rol
+      LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`),
+    prisma.$queryRaw<{ todas: number; con_suplente: number; sin_suplente: number; sin_destino: number }[]>(Prisma.sql`${base}
+      SELECT count(*)::int AS todas,
+        count(*) FILTER (WHERE json_array_length(suplentes) > 0)::int AS con_suplente,
+        count(*) FILTER (WHERE json_array_length(suplentes) = 0)::int AS sin_suplente,
+        count(*) FILTER (WHERE json_array_length(destinos) = 0)::int AS sin_destino
+      FROM x`),
+  ])
+  const total = rows[0]?.total ?? 0
+  const c = conteo[0]
+  return {
+    rows: rows.map(({ total: _t, ...r }) => r),
+    total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit),
+    conteos: { todas: c?.todas ?? 0, conSuplente: c?.con_suplente ?? 0, sinSuplente: c?.sin_suplente ?? 0, sinDestino: c?.sin_destino ?? 0 },
   }
 }
 
