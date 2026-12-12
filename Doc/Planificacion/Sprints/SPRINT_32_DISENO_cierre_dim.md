@@ -1,12 +1,25 @@
 # Sprint 32 — Diseño de cierre de la reestructuración `dim_*`
 
-> **Estado:** borrador para revisión (Jorge). Nada de esto está ejecutado.
+> **Estado:** borrador para revisión (Jorge). Parte ya avanzó: ver la sección 0 (avance al 11/12).
 > **Base objetivo:** Neon `ep-crimson-band` (nueva versión). `ep-damp-river` (testing viejo) se elimina.
 > **Regla acordada:** toda tabla que queda usa prefijo `dim_`. Las tablas legacy que se reutilizan se renombran a `dim_*` después de auditarlas. Las que tienen reemplazo `dim_*` se eliminan cuando el código deja de usarlas.
 > **Fuentes:** `Doc/Contratos/ESTRUCTURA_BD.md`, `Doc/Contratos/Contrato_Datos.md`, `SPRINT_32_BD_reestructuracion_dim.md`, `SPRINT_38_limpieza_y_arquitectura.md`, inventario de `ep-crimson-band` y `git grep` sobre `apps/api/src`, `apps/web/src` y `services/` (rama `jorge`, commit `e171861`, 1 dic 2026).
 
 ---
 
+## 0. Avance al 11/12 (Jorge y Agustín)
+Las cifras de la sección 1 son del 1/12. Hoy `ep-crimson-band` tiene 110 tablas (56 `dim_*` y 54 legacy) y 91 migraciones; `dim_concurso` tiene 2.866 concursos (1.966 CPH y 900 CEETPS), `dim_cargos` 56.171, `dim_personas` 50.845 y `dim_actividad_hechos` 65.571.
+
+| Fase / tema | Avance |
+| --- | --- |
+| Fase 2 (tablas muertas) | `jornadas_sorteo` y `jornada_sorteo_concursos` eliminadas (migración `20261229000000_drop_jornadas_sorteo`, con la pantalla). Quedan `miembros_jurado_sorteados`, `etiquetas_concurso_cph`, `etiquetas_concurso_ceetps` y `etiquetas_baja`. |
+| Fase 3 (concursos legacy) | CPH: wizard de etapas 1 a 5 sobre `dim_concurso`. CEETPS (Agustín, 11/12): listado, wizard 1 a 5 y autorizaciones nuevas sobre `dim_*`; `concursos_ceetps` está vacía; el wizard y el detalle viejos siguen en el código sin ruta (`CEETPS_MODULO_SOBRE_DIM.md`). Falta: las pantallas viejas que leen `concursos_ceetps` (detalle de cargo y de persona, kanbans, autorizaciones viejas y servicios de cargos, bajas, POU, padrón, KPIs, etiquetas, bandeja, solicitudes de alta y corregir tipo), y las cinco funciones del wizard viejo sin equivalente en `dim_*` (importar inscriptos, documentación de inscriptos, "no apto" con historial, cantidades del jurado, corregir tipo). |
+| Bajas y Retenciones | En lugar de migrar Bajas → Vinculaciones y las pantallas de Retenciones, se eliminaron: las reemplazan las pestañas de Incidencias (Bajas sin concurso, Retenciones, Vencimientos). Los permisos `bajas` y `retenciones` (ver y crear) quedan porque los usan las acciones de la API. |
+| Alertas de vencimiento | Adelantadas al Sprint 31 y hechas sobre `dim_puestos.puesto_hasta` (no sobre `dim_cargos.periodo_hasta`, que está vacío): pestaña Vencimientos y tabla nueva `dim_alertas_vencimiento` (alertas por rol que crean notificaciones `vencimiento_puesto`). La notificación vieja `vencimiento_conduccion` (sobre la tabla legacy `cargos`) ya no se genera. |
+| Regla D1 (sección 1c) | Parcial: toda retención tiene su reemplazo (R-<código>, o <código>-TTR en conducción) y la carga semanal lo crea. Falta el caso "titular cesa". |
+| Tablas `dim_*` nuevas para documentar (fase 0) | `dim_alertas_vencimiento`, `dim_actualizador_*` (sesiones, archivos, ítems, propuestas de cargo), `dim_concurso_documento`, `dim_ceetps_jefatura_base` y la columna `dim_carga_padron_snapshot.origen`. |
+
+---
 ## 1. Estado actual de `ep-crimson-band`
 
 - 101 tablas en el schema `public`: 44 `dim_*`, 56 legacy y `_prisma_migrations`.
@@ -138,9 +151,9 @@ Antes de cada fase destructiva se crea una **rama Neon** de `ep-crimson-band` co
 - Confirmar que nada en `.env`, Render ni Docker apunta a `ep-damp-river` antes de borrarla.
 
 ### Fase 2 — Eliminar tablas muertas (bajo riesgo)
-- Afecta las 5 tablas de la categoría A que tienen 0 filas y ningún uso fuera del schema: `jornada_sorteo_concursos`, `miembros_jurado_sorteados`, `etiquetas_concurso_cph`, `etiquetas_concurso_ceetps` y `etiquetas_baja`.
+- Afecta las 5 tablas de la categoría A que tienen 0 filas y ningún uso fuera del schema: ~~`jornada_sorteo_concursos`~~ (eliminada), `miembros_jurado_sorteados`, `etiquetas_concurso_cph`, `etiquetas_concurso_ceetps` y `etiquetas_baja`.
 - Pasos: quitar los modelos y sus relaciones inversas del schema, crear la migración `DROP TABLE` y correr `prisma generate` y el build de API y web.
-- `jornadas_sorteo` **no entra** acá: tiene el módulo `jornadas-sorteo` y 18 referencias en web. Va en la fase 3.
+- `jornadas_sorteo` y `jornada_sorteo_concursos`: ✅ eliminadas el 11/12 junto con la pantalla.
 
 ### Fase 3 — Concursos legacy (Sprint 32, FASES 6 y 7)
 - Sigue el plan ya documentado en `SPRINT_32_BD_reestructuracion_dim.md`. Agustín reapunta el frontend a `dim-concursos-*` y después se borran los módulos y las tablas legacy.

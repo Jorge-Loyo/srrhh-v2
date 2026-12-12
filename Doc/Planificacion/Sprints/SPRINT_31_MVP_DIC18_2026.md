@@ -1,6 +1,6 @@
 # Sprint 31 — MVP Entrega 18 de Diciembre 2026
 
-> **Empezar por la sección [Traspaso Jorge ↔ Agustín (2 dic)](#traspaso-jorge--agustín-2-dic)**: lo urgente, lo ya corregido, lo que queda y las preguntas abiertas. Reemplaza al antiguo `SPRINT_31_TRASPASO_JORGE.md`, que se integró acá.
+> **Empezar por [Estado al 11/12 (noche)](#estado-al-1112-noche--manda-sobre-las-secciones-anteriores)**: lo hecho, lo que falta para el 18 y el estado de las decisiones. El [Traspaso Jorge ↔ Agustín (2 dic)](#traspaso-jorge--agustín-2-dic) y lo que sigue quedan como historia.
 
 > **Deadline:** 18 de diciembre de 2026
 > **Equipo:** Jorge (Backend) + Agustín (Frontend)
@@ -10,6 +10,39 @@
 
 ---
 
+## Estado al 11/12 (noche) — manda sobre las secciones anteriores
+`jorge` = `origin/main` = `Jorge-Loyo/main`. Neon laboratorio `ep-crimson-band`: 91 migraciones aplicadas (la última, `20261231000000_dim_alertas_vencimiento`). Las secciones de más abajo son históricas (1 al 3/12): sirven de contexto, pero sus estados quedaron viejos.
+
+### Hecho del alcance del MVP
+| Flujo | Qué quedó (sobre `dim_*`) |
+| --- | --- |
+| Carga de datos | Carga Semanal: el padrón es ley. Un puesto vigente sin actividad abierta se reabre (no reusa un código ocupado); la revista de la actividad sigue al padrón; cada retención tiene su reemplazo (R- o -TTR); un período nuevo trae su propia fecha de fin; el snapshot guarda el origen de cada fila (`cargos_salud` / `bajas_salud`). O-30 resuelto: las fechas de `dim_puestos` coinciden con el padrón del 09-12 en todos los puestos. |
+| Actualizadores | Concursos: cargo de la baja (o su R-/TTR), cargo automático si la baja está en Bajas SIAL o en las semanales y la persona no tenía cargo, propuestas con aceptación para el resto. Cargos (Seguimiento MSGC): reporte de solo lectura, comparado primero por persona; reconoce R-, -TTR, `-R` y `DGAH<sigla>`; cruza concursos con la Traza por expediente. |
+| Incidencias MSGC | Pestañas revisadas y corregidas: Puestos sin cargo, Bajas sin concurso (desde 2026, sub-pestañas Con cargo / Sin cargo, acciones Pasar a No vigente y Crear cargo), Desaparición sin baja SIAL, Cambios de campos (suma puesto y especialidad), Bloqueados, Retenciones (mapa titular → cargo retenido → suplente) y Vencimientos (conducción y estructura, con alertas por rol que notifican). |
+| Cargos | Retención: R-<código>, y <código>-TTR en conducción. Alta por baja con el botón "Habilitar cargos activos". Datos normalizados con el Seguimiento MSGC 06-12: 75 cargos creados, 517 personas al código del mapeo, 838 cargos sin uso borrados, estados y efectores alineados, cada jefatura con su cargo base en `dim_ceetps_jefatura_base`. |
+| Concursos | Wizard CPH etapas 1 a 5 y CEETPS etapas 1 a 5 (Agustín, 11/12) sobre `dim_concurso`. Etapa 1: la editan solo SGRASV y su rol hijo Supervisión de Concursos; quien no es SGRASV la deja pendiente de SGRASV; la baja ya no bloquea; un cargo CPH-G se concursa por uno igual; después de la etapa 1 solo se edita el IF de autorización. Concursos de designados ya en el padrón finalizados (137). |
+| Limpieza | Eliminadas las páginas `/bajas`, `/bajas/vinculacion`, `/retenciones/*`, `/dim-incidencias/concursos` y la Jornada de sorteos (pantalla y tablas). Permisos ordenados como el menú; sin el permiso de la Incidencias vieja. |
+
+### Falta para el 18/12
+1. **Prueba de punta a punta en el navegador (X-4):** Carga Semanal con un padrón nuevo, alta por baja, etapa 1 con un Supervisor y con SGRASV, transferencias, retenciones, operaciones de la POU, Actualizador de Cargos y una alerta de Vencimientos real.
+2. **Deploy:** rotar la clave de Neon (X-2); copiar el laboratorio limpio a producción (decisión del 3/12) revisando antes que no queden datos de prueba.
+3. **Enganche CEETPS con el padrón (Agustín → Jorge):** al cargar el padrón, el designado de un concurso CEETPS debería dejar el cargo ocupado, como ya pasa en CPH (`CEETPS_MODULO_SOBRE_DIM.md`, sección 4).
+4. **Decisiones abiertas:** qué operaciones de D2 se muestran en la demo; D10 (laboratorio compartido); O-12, O-17 y O-23 del organigrama; X-14 (entorno de la API: el Actualizador corre en local).
+
+### Estado de las decisiones y preguntas
+| # | Estado al 11/12 |
+| --- | --- |
+| D6 | ✅ Resuelto: ninguna actividad guarda el número de carrera como código de cargo; `dim_cargos.estado` tiene solo Vigente, En validación y No vigente. |
+| D10 | ⏳ Sigue abierto: quién escribe en el laboratorio y cuándo. |
+| D11 | ✅ Resuelto (3/12) y reforzado: la carga alinea la revista de la actividad con el padrón. |
+| X-11 | ✅ Actualizador de concursos subido y aplicado (última corrida 11/12). |
+| X-12 | ✅ Diferencias con el mapeo MSGC normalizadas con el Seguimiento 06-12 (lo que queda en el reporte es dato real, no de código). |
+| O-12, O-17, O-23 | ⏳ Pendientes de Jorge (organigrama). |
+
+### Para después del 18 (Sprint 32)
+Pantallas viejas que todavía leen `concursos_ceetps` (vacía): detalle de cargo y de persona, kanbans, autorizaciones viejas y varios servicios. Regla D1 de titular y reemplazante (cuando el titular cesa). Migración total a `dim_*` y borrado de tablas legacy (ver `SPRINT_32_DISENO_cierre_dim.md`, sección "Avance al 11/12").
+
+---
 ## Alcance
 
 | Módulo                         | Funcionalidades                                                                                                    |
@@ -1170,8 +1203,8 @@ Actualizado 2026-12-02 (noche).
 | X-8  | Bugs B-12 a B-24                                                                                                     | ✅ ver "Traspaso — 3. Resuelto"                                        | Jorge + Agustín             |
 | X-9  | Migraciones `20261217*` (Actualizadores) y `20261218*` (B-12, X-5, B-17, B-16) en laboratorio                        | ✅ aplicadas (2/12), 72 migraciones registradas                        | Jorge                       |
 | X-10 | Datos de laboratorio: B-12 duplicadas, B-15 vocabulario, B-19 fechas                                                 | ✅ corregidos con respaldo en `.agents/backups/`                       | Jorge                       |
-| X-11 | Actualizador de concursos: subir los dos Excel, revisar la vista previa y confirmar                                  | ⏳                                                                     | Jorge                       |
-| X-12 | 19.420 diferencias de códigos entre el mapeo MSGC y `dim_actividad_hechos`                                           | ⏳ decisión (no se corrige automáticamente)                            | Jorge                       |
+| X-11 | Actualizador de concursos: subir los dos Excel, revisar la vista previa y confirmar                                  | ✅ aplicado (11/12)                                                                     | Jorge                       |
+| X-12 | 19.420 diferencias de códigos entre el mapeo MSGC y `dim_actividad_hechos`                                           | ✅ normalizado con el Seguimiento 06-12 (11/12)                            | Jorge                       |
 | X-13 | D2, D6, D10, D11, concursos en el wizard (2.2) y preguntas O-12/O-17/O-23                                            | ⏳ decisiones                                                          | Jorge (+ Agustín / Negocio) |
 | X-14 | API sin Docker o repo en el disco de Linux (lentitud de `/mnt/c`)                                                    | ⏳ decisión de entorno                                                 | Jorge                       |
 

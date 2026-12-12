@@ -4,6 +4,8 @@
 > **Prerequisito:** Sprint 31 completado
 > **Estado:** FASE 5 mergeada (commit `2ec355f`). Pendientes: FASE 6 (frontend) y FASE 7 (limpieza legacy).
 >
+> **Avance al 11/12:** FASE 6 casi completa. CPH: wizard de etapas 1 a 5 sobre `dim_concurso` (Jorge). CEETPS: listado, wizard 1 a 5 y autorizaciones nuevas sobre `dim_*` (Agustín, 11/12; ver `CEETPS_MODULO_SOBRE_DIM.md`). Jornadas de sorteo eliminadas (pantalla y tablas). Falta para cerrar la FASE 6: las pantallas viejas que todavía leen `concursos_ceetps` (detalle de cargo y de persona, kanbans, autorizaciones viejas). FASE 7 sin empezar. Detalle en `SPRINT_32_DISENO_cierre_dim.md`, sección 0.
+>
 > **Objetivo:** Migrar toda la lógica de concursos CPH y CEETPS desde las tablas legacy
 > (`concursos`, `concursos_cph`, `concursos_ceetps`) al esquema `dim_*`. Al finalizar,
 > las tablas legacy se eliminan.
