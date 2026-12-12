@@ -60,16 +60,17 @@ export const SECCIONES: SeccionPermisos[] = [
   // POU deja de ser informativo: ahora tiene el checkbox Ver (pou/ver) asignable.
   { id: 'pou', label: 'POU', icono: '🧮', modulos: ['pou'], grupo: 'visualizacion' },
   { id: 'personas', label: 'Personas', icono: '👤', modulos: ['personas'], grupo: 'visualizacion' },
-  { id: 'cargos-ver', label: 'Cargos (consulta)', icono: '🗂️', modulos: ['cargos'], acciones: ['tab:ver-cargos'], grupo: 'visualizacion' },
   { id: 'bajas', label: 'Bajas', icono: '🗑️', modulos: ['bajas'], grupo: 'visualizacion' },
   { id: 'retenciones', label: 'Retenciones', icono: '🔁', modulos: ['retenciones'], grupo: 'visualizacion' },
+  { id: 'cargos-ver', label: 'Cargos (consulta)', icono: '🗂️', modulos: ['cargos'], acciones: ['tab:ver-cargos'], grupo: 'visualizacion' },
   // ── GESTIÓN ────────────────────────────────────────────────────────────
   { id: 'cargos-gestion', label: 'Gestión de Cargos', icono: '🛠️', modulos: ['cargos'], acciones: ['ver', 'crear', 'tab:alta-cargo', 'tab:baja-cargo', 'tab:cobertura-vacantes', 'tab:concurso', 'concurso:etapa1', 'tab:nuevos-cargos'], grupo: 'gestion' },
   { id: 'concursos-cph', label: 'Concursos CPH', icono: '⚖️', modulos: ['concursos-cph'], grupo: 'gestion' },
   { id: 'concursos-ceetps', label: 'Concursos CEETPS', icono: '🏥', modulos: ['concursos-ceetps'], grupo: 'gestion' },
-  { id: 'incidencias', label: 'Incidencias', icono: '📌', modulos: ['incidencias'], grupo: 'gestion' },
+  { id: 'dim-incidencias', label: 'Incidencias MSGC', icono: '📌', modulos: ['dim_incidencias'], grupo: 'gestion' },
+  { id: 'dim-kanban', label: 'Kanban de concursos', icono: '🗃️', modulos: ['dim_kanban'], grupo: 'gestion' },
   // ── VISTA ADMIN ────────────────────────────────────────────────────────
-  { id: 'importacion', label: 'Importación', icono: '📥', modulos: ['padron', 'bajas-sial'], grupo: 'admin' },
+  { id: 'importacion', label: 'Importación', icono: '📥', modulos: ['carga_semanal', 'actualizadores', 'padron', 'bajas-sial'], grupo: 'admin' },
   { id: 'configuracion', label: 'Configuración', icono: '⚙️', modulos: ['configuracion'], grupo: 'admin' },
 ]
 
@@ -86,6 +87,7 @@ export const ACCION_ORDEN = [
   'ver',
   'crear',
   'editar',
+  'gestionar',
   'subir',
   'aprobar',
   'aprobar_padron',
@@ -93,6 +95,33 @@ export const ACCION_ORDEN = [
   'autorizar',
   'resolver',
   'resolver_sgrasv',
+  'resolver_director',
+  // pestañas de Cargos, en el orden de la pantalla:
+  'tab:ver-cargos',
+  'tab:alta-cargo',
+  'tab:baja-cargo',
+  'tab:cobertura-vacantes',
+  'tab:concurso',
+  'concurso:etapa1',
+  'tab:nuevos-cargos',
+  // pestañas de Concursos CPH, en el orden de las etapas:
+  'tab:concursos',
+  'tab:baja-apertura',
+  'tab:autorizacion-jurado',
+  'tab:inscripcion-examen-om',
+  'tab:ifacs-insal',
+  'tab:designacion',
+  'tab:jurados',
+  'tab:ordenes-merito',
+  // pestañas de Bajas / Importación:
+  'tab:bajas',
+  'tab:vinculaciones',
+  'tab:validacion',
+  'tab:padron-semanal',
+  'tab:bajas-consolidadas',
+  // pestañas de Organigrama:
+  'tab:estructura',
+  'tab:areas-programaticas',
   // acciones de 'configuracion':
   'gestionar_usuarios',
   'gestionar_permisos',
@@ -101,6 +130,15 @@ export const ACCION_ORDEN = [
   'gestionar_referencias',
   'ver_auditoria',
   'purgar_auditoria',
+  // pestañas de Configuración:
+  'tab:usuarios',
+  'tab:permisos',
+  'tab:jerarquia',
+  'tab:arbol-organigrama',
+  'tab:carga-pou',
+  'tab:referencias',
+  'tab:auditoria',
+  'tab:tokens',
 ]
 
 const MODULO_LABEL: Record<string, string> = {
@@ -111,7 +149,10 @@ const MODULO_LABEL: Record<string, string> = {
   'dotacion':           'Dotación',
   'organigrama':        'Organigrama',
   'pou':                'POU',
-  'incidencias':        'Incidencias',
+  'dim_incidencias':    'Incidencias MSGC',
+  'dim_kanban':         'Kanban de concursos',
+  'carga_semanal':      'Carga semanal',
+  'actualizadores':     'Actualizadores',
   'cargos':             'Cargos',
   'bajas':              'Baja de cargo / Alta por baja',
   'bajas-sial':         'Bajas Consolidadas',
@@ -141,7 +182,8 @@ const ACCION_LABEL: Record<string, string> = {
   'autorizar':             'Autorizar',
   'resolver':              'Resolver',
   'resolver_director':     'Resolver Director',
-  'resolver_sgrasv':       'Resolver Sgrasv',
+  'resolver_sgrasv':       'Resolver SGRASV',
+  'gestionar':             'Gestionar',
   'gestionar_usuarios':    'Gestionar usuarios',
   'gestionar_permisos':    'Gestionar permisos y roles',
   'gestionar_organigrama': 'Gestionar Organigrama',
@@ -162,7 +204,6 @@ const TAB_LABEL: Record<string, string> = {
   'tab:concursos': 'Pestaña: Concursos',
   'tab:jurados': 'Pestaña: Jurados',
   'tab:ordenes-merito': 'Pestaña: Órdenes de mérito',
-  'tab:jornadas-sorteo': 'Pestaña: Jornada de sorteos',
   'tab:baja-apertura': 'Etapa 1: Apertura / Autorización',
   'tab:autorizacion-jurado': 'Etapa 2: Jurado / Dispo',
   'tab:inscripcion-examen-om': 'Etapa 3: Inscripción / Examen / OM',

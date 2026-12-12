@@ -58,7 +58,12 @@ function SubgrupoFilas({
 }
 
 export function ConfiguracionPermisosPage() {
-  const { data: roles, isLoading: cargandoRoles } = useRoles()
+  const { data: rolesApi, isLoading: cargandoRoles } = useRoles()
+  // Roles en orden alfabético en el selector.
+  const roles = useMemo(
+    () => (rolesApi ? [...rolesApi].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })) : rolesApi),
+    [rolesApi],
+  )
   const { data: catalogo, isLoading: cargandoCatalogo } = usePermisosCatalogo()
   const createRole = useCreateRole()
   const updateRole = useUpdateRole()
