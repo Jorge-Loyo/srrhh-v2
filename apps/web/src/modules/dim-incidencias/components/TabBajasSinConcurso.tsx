@@ -3,7 +3,7 @@ import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import { capitalizar, capitalizarEtiqueta, getApiErrorMessage, nombrePersona } from '@/shared/lib/utils'
-import { useBajasSinConcurso, useBajasANoVigente, type FiltrosAnalisis, type SubtipoBajas } from '../hooks/useDimIncidencias'
+import { useBajasSinConcurso, useBajasANoVigente, usePreviewCargoBaja, useCrearCargoBaja, type FilaBajaSinConcurso, type FiltrosAnalisis, type SubtipoBajas } from '../hooks/useDimIncidencias'
 
 const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
 
@@ -28,6 +28,7 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null)
   const q = useBajasSinConcurso({ ...filtros, subtipo, buscar: buscar || undefined })
   const pasar = useBajasANoVigente()
+  const [creando, setCreando] = useState<FilaBajaSinConcurso | null>(null)
   const conCargo = subtipo === 'con_cargo'
   const rows = q.data?.rows ?? []
   const todasElegidas = rows.length > 0 && rows.every((r) => elegidas.has(r.id))
@@ -84,7 +85,7 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
       <p className="px-6 pt-2 pb-3 text-sm text-gray-600">
         {conCargo
           ? 'Bajas de 2026 en adelante cuyo cargo quedó vacante y sin concurso. Si el cargo no se va a concursar, pasalo a No vigente.'
-          : 'Bajas de 2026 en adelante a las que no se les pudo identificar el cargo.'}
+          : 'Bajas de 2026 en adelante a las que no se les pudo identificar el cargo. Si la baja tenía un cargo real, crealo: queda En validación y se puede usar en un alta por baja.'}
       </p>
       {mensaje && (
         <p className={`mx-6 mb-3 rounded-lg border px-4 py-2 text-sm ${mensaje.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{mensaje.texto}</p>
@@ -103,7 +104,7 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
                   {conCargo && puedeGestionar && (
                     <th className={TH}><input type="checkbox" checked={todasElegidas} onChange={alternarTodas} aria-label="Elegir todas" /></th>
                   )}
-                  {['Fecha de baja', 'Persona', 'Puesto', 'Efector', ...(conCargo ? ['Cargo'] : []), 'Documento de baja', ...(conCargo && puedeGestionar ? [''] : [])].map((h, i) => (
+                  {['Fecha de baja', 'Persona', 'Puesto', 'Efector', ...(conCargo ? ['Cargo'] : []), 'Documento de baja', ...(puedeGestionar ? [''] : [])].map((h, i) => (
                     <th key={`${h}-${i}`} className={TH}>{h}</th>
                   ))}
                 </tr>
@@ -140,6 +141,14 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
                       <p className="font-mono text-xs text-gray-700">{r.docRespBaja ?? '—'}</p>
                       {r.motivoBaja && <p className="text-xs text-gray-500">{capitalizar(r.motivoBaja)}</p>}
                     </td>
+                    {!conCargo && puedeGestionar && (
+                      <td className="px-4 py-3 align-top text-right">
+                        <button onClick={() => setCreando(r)}
+                          className="whitespace-nowrap px-3 py-1.5 text-xs font-semibold rounded-lg border border-secondary text-secondary-dark hover:bg-secondary/10">
+                          Crear cargo
+                        </button>
+                      </td>
+                    )}
                     {conCargo && puedeGestionar && (
                       <td className="px-4 py-3 align-top text-right">
                         <button onClick={() => setConfirmar([r.id])} disabled={pasar.isPending}
@@ -167,6 +176,10 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
           )}
         </div>
       </div>
+      {creando && (
+        <ModalCrearCargo baja={creando} onCerrar={() => setCreando(null)}
+          onCreado={(codigo) => { setCreando(null); setMensaje({ ok: true, texto: `Se creó el cargo ${codigo} (En validación). Ya se puede usar en un alta por baja.` }) }} />
+      )}
       {confirmar && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md space-y-4">
@@ -184,6 +197,43 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function ModalCrearCargo({ baja, onCerrar, onCreado }: { baja: FilaBajaSinConcurso; onCerrar: () => void; onCreado: (codigo: string) => void }) {
+  const preview = usePreviewCargoBaja(baja.id)
+  const crear = useCrearCargoBaja()
+  const p = preview.data
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md space-y-4">
+        <h2 className="text-base font-semibold">Crear cargo para la baja</h2>
+        <p className="text-sm text-gray-600">
+          {nombrePersona(baja.apellidoNombre) || baja.idSialRol} · {fecha(baja.fechaBaja)}
+        </p>
+        {preview.isLoading && <p className="text-sm text-gray-400">Cargando…</p>}
+        {preview.isError && <p className="text-sm text-red-600">{getApiErrorMessage(preview.error)}</p>}
+        {p && (
+          <dl className="grid grid-cols-3 gap-y-1.5 text-sm">
+            <dt className="text-gray-500">Código</dt><dd className="col-span-2 font-mono font-semibold">{p.prefijo ? `${p.prefijo}-#####` : 'Sin regla de código'}</dd>
+            <dt className="text-gray-500">Puesto</dt><dd className="col-span-2">{capitalizar(p.literalPuesto) || '—'}</dd>
+            <dt className="text-gray-500">Especialidad</dt><dd className="col-span-2">{capitalizar(p.especialidad) || '—'}</dd>
+            <dt className="text-gray-500">Carrera</dt><dd className="col-span-2">CR {p.codigoRegistro}</dd>
+            <dt className="text-gray-500">Efector</dt><dd className="col-span-2 font-mono">{p.efector ?? '—'}</dd>
+            <dt className="text-gray-500">Estado</dt><dd className="col-span-2">En validación / Vacante</dd>
+          </dl>
+        )}
+        {crear.isError && <p className="text-sm text-red-600">{getApiErrorMessage(crear.error)}</p>}
+        <div className="flex justify-end gap-3">
+          <button onClick={onCerrar} className="px-4 py-2 text-sm border rounded-lg hover:bg-gray-50">Cancelar</button>
+          <button disabled={!p?.prefijo || crear.isPending}
+            onClick={() => crear.mutate(baja.id, { onSuccess: (r) => onCreado(r.codigoCargo) })}
+            className="px-4 py-2 text-sm bg-secondary text-white rounded-lg hover:opacity-90 disabled:opacity-50">
+            {crear.isPending ? 'Creando…' : 'Crear cargo'}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

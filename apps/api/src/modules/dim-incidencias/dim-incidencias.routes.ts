@@ -29,6 +29,8 @@ import {
   getPuestosSinCargoService,
   getBajasSinConcursoService,
   bajasANoVigenteService,
+  previewCargoDeBajaService,
+  crearCargoDeBajaService,
   guardarBorradorDimService,
   altaPorBajaService,
   listDimCargosService,
@@ -216,6 +218,23 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const body = bajasNoVigenteBodySchema.parse(request.body)
       return reply.send({ data: await bajasANoVigenteService(body.ids) })
+    },
+  )
+  // Baja sin cargo: vista previa y creación del cargo (para usarlo en un alta por baja).
+  app.get(
+    '/bajas/:id/crear-cargo',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      return reply.send({ data: await previewCargoDeBajaService(id) })
+    },
+  )
+  app.post(
+    '/bajas/:id/crear-cargo',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      return reply.code(201).send({ data: await crearCargoDeBajaService(id) })
     },
   )
   // ── I-J5: Bloqueados ─────────────────────────────────────────────────────

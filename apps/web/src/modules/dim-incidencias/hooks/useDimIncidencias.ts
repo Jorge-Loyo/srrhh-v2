@@ -569,3 +569,18 @@ export function useBajasANoVigente() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias'] }),
   })
 }
+export interface PreviewCargoBaja { prefijo: string | null; codigoRegistro: string; literalPuesto: string | null; especialidad: string | null; efector: string | null }
+export function usePreviewCargoBaja(id: string | null) {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'bajas', 'preview-cargo', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get<{ data: PreviewCargoBaja }>(`/api/v1/dim-incidencias/bajas/${id}/crear-cargo`)).data.data,
+  })
+}
+export function useCrearCargoBaja() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await apiClient.post<{ data: { codigoCargo: string } }>(`/api/v1/dim-incidencias/bajas/${id}/crear-cargo`, {})).data.data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias'] }),
+  })
+}

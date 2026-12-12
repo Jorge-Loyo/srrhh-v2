@@ -12,6 +12,9 @@ import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
 import type { BajasSinConcursoQuery } from './dim-incidencias.schema.js'
+import { prefijoPropuesta } from '../actualizadores/concursos/cargoBaja.js'
+import { crearCatalogos } from '../actualizadores/catalogos.js'
+import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, BorradorAltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
@@ -1027,6 +1030,63 @@ export async function bajasANoVigenteService(ids: string[]) {
       })
     }
     return { aplicadas: aplicables.length, cargos: aplicables.map((a) => a.codigo_cargo), omitidas }
+  })
+}
+
+/** Datos del puesto de una baja sin cargo para crearle el cargo (prefijo según los criterios MSGC). */
+async function datosCargoDeBaja(db: Prisma.TransactionClient | typeof prisma, id: string) {
+  const inc = await db.dimIncidencia.findUnique({ where: { id } })
+  if (!inc || inc.tipo !== 'baja_gestionable') throw AppError.notFound('Baja no encontrada')
+  if (inc.estado !== 'pendiente') throw AppError.badRequest('La baja ya no está pendiente')
+  const p = inc.idSialRol ? await db.dimPuestos.findUnique({ where: { idSialRol: inc.idSialRol } }) : null
+  const cr = p?.codigoRegistro ?? inc.codigoRegistro
+  const literal = p?.literalPuesto ?? inc.literalPuesto
+  const especialidad = p?.especialidad ?? inc.especialidad
+  const efector = (p?.hospitalSigla ?? inc.efector)?.toUpperCase() ?? null
+  return { inc, cr, literal, especialidad, efector, prefijo: prefijoPropuesta(cr, literal, especialidad) }
+}
+
+/** Vista previa: con qué prefijo y datos se crearía el cargo de la baja. */
+export async function previewCargoDeBajaService(id: string) {
+  const d = await datosCargoDeBaja(prisma, id)
+  return { prefijo: d.prefijo, codigoRegistro: d.cr, literalPuesto: d.literal, especialidad: d.especialidad, efector: d.efector }
+}
+
+/**
+ * Crea el cargo de una baja que no lo tenía (En validación / Vacante, para usarlo en un alta por baja). El código
+ * queda en la incidencia, en las actividades cerradas sin código del rol y en el mapeo; la baja pasa a "Con cargo".
+ */
+export async function crearCargoDeBajaService(id: string) {
+  return prisma.$transaction(async (tx) => {
+    const d = await datosCargoDeBaja(tx, id)
+    if (!d.prefijo) throw AppError.badRequest(`No hay regla de código de cargo para la carrera ${d.cr} y el puesto "${d.literal}"`)
+    if (d.inc.codigoCargo) throw AppError.conflict(`La baja ya tiene el cargo ${d.inc.codigoCargo}`)
+    const rol = d.inc.idSialRol
+    if (rol) {
+      const conCodigo = await tx.dimActividadHechos.findFirst({ where: { idSialRol: rol, codigoCargo: { not: null } }, select: { codigoCargo: true } })
+      if (conCodigo?.codigoCargo) throw AppError.conflict(`El rol ya tiene el cargo ${conCodigo.codigoCargo}`)
+    }
+    const [tipos, esps] = await Promise.all([
+      tx.dimTiposCargos.findMany({ select: { id: true, codigoRegistro: true, nombre: true } }),
+      tx.dimEspecialidades.findMany({ select: { id: true, tipoCargoid: true, nombre: true } }),
+    ])
+    const cat = crearCatalogos(tipos as never, esps as never)
+    const tipoCargoid = cat.resolverTipoCargoId(d.cr, d.literal)
+    const codigoCargo = await siguienteCodigoCargoDim(d.prefijo, tx)
+    await tx.dimCargos.create({
+      data: {
+        codigoCargo, codigoRegistro: d.cr, tipoCargoid,
+        especialidadId: tipoCargoid ? cat.resolverEspecialidadId(tipoCargoid, d.especialidad) : null,
+        efector: d.efector, estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: 'Vacante',
+        literalPuestoLegacy: d.literal?.slice(0, 150) ?? null, especialidadLegacy: d.especialidad ?? null,
+      },
+    })
+    if (rol) {
+      await tx.dimActividadHechos.updateMany({ where: { idSialRol: rol, codigoCargo: null, fechaHasta: { not: null } }, data: { codigoCargo } })
+      await tx.dimMapeoCargo.create({ data: { codigoCargo, idSialRol: rol, fuente: 'incidencia_baja' } })
+    }
+    await tx.dimIncidencia.update({ where: { id }, data: { codigoCargo } })
+    return { codigoCargo }
   })
 }
 
