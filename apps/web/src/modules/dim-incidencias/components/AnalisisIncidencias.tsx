@@ -92,7 +92,7 @@ export function TabDesaparicion({ filtros, onPage }: PropsTab) {
   const sinPar = !!q.data && !esPar(q.data.sesiones)
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
-      <p className="px-4 py-2 text-xs text-gray-500 border-b">Puestos que estaban en la carga anterior y ya no aparecen, pero no tienen baja registrada en SIAL.</p>
+      <p className="px-4 py-2 text-xs text-gray-500 border-b">Puestos vigentes en el padrón anterior que ya no vienen en el actual y no tienen baja: no están en el archivo de Bajas de esta carga, ni en las bajas semanales, ni en Bajas SIAL.</p>
       <Comparacion sesiones={q.data?.sesiones} />
       <div className="flex-1 overflow-auto">
         <Estado

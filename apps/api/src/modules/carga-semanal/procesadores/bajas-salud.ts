@@ -421,7 +421,7 @@ export async function aplicarCambiosBajasSalud(
   // Snapshot
   console.log(`[bajas-salud] snapshot...`)
   const snapshotData = filas.map((f) => ({
-    sesionId, fechaCorte,
+    sesionId, fechaCorte, origen: 'bajas_salud',
     idSialRol:        f.idSialRol,
     cuil:             f.cuil || null,
     apellidoNombre:   f.apellidoNombre || null,

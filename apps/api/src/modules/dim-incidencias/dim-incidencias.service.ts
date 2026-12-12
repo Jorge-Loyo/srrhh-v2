@@ -654,78 +654,39 @@ function enLotes<T>(arr: T[]): T[][] {
 }
 
 // ─── I-J3: Desaparición del padrón sin baja SIAL ─────────────────────────────
-// Puestos que estaban en el snapshot anterior y no aparecen en el actual,
-// pero tampoco tienen puestoHasta registrado en dim_puestos (no hay baja formal).
+// Roles que estaban VIGENTES en el padrón anterior (Cargos Salud) y no vienen en el actual, sin que haya baja:
+// no están en el archivo de Bajas Salud de la carga actual, no tienen baja semanal (dim_puestos.bajas_exist) ni
+// figuran en Bajas SIAL. Un rol cuyo mandato vencía antes del corte actual no es incidencia (dejó de estar vigente).
+// Solo se comparan filas de Cargos Salud (el snapshot guarda también las de Bajas Salud en la misma sesión).
+const DEL_PADRON = Prisma.sql`(origen = 'cargos_salud' OR origen IS NULL)`
 
 export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
-  // Últimas dos sesiones completadas con snapshot
   const ultimasSesiones = await ultimasSesionesPadronCompleto()
   if (ultimasSesiones.length < 2) {
     return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: ultimasSesiones }
   }
-
   const [sesionActual, sesionAnterior] = ultimasSesiones as [typeof ultimasSesiones[0], typeof ultimasSesiones[0]]
-
-  // IDs presentes en el snapshot actual
-  const snapshotActual = await prisma.dimCargaPadronSnapshot.findMany({
-    where:  { sesionId: sesionActual.id },
-    select: { idSialRol: true },
-  })
-  const idsActuales = new Set(snapshotActual.map((s) => s.idSialRol))
-
-  // IDs del snapshot anterior que desaparecieron
-  const snapshotAnterior = await prisma.dimCargaPadronSnapshot.findMany({
-    where:  { sesionId: sesionAnterior.id },
-    select: { idSialRol: true, cuil: true, apellidoNombre: true, codigoRegistro: true, litCodReg: true },
-  })
-  const desaparecidos = snapshotAnterior.filter((s) => !idsActuales.has(s.idSialRol))
-  const idsDesaparecidos = desaparecidos.map((s) => s.idSialRol)
-
-  if (!idsDesaparecidos.length) {
-    return { rows: [], total: 0, page: q.page, limit: q.limit, pages: 0, sesiones: { actual: sesionActual, anterior: sesionAnterior } }
-  }
-
-  // Filtrar los que SÍ tienen baja registrada en las bajas semanales (bajasExist): esos no son incidencia. Un
-  // puestoHasta que viene solo del padrón es el fin del mandato, no una baja.
-  const idsConBaja = new Set<string>()
-  for (const lote of enLotes(idsDesaparecidos)) {
-    const conBaja = await prisma.dimPuestos.findMany({
-      where:  { idSialRol: { in: lote }, puestoHasta: { not: null }, bajasExist: { not: null } },
-      select: { idSialRol: true },
-    })
-    for (const p of conBaja) idsConBaja.add(p.idSialRol)
-  }
-
-  let sinBaja = desaparecidos.filter((s) => !idsConBaja.has(s.idSialRol))
-
-  // Filtros opcionales
-  if (q.efector) {
-    const ids = new Set<string>()
-    for (const lote of enLotes(sinBaja.map((s) => s.idSialRol))) {
-      const puestosEfector = await prisma.dimPuestos.findMany({
-        where:  { idSialRol: { in: lote }, hospitalSigla: q.efector },
-        select: { idSialRol: true },
-      })
-      for (const p of puestosEfector) ids.add(p.idSialRol)
-    }
-    sinBaja = sinBaja.filter((s) => ids.has(s.idSialRol))
-  }
-  if (q.codigoRegistro) {
-    sinBaja = sinBaja.filter((s) => s.codigoRegistro === q.codigoRegistro)
-  }
-
-  const total = sinBaja.length
-  const paginados = sinBaja.slice((q.page - 1) * q.limit, q.page * q.limit)
-
-  // Enriquecer con datos de dim_puestos
-  const idsPaginados = paginados.map((s) => s.idSialRol)
-  const puestosDetalle = idsPaginados.length
-    ? await prisma.dimPuestos.findMany({ where: { idSialRol: { in: idsPaginados } } })
-    : []
-  const puestoMap = new Map(puestosDetalle.map((p) => [p.idSialRol, p]))
-
-  const rows = paginados.map((s) => ({ ...s, puesto: puestoMap.get(s.idSialRol) ?? null }))
-
+  const filas = await prisma.$queryRaw<{ idSialRol: string; cuil: string | null; apellidoNombre: string | null; codigoRegistro: string | null; litCodReg: string | null; cargoHasta: Date | null }[]>(Prisma.sql`
+    WITH actual AS (SELECT DISTINCT id_sial_rol FROM dim_carga_padron_snapshot WHERE sesion_id = ${sesionActual.id}::uuid AND ${DEL_PADRON}),
+         corte AS (SELECT max(fecha_corte) AS f FROM dim_carga_padron_snapshot WHERE sesion_id = ${sesionActual.id}::uuid)
+    SELECT DISTINCT ON (an.id_sial_rol) an.id_sial_rol AS "idSialRol", an.cuil, an.apellido_nombre AS "apellidoNombre",
+           an.codigo_registro AS "codigoRegistro", an.lit_cod_reg AS "litCodReg", an.cargo_hasta AS "cargoHasta"
+    FROM dim_carga_padron_snapshot an
+    WHERE an.sesion_id = ${sesionAnterior.id}::uuid AND ${DEL_PADRON}
+      AND (an.cargo_hasta IS NULL OR an.cargo_hasta >= (SELECT f FROM corte))
+      AND NOT EXISTS (SELECT 1 FROM actual a WHERE a.id_sial_rol = an.id_sial_rol)
+      AND NOT EXISTS (SELECT 1 FROM dim_carga_padron_snapshot b WHERE b.sesion_id = ${sesionActual.id}::uuid AND b.origen = 'bajas_salud' AND b.id_sial_rol = an.id_sial_rol)
+      AND NOT EXISTS (SELECT 1 FROM dim_puestos p WHERE p.id_sial_rol = an.id_sial_rol AND p.bajas_exist IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM baja_sial_registros bs WHERE bs.cargo = an.id_sial_rol)
+      ${q.codigoRegistro ? Prisma.sql`AND an.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}
+      ${q.efector ? Prisma.sql`AND EXISTS (SELECT 1 FROM dim_puestos p WHERE p.id_sial_rol = an.id_sial_rol AND p.efector = ${q.efector})` : Prisma.empty}
+    ORDER BY an.id_sial_rol`)
+  const total = filas.length
+  const paginados = filas.slice((q.page - 1) * q.limit, q.page * q.limit)
+  const ids = paginados.map((f) => f.idSialRol)
+  const puestos = ids.length ? await prisma.dimPuestos.findMany({ where: { idSialRol: { in: ids } } }) : []
+  const puestoMap = new Map(puestos.map((p) => [p.idSialRol, p]))
+  const rows = paginados.map((f) => ({ ...f, puesto: puestoMap.get(f.idSialRol) ?? null }))
   return {
     rows,
     total,
@@ -735,7 +696,6 @@ export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
     sesiones: { actual: sesionActual, anterior: sesionAnterior },
   }
 }
-
 // ─── I-J4: Cambios en campos del padrón ──────────────────────────────────────
 // Puestos presentes en ambos snapshots donde cambiaron campos clave.
 
@@ -752,11 +712,11 @@ export async function getCamposCambiadosService(q: PaginadoQuery) {
 
   const [snapActual, snapAnterior] = await Promise.all([
     prisma.dimCargaPadronSnapshot.findMany({
-      where:  { sesionId: sesionActual.id },
+      where:  { sesionId: sesionActual.id, OR: [{ origen: 'cargos_salud' }, { origen: null }] },
       select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true },
     }),
     prisma.dimCargaPadronSnapshot.findMany({
-      where:  { sesionId: sesionAnterior.id },
+      where:  { sesionId: sesionAnterior.id, OR: [{ origen: 'cargos_salud' }, { origen: null }] },
       select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true },
     }),
   ])

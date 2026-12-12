@@ -1815,9 +1815,12 @@ model DimCargaPadronSnapshot {
   jcat             String?        @db.VarChar(10)
   cargoDesde       DateTime?      @map("cargo_desde") @db.Date
   cargoHasta       DateTime?      @map("cargo_hasta") @db.Date
+  /// Archivo de la fila: cargos_salud (padrón) | bajas_salud
+  origen           String?        @db.VarChar(20)
   sesion           DimCargaSesion @relation(fields: [sesionId], references: [id], onDelete: Cascade)
 
   @@index([sesionId])
+  @@index([sesionId, origen])
   @@index([fechaCorte])
   @@index([cuil])
   @@index([idSialRol])
