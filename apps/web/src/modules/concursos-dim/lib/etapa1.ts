@@ -21,6 +21,8 @@ export interface PasoAutorizacion {
 
 /** Respuesta de GET /api/v1/dim-concursos-{tipo}/:id (campos que usa la pantalla). */
 export interface ConcursoDimDetalle {
+  /** Lo resuelve la API: el rol del usuario es SGRASV o un rol hijo (Supervisión de Concursos). */
+  puedeEditarEtapa1?: boolean
   id: string
   tipo: TipoDim
   estado: string

@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors/AppError.js'
 import { etapa1BodySchema, suspenderConcursoBodySchema, ifAutorizacionBodySchema } from './etapa1.schema.js'
 import { documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../dim-gestiones-concurso/dim-gestiones-concurso.schema.js'
 import type { TipoConcursoDim } from './etapa1.core.js'
+import { exigirEditorEtapa1, puedeEditarEtapa1, rolDeRequest } from './editorEtapa1.js'
 import {
   getConcursoDimDetalle,
   getCatalogosEtapa1,
@@ -26,19 +27,22 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
   // Editar la etapa 1 es de Gestión de Cargos: alcanza con tener la pestaña Concurso (/cargos/concurso), que se
   // asigna por rol en /configuracion/permisos. CPH / CEETPS manejan las etapas posteriores con sus permisos.
   const EDITAR = { preHandler: requirePermiso([{ modulo: 'cargos', accion: 'tab:concurso' }, { modulo: 'cargos', accion: 'concurso:etapa1' }]) }
+  // La etapa 1 (incluido el IF de autorización) la editan solo SGRASV y sus roles hijos (Supervisión de Concursos).
+  const EDITAR_ETAPA1 = { preHandler: [EDITAR.preHandler, exigirEditorEtapa1] }
 
   app.get('/catalogos', VER, async (_req, reply) => reply.send({ data: await getCatalogosEtapa1() }))
 
   app.get<{ Params: { id: string } }>('/:id', VER, async (req, reply) => {
-    return reply.send({ data: await getConcursoDimDetalle(tipo, req.params.id) })
+    const detalle = await getConcursoDimDetalle(tipo, req.params.id)
+    return reply.send({ data: { ...detalle, puedeEditarEtapa1: await puedeEditarEtapa1(rolDeRequest(req)) } })
   })
 
-  app.post<{ Params: { id: string } }>('/:id/etapa1/evaluar', EDITAR, async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/:id/etapa1/evaluar', EDITAR_ETAPA1, async (req, reply) => {
     const body = etapa1BodySchema.parse(req.body)
     return reply.send({ data: await evaluarEtapa1Service(tipo, req.params.id, body) })
   })
 
-  app.put<{ Params: { id: string } }>('/:id/etapa1', EDITAR, async (req, reply) => {
+  app.put<{ Params: { id: string } }>('/:id/etapa1', EDITAR_ETAPA1, async (req, reply) => {
     const user = (req as unknown as { user?: { id?: string; rolSlug?: string; roleSlug?: string } }).user
     if (!user?.id) throw AppError.unauthorized('Sesion requerida')
     const body = etapa1BodySchema.parse(req.body)
@@ -46,9 +50,8 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
     return reply.send({ data: r })
   })
 
-  // Después de la etapa 1 solo se edita el IF de autorización: Gestión de Cargos o quien edita el concurso.
-  const EDITAR_IF = { preHandler: requirePermiso([{ modulo: 'cargos', accion: 'tab:concurso' }, { modulo: 'cargos', accion: 'concurso:etapa1' }, { modulo, accion: 'editar' }]) }
-  app.put<{ Params: { id: string } }>('/:id/etapa1/if-autorizacion', EDITAR_IF, async (req, reply) => {
+  // Después de la etapa 1 solo se edita el IF de autorización (mismos editores que la etapa 1).
+  app.put<{ Params: { id: string } }>('/:id/etapa1/if-autorizacion', EDITAR_ETAPA1, async (req, reply) => {
     const user = (req as unknown as { user?: { id?: string } }).user
     if (!user?.id) throw AppError.unauthorized('Sesion requerida')
     const { ifAutorizacion } = ifAutorizacionBodySchema.parse(req.body)

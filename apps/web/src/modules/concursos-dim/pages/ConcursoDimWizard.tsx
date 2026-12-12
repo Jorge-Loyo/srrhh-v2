@@ -67,7 +67,10 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
   }
 
   // La etapa 1 se edita con la pestaña Concurso de Gestión de Cargos; la etapa 2 de CPH con concursos-cph/editar + la pestaña de la etapa (etapas 3 a 5: próximas).
-  const permisos = { puedeEditar: can(user, 'cargos', 'tab:concurso') || can(user, 'cargos', 'concurso:etapa1'), esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
+  // Gestión del concurso (suspender, documentos): la pestaña Concurso de Gestión de Cargos.
+  const puedeGestionar = can(user, 'cargos', 'tab:concurso') || can(user, 'cargos', 'concurso:etapa1')
+  // La etapa 1 la editan solo SGRASV y sus roles hijos (Supervisión de Concursos): lo resuelve la API.
+  const permisos = { puedeEditar: puedeGestionar && concurso.puedeEditarEtapa1 === true, esSgrasv: can(user, 'autorizaciones', 'resolver_sgrasv') }
   const motivoLectura = contexto === 'concursos'
     ? 'La caratulación (etapa 1) se gestiona desde Gestión de Cargos.'
     : motivoSoloLectura(concurso, permisos)
@@ -174,7 +177,7 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <DocumentosPanel tipo={tipo} id={concurso.id} tieneExpediente={!!concurso.eeConcurso} />
-                {permisos.puedeEditar && concurso.estado !== 'finalizado' && (
+                {puedeGestionar && concurso.estado !== 'finalizado' && (
                   <SuspenderConcursoBoton
                     tipo={tipo}
                     id={concurso.id}
@@ -237,7 +240,7 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
               
               {form && catalogos ? (
                 <Etapa1Form concurso={concurso} catalogos={catalogos} form={form} onChange={setForm} soloLectura={soloLectura}
-                  tipo={tipo} puedeEditarIf={!concurso.etapa1 && concurso.estado !== 'suspendido' && (permisos.puedeEditar || can(user, tipo === 'cph' ? 'concursos-cph' : 'concursos-ceetps', 'editar'))} />
+                  tipo={tipo} puedeEditarIf={!concurso.etapa1 && concurso.estado !== 'suspendido' && permisos.puedeEditar} />
               ) : (
                 <p className="text-gray-500">Cargando catálogos…</p>
               )}
