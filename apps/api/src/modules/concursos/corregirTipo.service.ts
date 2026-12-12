@@ -244,7 +244,6 @@ export async function corregirTipoConcursoService(
                   sorteosJurado: true,
                   inscriptos: true,
                   desiertoHistorial: true,
-                  jornadasSorteo: true,
                   integrantesDesignados: true,
                 },
               },

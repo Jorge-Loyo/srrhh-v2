@@ -42,8 +42,6 @@ const CPH_FUERA = `(SELECT id FROM concursos_cph WHERE concurso_id <> ALL(${CONS
 /** Orden FK: cada tabla se borra antes que las tablas de las que depende. */
 export const TABLAS_BORRAR: readonly TablaBorrar[] = [
   // Jurados y órdenes de mérito: todo (no se guarda nada generado).
-  { tabla: 'jornada_sorteo_concursos', alcance: 'todo', donde: '' },
-  { tabla: 'jornadas_sorteo', alcance: 'todo', donde: '' },
   { tabla: 'miembros_jurado_sorteados', alcance: 'todo', donde: '' },
   { tabla: 'sorteos_jurado', alcance: 'todo', donde: '' },
   { tabla: 'orden_merito_integrantes', alcance: 'todo', donde: '' },
@@ -84,7 +82,7 @@ export const TABLAS_BORRAR: readonly TablaBorrar[] = [
  */
 export const CLASIFICACION: Readonly<Record<string, Clasificacion>> = {
   // BORRAR (ver TABLAS_BORRAR)
-  jornada_sorteo_concursos: 'BORRAR', jornadas_sorteo: 'BORRAR', miembros_jurado_sorteados: 'BORRAR',
+  miembros_jurado_sorteados: 'BORRAR',
   sorteos_jurado: 'BORRAR', orden_merito_integrantes: 'BORRAR', ordenes_merito: 'BORRAR',
   concursos_cph_desiertos: 'BORRAR', inscriptos_concurso: 'BORRAR', etiquetas_concurso_cph: 'BORRAR',
   concursos_cph: 'BORRAR', concursos_ceetps: 'BORRAR', concursos: 'BORRAR',

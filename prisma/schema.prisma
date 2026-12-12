@@ -571,7 +571,6 @@ model ConcursoCph {
   desiertoHistorial              ConcursoCphDesierto[]
   etiquetas                      EtiquetaConcursoCph[]
   inscriptos                     InscriptoConcurso[]     @relation("InscriptosDeConcurso")
-  jornadasSorteo                 JornadaSorteoConcurso[]
   integrantesDesignados          OrdenMeritoIntegrante[] @relation("IntegranteDesignadoEn")
   ordenesMerito                  OrdenMerito[]
   sorteosJurado                  SorteoJurado[]
@@ -580,33 +579,6 @@ model ConcursoCph {
   @@index([estado])
   @@index([subEstado])
   @@map("concursos_cph")
-}
-
-model JornadaSorteo {
-  id            String                  @id @default(uuid()) @db.Uuid
-  fecha         DateTime                @db.Date
-  titulo        String?                 @db.VarChar(200)
-  estado        String                  @default("planificada") @db.VarChar(20)
-  observaciones String?
-  createdById   String?                 @map("created_by_id") @db.Uuid
-  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
-  concursos     JornadaSorteoConcurso[]
-  createdBy     Usuario?                @relation("JornadasSorteoCreadas", fields: [createdById], references: [id])
-
-  @@index([fecha])
-  @@map("jornadas_sorteo")
-}
-
-model JornadaSorteoConcurso {
-  jornadaId     String        @map("jornada_id") @db.Uuid
-  concursoCphId String        @map("concurso_cph_id") @db.Uuid
-  concursoCph   ConcursoCph   @relation(fields: [concursoCphId], references: [id], onDelete: Cascade)
-  jornada       JornadaSorteo @relation(fields: [jornadaId], references: [id], onDelete: Cascade)
-
-  @@id([jornadaId, concursoCphId])
-  @@index([concursoCphId])
-  @@map("jornada_sorteo_concursos")
 }
 
 model ConcursoCphDesierto {
@@ -1050,7 +1022,6 @@ model Usuario {
   concursosAsignadosPor     ConcursoAsignado[]    @relation("ConcursoAsignadoPor")
   concursosAsignados        ConcursoAsignado[]    @relation("ConcursoAsignadoUsuario")
   desiertosCph              ConcursoCphDesierto[] @relation("DesiertoRegistradoPor")
-  jornadasSorteoCreadas     JornadaSorteo[]       @relation("JornadasSorteoCreadas")
   organigramaUploads        DimOrganigramaUpload[]   @relation("DimOrganigramaUploadSubidoPor")
   snapshotsAprobados        PadronSnapshot[]      @relation("SnapshotAprobadoPor")
   snapshotsProcesados       PadronSnapshot[]      @relation("SnapshotProcesadoPor")

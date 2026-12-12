@@ -75,7 +75,7 @@ const cph = (over: Record<string, unknown> = {}) => ({
   puestoSolicitado: 'Médico clínico', puestoCargoSolicitadoId: 'pc1', observaciones: 'obs', cambioEspecialidad: false,
   motivoCambioEspecialidad: null, especialidadSolicitada: 'Clínica', eeBaja: null, fechaBaja: null,
   concurso: baseNuevoCargo(),
-  _count: { ordenesMerito: 0, sorteosJurado: 0, inscriptos: 0, desiertoHistorial: 0, jornadasSorteo: 0, integrantesDesignados: 0 },
+  _count: { ordenesMerito: 0, sorteosJurado: 0, inscriptos: 0, desiertoHistorial: 0, integrantesDesignados: 0 },
   ...over,
 })
 const ceetps = (over: Record<string, unknown> = {}) => ({
@@ -157,7 +157,7 @@ describe('validaciones', () => {
   })
   it('CPH con jurado/inscriptos => 409', async () => {
     concursoCph.findUnique.mockImplementation(async (a: { select?: unknown }) =>
-      a.select ? { concursoId: 'c1' } : cph({ _count: { ordenesMerito: 0, sorteosJurado: 1, inscriptos: 0, desiertoHistorial: 0, jornadasSorteo: 0, integrantesDesignados: 0 } }))
+      a.select ? { concursoId: 'c1' } : cph({ _count: { ordenesMerito: 0, sorteosJurado: 1, inscriptos: 0, desiertoHistorial: 0, integrantesDesignados: 0 } }))
     await expect(corregirTipoConcursoService('cph', 'cph1', BODY_A_CEETPS, 'u')).rejects.toMatchObject({ statusCode: 409 })
   })
   it('segunda corrección (origen ya borrado) => 404; fila base ya borrada tras esperar el lock => 409', async () => {
