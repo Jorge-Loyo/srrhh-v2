@@ -236,7 +236,8 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
               {motivoLectura && <p className="rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">{motivoLectura}</p>}
               
               {form && catalogos ? (
-                <Etapa1Form concurso={concurso} catalogos={catalogos} form={form} onChange={setForm} soloLectura={soloLectura} />
+                <Etapa1Form concurso={concurso} catalogos={catalogos} form={form} onChange={setForm} soloLectura={soloLectura}
+                  tipo={tipo} puedeEditarIf={!concurso.etapa1 && concurso.estado !== 'suspendido' && (permisos.puedeEditar || can(user, tipo === 'cph' ? 'concursos-cph' : 'concursos-ceetps', 'editar'))} />
               ) : (
                 <p className="text-gray-500">Cargando catálogos…</p>
               )}

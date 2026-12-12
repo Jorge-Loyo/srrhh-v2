@@ -29,6 +29,11 @@ export const etapa1BodySchema = z
 export type Etapa1Body = z.infer<typeof etapa1BodySchema>
 
 export const resolverAutorizacionBodySchema = z.object({ observaciones: z.string().trim().max(2000).optional() }).strict()
+/** Después de la etapa 1 solo se completa el IF de autorización. */
+export const ifAutorizacionBodySchema = z.object({
+  ifAutorizacion: z.string().trim().max(150).nullable(),
+})
+
 export const suspenderConcursoBodySchema = z.object({
   motivo: z.string().trim().min(3, 'Indicá el motivo de la suspensión').max(500),
 })

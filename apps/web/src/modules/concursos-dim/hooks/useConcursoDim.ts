@@ -51,6 +51,16 @@ export function useGuardarEtapa1(tipo: TipoDim, id: string) {
   })
 }
 
+/** Después de la etapa 1: guarda solo el IF de autorización. */
+export function useGuardarIfAutorizacion(tipo: TipoDim, id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ifAutorizacion: string | null) =>
+      (await apiClient.put<{ data: { ifAutorizacion: string | null } }>(`${base(tipo)}/${id}/etapa1/if-autorizacion`, { ifAutorizacion })).data.data,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['concurso-dim', tipo, id] }) },
+  })
+}
+
 export async function obtenerDocumentosConcurso(tipo: TipoDim, id: string): Promise<GestionDocumentosDto> {
   return (await apiClient.get<{ data: GestionDocumentosDto }>(`${base(tipo)}/${id}/documentos`)).data.data
 }

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { etapa1BodySchema, suspenderConcursoBodySchema } from './etapa1.schema.js'
+import { etapa1BodySchema, suspenderConcursoBodySchema, ifAutorizacionBodySchema } from './etapa1.schema.js'
 import { documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../dim-gestiones-concurso/dim-gestiones-concurso.schema.js'
 import type { TipoConcursoDim } from './etapa1.core.js'
 import {
@@ -10,6 +10,7 @@ import {
   evaluarEtapa1Service,
   guardarEtapa1Service,
   suspenderConcursoService,
+  guardarIfAutorizacionService,
 } from './etapa1.service.js'
 import { armarDocumentosDeConcurso, guardarDocumentoEditadoService, borrarDocumentoEditadoService } from '../dim-gestiones-concurso/dim-gestiones-concurso.service.js'
 
@@ -45,6 +46,14 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
     return reply.send({ data: r })
   })
 
+  // Después de la etapa 1 solo se edita el IF de autorización: Gestión de Cargos o quien edita el concurso.
+  const EDITAR_IF = { preHandler: requirePermiso([{ modulo: 'cargos', accion: 'tab:concurso' }, { modulo: 'cargos', accion: 'concurso:etapa1' }, { modulo, accion: 'editar' }]) }
+  app.put<{ Params: { id: string } }>('/:id/etapa1/if-autorizacion', EDITAR_IF, async (req, reply) => {
+    const user = (req as unknown as { user?: { id?: string } }).user
+    if (!user?.id) throw AppError.unauthorized('Sesion requerida')
+    const { ifAutorizacion } = ifAutorizacionBodySchema.parse(req.body)
+    return reply.send({ data: await guardarIfAutorizacionService(tipo, req.params.id, ifAutorizacion, user.id) })
+  })
   app.get<{ Params: { id: string } }>('/:id/documentos', VER, async (req, reply) => {
     const d = await getConcursoDimDetalle(tipo, req.params.id)
     return reply.send({ data: await armarDocumentosDeConcurso(d.id) })

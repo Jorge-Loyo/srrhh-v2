@@ -1,4 +1,6 @@
-import { capitalizar } from '@/shared/lib/utils'
+import { useState } from 'react'
+import { capitalizar, getApiErrorMessage } from '@/shared/lib/utils'
+import { useGuardarIfAutorizacion } from '../hooks/useConcursoDim'
 import {
   aplicarCambio, especialidadesDePuesto, puestosDeCarrera,
   type CatalogosEtapa1, type ConcursoDimDetalle, type FormEtapa1,
@@ -32,9 +34,46 @@ interface Props {
   form: FormEtapa1
   onChange: (f: FormEtapa1) => void
   soloLectura: boolean
+  /** Etapa 1 ya avanzada: se puede editar y guardar solo el IF de autorización. */
+  puedeEditarIf?: boolean
+  tipo?: 'cph' | 'ceetps'
 }
 
-export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }: Props) {
+/** IF de autorización editable después de la etapa 1: botón Editar → Guardar / Cancelar. */
+function IfAutorizacionEditable({ tipo, concursoId, valor }: { tipo: 'cph' | 'ceetps'; concursoId: string; valor: string }) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState(valor)
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null)
+  const guardar = useGuardarIfAutorizacion(tipo, concursoId)
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input className={CLS} value={editando ? texto : valor} maxLength={150} disabled={!editando}
+          onChange={(e) => setTexto(e.target.value)} placeholder={editando ? 'Ej.: IF-2026-12345678-GCABA-DGAYDRH' : ''} />
+        {!editando ? (
+          <button type="button" onClick={() => { setTexto(valor); setEditando(true); setAviso(null) }}
+            className="shrink-0 h-10 px-3 text-sm font-semibold rounded border border-secondary text-secondary-dark hover:bg-secondary/10">Editar</button>
+        ) : (
+          <>
+            <button type="button" disabled={guardar.isPending}
+              onClick={() => guardar.mutate(texto.trim() || null, {
+                onSuccess: () => { setEditando(false); setAviso({ ok: true, texto: 'IF de autorización guardado.' }) },
+                onError: (e) => setAviso({ ok: false, texto: getApiErrorMessage(e) }),
+              })}
+              className="shrink-0 h-10 px-3 text-sm font-semibold rounded bg-secondary text-white hover:opacity-90 disabled:opacity-50">
+              {guardar.isPending ? 'Guardando…' : 'Guardar'}
+            </button>
+            <button type="button" onClick={() => { setEditando(false); setAviso(null) }}
+              className="shrink-0 h-10 px-3 text-sm rounded border border-gray-300 hover:bg-gray-50">Cancelar</button>
+          </>
+        )}
+      </div>
+      {aviso && <p className={`mt-1 text-xs ${aviso.ok ? 'text-green-700' : 'text-red-600'}`}>{aviso.texto}</p>}
+    </div>
+  )
+}
+
+export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura, puedeEditarIf, tipo }: Props) {
   const cambiar = (p: Partial<FormEtapa1>) => onChange(aplicarCambio(catalogos, form, p))
   const puestos = puestosDeCarrera(catalogos, form.codigoRegistro)
   const especialidades = especialidadesDePuesto(catalogos, form.tipoCargoId)
@@ -83,8 +122,10 @@ export function Etapa1Form({ concurso, catalogos, form, onChange, soloLectura }:
             onChange={(e) => cambiar({ eeConcurso: e.target.value })} />
         </Campo>
         <Campo etiqueta="IF de autorización">
-          <input className={CLS} value={form.ifAutorizacion} maxLength={150} disabled={soloLectura}
-            onChange={(e) => cambiar({ ifAutorizacion: e.target.value })} />
+          {soloLectura && puedeEditarIf && tipo
+            ? <IfAutorizacionEditable tipo={tipo} concursoId={concurso.id} valor={form.ifAutorizacion} />
+            : <input className={CLS} value={form.ifAutorizacion} maxLength={150} disabled={soloLectura}
+                onChange={(e) => cambiar({ ifAutorizacion: e.target.value })} />}
         </Campo>
         <Campo etiqueta="Efector *">
           <select className={CLS} value={form.efector} disabled={soloLectura || esGuardia} onChange={(e) => cambiar({ efector: e.target.value })}>

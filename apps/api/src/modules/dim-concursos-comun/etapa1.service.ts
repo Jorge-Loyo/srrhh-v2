@@ -887,3 +887,20 @@ export async function suspenderConcursoService(
     return { id, estado: 'finalizado' as const, codigoCargo: c.codigoCargo, cargoNoVigente, cargoOcupado: !!ocupante }
   }, TX_OPTS_LARGA)
 }
+
+// ─── IF de autorización después de la etapa 1 ───────────────────────────────
+/**
+ * Con la etapa 1 ya avanzada, el único dato que se completa es el IF de autorización (decisión de Jorge, 12/2026).
+ * No toca nada más del concurso ni pide autorización. No se puede en un concurso suspendido.
+ */
+export async function guardarIfAutorizacionService(tipo: TipoConcursoDim, id: string, ifAutorizacion: string | null, usuarioId: string) {
+  const c = await prisma.dimConcurso.findUnique({ where: { id }, select: { tipo: true, estado: true } })
+  if (!c || c.tipo !== tipo) throw AppError.notFound(`Concurso ${tipo.toUpperCase()} no encontrado`)
+  if (c.estado === 'suspendido') throw AppError.conflict('El concurso está suspendido: no se puede modificar')
+  const valor = ifAutorizacion?.trim() || null
+  if (tipo === 'cph') await prisma.dimConcursoCph.update({ where: { concursoId: id }, data: { ifAutorizacion: valor } })
+  else await prisma.dimConcursoCeetps.update({ where: { concursoId: id }, data: { ifAutorizacion: valor } })
+  await prisma.dimConcurso.update({ where: { id }, data: { updatedAt: new Date() } })
+  logger.info({ concursoId: id, usuarioId }, 'IF de autorización actualizado')
+  return { ifAutorizacion: valor }
+}
