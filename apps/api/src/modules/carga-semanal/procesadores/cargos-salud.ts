@@ -709,6 +709,14 @@ export async function aplicarCambiosCargosSalud(
     }
     console.log(`[cargos-salud] gestionables OK`)
   }
+  // El padrón es ley: situación de revista de las actividades abiertas y reemplazo (R-/TTR) de cada retención.
+  {
+    const { alinearRevistaConPadron, asegurarReemplazosDeRetenciones } = await import('./revista-padron.js')
+    const revista = filasAplicar.map((f) => ({ idSialRol: f.idSialRol, sitRev: f.sitRev }))
+    const cambiadas = await alinearRevistaConPadron(revista)
+    const reemplazos = await asegurarReemplazosDeRetenciones(revista)
+    console.log(`[cargos-salud] revista alineada al padrón: ${cambiadas}; reemplazos de retención creados: ${reemplazos.length}`)
+  }
   // Actividades abiertas sin cargo de carreras no gestionadas: cargo automático.
   {
     const { proponerCargosAutomaticosSinCodigo, aplicarCargosAutomaticosSinCodigo } = await import("./cargoAutomaticoSinCodigo.js")

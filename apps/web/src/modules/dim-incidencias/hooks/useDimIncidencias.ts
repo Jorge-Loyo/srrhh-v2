@@ -373,7 +373,7 @@ export interface FilaDesaparicion {
 }
 
 export interface CambioCampo {
-  campo: 'situacionRevista' | 'codigoRegistro' | 'litCodReg' | 'codRep'
+  campo: 'situacionRevista' | 'codigoRegistro' | 'litCodReg' | 'codRep' | 'literalPuesto' | 'especialidad'
   anterior: string | null
   nuevo: string | null
 }
@@ -444,6 +444,8 @@ export const LABEL_CAMPO_PADRON: Record<CambioCampo['campo'], string> = {
   codigoRegistro:   'Código de registro',
   litCodReg:        'Carrera',
   codRep:           'Repartición',
+  literalPuesto:    'Puesto',
+  especialidad:     'Especialidad',
 }
 
 // ─── B-17: Alta por Baja con concurso sobre dim_cargos / dim_concurso ────────

@@ -699,7 +699,7 @@ export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
 // ─── I-J4: Cambios en campos del padrón ──────────────────────────────────────
 // Puestos presentes en ambos snapshots donde cambiaron campos clave.
 
-const CAMPOS_DIFF = ['situacionRevista', 'codigoRegistro', 'litCodReg', 'codRep'] as const
+const CAMPOS_DIFF = ['situacionRevista', 'codigoRegistro', 'litCodReg', 'codRep', 'literalPuesto', 'especialidad'] as const
 type CampoDiff = typeof CAMPOS_DIFF[number]
 
 export async function getCamposCambiadosService(q: PaginadoQuery) {
@@ -713,11 +713,11 @@ export async function getCamposCambiadosService(q: PaginadoQuery) {
   const [snapActual, snapAnterior] = await Promise.all([
     prisma.dimCargaPadronSnapshot.findMany({
       where:  { sesionId: sesionActual.id, OR: [{ origen: 'cargos_salud' }, { origen: null }] },
-      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true },
+      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true, literalPuesto: true, especialidad: true },
     }),
     prisma.dimCargaPadronSnapshot.findMany({
       where:  { sesionId: sesionAnterior.id, OR: [{ origen: 'cargos_salud' }, { origen: null }] },
-      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true },
+      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true, literalPuesto: true, especialidad: true },
     }),
   ])
 
