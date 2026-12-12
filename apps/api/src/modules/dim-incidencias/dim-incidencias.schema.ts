@@ -22,6 +22,17 @@ export const paginadoQuerySchema = z.object({
 
 export type PaginadoQuery = z.infer<typeof paginadoQuerySchema>
 
+/** Bajas sin concurso: con cargo (acción: pasar a No vigente) o sin cargo; desde una fecha de baja (default 2026). */
+export const bajasSinConcursoQuerySchema = paginadoQuerySchema.extend({
+  subtipo: z.enum(['con_cargo', 'sin_cargo']).default('con_cargo'),
+  desde:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default('2026-01-01'),
+})
+export type BajasSinConcursoQuery = z.infer<typeof bajasSinConcursoQuerySchema>
+
+export const bajasNoVigenteBodySchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+})
+
 export const iniciarConcursoBodySchema = z.object({
   observaciones: z.string().trim().optional(),
 })

@@ -4,6 +4,7 @@ import {
   useIniciarConcurso,
   useDescartarIncidencia,
   usePuestosSinCargo,
+  useBajasSinConcurso,
   LABEL_TIPO_INCIDENCIA,
   type DimIncidencia,
   type TipoIncidencia,
@@ -12,6 +13,7 @@ import {
 import { useDimEfectores, useDimCarreras } from '../../dotacion/hooks/useDimDotacion'
 import { PanelContexto } from '../components/PanelContexto'
 import { TabDesaparicion, TabCamposCambiados, TabBloqueados, TabPuestosSinCargo } from '../components/AnalisisIncidencias'
+import { TabBajasSinConcurso } from '../components/TabBajasSinConcurso'
 
 // Las 5 vistas del módulo. Las dos primeras son incidencias de la carga con acciones;
 // las otras tres son análisis del padrón (solo lectura).
@@ -19,7 +21,7 @@ type Vista = 'puestos_nuevos' | 'bajas' | 'desaparicion' | 'campos' | 'bloqueado
 
 const VISTAS: { key: Vista; label: string; tipo?: TipoIncidencia }[] = [
   { key: 'puestos_nuevos', label: 'Puestos sin cargo' },
-  { key: 'bajas',          label: 'Bajas sin concurso',       tipo: 'baja_gestionable' },
+  { key: 'bajas',          label: 'Bajas sin concurso' },
   { key: 'desaparicion',   label: 'Desaparición sin baja SIAL' },
   { key: 'campos',         label: 'Cambios de campos' },
   { key: 'bloqueados',     label: 'Bloqueados' },
@@ -133,6 +135,7 @@ export function DimIncidenciasPage() {
   const { data: cantNuevos } = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente', tipo: 'puesto_nuevo_gestionable' })
   const { data: cantBajas }  = useDimIncidencias({ page: 1, limit: 1, estado: 'pendiente', tipo: 'baja_gestionable' })
   const { data: cantSinCargo } = usePuestosSinCargo({ page: 1, limit: 1 })
+  const { data: cantBajasConCargo } = useBajasSinConcurso({ page: 1, limit: 1, subtipo: 'con_cargo' })
 
   const vistaActual = VISTAS.find((v) => v.key === vista)!
   const tipo = vistaActual.tipo
@@ -185,7 +188,7 @@ export function DimIncidenciasPage() {
         <h1 className="text-xl font-semibold text-gray-900 mb-4">Incidencias</h1>
         <div className="flex gap-1 -mb-px overflow-x-auto">
           {VISTAS.map((v) => {
-            const cant = v.key === 'puestos_nuevos' ? cantSinCargo?.total : v.key === 'bajas' ? cantBajas?.total : undefined
+            const cant = v.key === 'puestos_nuevos' ? cantSinCargo?.total : v.key === 'bajas' ? cantBajasConCargo?.conteos.conCargo : undefined
             return (
               <button key={v.key} onClick={() => handleVista(v.key)}
                 className={`px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${vista === v.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
@@ -242,6 +245,7 @@ export function DimIncidenciasPage() {
       </div>
 
       {vista === 'puestos_nuevos' && <TabPuestosSinCargo filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
+      {vista === 'bajas'        && <TabBajasSinConcurso filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'desaparicion' && <TabDesaparicion filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'campos'       && <TabCamposCambiados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}
       {vista === 'bloqueados'   && <TabBloqueados filtros={filtrosAnalisis} onPage={setPageAnalisis} />}

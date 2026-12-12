@@ -8,6 +8,8 @@ import {
   descartarBodySchema,
   dimConcursosQuerySchema,
   paginadoQuerySchema,
+  bajasSinConcursoQuerySchema,
+  bajasNoVigenteBodySchema,
   dimCargosQuerySchema,
   borradorAltaPorBajaBodySchema,
   altaPorBajaBodySchema,
@@ -25,6 +27,8 @@ import {
   getCamposCambiadosService,
   getBloqueadosService,
   getPuestosSinCargoService,
+  getBajasSinConcursoService,
+  bajasANoVigenteService,
   guardarBorradorDimService,
   altaPorBajaService,
   listDimCargosService,
@@ -194,6 +198,24 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const query = paginadoQuerySchema.parse(request.query)
       return reply.send({ data: await getPuestosSinCargoService(query) })
+    },
+  )
+  // ── Bajas sin concurso (con cargo / sin cargo) ─────────────────────────
+  app.get(
+    '/analisis/bajas-sin-concurso',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'ver' }) },
+    async (request, reply) => {
+      const query = bajasSinConcursoQuerySchema.parse(request.query)
+      return reply.send({ data: await getBajasSinConcursoService(query) })
+    },
+  )
+  // Acción de la pestaña: el cargo de la baja (En validación / vacante, sin concurso) pasa a No vigente.
+  app.post(
+    '/bajas/no-vigente',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const body = bajasNoVigenteBodySchema.parse(request.body)
+      return reply.send({ data: await bajasANoVigenteService(body.ids) })
     },
   )
   // ── I-J5: Bloqueados ─────────────────────────────────────────────────────

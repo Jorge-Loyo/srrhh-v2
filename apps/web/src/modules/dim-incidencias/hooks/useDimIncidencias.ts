@@ -515,3 +515,57 @@ export async function crearAltaPorBajaDim(body: AltaPorBajaBody): Promise<{ id: 
   const res = await apiClient.post<{ data: { id: string; tipo: 'cph' | 'ceetps' } }>('/api/v1/dim-incidencias/alta-por-baja', body)
   return res.data.data
 }
+
+// ─── Bajas sin concurso ─────────────────────────────────────────────────────
+export type SubtipoBajas = 'con_cargo' | 'sin_cargo'
+export interface FilaBajaSinConcurso {
+  id: string
+  idSialRol: string | null
+  codigoRegistro: string
+  efector: string
+  efectorNombre: string | null
+  literalPuesto: string
+  especialidad: string | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  estadoCargo: string | null
+  subEstadoCargo: string | null
+  fechaBaja: string | null
+  docRespBaja: string | null
+  motivoBaja: string | null
+}
+export interface PaginaBajas {
+  rows: FilaBajaSinConcurso[]
+  total: number
+  page: number
+  limit: number
+  pages: number
+  conteos: { conCargo: number; sinCargo: number }
+}
+export function useBajasSinConcurso(f: FiltrosAnalisis & { subtipo: SubtipoBajas; desde?: string }) {
+  return useQuery({
+    queryKey: ['dim-incidencias', 'analisis', 'bajas-sin-concurso', f],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { page: f.page, limit: f.limit, subtipo: f.subtipo }
+      if (f.desde) params.desde = f.desde
+      if (f.efector) params.efector = f.efector
+      if (f.codigoRegistro) params.codigoRegistro = f.codigoRegistro
+      if (f.buscar) params.buscar = f.buscar
+      const res = await apiClient.get<{ data: PaginaBajas }>('/api/v1/dim-incidencias/analisis/bajas-sin-concurso', { params })
+      return res.data.data
+    },
+  })
+}
+export function useBajasANoVigente() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const res = await apiClient.post<{ data: { aplicadas: number; cargos: string[]; omitidas: string[] } }>(
+        '/api/v1/dim-incidencias/bajas/no-vigente', { ids },
+      )
+      return res.data.data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias'] }),
+  })
+}

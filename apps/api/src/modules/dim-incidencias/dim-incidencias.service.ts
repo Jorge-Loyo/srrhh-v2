@@ -11,6 +11,7 @@ import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-ges
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
+import type { BajasSinConcursoQuery } from './dim-incidencias.schema.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, BorradorAltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
@@ -929,6 +930,104 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
   const total = gestionadas.length
   const rows = gestionadas.slice((q.page - 1) * q.limit, q.page * q.limit)
   return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+}
+
+// ─── Bajas sin concurso ───────────────────────────────────────────────────────
+// Incidencias 'baja_gestionable' pendientes. El cargo de la baja es el de la incidencia o, si no lo tiene, el de la
+// última actividad con código del rol. La fecha de baja es la última fecha de fin de su actividad (o del puesto).
+// - con_cargo: el cargo está vacante, sin concurso abierto y no está No vigente → la acción es pasarlo a No vigente.
+// - sin_cargo: no hay cargo identificado (solo se informan).
+// Las bajas cuyo cargo ya tiene concurso abierto, ya lo ocupa otra persona o ya está No vigente no se listan.
+
+export interface FilaBajaSinConcurso {
+  id: string
+  idSialRol: string | null
+  codigoRegistro: string
+  efector: string
+  efectorNombre: string | null
+  literalPuesto: string
+  especialidad: string | null
+  cuil: string | null
+  apellidoNombre: string | null
+  codigoCargo: string | null
+  estadoCargo: string | null
+  subEstadoCargo: string | null
+  fechaBaja: Date | null
+  docRespBaja: string | null
+  motivoBaja: string | null
+}
+
+const SQL_BAJAS_BASE = (q: Pick<BajasSinConcursoQuery, 'efector' | 'codigoRegistro'>) => Prisma.sql`
+  SELECT i.id, i.id_sial_rol, i.codigo_registro, i.efector, i.literal_puesto, i.especialidad, i.cuil,
+    COALESCE(i.codigo_cargo, (SELECT a.codigo_cargo FROM dim_actividad_hechos a
+      WHERE a.id_sial_rol = i.id_sial_rol AND a.codigo_cargo IS NOT NULL ORDER BY a.fecha_desde DESC LIMIT 1)) AS codigo_cargo,
+    COALESCE((SELECT max(a.fecha_hasta) FROM dim_actividad_hechos a WHERE a.id_sial_rol = i.id_sial_rol), p.puesto_hasta) AS fecha_baja,
+    p.doc_resp_baja, p.motivo_baja
+  FROM dim_incidencias i
+  LEFT JOIN dim_puestos p ON p.id_sial_rol = i.id_sial_rol
+  WHERE i.tipo = 'baja_gestionable' AND i.estado = 'pendiente'
+    ${q.efector ? Prisma.sql`AND i.efector = ${q.efector}` : Prisma.empty}
+    ${q.codigoRegistro ? Prisma.sql`AND i.codigo_registro = ${q.codigoRegistro}` : Prisma.empty}`
+
+const SQL_CARGO_LIBRE = Prisma.sql`
+  g.codigo_cargo IS NOT NULL AND g.estado IS DISTINCT FROM 'No vigente'
+  AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = g.codigo_cargo AND o.fecha_hasta IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM dim_concurso k WHERE k.codigo_cargo = g.codigo_cargo AND k.estado::text IN ('no_iniciado', 'autorizado', 'activo'))`
+
+export async function getBajasSinConcursoService(q: BajasSinConcursoQuery) {
+  const texto = q.buscar ? `%${q.buscar}%` : null
+  const buscar = texto
+    ? Prisma.sql`AND (b.id_sial_rol ILIKE ${texto} OR b.codigo_cargo ILIKE ${texto} OR per.apellido_nombre ILIKE ${texto} OR b.cuil ILIKE ${texto})`
+    : Prisma.empty
+  const desde = new Date(`${q.desde}T00:00:00Z`)
+  const cuerpo = Prisma.sql`
+    FROM (${SQL_BAJAS_BASE(q)}) b
+    LEFT JOIN dim_cargos g ON g.codigo_cargo = b.codigo_cargo
+    LEFT JOIN dim_personas per ON per.cuil = b.cuil
+    LEFT JOIN dim_efectores ef ON ef.sigla = b.efector
+    WHERE b.fecha_baja >= ${desde} ${buscar}`
+  const filtro = q.subtipo === 'con_cargo' ? Prisma.sql`AND ${SQL_CARGO_LIBRE}` : Prisma.sql`AND g.codigo_cargo IS NULL`
+  const [rows, conteo] = await Promise.all([
+    prisma.$queryRaw<(FilaBajaSinConcurso & { total: number })[]>(Prisma.sql`
+      SELECT b.id, b.id_sial_rol AS "idSialRol", b.codigo_registro AS "codigoRegistro", b.efector, ef.nombre AS "efectorNombre",
+        b.literal_puesto AS "literalPuesto", b.especialidad, b.cuil, per.apellido_nombre AS "apellidoNombre",
+        g.codigo_cargo AS "codigoCargo", g.estado AS "estadoCargo", g.sub_estado AS "subEstadoCargo",
+        b.fecha_baja AS "fechaBaja", b.doc_resp_baja AS "docRespBaja", b.motivo_baja AS "motivoBaja",
+        count(*) OVER ()::int AS total
+      ${cuerpo} ${filtro}
+      ORDER BY b.fecha_baja DESC NULLS LAST, b.efector, b.id_sial_rol
+      LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`),
+    prisma.$queryRaw<{ con_cargo: number; sin_cargo: number }[]>(Prisma.sql`
+      SELECT count(*) FILTER (WHERE ${SQL_CARGO_LIBRE})::int AS con_cargo,
+             count(*) FILTER (WHERE g.codigo_cargo IS NULL)::int AS sin_cargo
+      ${cuerpo}`),
+  ])
+  const total = rows[0]?.total ?? 0
+  return {
+    rows: rows.map(({ total: _t, ...r }) => r),
+    total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit),
+    conteos: { conCargo: conteo[0]?.con_cargo ?? 0, sinCargo: conteo[0]?.sin_cargo ?? 0 },
+  }
+}
+
+/** Pasa a No vigente el cargo de cada baja (vacante y sin concurso abierto) y resuelve la incidencia. */
+export async function bajasANoVigenteService(ids: string[]) {
+  return prisma.$transaction(async (tx) => {
+    const filas = await tx.$queryRaw<{ id: string; codigo_cargo: string | null }[]>(Prisma.sql`
+      SELECT b.id, g.codigo_cargo FROM (${SQL_BAJAS_BASE({})}) b
+      LEFT JOIN dim_cargos g ON g.codigo_cargo = b.codigo_cargo AND ${SQL_CARGO_LIBRE}
+      WHERE b.id = ANY(${ids}::uuid[])`)
+    const aplicables = filas.filter((f): f is { id: string; codigo_cargo: string } => !!f.codigo_cargo)
+    const omitidas = ids.filter((id) => !aplicables.some((a) => a.id === id))
+    for (const f of aplicables) {
+      await tx.dimCargos.update({ where: { codigoCargo: f.codigo_cargo }, data: { estado: DIM_CARGO_ESTADO.NO_VIGENTE, subEstado: null } })
+      await tx.dimIncidencia.update({
+        where: { id: f.id },
+        data: { estado: 'resuelta', codigoCargo: f.codigo_cargo, resolucion: `Baja sin concurso: el cargo ${f.codigo_cargo} pasó a No vigente` },
+      })
+    }
+    return { aplicadas: aplicables.length, cargos: aplicables.map((a) => a.codigo_cargo), omitidas }
+  })
 }
 
 // ─── B-17: Alta por Baja con concurso (solo tablas dim_*) ─────────────────────
