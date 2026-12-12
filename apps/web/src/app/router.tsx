@@ -78,7 +78,6 @@ const AreaProgramaticaDetailPage = lazy(() => import('../modules/areas-programat
 const CesacDetailPage = lazy(() => import('../modules/areas-programaticas/pages/CesacDetailPage').then((m) => ({ default: m.CesacDetailPage })))
 const UnidadFijaDetailPage = lazy(() => import('../modules/areas-programaticas/pages/UnidadFijaDetailPage').then((m) => ({ default: m.UnidadFijaDetailPage })))
 const DimIncidenciasPage = lazy(() => import('../modules/dim-incidencias/pages/DimIncidenciasPage').then((m) => ({ default: m.DimIncidenciasPage })))
-const DimConcursosPage = lazy(() => import('../modules/dim-incidencias/pages/DimConcursosPage').then((m) => ({ default: m.DimConcursosPage })))
 const AnalisisCargaPage = lazy(() => import('../modules/dim-incidencias/pages/AnalisisCargaPage').then((m) => ({ default: m.AnalisisCargaPage })))
 const KanbanDimSgrasvPage = lazy(() => import('../modules/dim-kanban/pages/KanbanDimSgrasvPage').then((m) => ({ default: m.KanbanDimSgrasvPage })))
 const PerfilPage = lazy(() => import('../modules/perfil/pages/PerfilPage').then((m) => ({ default: m.PerfilPage })))
@@ -141,7 +140,6 @@ export const router = createBrowserRouter([
             element: <RequirePermiso permiso={{ modulo: 'dim_incidencias', accion: 'ver' }} />,
             children: [
               { path: 'dim-incidencias', element: <DimIncidenciasPage /> },
-              { path: 'dim-incidencias/concursos', element: <DimConcursosPage /> },
               { path: 'dim-incidencias/analisis', element: <AnalisisCargaPage /> },
             ],
           },

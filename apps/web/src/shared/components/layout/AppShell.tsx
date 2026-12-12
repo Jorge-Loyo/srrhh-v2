@@ -303,12 +303,6 @@ export function AppShell() {
               {!collapsed && <span className="truncate">Incidencias MSGC</span>}
             </NavLink>
           )}
-          {verDimIncidencias && (
-            <NavLink to="/dim-incidencias/concursos" className={itemClass} title={collapsed ? 'Concursos MSGC' : undefined}>
-              <span className="text-base shrink-0">📂</span>
-              {!collapsed && <span className="truncate">Concursos MSGC</span>}
-            </NavLink>
-          )}
 
 
           {/* Kanban SGRASV — gestión de concursos por supervisor */}
