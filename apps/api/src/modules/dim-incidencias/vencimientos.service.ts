@@ -163,11 +163,12 @@ export async function materializarAlertasVencimientoPuestos(): Promise<number> {
       if (p.dias > a.dias) continue
       if (a.tipo && p.tipo !== a.tipo) continue
       if (a.efector && p.efector !== a.efector) continue
-      const cuando = p.dias === 0 ? 'vence hoy' : `vence en ${p.dias} días`
+      const faltan = p.dias === 1 ? '1 día' : `${p.dias} días`
+      const cuando = p.dias === 0 ? 'vence hoy' : `vence en ${faltan}`
       data.push({
         tipo: 'vencimiento_puesto',
         rolSlug: a.rolSlug,
-        titulo: `Vencimiento de ${p.tipo === 'estructura' ? 'cargo de estructura' : 'conducción'}: ${p.efector ?? ''} (${p.dias} días)`.slice(0, 200),
+        titulo: `Vencimiento de ${p.tipo === 'estructura' ? 'cargo de estructura' : 'conducción'}: ${p.efector ?? ''} (${p.dias === 0 ? 'hoy' : faltan})`.slice(0, 200),
         mensaje: `${p.apellido_nombre ?? p.id_sial_rol} — ${p.literal_puesto ?? 'puesto'}${p.codigo_cargo ? ` (${p.codigo_cargo})` : ''} en ${p.efector ?? '—'}: ${cuando} (${fmt(p.puesto_hasta)}). Alerta de ${a.dias} días.`,
         origenTipo: 'vencimiento_puesto',
         origenKey: `venc:${a.id}:${p.id_sial_rol}:${p.puesto_hasta.toISOString().slice(0, 10)}`,
