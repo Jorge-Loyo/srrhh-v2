@@ -26,8 +26,8 @@ Borrador. Recorrido de **solo consulta**: ningún paso guarda nada. Se probó el
 
 `ENF-00694` es trabajo real de usuarios: se puede mostrar, sin editarlo.
 
-## Por decidir (Jorge)
+## Fuera de la demo
 
-- Qué operaciones sobre cargos (POU / D2) se muestran, y con qué usuario: `director` no entra.
-- Si se muestra en vivo alguna escritura (alta por baja, transferencia). Si es así, elegir el caso antes y hacer un backup.
-- Si la demo es sobre producción o en local.
+- Transferencias: todavía no se prueban.
+- Carga de la etapa 1, operaciones de la POU y Actualizador de Cargos: no se muestran.
+- Ninguna escritura en vivo.

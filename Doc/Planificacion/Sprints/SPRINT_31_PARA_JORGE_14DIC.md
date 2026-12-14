@@ -4,9 +4,9 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 
 ## Necesito de vos
 
-- [ ] **Claves de laboratorio de AlexisJeremias y de Joel Estrada**, para probar la etapa 1. Pasámelas por privado, no las escribas acá.
+Las pruebas que faltan quedan de tu lado y no entran en la demo: etapa 1 con un Supervisor y con SGRASV, POU y Actualizador de Cargos. Las transferencias todavía no se prueban.
+
 - [ ] **`kpisDotacion`:** le di 30 s al test que importa el CTE (acá tarda 1 s, a vos 5,3 s con límite de 5). Confirmame que ya te pasa.
-- [ ] **Un usuario con acceso a la POU y a Actualizadores** (o que las pruebes vos): `admin` como `director` no entra, así que las operaciones de la POU y el Actualizador de Cargos de tu lista quedan sin probar de mi lado.
 
 ## Para que decidas
 
@@ -38,8 +38,8 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 | Bajas sin concurso | Hecha, revertida | OK: "Pasar a No vigente" y "Crear cargo" |
 | Retenciones | Hecha (solo consulta) | OK: filtros, mapa y búsqueda |
 | Alta por baja | Hecha, revertida | OK: crea concurso CPH, documento de inicio y abre el asistente. Como `director` la etapa 1 queda en solo lectura, como corresponde |
-| Transferencias | Recorrida y arreglada, sin escribir | El formulario carga bien. La confirmación está probada con tests, no contra la base |
-| Etapa 1 | Pendiente | Faltan las claves. Te aviso antes |
+| Transferencias | Arreglada, todavía no se prueba | El formulario carga bien. La confirmación solo está probada con tests |
+| Etapa 1 | La probás vos | No entra en la demo |
 
 **Corrección sobre `ENF-00694`:** no parece una prueba. Entre el 09/12 y hoy hay 11 documentos de inicio cargados por varios usuarios reales, con expedientes reales. **El laboratorio ya se usa para trabajar: no borrar concursos ni documentos sin preguntar a quien los cargó.** Lo único claramente de prueba que encontré buscando por texto en las 111 tablas es el usuario `Prueba` (rol Supervisión de Concursos, activo).
 
