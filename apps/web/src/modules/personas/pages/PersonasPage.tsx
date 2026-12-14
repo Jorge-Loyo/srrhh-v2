@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import type { PersonaFilters } from '@srrhh/types'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import type { FiltrosCatalogoValores } from '@/shared/components/filtros/FiltrosCatalogo'
@@ -11,8 +10,11 @@ import {
 import { escalafonLabel } from '@/shared/lib/escalafonLabel'
 import { capitalizar, nombrePersona } from '@/shared/lib/utils'
 import { usePersonas, usePersonasCatalogos, useCatalogoFiltrosPersonas } from '../hooks/usePersonas'
+import { PanelPersona } from '../components/PanelPersona'
 
 const LIMIT = 50
+const INPUT = 'h-10 pr-3 rounded-lg border border-gray-300 bg-white text-sm shadow-sm focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/30'
+const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
 
 export function PersonasPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -178,26 +180,72 @@ export function PersonasPage() {
     })
   }
 
-  return (
-    <div className="flex flex-col gap-6 h-full">
-      <div className="bg-white rounded-lg shadow-sm p-6 space-y-4">
-        <h1 className="font-primary text-xl font-bold text-gray-900">Personas</h1>
+  // ?persona=CUIL abre el panel lateral con el detalle (los enlaces viejos /personas/:id redirigen acá).
+  const personaAbierta = searchParams.get('persona')
+  function abrirPersona(cuil: string | null) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (cuil) next.set('persona', cuil); else next.delete('persona')
+      return next
+    })
+  }
 
-        <div className="flex flex-wrap gap-3">
-          <input
-            type="text"
-            placeholder="Buscar por nombre, CUIL o DNI..."
-            value={search}
-            onChange={(e) => setParam('search', e.target.value)}
-            className="h-10 px-3 border border-gray-300 rounded flex-1 min-w-[240px] focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
-          />
-          <input
-            type="text"
-            placeholder="ID SIAL exacto..."
-            value={idSial}
-            onChange={(e) => setParam('idSial', e.target.value)}
-            className="h-10 px-3 border border-gray-300 rounded w-48 focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
-          />
+  const chips: { label: string; key: string }[] = []
+  if (search) chips.push({ label: `"${search}"`, key: 'search' })
+  if (idSial) chips.push({ label: `ID SIAL: ${idSial}`, key: 'idSial' })
+  if (hospitalId) chips.push({ label: hospitales?.find((h) => h.id === hospitalId)?.sigla ?? hospitalId, key: 'hospitalId' })
+  if (escalafonId) {
+    const e = escalafones?.find((e) => e.id === escalafonId)
+    chips.push({ label: e ? escalafonLabel(e.nombre) : escalafonId, key: 'escalafonId' })
+  }
+  if (codigoRegistroId) {
+    const cr = codigosRegistro?.find((c) => c.id === codigoRegistroId)
+    chips.push({ label: cr ? `${cr.codigo} — ${cr.literal}` : codigoRegistroId, key: 'codigoRegistroId' })
+  }
+  if (puestoCargoId) chips.push({ label: capitalizar(puestoSeleccionado?.nombre) || puestoCargoId, key: 'puestoCargoId' })
+  if (especialidadPuestoId) {
+    const esp = especialidadesDelPuesto.find((e) => e.id === especialidadPuestoId)
+    chips.push({ label: capitalizar(esp?.nombre) || especialidadPuestoId, key: 'especialidadPuestoId' })
+  }
+  function quitarChip(key: string) {
+    // La cascada del catálogo se limpia vía onChangeFiltros (resetea los niveles inferiores).
+    if (key === 'escalafonId') onChangeFiltros({ escalafonId: '', codigoRegistroId: '' })
+    else if (key === 'codigoRegistroId') onChangeFiltros({ codigoRegistroId: '' })
+    else if (key === 'puestoCargoId') onChangeFiltros({ puestoCargoId: '' })
+    else if (key === 'especialidadPuestoId') onChangeFiltros({ especialidadPuestoId: '' })
+    else if (key === 'hospitalId') onChangeFiltros({ reparticionId: '' })
+    else setParam(key, '')
+  }
+  const hayFiltros = chips.length > 0 || grupos.length > 0 || !!activo || soloJefes
+  const total = data?.meta.total ?? 0
+
+  return (
+    <div className="space-y-4">
+      {/* Estado (clic = filtrar, otro clic = quitar) */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Toggle label="Todas" detalle="Sin filtrar por estado" color="bg-white border-gray-200" activo={!activo && !soloJefes} onClick={() => setSearchParams((prev) => { const n = new URLSearchParams(prev); n.delete('activo'); n.delete('soloJefes'); n.delete('page'); return n })} />
+        <Toggle label="Activas" detalle="Solo personas activas" color="bg-green-50 border-green-200" activo={activo === 'true'} onClick={() => setParam('activo', activo === 'true' ? '' : 'true')} />
+        <Toggle label="Inactivas" detalle="Solo personas inactivas" color="bg-gray-50 border-gray-200" activo={activo === 'false'} onClick={() => setParam('activo', activo === 'false' ? '' : 'false')} />
+        <Toggle label="Jefes" detalle="Con cargo de conducción vigente" color="bg-amber-50 border-amber-200" activo={soloJefes} onClick={() => setParam('soloJefes', soloJefes ? '' : 'true')} />
+      </div>
+
+      {/* Filtros */}
+      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_16rem]">
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden>👤</span>
+            <input type="search" value={search} onChange={(e) => setParam('search', e.target.value)}
+              placeholder="Buscar por nombre, CUIL o DNI"
+              className={`${INPUT} w-full pl-9`} />
+          </div>
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden>#</span>
+            <input type="search" value={idSial} onChange={(e) => setParam('idSial', e.target.value)}
+              placeholder="ID SIAL exacto"
+              className={`${INPUT} w-full pl-8`} />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
           <FiltrosCatalogoUniones
             valores={valoresFiltros}
             onChange={onChangeFiltros}
@@ -207,180 +255,98 @@ export function PersonasPage() {
             mostrarModalidad={false}
             catalogo={catalogoFiltros}
           />
-          <button
-            type="button"
-            onClick={() => setParam('soloJefes', soloJefes ? '' : 'true')}
-            className={`h-10 px-3 rounded border text-sm font-semibold transition-colors ${
-              soloJefes
-                ? 'bg-yellow-100 border-yellow-300 text-yellow-800'
-                : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-            }`}
-            title="Mostrar solo personas con cargo de jefatura"
-          >
-            👔 Solo jefes
-          </button>
-          {/* Estado: botones toggle excluyentes (reemplazan el desplegable). */}
-          <button
-            type="button"
-            onClick={() => setParam('activo', activo === 'true' ? '' : 'true')}
-            className={`h-10 px-3 rounded border text-sm font-semibold transition-colors ${
-              activo === 'true'
-                ? 'bg-green-100 border-green-300 text-green-800'
-                : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-            }`}
-            title="Mostrar solo personas activas"
-          >
-            Activos
-          </button>
-          <button
-            type="button"
-            onClick={() => setParam('activo', activo === 'false' ? '' : 'false')}
-            className={`h-10 px-3 rounded border text-sm font-semibold transition-colors ${
-              activo === 'false'
-                ? 'bg-gray-200 border-gray-400 text-gray-800'
-                : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-            }`}
-            title="Mostrar solo personas inactivas"
-          >
-            Inactivos
-          </button>
         </div>
-
-        {/* Burbujas de filtros activos */}
-        {(() => {
-          const chips: { label: string; key: string }[] = []
-          if (search) chips.push({ label: `"${search}"`, key: 'search' })
-          if (idSial) chips.push({ label: `ID SIAL: ${idSial}`, key: 'idSial' })
-          if (hospitalId) {
-            const h = hospitales?.find((h) => h.id === hospitalId)
-            chips.push({ label: h?.sigla ?? hospitalId, key: 'hospitalId' })
-          }
-          if (escalafonId) {
-            const e = escalafones?.find((e) => e.id === escalafonId)
-            chips.push({ label: e ? escalafonLabel(e.nombre) : escalafonId, key: 'escalafonId' })
-          }
-          if (codigoRegistroId) {
-            const cr = codigosRegistro?.find((c) => c.id === codigoRegistroId)
-            chips.push({ label: cr ? `${cr.codigo} — ${cr.literal}` : codigoRegistroId, key: 'codigoRegistroId' })
-          }
-          if (activo) chips.push({ label: activo === 'true' ? 'Solo activos' : 'Solo inactivos', key: 'activo' })
-          if (puestoCargoId) chips.push({ label: capitalizar(puestoSeleccionado?.nombre) || puestoCargoId, key: 'puestoCargoId' })
-          if (especialidadPuestoId) {
-            const esp = especialidadesDelPuesto.find((e) => e.id === especialidadPuestoId)
-            chips.push({ label: capitalizar(esp?.nombre) || especialidadPuestoId, key: 'especialidadPuestoId' })
-          }
-          if (soloJefes) chips.push({ label: 'Solo jefes', key: 'soloJefes' })
-          if (chips.length === 0) return null
-          return (
-            <div className="flex flex-wrap gap-2">
-              {chips.map((chip) => (
-                <span key={chip.key} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary/10 text-secondary text-xs font-medium">
-                  {chip.label}
-                  <button
-                    onClick={() => {
-                      // La cascada del catálogo se limpia vía onChangeFiltros
-                      // (que resetea los niveles inferiores). El chip de
-                      // repartición mapea a hospitalId.
-                      if (chip.key === 'escalafonId') onChangeFiltros({ escalafonId: '', codigoRegistroId: '' })
-                      else if (chip.key === 'codigoRegistroId') onChangeFiltros({ codigoRegistroId: '' })
-                      else if (chip.key === 'puestoCargoId') onChangeFiltros({ puestoCargoId: '' })
-                      else if (chip.key === 'especialidadPuestoId') onChangeFiltros({ especialidadPuestoId: '' })
-                      else if (chip.key === 'hospitalId') onChangeFiltros({ reparticionId: '' })
-                      else setParam(chip.key, '')
-                    }}
-                    className="ml-0.5 hover:text-secondary/60"
-                    aria-label={`Quitar filtro ${chip.label}`}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              {chips.length > 1 && (
-                <button
-                  onClick={() => setSearchParams({})}
-                  className="text-xs text-gray-400 hover:text-gray-600 underline"
-                >
-                  Limpiar todo
-                </button>
-              )}
-            </div>
-          )
-        })()}
+        {chips.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {chips.map((chip) => (
+              <span key={chip.key} className="inline-flex items-center gap-1 rounded-full bg-secondary/10 px-2.5 py-1 text-xs font-medium text-secondary">
+                {chip.label}
+                <button type="button" onClick={() => quitarChip(chip.key)} className="ml-0.5 hover:text-secondary/60" aria-label={`Quitar filtro ${chip.label}`}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center gap-3 text-xs text-gray-500">
+          {data && (
+            <span className="inline-flex items-center rounded-full bg-navy px-3 py-1 font-semibold text-white">
+              {total.toLocaleString('es-AR')} {total === 1 ? 'persona' : 'personas'}
+            </span>
+          )}
+          {isFetching && <span>Actualizando…</span>}
+          {hayFiltros && (
+            <button type="button" onClick={() => setSearchParams({})} className="ml-auto text-secondary hover:underline">Limpiar filtros</button>
+          )}
+        </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow-sm flex-1 overflow-y-auto min-h-0">
-        {isLoading && <p className="p-6 text-sm text-gray-400">Cargando personas...</p>}
-        {isError && <p className="p-6 text-sm text-danger">No se pudo cargar el listado de personas.</p>}
-
-        {!isLoading && !isError && data && (
-          <>
-            {data.data.length === 0 && (
-              <p className="p-6 text-sm text-gray-400 text-center">
-                Sin resultados para los filtros aplicados.
-              </p>
-            )}
-
-            {data.data.length > 0 && (
-              <table className={`w-full text-sm border-separate border-spacing-0 ${isFetching ? 'opacity-60' : ''}`}>
-                <thead className="bg-navy text-white text-left sticky top-0 z-10">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold rounded-tl-lg">Apellido y Nombre</th>
-                    <th className="px-4 py-3 font-semibold">CUIL</th>
-                    <th className="px-4 py-3 font-semibold">Documento</th>
-                    <th className="px-4 py-3 font-semibold">ID SIAL</th>
-                    <th className="px-4 py-3 font-semibold">Puesto</th>
-                    <th className="px-4 py-3 font-semibold">Especialidad</th>
-                    <th className="px-4 py-3 font-semibold">Estado</th>
-                    <th className="px-4 py-3 font-semibold rounded-tr-lg" />
+      {/* Tabla */}
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+        {isLoading ? (
+          <p className="p-6 text-sm text-gray-400">Cargando personas…</p>
+        ) : isError ? (
+          <p className="p-6 text-sm text-red-600">No se pudo cargar el listado de personas.</p>
+        ) : !data?.data.length ? (
+          <p className="p-6 text-sm text-gray-400">No hay personas con estos filtros.</p>
+        ) : (
+          <div className={`overflow-x-auto ${isFetching ? 'opacity-60' : ''}`}>
+            <table className="min-w-full text-sm">
+              <thead className="bg-navy">
+                <tr>
+                  {['Persona', 'Puesto', 'Efector', 'Cargo', 'Situación', 'Estado'].map((h) => <th key={h} className={TH}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {data.data.map((p) => (
+                  <tr key={p.id} onClick={() => abrirPersona(p.id)} title="Ver el detalle de la persona"
+                    className={`cursor-pointer border-b border-gray-200 last:border-b-0 transition-colors hover:bg-primary/10 ${personaAbierta === p.id ? 'bg-primary/10' : 'odd:bg-white even:bg-gray-50'}`}>
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-semibold text-gray-900">{nombrePersona(p.apellidoNombre) || '—'}</p>
+                      <p className="font-mono text-[11px] text-gray-500">CUIL {p.cuil}{p.idSial ? ` · ID SIAL ${p.idSial}` : ''}</p>
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <p className="text-gray-900">{capitalizar(p.puesto) || '—'}</p>
+                      {p.especialidadPrincipal && <p className="text-xs text-gray-500">{capitalizar(p.especialidadPrincipal)}</p>}
+                      {p.codigoRegistro && <span className="mt-1 inline-flex rounded-md bg-secondary/10 px-2 py-0.5 text-[11px] font-semibold text-secondary-dark">CR {p.codigoRegistro}</span>}
+                    </td>
+                    <td className="px-4 py-3 align-top font-mono text-xs font-semibold text-gray-800">{p.efector ?? '—'}</td>
+                    <td className="px-4 py-3 align-top font-mono text-xs text-gray-800 whitespace-nowrap">
+                      {p.codigoCargo ?? <span className="font-sans text-gray-400">Sin cargo</span>}
+                      {p.puestoVigente === false && <p className="font-sans text-[11px] text-gray-400">Último puesto</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top text-xs text-gray-700">{capitalizar(p.situacionRevista) || '—'}</td>
+                    <td className="px-4 py-3 align-top">
+                      <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${p.activo ? 'bg-green-50 text-green-700 border-green-200' : 'bg-gray-100 text-gray-600 border-gray-300'}`}>
+                        {p.activo ? 'Activa' : 'Inactiva'}
+                      </span>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {data.data.map((p) => (
-                    <tr key={p.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 font-medium text-gray-800">{nombrePersona(p.apellidoNombre)}</td>
-                      <td className="px-4 py-3 text-gray-600">{p.cuil}</td>
-                      <td className="px-4 py-3 text-gray-600">{p.numeroDoc ?? '—'}</td>
-                      <td className="px-4 py-3 text-gray-600">{p.idSial ?? '—'}</td>
-                      <td className="px-4 py-3 text-gray-600">{capitalizar(p.puesto) || '—'}</td>
-                      <td className="px-4 py-3 text-gray-600">{capitalizar(p.especialidadPrincipal) || '—'}</td>
-                      <td className="px-4 py-3">
-                        <span className={p.activo ? 'badge-success' : 'badge-default'}>
-                          {p.activo ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Link to={`/personas/${p.id}`} state={{ from: searchParams.toString() }} className="btn-outline">
-                          Ver
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-
-            {data.meta.pages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm text-gray-500">
-                <span>
-                  Página {data.meta.page} de {data.meta.pages} — {data.meta.total} en total
-                </span>
-                <div className="flex gap-2">
-                  <button className="btn-outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                    Anterior
-                  </button>
-                  <button
-                    className="btn-outline"
-                    disabled={page >= data.meta.pages}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Siguiente
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {data && data.meta.pages > 1 && (
+          <div className="flex items-center justify-between border-t border-gray-200 bg-gray-50 px-4 py-2 text-xs text-gray-600">
+            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded border bg-white px-3 py-1 disabled:opacity-40">← Anterior</button>
+            <span>Página {data.meta.page} de {data.meta.pages}</span>
+            <button type="button" disabled={page >= data.meta.pages} onClick={() => setPage((p) => p + 1)} className="rounded border bg-white px-3 py-1 disabled:opacity-40">Siguiente →</button>
+          </div>
         )}
       </div>
+      {personaAbierta && <PanelPersona id={personaAbierta} onClose={() => abrirPersona(null)} />}
     </div>
+  )
+}
+
+function Toggle({ label, detalle, color, activo, onClick }: { label: string; detalle: string; color: string; activo: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-xl border px-4 py-3 text-left shadow-sm transition-colors ${color} ${activo ? 'ring-2 ring-secondary' : 'hover:brightness-95'}`}
+    >
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-600">{label}</p>
+      <p className="mt-0.5 text-xs text-gray-500">{detalle}</p>
+    </button>
   )
 }

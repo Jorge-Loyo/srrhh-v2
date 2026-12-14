@@ -130,6 +130,12 @@ export interface PersonaListItem extends Persona {
   // cargo vigente (catálogo, con fallback al snapshot legacy).
   especialidadPrincipal: string | null
   especialidadCph: string | null
+  // Del puesto principal (vigente primero): efector, carrera, cargo y situación de revista.
+  efector?: string | null
+  codigoRegistro?: string | null
+  codigoCargo?: string | null
+  situacionRevista?: string | null
+  puestoVigente?: boolean | null
 }
 
 // Devuelto por GET /api/v1/puestos y GET /api/v1/cargos/puestos — S20-7:
@@ -1957,7 +1963,7 @@ export interface PersonaDetail extends Persona {
   > & {
     cargo: Pick<Cargo, 'id' | 'codigo' | 'literalPuesto'>
     hospital: Pick<Hospital, 'id' | 'sigla' | 'nombre'>
-    concurso: { id: string; fechaVacante: string }
+    concurso: { id: string; etapa?: number | null; fechaVacante: string }
   })[]
   // Concursos CEETPS donde fue designada (dim_concurso_ceetps.designado_ref_cuil).
   // Mismo shape que `concursosCphDesignado`; `fechaResolucion` viene null (CEETPS no la guarda).

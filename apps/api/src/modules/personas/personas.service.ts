@@ -93,6 +93,11 @@ function lateralPuesto(alias: string, extra: Prisma.Sql = Prisma.empty): Prisma.
         pu.literal_puesto,
         pu.id_sial_rol,
         COALESCE(NULLIF(TRIM(pu.especialidad), ''), esp.nombre) AS especialidad,
+        pu.efector,
+        pu.codigo_registro,
+        c.codigo_cargo,
+        COALESCE(a.situacion_revista, pu.situacion_revista) AS situacion_revista,
+        (a.fecha_hasta IS NULL) AS vigente,
         ${FECHA_ALTA} AS alta,
         ${FECHA_MODIF} AS modif
       FROM dim_actividad_hechos a
@@ -120,6 +125,11 @@ interface PersonaRow {
   updatedAt: Date | null
   puesto: string | null
   idSial: string | null
+  efector: string | null
+  codigoRegistro: string | null
+  codigoCargo: string | null
+  situacionRevista: string | null
+  puestoVigente: boolean | null
 }
 
 export async function listPersonasService(query: PersonasQuery) {
@@ -237,7 +247,12 @@ export async function listPersonasService(query: PersonasQuery) {
         COALESCE(pg.salud_1er_cargo, pr.alta) AS "createdAt",
         pr.modif AS "updatedAt",
         pr.literal_puesto AS "puesto",
-        REGEXP_REPLACE(pr.id_sial_rol, '-[^-]+$', '') AS "idSial"
+        REGEXP_REPLACE(pr.id_sial_rol, '-[^-]+$', '') AS "idSial",
+        pr.efector,
+        pr.codigo_registro AS "codigoRegistro",
+        pr.codigo_cargo AS "codigoCargo",
+        pr.situacion_revista AS "situacionRevista",
+        pr.vigente AS "puestoVigente"
       FROM page pg
       ${lateralPuesto('pr')}
       ${lateralPuesto('cph', Prisma.sql`AND pu.codigo_registro IN ('22', '37')`)}
@@ -287,6 +302,7 @@ interface ConcursoRow {
   cargoSial: string | null
   createdAt: Date
   concursoId: string
+  etapa: number | null
   fechaVacante: Date | null
   efector: string
   efectorNombre: string | null
@@ -305,7 +321,7 @@ function mapConcurso(r: ConcursoRow) {
     createdAt: r.createdAt,
     cargo: { id: r.codigoCargo ?? '', codigo: r.codigoCargo, literalPuesto: r.literalPuesto },
     hospital: { id: r.efector, sigla: r.efector, nombre: r.efectorNombre ?? r.efector },
-    concurso: { id: r.concursoId, fechaVacante: r.fechaVacante },
+    concurso: { id: r.concursoId, etapa: r.etapa, fechaVacante: r.fechaVacante },
   }
 }
 
@@ -393,6 +409,7 @@ export async function getPersonaByIdService(id: string) {
         cph.cargo_sial AS "cargoSial",
         cph.created_at AS "createdAt",
         co.id::text AS "concursoId",
+        co.etapa::int AS etapa,
         COALESCE(cph.fecha_baja, co.fecha_inicio) AS "fechaVacante",
         co.efector,
         ef.nombre AS "efectorNombre",
@@ -415,6 +432,7 @@ export async function getPersonaByIdService(id: string) {
         ce.codigo_sial AS "cargoSial",
         ce.created_at AS "createdAt",
         co.id::text AS "concursoId",
+        co.etapa::int AS etapa,
         COALESCE(ce.fecha_baja, co.fecha_inicio) AS "fechaVacante",
         co.efector,
         ef.nombre AS "efectorNombre",

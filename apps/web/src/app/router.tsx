@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom'
 import { AppShell } from '../shared/components/layout/AppShell'
 import { LoginPage } from '../modules/auth/pages/LoginPage'
 import { ProtectedRoute } from '../modules/auth/components/ProtectedRoute'
@@ -43,7 +43,11 @@ const DotacionPage = lazy(() => import('../modules/dotacion/pages/DotacionPage')
 const ReportesPage = lazy(() => import('../modules/reportes/pages/ReportesPage').then((m) => ({ default: m.ReportesPage })))
 const TokensPage = lazy(() => import('../modules/tokens/pages/TokensPage').then((m) => ({ default: m.TokensPage })))
 const AuditoriaPage = lazy(() => import('../modules/auditoria/pages/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage })))
-const PersonaDetailPanel = lazy(() => import('../modules/personas/pages/PersonaDetailPanel').then((m) => ({ default: m.PersonaDetailPanel })))
+// /personas/:id → /personas?persona=:id (el detalle es un panel lateral del listado).
+function PersonaRedirect() {
+  const { id } = useParams<{ id: string }>()
+  return <Navigate to={`/personas?persona=${encodeURIComponent(id ?? '')}`} replace />
+}
 // /cargos lee dim_cargos (CargosDimPage); CargosPage (tabla legacy `cargos`) queda sin ruta.
 const CargosDimPage = lazy(() => import('../modules/cargos/pages/CargosDimPage').then((m) => ({ default: m.CargosDimPage })))
 const CargoDetailPanel = lazy(() => import('../modules/cargos/pages/CargoDetailPanel').then((m) => ({ default: m.CargoDetailPanel })))
@@ -144,7 +148,7 @@ export const router = createBrowserRouter([
             element: <RequirePermiso permiso={{ modulo: 'dim_kanban', accion: 'ver' }} />,
             children: [{ path: 'dim-incidencias/kanban', element: <KanbanDimSgrasvPage /> }],
           },
-          { path: 'personas/:id', element: <PersonaDetailPanel /> },
+          { path: 'personas/:id', element: <PersonaRedirect /> },
           {
             element: <RequirePermiso permiso={{ modulo: 'dotacion', accion: 'ver' }} />,
             children: [{ path: 'dotacion', element: <DotacionPage /> }],
