@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const tx = {
   dimCargos: { findUnique: vi.fn(), create: vi.fn() },
   dimTransferenciaDeclarada: { update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
+  dimActividadHechos: { findFirst: vi.fn(), updateMany: vi.fn() },
+  dimIncidencia: { updateMany: vi.fn() },
   $executeRaw: vi.fn(),
   $queryRaw: vi.fn(),
 }
@@ -37,6 +39,8 @@ beforeEach(() => {
   tx.dimTransferenciaDeclarada.updateMany.mockResolvedValue({ count: 1 })
   tx.$executeRaw.mockResolvedValue(1)
   tx.$queryRaw.mockResolvedValue([{ max_seq: 10 }])
+  tx.dimActividadHechos.findFirst.mockResolvedValue(null)
+  tx.dimCargos.findUnique.mockResolvedValue(null)
   prismaMock.dimCarreras.findUnique.mockResolvedValue({ codigoRegistro: '37' })
   tx.dimTransferenciaDeclarada.findUniqueOrThrow.mockImplementation(async () => ({ ...base, estado: 'confirmada', codigoCargo: 'R1' }))
 })
@@ -220,6 +224,43 @@ describe('confirmarTransferenciaService', () => {
     tx.dimCargos.findUnique.mockResolvedValue({ efector: 'HGATA' })
     await svc.confirmarTransferenciaService('t1')
     expect(tx.dimCargos.create).not.toHaveBeenCalled()
+  })
+  it('el puesto ya tiene cargo en su actividad abierta: usa ese y no crea otro', async () => {
+    prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue({ ...enPadron, codigoRegistro: '87' })
+    prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimActividadHechos.findFirst.mockResolvedValue({ codigoCargo: 'ENF-10131' })
+    tx.dimCargos.findUnique.mockResolvedValue({ efector: 'HGATA' })
+    await svc.confirmarTransferenciaService('t1', 'u1')
+    expect(tx.dimActividadHechos.findFirst.mock.calls[0]![0].where).toEqual({ idSialRol: 'R1', fechaHasta: null })
+    expect(tx.dimCargos.findUnique.mock.calls[0]![0].where).toEqual({ codigoCargo: 'ENF-10131' })
+    expect(tx.dimCargos.create).not.toHaveBeenCalled()
+    expect(tx.$queryRaw).not.toHaveBeenCalled()
+    expect(tx.dimActividadHechos.updateMany).not.toHaveBeenCalled()
+    expect(tx.dimTransferenciaDeclarada.updateMany.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'ENF-10131' })
+  })
+  it('409 si el cargo de la actividad está en otro efector', async () => {
+    prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue(enPadron)
+    prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimActividadHechos.findFirst.mockResolvedValue({ codigoCargo: 'CPH-P-00001' })
+    tx.dimCargos.findUnique.mockResolvedValue({ efector: 'HGAIP' })
+    await expect(svc.confirmarTransferenciaService('t1')).rejects.toMatchObject({ statusCode: 409 })
+    expect(tx.dimCargos.findUnique.mock.calls[0]![0].where).toEqual({ codigoCargo: 'CPH-P-00001' })
+    expect(tx.dimCargos.create).not.toHaveBeenCalled()
+  })
+  it('actividad abierta sin cargo: lo crea, lo vincula y resuelve el puesto sin cargo', async () => {
+    prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue({ ...enPadron, codigoRegistro: '37' })
+    prismaMock.dimPuestos.findUnique.mockResolvedValue(puestoMedico)
+    tx.dimActividadHechos.findFirst.mockResolvedValue({ codigoCargo: null })
+    tx.$queryRaw.mockResolvedValue([{ max_seq: 4 }])
+    await svc.confirmarTransferenciaService('t1')
+    expect(tx.dimCargos.create.mock.calls[0]![0].data).toMatchObject({ codigoCargo: 'CPH-P-00005' })
+    expect(tx.dimActividadHechos.updateMany.mock.calls[0]![0]).toEqual({
+      where: { idSialRol: 'R1', fechaHasta: null, codigoCargo: null }, data: { codigoCargo: 'CPH-P-00005' },
+    })
+    expect(tx.dimIncidencia.updateMany.mock.calls[0]![0]).toMatchObject({
+      where: { idSialRol: 'R1', tipo: 'puesto_nuevo_gestionable', estado: 'pendiente' },
+      data: { estado: 'resuelta', codigoCargo: 'CPH-P-00005' },
+    })
   })
   it('409 si el cargo existe en otro efector', async () => {
     prismaMock.dimTransferenciaDeclarada.findUnique.mockResolvedValue(enPadron)

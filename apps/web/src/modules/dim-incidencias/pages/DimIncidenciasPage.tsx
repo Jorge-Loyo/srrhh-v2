@@ -195,7 +195,7 @@ export function DimIncidenciasPage() {
             const cant = v.key === 'puestos_nuevos' ? cantSinCargo?.total : v.key === 'bajas' ? cantBajasConCargo?.conteos.conCargo : undefined
             return (
               <button key={v.key} onClick={() => handleVista(v.key)}
-                className={`px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${vista === v.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+                className={`px-3 py-2 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${vista === v.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
               >
                 {v.label}
                 {cant !== undefined && <span className="ml-1.5 text-xs font-semibold text-gray-400">({cant})</span>}

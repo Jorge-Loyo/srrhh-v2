@@ -3,6 +3,7 @@ import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 import { useDebounce } from '@/shared/hooks/useDebounce'
 import { capitalizar, capitalizarEtiqueta, getApiErrorMessage, nombrePersona } from '@/shared/lib/utils'
+import { useDimCarreras } from '../../dotacion/hooks/useDimDotacion'
 import { useBajasSinConcurso, useBajasANoVigente, usePreviewCargoBaja, useCrearCargoBaja, type FilaBajaSinConcurso, type FiltrosAnalisis, type SubtipoBajas } from '../hooks/useDimIncidencias'
 
 const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
@@ -204,7 +205,9 @@ export function TabBajasSinConcurso({ filtros, onPage }: { filtros: FiltrosAnali
 function ModalCrearCargo({ baja, onCerrar, onCreado }: { baja: FilaBajaSinConcurso; onCerrar: () => void; onCreado: (codigo: string) => void }) {
   const preview = usePreviewCargoBaja(baja.id)
   const crear = useCrearCargoBaja()
+  const { data: carreras = [] } = useDimCarreras()
   const p = preview.data
+  const carrera = carreras.find((c) => c.codigoRegistro === p?.codigoRegistro)?.litCodReg
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md space-y-4">
@@ -219,7 +222,7 @@ function ModalCrearCargo({ baja, onCerrar, onCreado }: { baja: FilaBajaSinConcur
             <dt className="text-gray-500">Código</dt><dd className="col-span-2 font-mono font-semibold">{p.prefijo ? `${p.prefijo}-#####` : 'Sin regla de código'}</dd>
             <dt className="text-gray-500">Puesto</dt><dd className="col-span-2">{capitalizar(p.literalPuesto) || '—'}</dd>
             <dt className="text-gray-500">Especialidad</dt><dd className="col-span-2">{capitalizar(p.especialidad) || '—'}</dd>
-            <dt className="text-gray-500">Carrera</dt><dd className="col-span-2">CR {p.codigoRegistro}</dd>
+            <dt className="text-gray-500">Carrera</dt><dd className="col-span-2">CR {p.codigoRegistro}{carrera ? ` · ${capitalizarEtiqueta(carrera)}` : ''}</dd>
             <dt className="text-gray-500">Efector</dt><dd className="col-span-2 font-mono">{p.efector ?? '—'}</dd>
             <dt className="text-gray-500">Estado</dt><dd className="col-span-2">En validación / Vacante</dd>
           </dl>

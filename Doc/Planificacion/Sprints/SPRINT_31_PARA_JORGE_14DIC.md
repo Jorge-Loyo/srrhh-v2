@@ -6,12 +6,14 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 
 - [ ] **Claves de laboratorio de AlexisJeremias y de Joel Estrada**, para probar la etapa 1. Pasámelas por privado, no las escribas acá.
 - [ ] **`kpisDotacion`:** le di 30 s al test que importa el CTE (acá tarda 1 s, a vos 5,3 s con límite de 5). Confirmame que ya te pasa.
+- [ ] **Un usuario con acceso a la POU y a Actualizadores** (o que las pruebes vos): `admin` como `director` no entra, así que las operaciones de la POU y el Actualizador de Cargos de tu lista quedan sin probar de mi lado.
 
 ## Para que decidas
 
+- [ ] **Transferencias, confirmame la regla:** «Crear cargo» duplicaba el cargo porque no miraba la actividad abierta (en el padrón del 13/12, 49.258 de 49.296 ya tienen cargo). Con el arreglo el botón es «Confirmar»: si el puesto ya tiene cargo en el efector destino, usa ese; si no tiene, lo crea, lo vincula a la actividad y da por resuelto el «puesto sin cargo»; si el cargo está en otro efector, rechaza. Asumí que la persona **no** conserva el código que tenía en el efector de origen. Si debe conservarlo, avisame.
 - [ ] **Retenciones, fecha "Retiene desde":** 1.792 de 1.795 muestran 08/11/2026, que es la fecha de la primera carga. 1.530 de esas tienen documentos de años anteriores. En la demo se puede leer como fecha real de la retención. Opciones: cambiar el texto a "En el padrón desde", ocultar la fecha cuando es la de la primera carga, o dejarlo.
 - [ ] **Alertas de vencimiento:** al eliminar una alerta, los avisos que ya generó quedan. ¿Es lo esperado?
-- [ ] **Alta por baja, rol de la baja:** «Nueva Baja» no guarda `id_sial_rol_baja`, aunque el buscador muestra el rol del último ocupante. En el concurso quedan en «—» el «ID SIAL rol de la baja» y el «Puesto (del rol de la baja)». No bloquea la etapa 1 (tu cambio del 11/12). ¿Lo completamos con el rol del último ocupante?
+- [ ] **Alta por baja, rol de la baja (arreglado, para que sepas):** «Nueva Baja» no guardaba `id_sial_rol_baja`. Ahora toma el rol del último ocupante del cargo, el mismo que muestra el buscador. Los concursos creados antes con esta pantalla siguen sin rol.
 - [ ] **Demo sobre producción:** "Pasar a No vigente" y "Crear cargo" no se pueden deshacer desde la pantalla. Conviene elegir de antemano los casos a mostrar.
 
 ## Para que sepas
@@ -33,6 +35,7 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 | Bajas sin concurso | Hecha, revertida | OK: "Pasar a No vigente" y "Crear cargo" |
 | Retenciones | Hecha (solo consulta) | OK: filtros, mapa y búsqueda |
 | Alta por baja | Hecha, revertida | OK: crea concurso CPH, documento de inicio y abre el asistente. Como `director` la etapa 1 queda en solo lectura, como corresponde |
+| Transferencias | Recorrida y arreglada, sin escribir | El formulario carga bien. La confirmación está probada con tests, no contra la base |
 | Etapa 1 | Pendiente | Faltan las claves. Te aviso antes |
 
 Mientras probaba el alta por baja (14/12, 13:03) alguien cargó en laboratorio un alta por baja de `ENF-00694` (HBU) y la mandó a autorizar a SGRASV. No la toqué: revertí solo mis tres filas. Como producción va a usar esta base, si fue una prueba hay que borrarla antes de abrir (concurso `372c53e1-5863-49a8-979b-9a8681bd7429`, su autorización pendiente y su documento de inicio).
@@ -45,3 +48,7 @@ La carga semanal con un padrón nuevo conviene que la corras vos o hacerla junto
 - `bf7260f3`: pantalla de error propia y formato de Dotación MSGC.
 - `61af70d2`: tarjetas de bajas e indicadores de cargos sobre `dim_*`.
 - `ae4b98af`: el aviso de vencimiento decía "1 días".
+- `c3bde5f4`: más margen al test de `kpisDotacion`.
+- `f3b7697d`: fechas dd/mm/aaaa en la confirmación de «Nueva Baja».
+- `dc7f70d5`: confirmar una transferencia ya no duplica el cargo.
+- El commit que trae esta lista: «Nueva Baja» guarda el rol de la baja, pestañas de Incidencias sin barra y carrera en el modal «Crear cargo».

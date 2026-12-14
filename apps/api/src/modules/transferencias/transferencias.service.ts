@@ -9,7 +9,7 @@ import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 
 // G-J1 — transferencias declaradas (dim_transferencias_declaradas).
 // declarada -> en_padron (la carga semanal cargos_salud trae el CUIL en la sigla
-// destino) -> confirmada (se crea/vincula el cargo en dim_cargos).
+// destino) -> confirmada (se usa el cargo del puesto o se crea en dim_cargos y se vincula a su actividad).
 
 type Fila = Awaited<ReturnType<typeof prisma.dimTransferenciaDeclarada.findFirstOrThrow>>
 
@@ -175,10 +175,16 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
   const prefijo = cr ? prefijoCodigoMsgc({ cr, literalPuesto: puesto.literalPuesto ?? '', tieneLineaArbol: false }) : null
   const ahora = new Date()
   return prisma.$transaction(async (tx) => {
-    let codigoCargo = puesto.idSialRol
-    // Cargo ≠ puesto: si el puesto ya tiene cargo (auto-creado de un no gestionable), se reutiliza.
+    // Cargo ≠ puesto: la carga semanal ya le deja cargo a casi todos los puestos, en su actividad abierta.
+    // Ese manda; si no tiene, vale uno con el id_sial_rol como código y, si tampoco, se crea.
+    const actividad = await tx.dimActividadHechos.findFirst({
+      where: { idSialRol: puesto.idSialRol, fechaHasta: null },
+      select: { codigoCargo: true },
+    })
+    const cargoDeActividad = actividad?.codigoCargo ?? null
+    let codigoCargo = cargoDeActividad ?? puesto.idSialRol
     const existente = await tx.dimCargos.findUnique({ where: { codigoCargo }, select: { efector: true } })
-    if (!existente && prefijo) codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
+    if (!existente && !cargoDeActividad && prefijo) codigoCargo = await siguienteCodigoCargoDim(prefijo, tx)
     if (!existente) {
       await tx.dimCargos.create({
         data: {
@@ -193,6 +199,17 @@ export async function confirmarTransferenciaService(id: string, usuarioId?: stri
       })
     } else if ((existente.efector ?? '').toUpperCase() !== t.siglaDestino.toUpperCase()) {
       throw AppError.conflict(`El cargo ${codigoCargo} existe en otro efector (${existente.efector ?? 'sin efector'})`)
+    }
+    // La actividad sin código queda en el cargo, y el puesto deja de estar pendiente en "Puestos sin cargo".
+    if (actividad && !cargoDeActividad) {
+      await tx.dimActividadHechos.updateMany({
+        where: { idSialRol: puesto.idSialRol, fechaHasta: null, codigoCargo: null },
+        data: { codigoCargo },
+      })
+      await tx.dimIncidencia.updateMany({
+        where: { idSialRol: puesto.idSialRol, tipo: 'puesto_nuevo_gestionable', estado: 'pendiente' },
+        data: { estado: 'resuelta', codigoCargo, resolucion: `Transferencia confirmada: cargo ${codigoCargo}` },
+      })
     }
     // Guarda contra doble confirmación concurrente: solo una pasa de en_padron a confirmada.
     const { count } = await tx.dimTransferenciaDeclarada.updateMany({
