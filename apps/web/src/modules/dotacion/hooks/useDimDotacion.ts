@@ -128,13 +128,13 @@ export function useDimDotacionKpis(efector?: string, codigoRegistro?: string) {
   return useQuery({
     queryKey: ['dim-dotacion-kpis', efector, codigoRegistro],
     queryFn: async () => {
-      const res = await apiClient.get<DimDotacionKpis>('/api/v1/dim-dotacion/kpis', {
+      const res = await apiClient.get<{ data: DimDotacionKpis }>('/api/v1/dim-dotacion/kpis', {
         params: {
           ...(efector ? { efector } : {}),
           ...(codigoRegistro ? { codigoRegistro } : {}),
         },
       })
-      return res.data
+      return res.data.data
     },
   })
 }
@@ -143,10 +143,10 @@ export function useDimActividadDetalle(idSialRol: string | null) {
   return useQuery({
     queryKey: ['dim-actividad-detalle', idSialRol],
     queryFn: async () => {
-      const res = await apiClient.get<DimActividadDetalle[]>(
+      const res = await apiClient.get<{ data: DimActividadDetalle[] }>(
         `/api/v1/dim-dotacion/actividad/${idSialRol}`,
       )
-      return res.data
+      return res.data.data
     },
     enabled: Boolean(idSialRol),
   })

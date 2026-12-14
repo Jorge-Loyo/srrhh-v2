@@ -48,7 +48,7 @@ export function DistribucionCargosSection() {
         <div className="px-6 pb-6 space-y-4">
           <p className="text-xs text-gray-400">
             Universo total de cargos vigentes y en validación, agrupados por escalafón y sub-estado.
-            Fuente: tabla <code>cargos</code> de la BD.
+            Fuente: tabla <code>dim_cargos</code> de la BD.
           </p>
 
           {isLoading && <div className="h-48 bg-gray-100 rounded animate-pulse" />}
