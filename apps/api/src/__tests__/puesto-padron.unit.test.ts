@@ -1,0 +1,30 @@
+import { describe, it, expect, vi } from 'vitest'
+vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
+const { planificarPuestosDelPadron, aplicarPuestosDelPadron } = await import('../modules/carga-semanal/procesadores/puestoPadron.js')
+const db = (filas: unknown[], afectadas = 1) => ({ $queryRaw: vi.fn().mockResolvedValue(filas), $executeRaw: vi.fn().mockResolvedValue(afectadas) })
+describe('el cargo toma el puesto del padrón', () => {
+  it('solo actividades abiertas, mismo puesto por nombre dentro de la carrera del cargo y solo si cambia', async () => {
+    const d = db([])
+    await planificarPuestosDelPadron(d as never)
+    const sql = d.$queryRaw.mock.calls[0][0].strings.join('?')
+    expect(sql).toContain('a.fecha_hasta IS NULL')
+    expect(sql).toContain("ltrim(n.codigo_registro, '0') = ltrim(c.codigo_registro, '0')")
+    expect(sql).toContain('lower(unaccent(n.nombre)) = lower(unaccent(v.literal_puesto))')
+    expect(sql).toContain('c.tipo_cargo_id IS DISTINCT FROM n.id')
+  })
+  it('convierte los ids que devuelve la base', async () => {
+    const plan = await planificarPuestosDelPadron(db([{ codigo_cargo: 'ENF-1', tipo_cargo_id: '70', puesto: 'licenciado en enfermeria', especialidad_id: null }]) as never)
+    expect(plan).toEqual([{ codigoCargo: 'ENF-1', tipoCargoId: 70, puesto: 'licenciado en enfermeria', especialidadId: null }])
+  })
+  it('aplicar: actualiza el cargo y los concursos en etapa 1; sin plan no toca nada', async () => {
+    const d = db([], 1)
+    expect(await aplicarPuestosDelPadron([{ codigoCargo: 'ENF-1', tipoCargoId: 70, puesto: 'licenciado en enfermeria', especialidadId: 904 }], d as never)).toBe(1)
+    const sqls = d.$executeRaw.mock.calls.map((c) => c[0].strings.join('?'))
+    expect(sqls[0]).toContain('UPDATE dim_cargos')
+    expect(sqls[1]).toContain('UPDATE dim_concurso')
+    expect(sqls[1]).toContain('COALESCE(co.etapa, 1) = 1')
+    const vacio = db([])
+    expect(await aplicarPuestosDelPadron([], vacio as never)).toBe(0)
+    expect(vacio.$executeRaw).not.toHaveBeenCalled()
+  })
+})
