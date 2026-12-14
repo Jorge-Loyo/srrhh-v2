@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChartBarSquareIcon, ArrowRightIcon } from '@heroicons/react/24/outline'
-import { useHospitales } from '@/shared/hooks/useCatalogos'
+import { useDimEfectores } from '@/modules/dotacion/hooks/useDimDotacion'
 import KpiVacantesPanel from '../components/KpiVacantesPanel'
+import { capitalizarEtiqueta } from '@/shared/lib/utils'
 
 const SECCIONES = [
   { id: 'nivel-central', name: 'Nivel Central', path: '/organigrama/seccion/nivel-central' },
@@ -30,12 +31,12 @@ const norm = (s: string | null | undefined) =>
 export function OrganigramaHomePage() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
-  const { data: hospitales } = useHospitales()
+  const { data: hospitales } = useDimEfectores()
 
   // Solo efectores reales (no dependencias de Nivel Central/APS/SAME — esas
   // se navegan desde las dos "Secciones" de arriba, no desde este buscador).
   const hospitalesPorCategoria = useMemo(() => {
-    const efectores = (hospitales ?? []).filter((h) => h.activo && norm(h.universoTotalizador) === 'HOSPITALES')
+    const efectores = (hospitales ?? []).filter((h) => norm(h.universoTotalizador) === 'HOSPITALES').map((h) => ({ ...h, id: h.sigla, nombre: h.nombre ?? h.sigla }))
     const grupos = new Map<string, typeof efectores>()
     efectores.forEach((h) => {
       const cat = h.tipo || 'Otros'
@@ -60,92 +61,90 @@ export function OrganigramaHomePage() {
 
   const go = (sigla: string) => navigate(`/organigrama/${sigla.toUpperCase()}`)
 
-  return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <div className="flex-shrink-0 px-4 pt-4 pb-3 border-b border-gray-200 bg-white">
-        <div className="flex items-center gap-2 mb-3">
-          <ChartBarSquareIcon className="w-5 h-5 text-primary-700" />
-          <h1 className="text-lg font-bold text-gray-900">Organigrama</h1>
-        </div>
-        <p className="text-sm text-gray-500 mb-3">Seleccioná una sección o un hospital para ver su estructura jerárquica</p>
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar sección u hospital..."
-          className="form-input text-sm w-full sm:w-72 py-1.5"
-          autoFocus
-        />
-      </div>
+  const TarjetaEfector = ({ sigla, nombre }: { sigla: string; nombre: string }) => (
+    <button
+      type="button"
+      onClick={() => go(sigla)}
+      className="group flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:border-secondary/40 hover:bg-primary/10"
+    >
+      <span className="inline-flex w-16 flex-shrink-0 justify-center rounded-md bg-secondary/10 px-2 py-1 font-mono text-xs font-bold text-secondary-dark">{sigla}</span>
+      <span className="flex-1 text-sm font-medium text-gray-800">{capitalizarEtiqueta(nombre)}</span>
+      <ArrowRightIcon className="h-4 w-4 flex-shrink-0 text-gray-300 transition-colors group-hover:text-secondary" />
+    </button>
+  )
 
-      <div className="flex-1 overflow-auto px-4 py-4">
+  return (
+    <div className="h-full overflow-auto p-4">
+      <div className="space-y-4">
+        {/* Encabezado y búsqueda */}
+        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <ChartBarSquareIcon className="h-6 w-6 text-secondary" />
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg font-bold text-gray-900">Organigrama</h1>
+              <p className="text-sm text-gray-500">Estructura de cada efector con quién conduce cada repartición y qué jefaturas están vacantes.</p>
+            </div>
+            <span className="inline-flex items-center rounded-full bg-navy px-3 py-1 text-xs font-semibold text-white">
+              {todosHospitales.length} efectores
+            </span>
+          </div>
+          <div className="relative mt-3">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden>🔍</span>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar sección o efector por nombre o sigla"
+              className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-9 pr-3 text-sm shadow-sm focus:border-secondary focus:outline-none focus:ring-2 focus:ring-secondary/30"
+              autoFocus
+            />
+          </div>
+        </div>
+
         {q ? (
-          <div className="space-y-1.5">
-            {filteredSecciones.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => navigate(s.path)}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-lg border border-primary-100 bg-primary-50 hover:bg-primary-100 transition-colors text-left"
-              >
-                <span className="font-semibold text-primary-800">{s.name}</span>
-                <ArrowRightIcon className="w-4 h-4 text-primary-400" />
-              </button>
-            ))}
-            {filteredHospitales?.map((h) => (
-              <button
-                key={h.id}
-                onClick={() => go(h.sigla)}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-lg border border-gray-200 bg-white hover:bg-primary-50 hover:border-primary-200 transition-colors text-left"
-              >
-                <div>
-                  <span className="font-mono text-xs font-semibold text-primary-700 mr-2">{h.sigla}</span>
-                  <span className="font-medium text-gray-900">{h.nombre}</span>
-                </div>
-                <ArrowRightIcon className="w-4 h-4 text-gray-400" />
-              </button>
-            ))}
-            {filteredSecciones.length === 0 && filteredHospitales?.length === 0 && <p className="text-center py-10 text-gray-400">Sin resultados</p>}
+          <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredSecciones.map((s) => (
+                <button key={s.id} type="button" onClick={() => navigate(s.path)}
+                  className="flex items-center justify-between rounded-xl border border-navy/20 bg-navy/5 px-4 py-3 text-left font-semibold text-navy hover:bg-navy/10">
+                  {s.name}
+                  <ArrowRightIcon className="h-4 w-4" />
+                </button>
+              ))}
+              {filteredHospitales?.map((h) => <TarjetaEfector key={h.id} sigla={h.sigla} nombre={h.nombre} />)}
+            </div>
+            {filteredSecciones.length === 0 && filteredHospitales?.length === 0 && <p className="py-8 text-center text-sm text-gray-400">Sin resultados para "{search}".</p>}
           </div>
         ) : (
-          <div className="space-y-6">
-            {/* S24-9: KPI de vacantes de conducción del Ministerio */}
+          <>
+            {/* Vacantes de conducción del Ministerio */}
             <KpiVacantesPanel />
 
-            <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Administración Central</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Administración central</h2>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {SECCIONES.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => navigate(s.path)}
-                    className="flex items-center gap-3 px-4 py-3 rounded-lg border border-primary-100 bg-primary-50 hover:bg-primary-100 hover:border-primary-200 transition-colors text-left"
-                  >
-                    <span className="text-sm font-semibold text-primary-800 flex-1">{s.name}</span>
-                    <ArrowRightIcon className="w-3.5 h-3.5 text-primary-400 flex-shrink-0" />
+                  <button key={s.id} type="button" onClick={() => navigate(s.path)}
+                    className="group flex items-center gap-3 rounded-xl bg-navy px-4 py-3 text-left text-white shadow-sm transition-colors hover:bg-navy/90">
+                    <span className="flex-1 text-sm font-semibold">{s.name}</span>
+                    <ArrowRightIcon className="h-4 w-4 text-white/60 group-hover:text-white" />
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
 
             {hospitalesPorCategoria.map(({ categoria, hospitales: hs }) => (
-              <div key={categoria}>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">{categoria}</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {hs.map((h) => (
-                    <button
-                      key={h.id}
-                      onClick={() => go(h.sigla)}
-                      className="flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-200 bg-white hover:bg-primary-50 hover:border-primary-200 transition-colors text-left"
-                    >
-                      <span className="font-mono text-xs font-bold text-primary-700 w-16 flex-shrink-0">{h.sigla}</span>
-                      <span className="text-sm font-medium text-gray-800 flex-1">{h.nombre}</span>
-                      <ArrowRightIcon className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
-                    </button>
-                  ))}
+              <section key={categoria} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <h2 className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                  {capitalizarEtiqueta(categoria)}
+                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">{hs.length}</span>
+                </h2>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {hs.map((h) => <TarjetaEfector key={h.id} sigla={h.sigla} nombre={h.nombre} />)}
                 </div>
-              </div>
+              </section>
             ))}
-          </div>
+          </>
         )}
       </div>
     </div>

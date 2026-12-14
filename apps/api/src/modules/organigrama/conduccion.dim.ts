@@ -1,10 +1,7 @@
 // Quién ocupa cada nodo del organigrama, desde dim_*.
 //
-// dim_puestos manda: nodo (cod_rep), situación de revista, JCAT y vigencia. Las
-// tablas legacy solo aportan, cruzando por id_sial_rol, lo que dim_* no tiene:
-// ids para los enlaces (/personas, /cargos), código de cargo y escalafón. También
-// las fechas y datos de contacto, porque las fechas de dim_* se cargaron mal
-// (DD/MM leído como MM/DD) mientras no se recarguen los archivos.
+// dim_puestos manda: nodo (cod_rep), situación de revista, JCAT y vigencia; dim_actividad_hechos da
+// la persona (CUIL) y el cargo (dim_cargos); dim_personas los datos de contacto y dim_carreras el escalafón.
 import { prisma } from '../../shared/prisma.js'
 import { PREFIJOS_CONDUCCION } from '../../shared/codigoCargo.js'
 import { esCargoDeConduccion } from './organigrama.rango.js'
@@ -65,20 +62,11 @@ async function porLotes<T>(ids: string[], consulta: (lote: string[]) => Promise<
   return out
 }
 
-/** Roles que son jefatura por el código o escalafón del cargo, aunque no traigan JCAT. */
+/** Roles con actividad abierta en un cargo de conducción (por el prefijo del código), aunque el puesto no traiga JCAT. */
 async function rolesDeJefaturaPorCargo(): Promise<string[]> {
-  const filas = await prisma.ocupacion.findMany({
-    where: {
-      hasta: null,
-      cargo: {
-        OR: [
-          ...[...PREFIJOS_CONDUCCION].flatMap((p) =>
-            ['', 'R-', 'TTR-'].map((pre) => ({ codigo: { startsWith: `${pre}${p}-` } })),
-          ),
-          { escalafon: { nombre: { contains: 'erencial', mode: 'insensitive' as const } } },
-        ],
-      },
-    },
+  const prefijos = [...PREFIJOS_CONDUCCION].flatMap((p) => ['', 'R-'].map((pre) => `${pre}${p}-`))
+  const filas = await prisma.dimActividadHechos.findMany({
+    where: { fechaHasta: null, OR: prefijos.map((p) => ({ codigoCargo: { startsWith: p } })) },
     select: { idSialRol: true },
   })
   return filas.map((f) => f.idSialRol)
@@ -134,73 +122,58 @@ async function consultarConductores(): Promise<ConductorDim[]> {
   })
   if (candidatos.length === 0) return []
 
-  const legacy = await porLotes(candidatos.map((p) => p.idSialRol), (lote) =>
-    prisma.ocupacion.findMany({
-      where: { idSialRol: { in: lote } },
-      select: {
-        idSialRol: true, cargoId: true, cargoDesdeFecha: true, cargoHastaFecha: true,
-        cargo: { select: { codigo: true, escalafon: { select: { nombre: true } } } },
-      },
-    }),
-  )
-  const legacyPorRol = new Map(legacy.map((o) => [o.idSialRol, o]))
-
-  const puestos = candidatos.filter((p) => {
-    const l = legacyPorRol.get(p.idSialRol)
-    return (
-      !!p.codRep &&
-      esPuestoVigente(p.puestoHasta) &&
-      esCargoDeConduccion(p.codigoRegistro ?? undefined, p.jcat, l?.cargo.escalafon?.nombre ?? null, l?.cargo.codigo)
-    )
-  })
-  if (puestos.length === 0) return []
-
-  // El cuil de un id_sial_rol es único; se prefiere la fila abierta si la hay.
-  const hechos = await porLotes(puestos.map((p) => p.idSialRol), (lote) =>
+  // Actividad del rol (se prefiere la abierta): CUIL, cargo dim_* y fechas.
+  const hechos = await porLotes(candidatos.map((p) => p.idSialRol), (lote) =>
     prisma.dimActividadHechos.findMany({
       where: { idSialRol: { in: lote }, cuil: { not: null } },
-      select: { idSialRol: true, cuil: true, fechaHasta: true, codigoCargo: true },
+      select: { idSialRol: true, cuil: true, fechaHasta: true, fechaDesde: true, codigoCargo: true },
     }),
   )
-  const cuilPorRol = new Map<string, string>()
+  const hechoPorRol = new Map<string, (typeof hechos)[number]>()
   for (const h of hechos) {
-    if (h.cuil && (!cuilPorRol.has(h.idSialRol) || h.fechaHasta === null)) cuilPorRol.set(h.idSialRol, h.cuil)
+    if (!hechoPorRol.has(h.idSialRol) || h.fechaHasta === null) hechoPorRol.set(h.idSialRol, h)
   }
-  // El cargo dim_* es el de la actividad abierta; a veces ahí hay un código de
-  // carrera (B-19), por eso se exige que exista en dim_cargos.
-  const codigoDimPorRol = new Map(
-    hechos.flatMap((h) => (h.fechaHasta === null && h.codigoCargo ? [[h.idSialRol, h.codigoCargo] as const] : [])),
-  )
+  // El código de la actividad solo cuenta como cargo si existe en dim_cargos.
   const enDimCargos = new Set(
     (
-      await porLotes([...new Set(codigoDimPorRol.values())], (lote) =>
+      await porLotes([...new Set(hechos.flatMap((h) => (h.codigoCargo ? [h.codigoCargo] : [])))], (lote) =>
         prisma.dimCargos.findMany({ where: { codigoCargo: { in: lote } }, select: { codigoCargo: true } }),
       )
     ).map((c) => c.codigoCargo),
   )
-  const cuils = [...new Set(cuilPorRol.values())]
-  const [personas, personasLegacy, efectores] = await Promise.all([
+  const codigoPorRol = (rol: string) => {
+    const h = hechoPorRol.get(rol)
+    return h?.fechaHasta === null && h.codigoCargo && enDimCargos.has(h.codigoCargo) ? h.codigoCargo : null
+  }
+  // Escalafón: el de la carrera del puesto (dim_carreras).
+  const carreras = await prisma.dimCarreras.findMany({ select: { codigoRegistro: true, escalafon: true, litCodReg: true } })
+  const escalafonPorCr = new Map(carreras.map((c) => [c.codigoRegistro, c.escalafon ?? c.litCodReg ?? null]))
+
+  const puestos = candidatos.filter((p) =>
+    !!p.codRep &&
+    esPuestoVigente(p.puestoHasta) &&
+    esCargoDeConduccion(p.codigoRegistro ?? undefined, p.jcat, escalafonPorCr.get(p.codigoRegistro ?? '') ?? null, codigoPorRol(p.idSialRol)),
+  )
+  if (puestos.length === 0) return []
+
+  const cuils = [...new Set(puestos.flatMap((p) => { const c = hechoPorRol.get(p.idSialRol)?.cuil; return c ? [c] : [] }))]
+  const [personas, efectores] = await Promise.all([
     porLotes(cuils, (lote) =>
       prisma.dimPersonas.findMany({ where: { cuil: { in: lote } }, select: { ...CAMPOS_PERSONA, especialidad: true } }),
-    ),
-    porLotes(cuils, (lote) =>
-      prisma.persona.findMany({ where: { cuil: { in: lote } }, select: { ...CAMPOS_PERSONA, id: true } }),
     ),
     prisma.dimEfectores.findMany({ select: { sigla: true, nombre: true } }),
   ])
   const personaPorCuil = new Map(personas.map((p) => [p.cuil, p]))
-  const legacyPorCuil = new Map(personasLegacy.map((p) => [p.cuil, p]))
   const efectorPorSigla = new Map(efectores.map((e) => [e.sigla, e.nombre]))
 
   const conductores: ConductorDim[] = []
   for (const p of puestos) {
-    const cuil = cuilPorRol.get(p.idSialRol)
+    const h = hechoPorRol.get(p.idSialRol)
+    const cuil = h?.cuil
     const persona = cuil ? personaPorCuil.get(cuil) : undefined
-    const vieja = cuil ? legacyPorCuil.get(cuil) : undefined
-    const nombre =
-      vieja?.apellidoNombre ?? (persona?.apellidoNombre ? formatearNombre(persona.apellidoNombre) : null)
+    const nombre = persona?.apellidoNombre ? formatearNombre(persona.apellidoNombre) : null
     if (!cuil || !nombre) continue
-    const l = legacyPorRol.get(p.idSialRol)
+    const codigo = codigoPorRol(p.idSialRol)
     conductores.push({
       idSialRol: p.idSialRol,
       codRep: p.codRep!,
@@ -212,18 +185,19 @@ async function consultarConductores(): Promise<ConductorDim[]> {
       hospital: (p.hospitalSigla && efectorPorSigla.get(p.hospitalSigla)) || null,
       cuil,
       nombre,
-      sexo: persona?.sexo ?? vieja?.sexo ?? null,
-      mailLaboral: persona?.mailLaboral ?? vieja?.mailLaboral ?? null,
-      telefono: persona?.telefono ?? vieja?.telefono ?? null,
-      fechaNacimiento: vieja?.fechaNacimiento ?? persona?.fechaNacimiento ?? null,
-      antiguedadDesde: vieja?.antiguedadDesde ?? persona?.antiguedadDesde ?? null,
-      cargoDesde: l?.cargoDesdeFecha ?? p.puestoDesde,
-      cargoHasta: l?.cargoHastaFecha ?? p.puestoHasta,
-      personaId: vieja?.id ?? null,
-      cargoId: l?.cargoId ?? null,
-      codigoCargo: l?.cargo.codigo ?? null,
-      codigoCargoDim: enDimCargos.has(codigoDimPorRol.get(p.idSialRol) ?? '') ? codigoDimPorRol.get(p.idSialRol)! : null,
-      escalafon: l?.cargo.escalafon?.nombre ?? null,
+      sexo: persona?.sexo ?? null,
+      mailLaboral: persona?.mailLaboral ?? null,
+      telefono: persona?.telefono ?? null,
+      fechaNacimiento: persona?.fechaNacimiento ?? null,
+      antiguedadDesde: persona?.antiguedadDesde ?? null,
+      cargoDesde: p.puestoDesde ?? h?.fechaDesde ?? null,
+      cargoHasta: p.puestoHasta,
+      // Los enlaces del organigrama abren los paneles de /personas (CUIL) y /cargos (código dim_cargos).
+      personaId: cuil,
+      cargoId: codigo,
+      codigoCargo: codigo,
+      codigoCargoDim: codigo,
+      escalafon: escalafonPorCr.get(p.codigoRegistro ?? '') ?? null,
     })
   }
 

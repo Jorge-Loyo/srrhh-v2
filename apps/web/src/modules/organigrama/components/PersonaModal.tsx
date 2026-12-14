@@ -1,6 +1,6 @@
+import { usePanelesDetalle } from '@/shared/components/PanelesDetalle'
 import { useCerrarConEscape } from '../lib/useCerrarConEscape'
 import { UserCircleIcon, XMarkIcon, BriefcaseIcon, IdentificationIcon, EnvelopeIcon, PhoneIcon, BuildingOffice2Icon } from '@heroicons/react/24/outline'
-import { useNavigate } from 'react-router-dom'
 import { tipoColor, stripRedundantPrefix } from '../lib/organigramaHelpers'
 import type { PersonaSeleccionada } from './OrganigramaTreeNode'
 import { useCadenaRetencion } from '../../retenciones/hooks/useCadenaRetencion'
@@ -50,7 +50,6 @@ function Row({ label, value }: { label: string; value: string | null }) {
 }
 
 export default function PersonaModal({ open, onClose, data }: Props) {
-  const navigate = useNavigate()
   // B-16: la cadena de retención se consulta por el código del cargo en dim_*,
   // que no es el que se muestra. Sin ese código no se consulta.
   const { data: cadena } = useCadenaRetencion(data?.persona.codigoCargoDim ?? undefined, open)
@@ -64,7 +63,6 @@ export default function PersonaModal({ open, onClose, data }: Props) {
   // Personas se identifica por CUIL (dim_personas): 11 dígitos sin guiones.
   const cuilDigitos = String(persona.cuil ?? '').replace(/\D/g, '')
   const cuilPersona = cuilDigitos.length === 11 ? cuilDigitos : null
-  const go = (path: string) => { onClose(); navigate(path) }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onClose}>
@@ -176,7 +174,7 @@ export default function PersonaModal({ open, onClose, data }: Props) {
           {/* ── Botones ── */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
-              onClick={() => cuilPersona && go(`/personas/${cuilPersona}`)}
+              onClick={() => { if (cuilPersona) { onClose(); usePanelesDetalle.getState().abrirPersona(cuilPersona) } }}
               disabled={!cuilPersona}
               title={cuilPersona ? undefined : 'La persona todavía no tiene ficha en el sistema'}
               className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
@@ -185,7 +183,7 @@ export default function PersonaModal({ open, onClose, data }: Props) {
               Ver persona
             </button>
             <button
-              onClick={() => persona.cargoId && go(`/cargos/${persona.cargoId}`)}
+              onClick={() => { if (persona.cargoId) { onClose(); usePanelesDetalle.getState().abrirCargo(persona.cargoId) } }}
               disabled={!persona.cargoId}
               className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-secondary/30 bg-secondary/5 hover:bg-secondary/10 text-secondary text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >

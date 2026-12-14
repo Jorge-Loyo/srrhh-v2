@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '@/shared/lib/utils'
 import { apiClient } from '@/shared/lib/api-client'
 import VacantesModal from '../components/VacantesModal'
 import PersonaModal from '../components/PersonaModal'
+import { PanelesDetalle } from '@/shared/components/PanelesDetalle'
 import { TreeNode, type PersonaSeleccionada } from '../components/OrganigramaTreeNode'
 import { collectVacantes, searchOrgTree } from '../lib/organigramaHelpers'
 
@@ -247,6 +248,7 @@ export function OrganigramaDetallePage() {
 
       <VacantesModal open={vacantesOpen} onClose={() => setVacantesOpen(false)} vacantes={vacantes} sigla={label} onSelect={jumpToVacante} />
       <PersonaModal open={!!selectedPersona} onClose={() => setSelectedPersona(null)} data={selectedPersona} />
+      <PanelesDetalle />
     </div>
   )
 }

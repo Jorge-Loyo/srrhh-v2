@@ -171,6 +171,7 @@ export interface DimEfector {
   nombre: string | null
   nombreCompleto: string | null
   tipo: string | null
+  universoTotalizador?: string | null
 }
 
 export interface DimCarrera {

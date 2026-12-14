@@ -14,7 +14,7 @@ const XLSX = require('xlsx') as {
 export async function listDimEfectoresService() {
   return prisma.dimEfectores.findMany({
     where: { activo: true },
-    select: { sigla: true, nombre: true, nombreCompleto: true, tipo: true },
+    select: { sigla: true, nombre: true, nombreCompleto: true, tipo: true, universoTotalizador: true },
     orderBy: { sigla: 'asc' },
   })
 }

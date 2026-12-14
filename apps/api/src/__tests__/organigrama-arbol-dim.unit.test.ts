@@ -105,10 +105,19 @@ describe('getVacantesConduccionService', () => {
       conductor('y', 'B', { situacionRevista: 'retencion de cargo' }),
     ])
 
-    await getVacantesConduccionService()
+    queryRaw.mockImplementation(async (q: { strings?: string[] }) =>
+      (q.strings ?? []).join('').includes('FROM dim_organigrama og')
+        ? [
+            { codigo_repa: 'A', desc_rep: 'rep A', tipo: 'DEPT', regimen_empleo: 'CPS', sigla: 'HZ', hospital_nombre: 'Hospital Z' },
+            { codigo_repa: 'B', desc_rep: 'rep B', tipo: 'DEPT', regimen_empleo: 'CPS', sigla: 'HZ', hospital_nombre: 'Hospital Z' },
+          ]
+        : [{ cod_rep: 'B', codigo_cargo: 'CPH-J-POF-00002', escalafon: 'CPH' }],
+    )
 
-    // Los valores interpolados del SQL incluyen la lista de nodos ocupados.
-    const valores = queryRaw.mock.calls[0]!.slice(1)
-    expect(valores).toContainEqual(['A'])
+    const r = await getVacantesConduccionService()
+
+    // A tiene conductor activo: no es vacante. B (titular en retención) sí, con el cargo vacante de dim_cargos.
+    expect(r.vacantes.map((v) => v.codigoRepa)).toEqual(['B'])
+    expect(r.vacantes[0]).toMatchObject({ codigo: 'CPH-J-POF-00002', frio: false })
   })
 })

@@ -1,3 +1,4 @@
+import { usePanelesDetalle } from '@/shared/components/PanelesDetalle'
 import { useEffect, useRef, useCallback, memo, useMemo, useState } from 'react'
 import {
   ChevronRightIcon,
@@ -6,7 +7,6 @@ import {
   BriefcaseIcon,
   BuildingOfficeIcon,
 } from '@heroicons/react/24/outline'
-import { useNavigate } from 'react-router-dom'
 import { tipoColor,
   stripRedundantPrefix,
   agruparDept,
@@ -128,7 +128,6 @@ export const TreeNode = memo(function TreeNode({
   // openGroupLabel: qué grupo DEPT está abierto
   const [openGroupLabel, setOpenGroupLabel] = useState<string | null>(null)
 
-  const navigate = useNavigate()
   const hasChildren = node.hijos.length > 0
   const indent = depth * 20
   const isHighlighted = highlightId != null && node.id === highlightId
@@ -249,7 +248,7 @@ export const TreeNode = memo(function TreeNode({
               {node.persona.cargo && <span className="text-gray-500 ml-1">· {capitalizarEtiqueta(node.persona.cargo)}</span>}
               {node.persona.cargoId && (
                 <button
-                  onClick={(e) => { e.stopPropagation(); navigate(`/cargos/${node.persona!.cargoId}`) }}
+                  onClick={(e) => { e.stopPropagation(); usePanelesDetalle.getState().abrirCargo(node.persona!.cargoId!) }}
                   className="inline-flex items-center gap-1 font-mono text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors ml-1"
                 >
                   <BriefcaseIcon className="w-3 h-3" />
@@ -261,7 +260,7 @@ export const TreeNode = memo(function TreeNode({
             <p className="text-xs text-amber-600 font-medium mt-0.5 flex items-center gap-1.5">
               <span className="italic">Vacante</span>
               <button
-                onClick={() => navigate(`/cargos/${node.cargoVacante!.cargoId}`)}
+                onClick={(e) => { e.stopPropagation(); if (node.cargoVacante!.cargoId) usePanelesDetalle.getState().abrirCargo(node.cargoVacante!.cargoId) }}
                 className="inline-flex items-center gap-1 font-mono text-[10px] bg-amber-50 border border-amber-200 text-amber-700 px-1.5 py-0.5 rounded hover:bg-amber-100 transition-colors not-italic"
               >
                 <BriefcaseIcon className="w-3 h-3" />

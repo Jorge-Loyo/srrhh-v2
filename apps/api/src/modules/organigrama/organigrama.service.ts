@@ -1,13 +1,10 @@
 import { createRequire } from 'node:module'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { normalizarTexto } from '@srrhh/normalizacion'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { SECCION_UNIVERSOS, type OrganigramaQuery } from './organigrama.schema.js'
-import { PREFIJOS_CONDUCCION, esConduccionPorPrefijo } from '../../shared/codigoCargo.js'
-import { cargoIdsOcultosPorRolRedundante } from '../../shared/cargosOcultos.js'
-import { derivarCargosConduccionService } from '../../shared/derivarCargosConduccion.js'
-import { rangoConduccion, esCargoDeConduccion } from './organigrama.rango.js'
+import { rangoConduccion } from './organigrama.rango.js'
 import { listarConductoresDim, cuilsConPuestoActivo, invalidarCacheConductores, type ConductorDim } from './conduccion.dim.js'
 
 // xlsx es CJS — mismo patrón que bajas-sial.service.ts (createRequire porque
@@ -226,10 +223,10 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   const codigosReparticion = rows.map((r) => r.codigoReparticion)
 
   // Consultas independientes entre sí: en paralelo para no sumar idas y vueltas.
-  //  - idsOcultos: cargos legacy de rol redundante (no se ofrecen como código de un vacante).
+  //  - vacantesDim: cargo de conducción vacante de cada repartición (dim_cargos).
   //  - areasReales: nombre real de las Áreas Programáticas (ver 3c).
-  const [idsOcultos, conductores, areasReales] = await Promise.all([
-    cargoIdsOcultosPorRolRedundante(prisma),
+  const [vacantesDim, conductores, areasReales] = await Promise.all([
+    vacantesConduccionPorRepa(),
     listarConductoresDim(codigosReparticion),
     prisma.areaProgramatica.findMany({
       where: { codigoReparticion: { not: null } },
@@ -293,9 +290,6 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   // === 3. Cargos vacantes (nodos sin persona pero con cargo vigente sin ocupar) ===
   const nodosOcupados = new Set(personasMap.keys())
   const nodosLibres = codigosReparticion.filter((c) => !nodosOcupados.has(c))
-  const cargosConTitular = conductores
-    .filter((c) => situacion(c) === 'activo' && c.cargoId)
-    .map((c) => c.cargoId!)
 
   // Titulares en "retención de cargo": no se muestran como titular (si cuentan o
   // no como cubierto es decisión de RRHH), pero se informa quién es y si ejerce
@@ -311,83 +305,12 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
       titularesRetencionMap.set(c.codRep, sec)
     }
   }
-  // Cargo de conducción VACANTE: cargo vigente sin ocupante en un nodo libre.
-  // Con el unificador eliminado (v2) ya no se puede distinguir un cargo de
-  // conducción 37/83/85/87 vacante de uno común (el JCAT que lo distingue vive
-  // en la ocupación, que acá no existe). Solo 25 (Autoridades Superiores) y 60
-  // (Gerencias) son conducción por su código de registro, sin depender de JCAT.
-  // Vacante de conducción = cargo vigente sin ocupante que es conducción por
-  // su código de registro (25 Autoridades Superiores / 60 Gerencias) O por su
-  // escalafón (Carrera Gerencial: gerente/subgerente operativo, nodos GO/SGO).
-  // Son los únicos identificables sin ocupante (el JCAT que distingue a los
-  // 37/83/85/87 vive en la ocupación, que acá no existe).
-  const cargosVacantesRaw = await prisma.cargo.findMany({
-    where: {
-      codigoRepa: { in: nodosLibres },
-      // Ni los ocultos ni el cargo de quien ya figura en otro nodo.
-      id: { notIn: [...idsOcultos, ...cargosConTitular] },
-      deletedAt: null,
-      // Un nodo vacante muestra el código del cargo que espera ocupante. Ese
-      // cargo puede estar 'vigente' sin ocupante O en 'validacion_vacante'
-      // (cargo de jefatura real que vino del padrón sin ocupante activo, ej. el
-      // director del Sardá CPH-D-000010). Antes solo 'vigente', por eso esos
-      // nodos salían "Vacante" sin código pese a tener un cargo real detrás.
-      estado: { in: ['vigente', 'validacion_vacante'] },
-      OR: [
-        { codigoRegistro: { codigo: { in: ['25', '60'] } } },
-        { escalafon: { nombre: { contains: 'erencial', mode: 'insensitive' } } },
-        // S24: cargos de conducción generados desde el organigrama (vacantes de
-        // jefatura por definición).
-        { origen: 'organigrama' },
-        // Conducción por el PREFIJO del código de cargo (CPH-D, CPH-J-*, EG-J,
-        // TEC-J, etc.) — cubre los cargos de jefatura que ya vinieron del padrón,
-        // sin importar su código de registro (ej. el director del Sardá
-        // CPH-D-000010, cod_reg 37, en validacion_vacante). Regla: si tiene
-        // código de cargo de conducción, es jefatura y se muestra.
-        { OR: [...PREFIJOS_CONDUCCION].map((p) => ({ codigo: { startsWith: `${p}-` } })) },
-      ],
-    },
-    select: {
-      id: true,
-      codigoRepa: true,
-      codigo: true,
-      origen: true,
-      codigoRegistro: { select: { codigo: true } },
-      escalafon: { select: { nombre: true } },
-    },
-    orderBy: { codigoRepa: 'asc' },
-  })
-  // Rango jerárquico por prefijo de código: cuando un nodo tiene varios cargos
-  // de conducción con el mismo codigo_repa (ej. el raíz de un hospital con
-  // director + jefes), el nodo muestra el de MAYOR rango (Director antes que
-  // Jefe de Unidad). Menor número = más jerárquico.
-  const rangoPrefijo = (codigo: string | null): number => {
-    if (!codigo) return 99
-    codigo = codigo.replace(/^(R|TTR)-/, '')
-    if (codigo.startsWith('AS-')) return 0
-    if (codigo.startsWith('CPH-D-')) return 1
-    if (codigo.startsWith('CPH-SD-')) return 2
-    if (codigo.startsWith('RG-CG-') || codigo.startsWith('GER-')) return 3
-    if (codigo.startsWith('EG-D-')) return 3
-    if (codigo.startsWith('CPH-J-') || codigo.startsWith('TEC-J-') || codigo.startsWith('ENF-J-') || codigo.startsWith('EG-J-') || codigo.startsWith('EG-G-')) return 4
-    return 50
-  }
+  // Cargo de conducción VACANTE de cada nodo libre: el cargo de dim_cargos (Vigente o En validación, sub-estado
+  // Vacante, prefijo de conducción) cuya última actividad estuvo en esa repartición. Si hay varios, el de mayor rango.
   const cargosVacantesMap = new Map<string, CargoVacanteNodo>()
-  for (const cv of cargosVacantesRaw) {
-    if (!cv.codigoRepa) continue
-    // Es conducción si: lo generó el organigrama (S24), O su CÓDIGO tiene
-    // prefijo de conducción (CPH-D, CPH-J-*, EG-J, TEC-J... — cubre los cargos
-    // de jefatura del padrón como el director del Sardá), O lo valida el
-    // criterio clásico por código de registro / escalafón.
-    const esConduccion =
-      cv.origen === 'organigrama' ||
-      esConduccionPorPrefijo(cv.codigo) ||
-      esCargoDeConduccion(cv.codigoRegistro?.codigo, null, cv.escalafon?.nombre ?? null)
-    if (!esConduccion) continue
-    // Si el nodo ya tiene un cargo mapeado, quedarse con el de mayor rango.
-    const existente = cargosVacantesMap.get(cv.codigoRepa)
-    if (existente && rangoPrefijo(existente.codigoCargo) <= rangoPrefijo(cv.codigo)) continue
-    cargosVacantesMap.set(cv.codigoRepa, { cargoId: cv.id, codigoCargo: cv.codigo ?? null })
+  for (const cod of nodosLibres) {
+    const v = vacantesDim.get(cod)
+    if (v) cargosVacantesMap.set(cod, { cargoId: v.codigoCargo, codigoCargo: v.codigoCargo })
   }
 
   // === 3b. Clasificar nodos sin cargo de conducción (para mostrar razón en UI) ===
@@ -1108,33 +1031,10 @@ export async function reemplazarOrganigramaService(
     },
   })
 
-  // S24-7: re-sincronizar los cargos de conducción vacantes con el árbol nuevo.
-  // Da de alta cargos para los nodos de conducción nuevos que no tengan jefatura
-  // modelada; es idempotente (no duplica los existentes). Se corre FUERA de la
-  // transacción del swap y de forma tolerante a fallos: el árbol ya quedó
-  // guardado, y si la derivación fallara no debe tumbar la carga (RRHH puede
-  // re-correr el backfill manual). Los cargos de nodos que desaparecen del árbol
-  // NO se dan de baja automáticamente (decisión conservadora: un cargo puede
-  // tener historial/ocupaciones; su baja la decide RRHH, no un re-upload).
-  let cargosConduccion: { creados: number; errores: number } | undefined
-  try {
-    const r = await derivarCargosConduccionService(prisma)
-    cargosConduccion = { creados: r.creados, errores: r.errores.length }
-    console.info(
-      `[organigrama] re-sync cargos conducción: candidatos=${r.candidatos} creados=${r.creados} saltados=${r.saltados}`,
-    )
-    if (r.errores.length > 0) {
-      console.warn(`[organigrama] re-sync con ${r.errores.length} nodo(s) sin mapeo:`, r.errores.slice(0, 10))
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    console.error('[organigrama] re-sync de cargos de conducción falló (el árbol ya se guardó):', msg)
-  }
-
   // El KPI de vacantes cachea el universo; al cambiar el árbol hay que recalcular.
   invalidarCacheVacantes()
 
-  return { filas: filas.length, cargosConduccion }
+  return { filas: filas.length }
 }
 
 // Lista todas las siglas que tienen nodos en el organigrama, con su nombre
@@ -1261,60 +1161,60 @@ export function invalidarCacheVacantes() {
   invalidarCacheConductores()
 }
 
+// Cargos de conducción vacantes de dim_cargos y la repartición donde estuvo su última actividad. Un mismo
+// cargo sin actividad no tiene repartición conocida y no se ubica en el árbol.
+const SQL_CARGOS_CONDUCCION_VACANTES = Prisma.sql`
+  SELECT c.codigo_cargo, c.codigo_registro, c.estado,
+    (SELECT p.cod_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+      WHERE a.codigo_cargo = c.codigo_cargo ORDER BY a.fecha_hasta DESC NULLS FIRST, a.id DESC LIMIT 1) AS cod_rep,
+    (SELECT p.desc_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+      WHERE a.codigo_cargo = c.codigo_cargo ORDER BY a.fecha_hasta DESC NULLS FIRST, a.id DESC LIMIT 1) AS desc_rep,
+    CASE
+      WHEN c.codigo_cargo ~ '^(R-)?AS-' THEN 0
+      WHEN c.codigo_cargo ~ '^(R-)?(RG-CG|GER)-' THEN 1
+      WHEN c.codigo_cargo ~ '^(R-)?(CPH-D|EG-D)-' THEN 2
+      WHEN c.codigo_cargo ~ '^(R-)?CPH-SD-' THEN 3
+      ELSE 4
+    END AS rango
+  FROM dim_cargos c
+  WHERE c.estado IN ('Vigente', 'En validación') AND c.sub_estado = 'Vacante'
+    AND c.codigo_cargo ~ '^(R-)?(AS|CPH-D|CPH-SD|CPH-J|RG-CG|GER|EG-D|EG-G|EG-J|ENF-J|TEC-J|SGAII-J)-'
+    AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = c.codigo_cargo AND o.fecha_hasta IS NULL)`
+
+/** Por repartición, el cargo de conducción vacante de mayor rango (dim_cargos), con el escalafón de su carrera. */
+async function vacantesConduccionPorRepa(): Promise<Map<string, { codigoCargo: string; escalafon: string | null }>> {
+  const filas = await prisma.$queryRaw<{ cod_rep: string; codigo_cargo: string; escalafon: string | null }[]>(Prisma.sql`
+    SELECT DISTINCT ON (v.cod_rep) v.cod_rep, v.codigo_cargo, COALESCE(dc.escalafon, dc.lit_cod_reg) AS escalafon
+    FROM (${SQL_CARGOS_CONDUCCION_VACANTES}) v
+    LEFT JOIN dim_carreras dc ON dc.codigo_registro = v.codigo_registro
+    WHERE v.cod_rep IS NOT NULL
+    ORDER BY v.cod_rep, v.rango, v.codigo_cargo`)
+  return new Map(filas.map((f) => [f.cod_rep, { codigoCargo: f.codigo_cargo, escalafon: f.escalafon }]))
+}
+
 async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
   if (vacantesCache && vacantesCache.expira > Date.now()) return vacantesCache.data
 
-  const idsOcultos = await cargoIdsOcultosPorRolRedundante(prisma)
-  // Postgres no permite un array vacío con = ANY de forma simple; se usa un
-  // sentinela que no colisiona con ningún uuid real.
-  const ocultosArr = idsOcultos.length > 0 ? idsOcultos : ['00000000-0000-0000-0000-000000000000']
-
-  // Nodos ocupados y cargos con titular: el mismo criterio que usa el árbol.
+  // Nodos ocupados: el mismo criterio que usa el árbol.
   const activos = (await listarConductoresDim()).filter(
     (c) => (c.situacionRevista ?? '').trim().toLowerCase() === 'activo',
   )
-  const nodosOcupados = [...new Set(activos.map((c) => c.codRep))]
-  const cargosConTitular = [...new Set(activos.flatMap((c) => (c.cargoId ? [c.cargoId] : [])))]
-
-  const rows = await prisma.$queryRaw<VacanteRow[]>`
-    WITH
-    cargo_vacante AS (
-      -- Para cada codigo_repa, un cargo de conducción vigente/validacion sin
-      -- ocupante activo (el código que el nodo mostraría). Se elige el de mayor
-      -- jerarquía por prefijo (menor rango). Se trae el PUESTO del catálogo
-      -- (PuestoCargo.nombre) — el "literal de puesto" canónico que usa toda la
-      -- app — con fallback al snapshot literal_puesto del cargo.
-      SELECT DISTINCT ON (c.codigo_repa) c.codigo_repa, c.id AS cargo_id, c.codigo AS cargo_codigo,
-             e.nombre AS escalafon_nombre
-      FROM cargos c
-      JOIN escalafones e ON e.id = c.escalafon_id
-      WHERE c.deleted_at IS NULL
-        AND c.estado IN ('vigente','validacion_vacante')
-        AND c.codigo_repa IS NOT NULL
-        AND c.id <> ALL(${ocultosArr}::uuid[])
-        AND (c.origen = 'organigrama' OR c.codigo ~ '^(R-|TTR-)?(AS|CPH-D|CPH-SD|CPH-J|RG-CG|GER|EG-D|EG-G|EG-J|ENF-J|TEC-J)')
-        AND c.id <> ALL(${cargosConTitular}::uuid[])
-      ORDER BY c.codigo_repa,
-        CASE
-          WHEN c.codigo LIKE 'AS-%' THEN 0
-          WHEN c.codigo LIKE 'RG-CG%' OR c.codigo LIKE 'GER-%' THEN 1
-          WHEN c.codigo LIKE 'CPH-D%' OR c.codigo LIKE 'EG-D%' THEN 2
-          WHEN c.codigo LIKE 'CPH-SD%' THEN 3
-          ELSE 4
-        END
-    )
-    SELECT og.codigo_reparticion AS codigo_repa, og.desc_rep, og.tipo,
-           og.regimen_empleo, og.sigla,
-           h.nombre AS hospital_nombre,
-           cv.cargo_id, cv.cargo_codigo, cv.escalafon_nombre,
-           (cv.cargo_id IS NULL) AS es_frio
-    FROM dim_organigrama og
-    LEFT JOIN dim_efectores h ON h.sigla = og.sigla
-    LEFT JOIN cargo_vacante cv ON cv.codigo_repa = og.codigo_reparticion
-    WHERE og.tipo <> 'REGIMEN'
-      AND og.codigo_reparticion <> ALL(${nodosOcupados}::text[])
-    ORDER BY og.sigla, og.codigo_reparticion
-  `
+  const nodosOcupados = new Set(activos.map((c) => c.codRep))
+  const [nodos, vacantes] = await Promise.all([
+    prisma.$queryRaw<{ codigo_repa: string; desc_rep: string | null; tipo: string; regimen_empleo: string | null; sigla: string; hospital_nombre: string | null }[]>(Prisma.sql`
+      SELECT og.codigo_reparticion AS codigo_repa, og.desc_rep, og.tipo, og.regimen_empleo, og.sigla, h.nombre AS hospital_nombre
+      FROM dim_organigrama og
+      LEFT JOIN dim_efectores h ON h.sigla = og.sigla
+      WHERE og.tipo <> 'REGIMEN'
+      ORDER BY og.sigla, og.codigo_reparticion`),
+    vacantesConduccionPorRepa(),
+  ])
+  const rows: VacanteRow[] = nodos
+    .filter((n) => !nodosOcupados.has(n.codigo_repa))
+    .map((n) => {
+      const v = vacantes.get(n.codigo_repa)
+      return { ...n, cargo_id: v?.codigoCargo ?? null, cargo_codigo: v?.codigoCargo ?? null, escalafon_nombre: v?.escalafon ?? null, es_frio: !v }
+    })
 
   const listaCompleta: VacanteConduccion[] = rows.map((r) => ({
     cargoId: r.cargo_id,
@@ -1491,46 +1391,40 @@ export async function exportOrganigramaExcelService(sigla: string): Promise<Buff
   return XLSXw.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
 }
 
+/**
+ * Cargos de conducción vacantes (dim_cargos) cuya última repartición ya no existe en el árbol actual: no se
+ * pueden ubicar en el organigrama y RRHH decide si darlos de baja o si el nodo vuelve.
+ */
 export async function getCargosConduccionHuerfanosService() {
   const huerfanos = await prisma.$queryRaw<Array<{
-    id: string
-    codigo: string | null
-    codigo_repa: string | null
-    descripcion_repa: string | null
+    codigo_cargo: string
+    cod_rep: string
+    desc_rep: string | null
     estado: string
-    revision_dato: boolean
-    hospital_sigla: string
-    hospital_nombre: string
-    ocup_vigentes: number
-  }>>`
-    SELECT c.id, c.codigo, c.codigo_repa, c.descripcion_repa, c.estado::text AS estado,
-           c.revision_dato, h.sigla AS hospital_sigla, h.nombre AS hospital_nombre,
-           (SELECT count(*)::int FROM ocupaciones o WHERE o.cargo_id = c.id AND o.hasta IS NULL) AS ocup_vigentes
-    FROM cargos c
-    JOIN hospitales h ON h.id = c.hospital_id
-    WHERE c.origen = 'organigrama'
-      AND c.deleted_at IS NULL
-      AND c.codigo_repa IS NOT NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM dim_organigrama og WHERE og.codigo_reparticion = c.codigo_repa
-      )
-    ORDER BY h.sigla, c.codigo
-  `
+    efector: string | null
+    efector_nombre: string | null
+  }>>(Prisma.sql`
+    SELECT v.codigo_cargo, v.cod_rep, v.desc_rep, v.estado, c.efector, ef.nombre AS efector_nombre
+    FROM (${SQL_CARGOS_CONDUCCION_VACANTES}) v
+    JOIN dim_cargos c ON c.codigo_cargo = v.codigo_cargo
+    LEFT JOIN dim_efectores ef ON ef.sigla = c.efector
+    WHERE v.cod_rep IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM dim_organigrama og WHERE og.codigo_reparticion = v.cod_rep)
+    ORDER BY c.efector, v.codigo_cargo`)
 
   return {
     total: huerfanos.length,
     cargos: huerfanos.map((h) => ({
-      cargoId: h.id,
-      codigo: h.codigo,
-      codigoRepa: h.codigo_repa,
-      descripcionRepa: h.descripcion_repa,
+      cargoId: h.codigo_cargo,
+      codigo: h.codigo_cargo,
+      codigoRepa: h.cod_rep,
+      descripcionRepa: h.desc_rep,
       estado: h.estado,
-      frio: h.revision_dato,
-      hospitalSigla: h.hospital_sigla,
-      hospitalNombre: h.hospital_nombre,
-      // Si tiene ocupaciones vigentes, dar de baja el cargo tiene más impacto —
-      // RRHH debería mirarlo con más cuidado.
-      tieneOcupacionesVigentes: h.ocup_vigentes > 0,
+      frio: false,
+      hospitalSigla: h.efector ?? '',
+      hospitalNombre: h.efector_nombre ?? h.efector ?? '',
+      // Son vacantes: ninguno tiene ocupante.
+      tieneOcupacionesVigentes: false,
     })),
   }
 }

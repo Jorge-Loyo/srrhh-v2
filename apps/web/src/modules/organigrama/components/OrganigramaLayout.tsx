@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
+import { PanelesDetalle } from '@/shared/components/PanelesDetalle'
 
 // Layout con pestañas para el módulo Organigrama — "Área Programática" pasa
 // de ser un ítem de nav anidado aparte (como estaba en S23-7) a una pestaña
@@ -47,6 +48,7 @@ export function OrganigramaLayout() {
       <div className="flex-1 overflow-hidden">
         <Outlet />
       </div>
+      <PanelesDetalle />
     </div>
   )
 }

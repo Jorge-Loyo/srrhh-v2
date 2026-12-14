@@ -1,3 +1,4 @@
+import { usePanelesDetalle } from '@/shared/components/PanelesDetalle'
 import { stripRedundantPrefix } from '../lib/organigramaHelpers'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -131,7 +132,7 @@ export default function KpiVacantesPanel() {
               .map((v) => (
                 <button
                   key={v.codigoRepa}
-                  onClick={() => (v.cargoId ? navigate(`/cargos/${v.cargoId}`) : navigate(`/organigrama/${v.hospitalSigla.toUpperCase()}`))}
+                  onClick={() => (v.cargoId ? usePanelesDetalle.getState().abrirCargo(v.cargoId) : navigate(`/organigrama/${v.hospitalSigla.toUpperCase()}`))}
                   className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-amber-50 hover:border-amber-200 transition-colors text-left"
                   title={v.cargoId ? 'Ver cargo' : 'Ver en organigrama (nodo sin cargo todavía)'}
                 >
@@ -158,7 +159,7 @@ export default function KpiVacantesPanel() {
               .map((v) => (
                 <button
                   key={v.codigoRepa}
-                  onClick={() => (v.cargoId ? navigate(`/cargos/${v.cargoId}`) : navigate(`/organigrama/${v.hospitalSigla.toUpperCase()}`))}
+                  onClick={() => (v.cargoId ? usePanelesDetalle.getState().abrirCargo(v.cargoId) : navigate(`/organigrama/${v.hospitalSigla.toUpperCase()}`))}
                   className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-amber-50 hover:border-amber-200 transition-colors text-left"
                   title={v.revisionMotivo ?? 'Ver en organigrama'}
                 >

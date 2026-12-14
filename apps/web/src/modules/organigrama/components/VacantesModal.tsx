@@ -1,6 +1,6 @@
+import { usePanelesDetalle } from '@/shared/components/PanelesDetalle'
 import { useCerrarConEscape } from '../lib/useCerrarConEscape'
 import { ExclamationTriangleIcon, XMarkIcon, BriefcaseIcon } from '@heroicons/react/24/outline'
-import { useNavigate } from 'react-router-dom'
 import { tipoColor } from '../lib/organigramaHelpers'
 import type { Vacante } from '../lib/organigramaHelpers'
 
@@ -26,7 +26,6 @@ interface Props {
 // actual, agrupados por régimen de empleo, cada uno con su camino jerárquico
 // para dar contexto.
 export default function VacantesModal({ open, onClose, vacantes, sigla, onSelect }: Props) {
-  const navigate = useNavigate()
   useCerrarConEscape(open, onClose)
   if (!open) return null
 
@@ -81,7 +80,7 @@ export default function VacantesModal({ open, onClose, vacantes, sigla, onSelect
                               )}
                               {v.cargoVacante ? (
                                 <button
-                                  onClick={() => { onClose(); navigate(`/cargos/${v.cargoVacante!.cargoId}`) }}
+                                  onClick={() => { onClose(); if (v.cargoVacante!.cargoId) usePanelesDetalle.getState().abrirCargo(v.cargoVacante!.cargoId) }}
                                   className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold bg-secondary/5 border border-secondary/20 text-secondary px-1.5 py-0.5 rounded hover:bg-secondary/10 transition-colors"
                                   title="Ver cargo en el sistema"
                                 >
