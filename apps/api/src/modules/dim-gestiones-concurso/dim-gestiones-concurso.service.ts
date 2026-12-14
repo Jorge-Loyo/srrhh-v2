@@ -19,8 +19,8 @@ function normalizar(s: string | null | undefined): string {
 export function esSuplenteDeGuardia(puesto: string | null | undefined): boolean {
   return /sup.*guardia/.test(normalizar(puesto))
 }
-// Puestos de conducción en los documentos (Jorge, 14/12/2026): sin el número de nivel y con la repartición que
-// conducen. "jefe division (04)" + "div anatomia patologica" → "Jefe de División - Div anatomia patologica".
+// Puestos de conducción en los documentos (Jorge, 14/12/2026): con su nivel y la repartición que conducen.
+// "jefe division (04)" + "div anatomia patologica" → "Jefe de División (04) - Div anatomia patologica".
 const NOMBRE_CONDUCCION: [RegExp, string][] = [
   [/^jefe (de )?division\b/, 'Jefe de División'],
   [/^jefe (de )?departamento\b/, 'Jefe de Departamento'],
@@ -33,10 +33,11 @@ const NOMBRE_CONDUCCION: [RegExp, string][] = [
 export function puestoParaDocumento(puesto: string | null | undefined, reparticion: string | null | undefined): string | null {
   if (!puesto) return puesto ?? null
   if (!/\(\s*\d+\s*\)\s*$/.test(puesto)) return puesto
+  const nivel = /\(\s*(\d+)\s*\)\s*$/.exec(puesto)![1]
   const sinNivel = puesto.replace(/\s*\(\s*\d+\s*\)\s*$/, '').trim()
   const n = normalizar(sinNivel)
-  const nombre = NOMBRE_CONDUCCION.find(([re]) => re.test(n))?.[1]
-    ?? sinNivel.charAt(0).toUpperCase() + sinNivel.slice(1).toLowerCase()
+  const nombre = `${NOMBRE_CONDUCCION.find(([re]) => re.test(n))?.[1]
+    ?? sinNivel.charAt(0).toUpperCase() + sinNivel.slice(1).toLowerCase()} (${nivel})`
   const rep = reparticion?.trim()
   return rep ? `${nombre} - ${rep.charAt(0).toUpperCase()}${rep.slice(1)}` : nombre
 }
