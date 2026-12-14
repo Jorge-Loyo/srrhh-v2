@@ -5,18 +5,20 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 ## Necesito de vos
 
 - [ ] **Claves de laboratorio de AlexisJeremias y de Joel Estrada**, para probar la etapa 1. Pasámelas por privado, no las escribas acá.
-- [ ] **`kpisDotacion`:** el test que te da en rojo acá pasa, solo y con toda la suite. ¿Me pasás el error que te sale?
+- [ ] **`kpisDotacion`:** le di 30 s al test que importa el CTE (acá tarda 1 s, a vos 5,3 s con límite de 5). Confirmame que ya te pasa.
 
 ## Para que decidas
 
 - [ ] **Retenciones, fecha "Retiene desde":** 1.792 de 1.795 muestran 08/11/2026, que es la fecha de la primera carga. 1.530 de esas tienen documentos de años anteriores. En la demo se puede leer como fecha real de la retención. Opciones: cambiar el texto a "En el padrón desde", ocultar la fecha cuando es la de la primera carga, o dejarlo.
 - [ ] **Alertas de vencimiento:** al eliminar una alerta, los avisos que ya generó quedan. ¿Es lo esperado?
+- [ ] **Alta por baja, rol de la baja:** «Nueva Baja» no guarda `id_sial_rol_baja`, aunque el buscador muestra el rol del último ocupante. En el concurso quedan en «—» el «ID SIAL rol de la baja» y el «Puesto (del rol de la baja)». No bloquea la etapa 1 (tu cambio del 11/12). ¿Lo completamos con el rol del último ocupante?
 - [ ] **Demo sobre producción:** "Pasar a No vigente" y "Crear cargo" no se pueden deshacer desde la pantalla. Conviene elegir de antemano los casos a mostrar.
 
 ## Para que sepas
 
 - **POU:** la triangulación y la comparación siguen leyendo la tabla vieja `cargos`. La triangulación fallaba siempre (pedía una columna inexistente); ya responde, pero con datos que pueden estar desactualizados.
-- **Exportar todos los cargos** tarda unos 18 s. Una vez, la consulta siguiente se quedó sin conexión a la base; no se volvió a repetir. Conviene no hacerlo en la demo.
+- **Exportar todos los cargos** tarda unos 18 s. Una vez, la consulta siguiente se quedó sin conexión a la base. Conviene no hacerlo en la demo.
+- **Pool de conexiones:** hoy a las 13:02 los contadores de autorizaciones y de tareas dieron 500 durante unos 25 s (`Timed out fetching a new connection`, límite 13, espera 10 s), sin exportación ni otras peticiones en curso en la API. Se recuperó solo. No encontré la causa.
 - **Mapeo de cargos:** 111 filas de `dim_mapeo_cargo` apuntan a 94 códigos que no existen en `dim_cargos`. No afectó a las pruebas.
 - **Tablero de KPIs:** "Bajas a validar" y "Bajas confirmadas" pasaron a "Bajas sin concurso" y "Bajas sin cargo", con los mismos totales que la pestaña. "Confirmadas" no tenía equivalente.
 - **Indicadores de cargos:** salen de `dim_cargos` y coinciden con Distribución. Son la foto de hoy: sin comparación con el mes anterior, porque las tablas nuevas no guardan historial. No se probaron en pantalla porque `admin` como `director` no tiene Reportes.
@@ -30,8 +32,10 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 | Alerta de vencimiento | Hecha, revertida | OK: crear, avisos, leer, pausar, eliminar |
 | Bajas sin concurso | Hecha, revertida | OK: "Pasar a No vigente" y "Crear cargo" |
 | Retenciones | Hecha (solo consulta) | OK: filtros, mapa y búsqueda |
-| Alta por baja | Pendiente | Te aviso antes |
+| Alta por baja | Hecha, revertida | OK: crea concurso CPH, documento de inicio y abre el asistente. Como `director` la etapa 1 queda en solo lectura, como corresponde |
 | Etapa 1 | Pendiente | Faltan las claves. Te aviso antes |
+
+Mientras probaba el alta por baja (14/12, 13:03) alguien cargó en laboratorio un alta por baja de `ENF-00694` (HBU) y la mandó a autorizar a SGRASV. No la toqué: revertí solo mis tres filas. Como producción va a usar esta base, si fue una prueba hay que borrarla antes de abrir (concurso `372c53e1-5863-49a8-979b-9a8681bd7429`, su autorización pendiente y su documento de inicio).
 
 La carga semanal con un padrón nuevo conviene que la corras vos o hacerla juntos: cambia demasiadas tablas para revertirla con confianza.
 

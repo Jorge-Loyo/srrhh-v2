@@ -37,10 +37,11 @@ describe('kpisDotacion', () => {
     expect(a).toEqual(b)
     expect(a[0]).toBe(SQL_KPIS_BORRAR)
   })
+  // La primera importacion de kpis.service (con Prisma) cuenta contra el limite del test: en frio pasa los 5 s.
   it('el CTE real del sistema se puede importar y no trae parametros', async () => {
     const { estadoActivoSqlDelSistema } = await import('./kpisDotacion.js')
     const sql = await estadoActivoSqlDelSistema()
     expect(sql).toMatch(/^\s*WITH cortes AS/)
     expect(() => sqlKpisInsertar(sql)).not.toThrow()
-  })
+  }, 30_000)
 })

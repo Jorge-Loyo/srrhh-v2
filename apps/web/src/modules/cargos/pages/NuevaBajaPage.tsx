@@ -4,6 +4,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
 import { hospitalLabel } from '@/shared/lib/hospitalLabel'
+import { fechaCorta } from '@/shared/lib/utils'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { buscarCargosDim, crearAltaPorBajaDim, guardarBorradorDim, type CargoDim } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 import {
@@ -928,11 +929,11 @@ export function NuevaBajaPage() {
                 <Row label="Carrera"          value={escalafon} />
                 <Row label="Puesto"           value={puesto} />
                 <Row label="Especialidad"     value={especialidad} />
-                <Row label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} value={fechaBaja} />
+                <Row label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} value={fechaCorta(fechaBaja)} />
                 <Row label="Carga horaria"    value={cargaHoraria ? `${cargaHoraria} hs` : ''} />
                 <Row label="Motivo"           value={motivo} />
                 {docRespaldatoria && <Row label="Doc. respaldatoria" value={docRespaldatoria} />}
-                {fechaPaseParalelo && <Row label="F. pase paralelo"  value={fechaPaseParalelo} />}
+                {fechaPaseParalelo && <Row label="F. pase paralelo"  value={fechaCorta(fechaPaseParalelo)} />}
                 {observaciones     && <Row label="Observaciones"     value={observaciones} />}
               </div>
 
