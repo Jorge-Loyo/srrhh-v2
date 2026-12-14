@@ -576,10 +576,26 @@ export async function aplicarCambiosCargosSalud(
   // Cerrar actividad de puestos eliminados que ya tenían actividad abierta
   if (idsAEliminar.length > 0) {
     console.log(`[cargos-salud] cerrando actividad de ${idsAEliminar.length} puestos eliminados...`)
+    const cerradas = await prisma.dimActividadHechos.findMany({
+      where: { idSialRol: { in: idsAEliminar }, fechaHasta: null, codigoCargo: { not: null } },
+      select: { codigoCargo: true },
+    })
     await prisma.dimActividadHechos.updateMany({
       where: { idSialRol: { in: idsAEliminar }, fechaHasta: null },
       data: { fechaHasta: fechaCorte },
     })
+    // El cargo que deja un puesto que salió del padrón sin baja queda sin ocupante: Vacante (el estado no se toca;
+    // el caso se ve en Incidencias → Desaparición sin baja). Un cargo base de una jefatura ocupada no cambia.
+    const codigos = [...new Set(cerradas.map((c) => c.codigoCargo!))]
+    if (codigos.length) {
+      const ocupados = new Set((await prisma.dimActividadHechos.findMany({
+        where: { codigoCargo: { in: codigos }, fechaHasta: null }, select: { codigoCargo: true },
+      })).map((a) => a.codigoCargo))
+      const { basesConJefaturaOcupada } = await import('../../../shared/jefaturaBase.js')
+      const protegidas = await basesConJefaturaOcupada(prisma, codigos)
+      const libres = codigos.filter((c) => !ocupados.has(c) && !protegidas.has(c))
+      if (libres.length) await prisma.dimCargos.updateMany({ where: { codigoCargo: { in: libres }, subEstado: DIM_CARGO_SUB_ESTADO.OCUPADO }, data: { subEstado: DIM_CARGO_SUB_ESTADO.VACANTE } })
+    }
   }
 
   // Un puesto eliminado sin actividad previa no genera actividad: abrirla y cerrarla el mismo día
