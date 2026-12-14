@@ -32,7 +32,6 @@ const CATALOGO: Permiso[] = [
   permiso('cargos', 'crear'),
   permiso('cargos', 'tab:ver-cargos'),
   permiso('cargos', 'tab:alta-cargo'),
-  permiso('cargos', 'tab:baja-cargo'),
   permiso('cargos', 'tab:cobertura-vacantes'),
   permiso('concursos-cph', 'ver'),
   permiso('concursos-ceetps', 'ver'),
@@ -92,14 +91,14 @@ describe('construirGrupos — split de Cargos', () => {
   it('Gestión de Cargos contiene las acciones de gestión y vive en Gestión', () => {
     expect(gestion.grupo).toBe('gestion')
     const acciones = gestion.permisosPlanos.map((p) => p.accion).sort()
-    expect(acciones).toEqual(['crear', 'tab:alta-cargo', 'tab:baja-cargo', 'tab:cobertura-vacantes', 'ver'])
+    expect(acciones).toEqual(['crear', 'tab:alta-cargo', 'tab:cobertura-vacantes', 'ver'])
   })
 
-  it('las dos secciones de cargos son disjuntas y cubren los 6 permisos sin duplicar', () => {
+  it('las dos secciones de cargos son disjuntas y cubren los 5 permisos sin duplicar', () => {
     const ids = [...verCargos.permisosPlanos, ...gestion.permisosPlanos].map((p) => p.id)
     const unicos = new Set(ids)
-    expect(ids).toHaveLength(6)
-    expect(unicos.size).toBe(6)
+    expect(ids).toHaveLength(5)
+    expect(unicos.size).toBe(5)
   })
 })
 

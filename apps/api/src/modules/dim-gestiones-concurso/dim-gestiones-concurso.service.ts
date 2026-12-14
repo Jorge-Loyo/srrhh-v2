@@ -19,6 +19,27 @@ function normalizar(s: string | null | undefined): string {
 export function esSuplenteDeGuardia(puesto: string | null | undefined): boolean {
   return /sup.*guardia/.test(normalizar(puesto))
 }
+// Puestos de conducción en los documentos (Jorge, 14/12/2026): sin el número de nivel y con la repartición que
+// conducen. "jefe division (04)" + "div anatomia patologica" → "Jefe de División - Div anatomia patologica".
+const NOMBRE_CONDUCCION: [RegExp, string][] = [
+  [/^jefe (de )?division\b/, 'Jefe de División'],
+  [/^jefe (de )?departamento\b/, 'Jefe de Departamento'],
+  [/^jefe (de )?seccion\b/, 'Jefe de Sección'],
+  [/^jefe (de )?unidad\b/, 'Jefe de Unidad'],
+  [/^jefe (de )?servicio\b/, 'Jefe de Servicio'],
+  [/^sub-?director\b/, 'Subdirector'],
+  [/^director\b/, 'Director'],
+]
+export function puestoParaDocumento(puesto: string | null | undefined, reparticion: string | null | undefined): string | null {
+  if (!puesto) return puesto ?? null
+  if (!/\(\s*\d+\s*\)\s*$/.test(puesto)) return puesto
+  const sinNivel = puesto.replace(/\s*\(\s*\d+\s*\)\s*$/, '').trim()
+  const n = normalizar(sinNivel)
+  const nombre = NOMBRE_CONDUCCION.find(([re]) => re.test(n))?.[1]
+    ?? sinNivel.charAt(0).toUpperCase() + sinNivel.slice(1).toLowerCase()
+  const rep = reparticion?.trim()
+  return rep ? `${nombre} - ${rep.charAt(0).toUpperCase()}${rep.slice(1)}` : nombre
+}
 export function esJefaturaPuesto(puesto: string | null | undefined): boolean {
   return /^jef[ea]\b/.test(normalizar(puesto))
 }
@@ -279,6 +300,13 @@ export async function armarDocumentosDeConcurso(
     persona = p ?? { cuil, apellidoNombre: null }
   }
 
+  // Repartición de la baja (o de la última actividad del cargo): los puestos de conducción se escriben con ella.
+  let reparticion: string | null = null
+  const rolBaja = c.idSialRolBaja ?? (c.codigoCargo
+    ? (await prisma.dimActividadHechos.findFirst({ where: { codigoCargo: c.codigoCargo }, orderBy: [{ fechaDesde: 'desc' }, { id: 'desc' }], select: { idSialRol: true } }))?.idSialRol
+    : null)
+  if (rolBaja) reparticion = (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { descRep: true } }))?.descRep ?? null
+
   const detalle = c.cph ?? c.ceetps
   const puesto = g?.puesto ?? c.tipoCargo?.nombre ?? null
   const especialidad = g?.especialidad ?? c.especialidad?.nombre ?? null
@@ -303,9 +331,9 @@ export async function armarDocumentosDeConcurso(
       nombre: c.efectorRel.nombreCompleto || c.efectorRel.nombre,
     },
     codigoRegistro: c.codigoRegistro,
-    puesto,
+    puesto: puestoParaDocumento(puesto, reparticion),
     especialidad,
-    puestoSolicitado: detalle?.puestoSolicitado ?? null,
+    puestoSolicitado: detalle?.puestoSolicitado ? puestoParaDocumento(detalle.puestoSolicitado, reparticion) : null,
     especialidadSolicitada: c.cph?.especialidadSolicitada ?? null,
     persona,
     eeBaja: c.eeBaja,

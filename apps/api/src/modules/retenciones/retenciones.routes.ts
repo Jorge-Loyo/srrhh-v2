@@ -12,7 +12,7 @@ import {
 
 // La retención se registra desde Gestión de Cargos (Cobertura de vacantes / Baja de cargo); la cadena se consulta
 // también desde el detalle del cargo. Ya no hay permisos propios de 'retenciones' (pantallas eliminadas, 14/12/2026).
-const WRITE_PERMISO = [{ modulo: 'cargos', accion: 'tab:cobertura-vacantes' }, { modulo: 'cargos', accion: 'tab:baja-cargo' }]
+const WRITE_PERMISO = [{ modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]
 const READ_PERMISO = [{ modulo: 'cargos', accion: 'ver' }, { modulo: 'cargos', accion: 'tab:ver-cargos' }, { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]
 
 export async function retencionesRoutes(app: FastifyInstance) {

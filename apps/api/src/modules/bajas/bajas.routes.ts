@@ -10,7 +10,7 @@ import { bajasQuerySchema, camposDiferidosSchema, createBajaSchema, updateBajaSc
 import { listBajasService, createBajaService, updateBajaService, anularBajaService, updateCamposDiferidosService, getBajaService, listVinculacionService, confirmarValidacionService, rechazarValidacionService, importarBajasCsvService } from './bajas.service.js'
 
 // La baja de cargo se hace desde Gestión de Cargos → Baja de cargo (sin permiso propio de 'bajas', 14/12/2026).
-const WRITE_PERMISO = [{ modulo: 'cargos', accion: 'tab:baja-cargo' }, { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]
+const WRITE_PERMISO = [{ modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]
 
 export async function bajasRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024 } })
