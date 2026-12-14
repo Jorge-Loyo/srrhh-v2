@@ -5,6 +5,7 @@ Borrador. Recorrido de **solo consulta**: ningún paso guarda nada. Se probó el
 ## Antes de empezar
 
 - Abrir la aplicación unos minutos antes y entrar una vez a cada pantalla: la primera carga es lenta.
+- Elegir de antemano la persona del paso 3 y abrir su cadena de mando: no carga para 1 de cada 7 (residentes y guardias, sobre todo).
 - La sesión se cierra al recargar la página. Navegar siempre por el menú.
 - No tocar **Guardar**, **Suspender concurso**, **Pasar a No vigente** ni **Crear cargo**: escriben en la base real y varios no se deshacen desde la pantalla.
 - No exportar "todos los cargos": tarda unos 18 s.

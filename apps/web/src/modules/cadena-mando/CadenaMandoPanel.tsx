@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useCadenaMando } from './useCadenaMando'
+import { mensajeCadena } from './mensajeCadena'
 
 interface Props {
   personaId?: string
@@ -25,7 +26,7 @@ function tipoBadge(tipo: string) {
 
 export function CadenaMandoPanel({ personaId, codigoRepa }: Props) {
   const [open, setOpen] = useState(false)
-  const { data, isLoading, isError } = useCadenaMando(
+  const { data, isLoading, isError, error } = useCadenaMando(
     { personaId, codigoRepa },
     open
   )
@@ -44,7 +45,7 @@ export function CadenaMandoPanel({ personaId, codigoRepa }: Props) {
       {open && (
         <div className="px-6 py-4">
           {isLoading && <p className="text-sm text-gray-400">Cargando...</p>}
-          {isError && <p className="text-sm text-danger">No se pudo cargar la cadena de mando.</p>}
+          {isError && <p className="text-sm text-gray-600">{mensajeCadena(error)}</p>}
           {data && data.length === 0 && (
             <p className="text-sm text-gray-400">Sin datos de organigrama para este nodo.</p>
           )}
