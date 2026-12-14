@@ -119,7 +119,7 @@ function TabActividad({ ctx }: { ctx: DimIncidenciaContexto }) {
             <span className="text-xs text-gray-400">{a.situacionRevista}</span>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-            <div><span className="text-gray-400">Desde: </span><span className="font-medium">{fmt(a.fechaDesde)}</span></div>
+            <div><span className="text-gray-400">En el padrón desde: </span><span className="font-medium">{fmt(a.fechaDesde)}</span></div>
             <div><span className="text-gray-400">Hasta: </span>
               <span className={a.fechaHasta ? 'text-red-600 font-medium' : 'text-gray-300'}>{fmt(a.fechaHasta) ?? '—'}</span>
             </div>

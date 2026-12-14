@@ -66,7 +66,7 @@ function MapaRetencion({ r, onClose }: { r: FilaRetencion; onClose: () => void }
           <p className="font-mono text-sm font-semibold">{r.codigoCargo ?? 'Sin cargo'}</p>
           <p className="text-sm text-gray-800">{capitalizar(r.literalPuesto) || '—'}{r.especialidad && <span className="text-gray-500"> · {capitalizar(r.especialidad)}</span>}</p>
           <p className="text-xs text-gray-600">{r.efector}{r.efectorNombre && r.efectorNombre !== r.efector ? ` · ${capitalizarEtiqueta(r.efectorNombre)}` : ''}</p>
-          <p className="mt-1 text-xs text-gray-600">Retiene desde {fecha(r.desde)}{r.puestoHasta ? ` · hasta ${fecha(r.puestoHasta)}` : ''}</p>
+          <p className="mt-1 text-xs text-gray-600">En el padrón desde {fecha(r.desde)}{r.puestoHasta ? ` · hasta ${fecha(r.puestoHasta)}` : ''}</p>
           {r.docRetencion && <p className="text-xs text-gray-600">Documento: <span className="font-mono">{r.docRetencion}</span></p>}
         </Caja>
         <Flecha texto="lo suple" />

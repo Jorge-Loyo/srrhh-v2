@@ -127,7 +127,7 @@ export async function exportCargosDimService(q: Omit<DimCargosQuery, 'page' | 'l
       'Id SIAL rol': o?.id_sial_rol ?? '',
       'Ocupación': o ? (vigente ? 'Actual' : 'Último ocupante') : '',
       'Situación de revista': vigente ? (o?.situacion_revista ?? '') : '',
-      'Desde': fecha(o?.fecha_desde ?? null),
+      'En el padrón desde': fecha(o?.fecha_desde ?? null),
       'Hasta': fecha(o?.fecha_hasta ?? null),
       'Expediente de baja': vigente ? '' : (o?.doc_resp_baja ?? ''),
     }

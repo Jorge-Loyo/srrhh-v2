@@ -321,7 +321,7 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
             <table className="min-w-full text-sm">
               <thead className="bg-navy sticky top-0 z-10">
                 <tr>
-                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Desde', 'Doc. de alta', 'Motivo'].map((h) => (
+                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Puesto desde', 'Doc. de alta', 'Motivo'].map((h) => (
                     <th key={h} className={TH}>{h}</th>
                   ))}
                 </tr>
@@ -349,7 +349,7 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
                       {r.cuil && <p className="font-mono text-[11px] text-gray-400">CUIL {r.cuil}</p>}
                     </td>
                     <td className="px-4 py-3 align-top text-xs text-gray-700">{capitalizar(r.situacionRevista) || '—'}</td>
-                    <td className="px-4 py-3 align-top text-xs text-gray-700 whitespace-nowrap">{fecha(r.actividadDesde ?? r.puestoDesde)}</td>
+                    <td className="px-4 py-3 align-top text-xs text-gray-700 whitespace-nowrap">{fecha(r.puestoDesde)}</td>
                     <td className="px-4 py-3 align-top font-mono text-xs text-gray-700">{r.docRespaldAlta ?? '—'}</td>
                     <td className="px-4 py-3 align-top">
                       <span className="inline-flex whitespace-nowrap rounded-full border border-primary-dark bg-primary/30 px-2.5 py-0.5 text-[11px] font-semibold text-gray-900">

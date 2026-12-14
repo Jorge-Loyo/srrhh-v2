@@ -149,7 +149,7 @@ export function DotacionPage() {
     { label: 'Carrera', sort: 'carrera' },
     { label: 'Situación', sort: 'situacionRevista' },
     { label: 'Cargo' },
-    { label: 'Desde' },
+    { label: 'En el padrón desde' },
   ]
 
   return (
