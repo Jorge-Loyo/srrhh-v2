@@ -5,7 +5,7 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 ## Necesito de vos
 
 - [ ] **Claves de laboratorio de AlexisJeremias y de Joel Estrada**, para probar la etapa 1. Pasámelas por privado, no las escribas acá.
-- [ ] **`kpisDotacion`:** el test que te da en rojo acá pasa, solo y con toda la suite. ¿Me pasás el error que te sale?
+- [ ] **`kpisDotacion`:** le di 30 s al test que importa el CTE (acá tarda 1 s, a vos 5,3 s con límite de 5). Confirmame que ya te pasa.
 
 ## Para que decidas
 
