@@ -28,7 +28,7 @@ export async function listDimPuestosService(opts: {
   efector?: string
   codigoRegistro?: string
 }) {
-  const conds: Prisma.Sql[] = [Prisma.sql`pue_hasta IS NULL`]
+  const conds: Prisma.Sql[] = [Prisma.sql`(puesto_hasta IS NULL OR puesto_hasta > CURRENT_DATE)`]
   if (opts.efector)
     conds.push(Prisma.sql`efector = ${opts.efector}`)
   if (opts.codigoRegistro)
@@ -180,7 +180,6 @@ export async function getDimDotacionKpisService(q: DimDotacionKpisQuery) {
         car.lit_cod_reg     AS "litCodReg",
         count(*)::bigint    AS total
       ${FROM}
-      LEFT JOIN dim_carreras car ON car.codigo_registro = pue.codigo_registro
       ${where}
       GROUP BY pue.codigo_registro, car.lit_cod_reg
       ORDER BY total DESC
@@ -192,7 +191,6 @@ export async function getDimDotacionKpisService(q: DimDotacionKpisQuery) {
         efe.nombre       AS nombre,
         count(*)::bigint AS total
       ${FROM}
-      LEFT JOIN dim_efectores efe ON efe.sigla = pue.efector
       ${where}
       GROUP BY pue.efector, efe.nombre
       ORDER BY total DESC
