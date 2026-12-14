@@ -24,9 +24,11 @@ function claseDias(d: number) {
   return 'border-gray-200 bg-gray-50 text-gray-700'
 }
 function textoDias(d: number) {
-  if (d < 0) return `Venció hace ${Math.abs(d)} días`
   if (d === 0) return 'Vence hoy'
-  return `Faltan ${d} días`
+  const n = Math.abs(d)
+  const dias = n === 1 ? 'día' : 'días'
+  if (d < 0) return `Venció hace ${n} ${dias}`
+  return `${n === 1 ? 'Falta' : 'Faltan'} ${n} ${dias}`
 }
 
 /** Alertas por rol: cada una avisa al rol (notificación) cuando a un puesto le faltan esos días o menos. */

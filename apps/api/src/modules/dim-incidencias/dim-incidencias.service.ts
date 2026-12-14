@@ -645,6 +645,8 @@ async function ultimasSesionesPadronCompleto() {
     .map(({ id, fechaArchivo, finalizadoAt }) => ({ id, fechaArchivo, finalizadoAt }))
 }
 
+const DEL_PADRON = Prisma.sql`(origen = 'cargos_salud' OR origen IS NULL)`
+
 // Prisma falla con P2029 si un `in` supera ~32.000 parámetros: se consulta por lotes.
 const LOTE_IN = 10_000
 function enLotes<T>(arr: T[]): T[][] {
@@ -658,7 +660,6 @@ function enLotes<T>(arr: T[]): T[][] {
 // no están en el archivo de Bajas Salud de la carga actual, no tienen baja semanal (dim_puestos.bajas_exist) ni
 // figuran en Bajas SIAL. Un rol cuyo mandato vencía antes del corte actual no es incidencia (dejó de estar vigente).
 // Solo se comparan filas de Cargos Salud (el snapshot guarda también las de Bajas Salud en la misma sesión).
-const DEL_PADRON = Prisma.sql`(origen = 'cargos_salud' OR origen IS NULL)`
 
 export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
   const ultimasSesiones = await ultimasSesionesPadronCompleto()
@@ -697,10 +698,19 @@ export async function getDesaparicionSinBajaService(q: PaginadoQuery) {
   }
 }
 // ─── I-J4: Cambios en campos del padrón ──────────────────────────────────────
-// Puestos presentes en ambos snapshots donde cambiaron campos clave.
+// Puestos presentes en ambos snapshots donde cambiaron campos clave. Un rol puede tener más de una fila
+// por carga (p. ej. dos especialidades): se compara el conjunto de valores de cada carga, no fila a fila.
+// La comparación se hace en la base para no traer los dos padrones completos.
 
 const CAMPOS_DIFF = ['situacionRevista', 'codigoRegistro', 'litCodReg', 'codRep', 'literalPuesto', 'especialidad'] as const
 type CampoDiff = typeof CAMPOS_DIFF[number]
+type ValoresCampos = Record<CampoDiff, string | null>
+
+const COLUMNAS_DIFF = ['situacion_revista', 'codigo_registro', 'lit_cod_reg', 'cod_rep', 'literal_puesto', 'especialidad']
+const AGREGADOS_DIFF = Prisma.raw(COLUMNAS_DIFF.map((c) => `string_agg(DISTINCT ${c}, ' / ' ORDER BY ${c}) AS ${c}`).join(', '))
+const jsonCampos = (alias: string) =>
+  Prisma.raw(`jsonb_build_object(${CAMPOS_DIFF.map((c, i) => `'${c}', ${alias}.${COLUMNAS_DIFF[i]}`).join(', ')})`)
+const tuplaCampos = (alias: string) => Prisma.raw(`(${COLUMNAS_DIFF.map((c) => `${alias}.${c}`).join(', ')})`)
 
 export async function getCamposCambiadosService(q: PaginadoQuery) {
   const ultimasSesiones = await ultimasSesionesPadronCompleto()
@@ -710,54 +720,33 @@ export async function getCamposCambiadosService(q: PaginadoQuery) {
 
   const [sesionActual, sesionAnterior] = ultimasSesiones as [typeof ultimasSesiones[0], typeof ultimasSesiones[0]]
 
-  const [snapActual, snapAnterior] = await Promise.all([
-    prisma.dimCargaPadronSnapshot.findMany({
-      where:  { sesionId: sesionActual.id, OR: [{ origen: 'cargos_salud' }, { origen: null }] },
-      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true, literalPuesto: true, especialidad: true },
-    }),
-    prisma.dimCargaPadronSnapshot.findMany({
-      where:  { sesionId: sesionAnterior.id, OR: [{ origen: 'cargos_salud' }, { origen: null }] },
-      select: { idSialRol: true, situacionRevista: true, codigoRegistro: true, litCodReg: true, codRep: true, literalPuesto: true, especialidad: true },
-    }),
-  ])
+  // Filtros opcionales, sobre la carga actual
+  const porCarrera = q.codigoRegistro ? Prisma.sql`AND act.carreras_ok` : Prisma.empty
+  const porEfector = q.efector
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM dim_puestos pu WHERE pu.id_sial_rol = act.id_sial_rol AND pu.hospital_sigla = ${q.efector})`
+    : Prisma.empty
 
-  const mapaAnterior = new Map(snapAnterior.map((s) => [s.idSialRol, s]))
-
-  type FilaCambio = {
-    idSialRol: string
-    cambios: { campo: CampoDiff; anterior: string | null; nuevo: string | null }[]
-  }
-
-  let cambios: FilaCambio[] = []
-  for (const actual of snapActual) {
-    const anterior = mapaAnterior.get(actual.idSialRol)
-    if (!anterior) continue
-    const diffs = CAMPOS_DIFF
-      .filter((c) => (actual[c] ?? null) !== (anterior[c] ?? null))
-      .map((c) => ({ campo: c, anterior: anterior[c] ?? null, nuevo: actual[c] ?? null }))
-    if (diffs.length) cambios.push({ idSialRol: actual.idSialRol, cambios: diffs })
-  }
-
-  // Filtros opcionales
-  if (q.codigoRegistro) {
-    const ids = new Set(
-      snapActual
-        .filter((s) => s.codigoRegistro === q.codigoRegistro)
-        .map((s) => s.idSialRol)
+  const filas = await prisma.$queryRaw<{ idSialRol: string; anterior: ValoresCampos; nuevo: ValoresCampos }[]>(Prisma.sql`
+    WITH act AS (
+      SELECT id_sial_rol, ${AGREGADOS_DIFF}${q.codigoRegistro ? Prisma.sql`, bool_or(codigo_registro = ${q.codigoRegistro}) AS carreras_ok` : Prisma.empty}
+      FROM dim_carga_padron_snapshot WHERE sesion_id = ${sesionActual.id}::uuid AND ${DEL_PADRON}
+      GROUP BY id_sial_rol
+    ), ant AS (
+      SELECT id_sial_rol, ${AGREGADOS_DIFF}
+      FROM dim_carga_padron_snapshot WHERE sesion_id = ${sesionAnterior.id}::uuid AND ${DEL_PADRON}
+      GROUP BY id_sial_rol
     )
-    cambios = cambios.filter((c) => ids.has(c.idSialRol))
-  }
-  if (q.efector) {
-    const ids = new Set<string>()
-    for (const lote of enLotes(cambios.map((c) => c.idSialRol))) {
-      const puestosEfector = await prisma.dimPuestos.findMany({
-        where:  { idSialRol: { in: lote }, hospitalSigla: q.efector },
-        select: { idSialRol: true },
-      })
-      for (const p of puestosEfector) ids.add(p.idSialRol)
-    }
-    cambios = cambios.filter((c) => ids.has(c.idSialRol))
-  }
+    SELECT act.id_sial_rol AS "idSialRol", ${jsonCampos('ant')} AS anterior, ${jsonCampos('act')} AS nuevo
+    FROM act JOIN ant USING (id_sial_rol)
+    WHERE ${tuplaCampos('act')} IS DISTINCT FROM ${tuplaCampos('ant')} ${porCarrera} ${porEfector}
+    ORDER BY act.id_sial_rol`)
+
+  const cambios = filas.map(({ idSialRol, anterior, nuevo }) => ({
+    idSialRol,
+    cambios: CAMPOS_DIFF
+      .filter((c) => (nuevo[c] ?? null) !== (anterior[c] ?? null))
+      .map((c) => ({ campo: c, anterior: anterior[c] ?? null, nuevo: nuevo[c] ?? null })),
+  }))
 
   const total = cambios.length
   const paginados = cambios.slice((q.page - 1) * q.limit, q.page * q.limit)

@@ -12,9 +12,21 @@ import {
   listDimPuestosService,
 } from './dim-dotacion.service.js'
 
-// Catálogos (efectores, carreras, puestos): los usan también los filtros de Gestión de Cargos,
-// así que alcanza con dotacion:ver o cargos:ver.
-const requirePermisoCatalogo = requirePermiso([{ modulo: 'dotacion', accion: 'ver' }, { modulo: 'cargos', accion: 'ver' }])
+// Catálogos (efectores, carreras, puestos): llenan los filtros de varias pantallas, así que alcanza
+// con el permiso de cualquiera de ellas (son listas de referencia, sin datos de personas).
+const requirePermisoCatalogo = requirePermiso([
+  { modulo: 'dotacion', accion: 'ver' },
+  { modulo: 'cargos', accion: 'ver' },
+  { modulo: 'cargos', accion: 'tab:ver-cargos' },
+  { modulo: 'cargos', accion: 'tab:cobertura-vacantes' },
+  { modulo: 'cargos', accion: 'tab:concurso' },
+  { modulo: 'cargos', accion: 'tab:nuevos-cargos' },
+  { modulo: 'dim_incidencias', accion: 'ver' },
+  { modulo: 'dim_kanban', accion: 'ver' },
+  { modulo: 'reportes', accion: 'ver' },
+  { modulo: 'concursos-cph', accion: 'ver' },
+  { modulo: 'concursos-ceetps', accion: 'ver' },
+])
 
 export async function dimDotacionRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
