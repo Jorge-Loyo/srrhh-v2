@@ -290,7 +290,7 @@ export async function triangularPouService(sigla?: string): Promise<Triangulacio
       c.estado::text                                   AS estado_cargo,
       c.sub_estado::text                               AS sub_estado,
       c.especialidad_legacy                            AS especialidad_legacy,
-      c.fecha_vacante                                  AS fecha_vacante,
+      NULL::date                                       AS fecha_vacante,
       EXISTS (
         SELECT 1 FROM concursos_cph cc WHERE cc.cargo_id = c.id
         UNION ALL
