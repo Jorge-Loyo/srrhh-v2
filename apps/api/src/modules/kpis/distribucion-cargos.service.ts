@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
+import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
 
 export interface FilaDistribucionCargos {
   escalafon: string
@@ -15,20 +17,23 @@ export interface DistribucionCargos {
 }
 
 export async function getDistribucionCargosService(): Promise<DistribucionCargos> {
+  // dim_cargos (la tabla legacy `cargos` dejó de actualizarse). "concurso" = cargo vigente vacante
+  // con un concurso abierto.
   const rows = await prisma.$queryRaw<
-    { escalafon: string; sub_estado: string | null; estado: string; count: bigint }[]
-  >`
-    SELECT e.nombre AS escalafon,
+    { escalafon: string; sub_estado: string | null; estado: string; concurso: boolean; count: bigint }[]
+  >(Prisma.sql`
+    SELECT COALESCE(k.lit_cod_reg, 'Sin carrera') AS escalafon,
            c.estado,
            c.sub_estado,
+           EXISTS (SELECT 1 FROM dim_concurso dc
+                   WHERE dc.codigo_cargo = c.codigo_cargo
+                     AND dc.estado::text IN ('no_iniciado', 'autorizado', 'activo')) AS concurso,
            COUNT(*) AS count
-    FROM cargos c
-    JOIN escalafones e ON e.id = c.escalafon_id
-    WHERE c.deleted_at IS NULL
-      AND c.estado IN ('vigente', 'validacion_vacante')
-    GROUP BY e.nombre, c.estado, c.sub_estado
-    ORDER BY e.nombre, c.estado, c.sub_estado
-  `
+    FROM dim_cargos c
+    LEFT JOIN dim_carreras k ON k.codigo_registro = c.codigo_registro
+    WHERE c.estado IN (${DIM_CARGO_ESTADO.VIGENTE}, ${DIM_CARGO_ESTADO.EN_VALIDACION})
+    GROUP BY 1, 2, 3, 4
+  `)
 
   // Agrupar por escalafón
   const map = new Map<string, FilaDistribucionCargos>()
@@ -38,14 +43,14 @@ export async function getDistribucionCargosService(): Promise<DistribucionCargos
     }
     const fila = map.get(row.escalafon)!
     const n = Number(row.count)
-    if (row.estado === 'validacion_vacante') {
+    if (row.estado === DIM_CARGO_ESTADO.EN_VALIDACION) {
       fila.validacion_vacante += n
-    } else if (row.sub_estado === 'ocupado') {
+    } else if (row.sub_estado === 'Ocupado') {
       fila.ocupado += n
-    } else if (row.sub_estado === 'vacante') {
-      fila.vacante += n
-    } else if (row.sub_estado === 'concurso') {
+    } else if (row.concurso) {
       fila.concurso += n
+    } else {
+      fila.vacante += n
     }
     fila.total += n
   }

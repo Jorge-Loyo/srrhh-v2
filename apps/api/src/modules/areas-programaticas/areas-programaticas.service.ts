@@ -4,14 +4,14 @@ import { listarConductoresDim, type ConductorDim } from '../organigrama/conducci
 import { rangoConduccion } from '../organigrama/organigrama.rango.js'
 import { AppError } from '../../shared/errors/AppError.js'
 
-// "Vigente" — mismo criterio que BASE_FROM en dotacion.service.ts: ocupación
-// sin fecha de fin y cargo vigente. Acá no hace falta el dedup del espejo de
-// jefatura (no filtramos por soloJefes ni mostramos KPIs de jefatura).
-const OCUPACION_VIGENTE = Prisma.sql`o.hasta IS NULL AND c.estado = 'vigente'`
+// Quién trabaja en cada repartición sale del padrón (dim_puestos.cod_rep), igual que el árbol del
+// organigrama. Las ocupaciones legacy dejaron de actualizarse. Vigente = sin fecha de fin o con fin futuro.
+const PUESTO_VIGENTE = Prisma.sql`(pu.puesto_hasta IS NULL OR pu.puesto_hasta > CURRENT_DATE)`
 
 // Tabla "Personal en {CeSAC/unidad}" — mismas columnas que el boceto
-// (Nombre, Puesto, Escalafón), ordenado alfabético.
-async function listarPersonalPor(filtro: Prisma.Sql) {
+// (Nombre, Puesto, Escalafón), ordenado alfabético. El CUIL identifica a la persona.
+async function listarPersonalPor(codigoRepa: string | null) {
+  if (!codigoRepa) return []
   return prisma.$queryRaw<{
     personaId: string
     nombreApellido: string
@@ -19,15 +19,20 @@ async function listarPersonalPor(filtro: Prisma.Sql) {
     puesto: string | null
     escalafon: string
   }[]>(Prisma.sql`
-    SELECT p.id AS "personaId", p.apellido_nombre AS "nombreApellido", p.cuil,
-           pcd.nombre AS puesto, e.nombre AS escalafon
-    FROM ocupaciones o
-    JOIN personas p    ON p.id = o.persona_id
-    JOIN cargos c      ON c.id = o.cargo_id
-    JOIN escalafones e ON e.id = c.escalafon_id
-    JOIN puestos_cargo pcd ON pcd.id = c.puesto_cargo_id
-    WHERE ${OCUPACION_VIGENTE} AND ${filtro}
-    ORDER BY p.apellido_nombre ASC
+    SELECT pu.id_sial_rol AS "personaId",
+           COALESCE(p.apellido_nombre, 'Sin datos de la persona') AS "nombreApellido",
+           COALESCE(a.cuil, '') AS cuil,
+           pu.literal_puesto AS puesto,
+           COALESCE(k.lit_cod_reg, '') AS escalafon
+    FROM dim_puestos pu
+    LEFT JOIN LATERAL (
+      SELECT h.cuil FROM dim_actividad_hechos h
+      WHERE h.id_sial_rol = pu.id_sial_rol AND h.fecha_hasta IS NULL LIMIT 1
+    ) a ON true
+    LEFT JOIN dim_personas p ON p.cuil = a.cuil
+    LEFT JOIN dim_carreras k ON k.codigo_registro = pu.codigo_registro
+    WHERE pu.cod_rep = ${codigoRepa} AND ${PUESTO_VIGENTE}
+    ORDER BY 2
   `)
 }
 
@@ -66,12 +71,11 @@ export async function listAreasProgramaticasService() {
   }[]>(Prisma.sql`
     SELECT ap.id, ap.nombre, h.sigla AS "hospitalSigla", h.nombre AS "hospitalNombre",
            count(DISTINCT cs.id) AS cesacs,
-           count(*) FILTER (WHERE ${OCUPACION_VIGENTE})::bigint AS "cargosVigentes"
+           count(pu.id_sial_rol)::bigint AS "cargosVigentes"
     FROM areas_programaticas ap
     JOIN hospitales h ON h.id = ap.hospital_id
     LEFT JOIN cesacs cs ON cs.area_programatica_id = ap.id
-    LEFT JOIN cargos c ON c.cesac_id = cs.id
-    LEFT JOIN ocupaciones o ON o.cargo_id = c.id
+    LEFT JOIN dim_puestos pu ON pu.cod_rep = cs.codigo_reparticion AND ${PUESTO_VIGENTE}
     GROUP BY ap.id, ap.nombre, h.sigla, h.nombre
     ORDER BY ap.nombre
   `).then((rows) => rows.map((r) => ({ ...r, cesacs: Number(r.cesacs), cargosVigentes: Number(r.cargosVigentes) })))
@@ -95,10 +99,9 @@ export async function getAreaProgramaticaByIdService(id: string) {
   }[]>(Prisma.sql`
     SELECT cs.id, cs.numero, cs.direccion, cs.barrio, cs.nivel,
            cs.codigo_reparticion AS "codigoReparticion",
-           count(*) FILTER (WHERE ${OCUPACION_VIGENTE})::bigint AS "cargosVigentes"
+           count(pu.id_sial_rol)::bigint AS "cargosVigentes"
     FROM cesacs cs
-    LEFT JOIN cargos c ON c.cesac_id = cs.id
-    LEFT JOIN ocupaciones o ON o.cargo_id = c.id
+    LEFT JOIN dim_puestos pu ON pu.cod_rep = cs.codigo_reparticion AND ${PUESTO_VIGENTE}
     WHERE cs.area_programatica_id = ${id}::uuid
     GROUP BY cs.id, cs.numero, cs.direccion, cs.barrio, cs.nivel, cs.codigo_reparticion
     ORDER BY cs.numero
@@ -139,7 +142,7 @@ export async function getCesacByIdService(id: string) {
   if (!cesac) throw AppError.notFound('CeSAC no encontrado')
 
   const [personal, jefe] = await Promise.all([
-    listarPersonalPor(Prisma.sql`c.cesac_id = ${id}::uuid`),
+    listarPersonalPor(cesac.codigoReparticion),
     getJefeService(cesac.codigoReparticion),
   ])
 
@@ -177,10 +180,9 @@ export async function listUnidadesFijasService() {
     cargosVigentes: bigint
   }[]>(Prisma.sql`
     SELECT u.id, u.nombre, u.tipo, u.nivel_organico AS "nivelOrganico",
-           count(*) FILTER (WHERE ${OCUPACION_VIGENTE})::bigint AS "cargosVigentes"
+           count(pu.id_sial_rol)::bigint AS "cargosVigentes"
     FROM unidades_fijas_apayc u
-    LEFT JOIN cargos c ON c.unidad_fija_id = u.id
-    LEFT JOIN ocupaciones o ON o.cargo_id = c.id
+    LEFT JOIN dim_puestos pu ON pu.cod_rep = u.codigo_reparticion AND ${PUESTO_VIGENTE}
     GROUP BY u.id, u.nombre, u.tipo, u.nivel_organico
     ORDER BY u.nombre
   `).then((rows) => rows.map((r) => ({ ...r, cargosVigentes: Number(r.cargosVigentes) })))
@@ -191,7 +193,7 @@ export async function getUnidadFijaByIdService(id: string) {
   if (!unidad) throw AppError.notFound('Unidad fija no encontrada')
 
   const [personal, jefe] = await Promise.all([
-    listarPersonalPor(Prisma.sql`c.unidad_fija_id = ${id}::uuid`),
+    listarPersonalPor(unidad.codigoReparticion),
     getJefeService(unidad.codigoReparticion),
   ])
 
