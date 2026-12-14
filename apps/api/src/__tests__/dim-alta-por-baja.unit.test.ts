@@ -175,6 +175,29 @@ describe('gestión de inicio de concurso (documentos de inicio)', () => {
     await expect(altaPorBajaService(body, 'u1')).rejects.toThrow('falla insert')
   })
 })
+describe('altaPorBajaService: rol de la baja', () => {
+  const datos = () => dim.dimConcurso.create.mock.calls[0]![0].data
+
+  it('guarda el id_sial_rol del último ocupante (actividad abierta primero, si no la más reciente)', async () => {
+    dim.dimActividadHechos.findFirst.mockResolvedValue({ idSialRol: '001547112-4' })
+    await altaPorBajaService(body)
+    expect(dim.dimActividadHechos.findFirst.mock.calls[0]![0]).toMatchObject({
+      where: { codigoCargo: 'CPH-00010' },
+      orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
+    })
+    expect(datos().idSialRolBaja).toBe('001547112-4')
+  })
+  it('sin actividad en el cargo, el concurso queda sin rol', async () => {
+    await altaPorBajaService(body)
+    expect(datos().idSialRolBaja).toBeUndefined()
+  })
+  it('una cobertura de dotación no es una baja: no lleva rol', async () => {
+    dim.dimActividadHechos.findFirst.mockResolvedValue({ idSialRol: '001547112-4' })
+    await altaPorBajaService({ ...body, motivoConcurso: 'cobertura_dotacion' })
+    expect(datos().idSialRolBaja).toBeUndefined()
+  })
+})
+
 describe('listDimCargosService (B-17)', () => {
   const fila = {
     codigoCargo: 'CPH-00010', efector: 'HGAIP', codigoRegistro: '37', estado: 'Vigente', subEstado: 'Ocupado',

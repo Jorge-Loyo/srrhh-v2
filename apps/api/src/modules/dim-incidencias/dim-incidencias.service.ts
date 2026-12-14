@@ -1278,13 +1278,22 @@ export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: strin
       })
       if (abierto) throw AppError.conflict(`El cargo ${codigoCargo} ya tiene un concurso abierto`)
     }
+    // Rol de la persona que se fue: el del último ocupante del cargo, el mismo que muestra el buscador del wizard.
+    // Con ese rol se reconoce la baja en las cargas semanales y en el Actualizador.
+    const ocupante = body.motivoConcurso === 'alta_por_baja'
+      ? await tx.dimActividadHechos.findFirst({
+          where:   { codigoCargo },
+          orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
+          select:  { idSialRol: true },
+        })
+      : null
     const concurso = await crearConcursoDimTx(tx, {
       codigoCargo,
       motivoOrigen:  body.motivoConcurso,
       observaciones,
       eeBaja:        body.eeBaja,
       fechaBaja:     new Date(body.fechaBaja),
-      extras,
+      extras:        { ...extras, idSialRolBaja: ocupante?.idSialRol },
     })
     // Documento de inicio del concurso, en la misma transacción: si falla el insert no queda concurso.
     // alta por baja = EE de la baja; retención = documento de respaldo; cobertura = documento de alta del puesto.
