@@ -7,7 +7,7 @@ import { useAreasProgramaticas, useAreaProgramatica, useUnidadesFijas } from '@/
 import { MultiSelectDropdown } from '@/shared/components/ui/MultiSelectDropdown'
 import { escalafonLabel } from '@/shared/lib/escalafonLabel'
 import { hospitalLabel } from '@/shared/lib/hospitalLabel'
-import { capitalizar, capitalizarEtiqueta } from '@/shared/lib/utils'
+import { capitalizar, capitalizarEtiqueta, fechaCorta, nombrePersona } from '@/shared/lib/utils'
 import { DotacionKpisPanel } from '../components/DotacionKpisPanel'
 import { DotacionHospitalPanel } from '../components/DotacionHospitalPanel'
 import {
@@ -165,7 +165,8 @@ function PanelMsgc() {
   function renderDimCell(row: DimDotacionRow, col: (typeof DIM_COLUMNS)[number]) {
     const raw = row[col.key]
     if (raw === null || raw === undefined || raw === '') return '—'
-    if (col.key === 'fechaDesde') return String(raw).slice(0, 10)
+    if (col.key === 'fechaDesde') return fechaCorta(String(raw))
+    if (col.key === 'apellidoNombre') return nombrePersona(String(raw))
     return col.cap ? capitalizar(String(raw)) : raw
   }
 
@@ -383,8 +384,8 @@ function PanelMsgc() {
                 <tbody className="divide-y divide-gray-100">
                   {detalle.map((d) => (
                     <tr key={d.id} className={d.esActual ? 'bg-green-50' : ''}>
-                      <td className="px-3 py-1.5 whitespace-nowrap">{d.fechaDesde?.slice(0, 10) ?? '—'}</td>
-                      <td className="px-3 py-1.5 whitespace-nowrap">{d.fechaHasta?.slice(0, 10) ?? <span className="text-green-600 font-medium">activo</span>}</td>
+                      <td className="px-3 py-1.5 whitespace-nowrap">{fechaCorta(d.fechaDesde)}</td>
+                      <td className="px-3 py-1.5 whitespace-nowrap">{d.fechaHasta ? fechaCorta(d.fechaHasta) : <span className="text-green-600 font-medium">activo</span>}</td>
                       <td className="px-3 py-1.5 whitespace-nowrap">{d.situacionRevista ?? '—'}</td>
                       <td className="px-3 py-1.5 whitespace-nowrap">{d.efector ?? '—'}</td>
                       <td className="px-3 py-1.5">{d.literalPuesto ? capitalizar(d.literalPuesto) : '—'}</td>
