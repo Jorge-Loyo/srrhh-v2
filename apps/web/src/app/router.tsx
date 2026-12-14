@@ -63,7 +63,6 @@ const KpisPage = lazy(() => import('../modules/kpis/pages/KpisPage').then((m) =>
 const NotificacionesPage = lazy(() => import('../modules/notificaciones/pages/NotificacionesPage').then((m) => ({ default: m.NotificacionesPage })))
 const AutorizacionesPage = lazy(() => import('../modules/autorizaciones/pages/AutorizacionesPage').then((m) => ({ default: m.AutorizacionesPage })))
 const TareasPage = lazy(() => import('../modules/tareas/pages/TareasPage').then((m) => ({ default: m.TareasPage })))
-const KanbanSgrasvPage = lazy(() => import('../modules/tareas/pages/KanbanSgrasvPage').then((m) => ({ default: m.KanbanSgrasvPage })))
 const KanbanSupervisorPage = lazy(() => import('../modules/tareas/pages/KanbanSupervisorPage').then((m) => ({ default: m.KanbanSupervisorPage })))
 const AreasProgramaticasPage = lazy(() => import('../modules/areas-programaticas/pages/AreasProgramaticasPage').then((m) => ({ default: m.AreasProgramaticasPage })))
 const AreaProgramaticaDetailPage = lazy(() => import('../modules/areas-programaticas/pages/AreaProgramaticaDetailPage').then((m) => ({ default: m.AreaProgramaticaDetailPage })))
@@ -263,10 +262,8 @@ export const router = createBrowserRouter([
           },
           // Tareas pendientes — sin RequirePermiso (abierto a todos).
           { path: 'tareas', element: <TareasPage /> },
-          {
-            element: <RequirePermiso permiso={{ modulo: 'tareas', accion: 'ver_kanban_sgrasv' }} />,
-            children: [{ path: 'tareas/kanban-sgrasv', element: <KanbanSgrasvPage /> }],
-          },
+          // "Gestión concursos" (kanban viejo) eliminado: lo reemplaza el Kanban de concursos (/dim-incidencias/kanban).
+          { path: 'tareas/kanban-sgrasv', element: <Navigate to="/dim-incidencias/kanban" replace /> },
           {
             element: <RequirePermiso permiso={{ modulo: 'tareas', accion: 'ver_kanban_supervisor' }} />,
             children: [{ path: 'tareas/kanban-supervisor', element: <KanbanSupervisorPage /> }],

@@ -34,15 +34,13 @@ const CATALOGO: Permiso[] = [
   permiso('cargos', 'tab:alta-cargo'),
   permiso('cargos', 'tab:baja-cargo'),
   permiso('cargos', 'tab:cobertura-vacantes'),
-  permiso('bajas', 'ver'),
-  permiso('bajas', 'tab:bajas'),
+  permiso('bajas', 'crear'),
   permiso('retenciones', 'ver'),
   permiso('concursos-cph', 'ver'),
   permiso('concursos-ceetps', 'ver'),
   permiso('dim_incidencias', 'ver'),
   permiso('dim_incidencias', 'gestionar'),
-  permiso('padron', 'ver'),
-  permiso('bajas-sial', 'ver'),
+  permiso('carga_semanal', 'ver'),
   permiso('configuracion', 'ver'),
   // Sistema / transversales.
   permiso('autorizaciones', 'ver'),
@@ -60,14 +58,14 @@ describe('construirGrupos — asignación de grupos', () => {
   const porId = new Map(grupos.map((g) => [g.seccion.id, g]))
 
   it('coloca cada sección de Visualización en el grupo visualizacion', () => {
-    for (const id of ['inicio', 'reportes', 'kpis', 'dotacion', 'organigrama', 'pou', 'personas', 'cargos-ver', 'bajas', 'retenciones']) {
+    for (const id of ['inicio', 'reportes', 'kpis', 'dotacion', 'organigrama', 'pou', 'personas', 'cargos-ver']) {
       expect(porId.get(id)?.grupo, id).toBe('visualizacion')
       expect(grupoDeSeccion(id), id).toBe('visualizacion')
     }
   })
 
   it('coloca cada sección de Gestión en el grupo gestion', () => {
-    for (const id of ['cargos-gestion', 'concursos-cph', 'concursos-ceetps', 'dim-incidencias']) {
+    for (const id of ['cargos-gestion', 'bajas-retenciones', 'concursos-cph', 'concursos-ceetps', 'dim-incidencias']) {
       expect(porId.get(id)?.grupo, id).toBe('gestion')
     }
   })

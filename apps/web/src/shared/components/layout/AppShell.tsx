@@ -95,7 +95,6 @@ export function AppShell() {
   const verConcursosCeetps = can(user, 'concursos-ceetps', 'ver')
   const verDimIncidencias    = can(user, 'dim_incidencias', 'ver')
   const verKanbanDim         = can(user, 'dim_kanban', 'ver')
-  const verKanbanSgrasv      = can(user, 'tareas', 'ver_kanban_sgrasv')
   const verKanbanSupervisor  = can(user, 'tareas', 'ver_kanban_supervisor')
 
   const verImportacion   = importacionSubitems.length > 0
@@ -103,7 +102,7 @@ export function AppShell() {
 
   // Un grupo es visible si al menos uno de sus ítems lo es.
   const grupoVisualizacion = verInicio || verReportes || verKpis || verDotacion || verOrganigrama || verPou || verPersonas || verCargos
-  const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verDimIncidencias || verKanbanDim || verKanbanSgrasv || verKanbanSupervisor
+  const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verDimIncidencias || verKanbanDim || verKanbanSupervisor
   const grupoVistaAdmin    = verImportacion || verConfiguracion
 
   const gestionActivo = itemGestionActivo(location.pathname)
@@ -270,14 +269,6 @@ export function AppShell() {
             </NavLink>
           )}
 
-
-          {/* Kanban SGRASV — gestión de concursos por supervisor */}
-          {verKanbanSgrasv && (
-            <NavLink to="/tareas/kanban-sgrasv" className={itemClass} title={collapsed ? 'Gestión concursos' : undefined}>
-              <span className="text-base shrink-0">🗃️</span>
-              {!collapsed && <span className="truncate">Gestión concursos</span>}
-            </NavLink>
-          )}
 
           {/* Kanban supervisor — vista propia del supervisor */}
           {verKanbanSupervisor && (

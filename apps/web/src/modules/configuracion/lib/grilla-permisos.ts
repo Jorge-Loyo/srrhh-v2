@@ -60,17 +60,17 @@ export const SECCIONES: SeccionPermisos[] = [
   // POU deja de ser informativo: ahora tiene el checkbox Ver (pou/ver) asignable.
   { id: 'pou', label: 'POU', icono: '🧮', modulos: ['pou'], grupo: 'visualizacion' },
   { id: 'personas', label: 'Personas', icono: '👤', modulos: ['personas'], grupo: 'visualizacion' },
-  { id: 'bajas', label: 'Bajas', icono: '🗑️', modulos: ['bajas'], grupo: 'visualizacion' },
-  { id: 'retenciones', label: 'Retenciones', icono: '🔁', modulos: ['retenciones'], grupo: 'visualizacion' },
   { id: 'cargos-ver', label: 'Cargos (consulta)', icono: '🗂️', modulos: ['cargos'], acciones: ['tab:ver-cargos'], grupo: 'visualizacion' },
   // ── GESTIÓN ────────────────────────────────────────────────────────────
   { id: 'cargos-gestion', label: 'Gestión de Cargos', icono: '🛠️', modulos: ['cargos'], acciones: ['ver', 'crear', 'tab:alta-cargo', 'tab:baja-cargo', 'tab:cobertura-vacantes', 'tab:concurso', 'concurso:etapa1', 'tab:nuevos-cargos'], grupo: 'gestion' },
+  // Acciones de la API que usan Baja de cargo y la retención (sin pantalla propia).
+  { id: 'bajas-retenciones', label: 'Bajas y retenciones (acciones)', icono: '🔁', modulos: ['bajas', 'retenciones'], grupo: 'gestion' },
   { id: 'concursos-cph', label: 'Concursos CPH', icono: '⚖️', modulos: ['concursos-cph'], grupo: 'gestion' },
   { id: 'concursos-ceetps', label: 'Concursos CEETPS', icono: '🏥', modulos: ['concursos-ceetps'], grupo: 'gestion' },
   { id: 'dim-incidencias', label: 'Incidencias MSGC', icono: '📌', modulos: ['dim_incidencias'], grupo: 'gestion' },
   { id: 'dim-kanban', label: 'Kanban de concursos', icono: '🗃️', modulos: ['dim_kanban'], grupo: 'gestion' },
   // ── VISTA ADMIN ────────────────────────────────────────────────────────
-  { id: 'importacion', label: 'Importación', icono: '📥', modulos: ['carga_semanal', 'actualizadores', 'padron', 'bajas-sial'], grupo: 'admin' },
+  { id: 'importacion', label: 'Importación', icono: '📥', modulos: ['carga_semanal', 'actualizadores'], grupo: 'admin' },
   { id: 'configuracion', label: 'Configuración', icono: '⚙️', modulos: ['configuracion'], grupo: 'admin' },
 ]
 
@@ -105,14 +105,10 @@ export const ACCION_ORDEN = [
   'concurso:etapa1',
   'tab:nuevos-cargos',
   // pestañas de Concursos CPH, en el orden de las etapas:
-  'tab:concursos',
-  'tab:baja-apertura',
   'tab:autorizacion-jurado',
   'tab:inscripcion-examen-om',
   'tab:ifacs-insal',
   'tab:designacion',
-  'tab:jurados',
-  'tab:ordenes-merito',
   // pestañas de Bajas / Importación:
   'tab:bajas',
   'tab:vinculaciones',
@@ -154,7 +150,7 @@ const MODULO_LABEL: Record<string, string> = {
   'carga_semanal':      'Carga semanal',
   'actualizadores':     'Actualizadores',
   'cargos':             'Cargos',
-  'bajas':              'Baja de cargo / Alta por baja',
+  'bajas':              'Baja de cargo',
   'bajas-sial':         'Bajas Consolidadas',
   'retenciones':        'Retenciones',
   'concursos-cph':      'Concursos CPH',
@@ -201,10 +197,6 @@ const TAB_LABEL: Record<string, string> = {
   'concurso:etapa1': 'Editar la etapa 1 (caratulación) de los concursos',
   // Pestaña "Nuevos cargos" de /cargos (vista de cargos de alta por concursar).
   'tab:nuevos-cargos': 'Pestaña: Nuevos cargos (cargos de alta por concursar)',
-  'tab:concursos': 'Pestaña: Concursos',
-  'tab:jurados': 'Pestaña: Jurados',
-  'tab:ordenes-merito': 'Pestaña: Órdenes de mérito',
-  'tab:baja-apertura': 'Etapa 1: Apertura / Autorización',
   'tab:autorizacion-jurado': 'Etapa 2: Jurado / Dispo',
   'tab:inscripcion-examen-om': 'Etapa 3: Inscripción / Examen / OM',
   'tab:ifacs-insal': 'Etapa 4: IFACS / INSAL',
