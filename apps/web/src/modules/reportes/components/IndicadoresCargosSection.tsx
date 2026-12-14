@@ -4,22 +4,13 @@ import { ComboBuscable } from '@/shared/components/selectores/ComboBuscable'
 import { etiquetaCarreraCR, ordenarCarrerasCR } from '@/shared/lib/carreraEtiqueta'
 import { useCodigosRegistro, useHospitales } from '@/shared/hooks/useCatalogos'
 import { useCargosIndicadores } from '../hooks/useReportes'
-import { IndicadoresCargosTabla, PasaronNoVigenteBloque } from './IndicadoresCargosTabla'
+import { IndicadoresCargosTabla } from './IndicadoresCargosTabla'
 
-function mesEnCurso(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-// Sección colapsable "Indicadores de cargos": tres tablas (estado, vigente,
-// ocupado por situación de revista), mes actual vs mes anterior, más un bloque aparte
-// con los cargos que pasaron a no vigente en el período. El total es "a gestionar"
-// (en validación + vigente): los no vigentes no suman. Solo cuenta cargos
-// gestionables (el subconjunto sobre el que se generan bajas, concursos y nuevos
-// cargos), NO la dotación total. Solo lectura.
+// Sección colapsable "Indicadores de cargos": tres tablas (estado, vigente, ocupado por situación de revista)
+// con la foto actual de dim_cargos. El total es "a gestionar" (en validación + vigente): los no vigentes no
+// suman. Cuenta cargos, NO la dotación total. Solo lectura.
 export function IndicadoresCargosSection() {
   const [abierto, setAbierto] = useState(false)
-  const [mes, setMes] = useState('')
   const [carrera, setCarrera] = useState('') // id de código de registro
   const [hospital, setHospital] = useState('') // id de hospital
 
@@ -27,7 +18,7 @@ export function IndicadoresCargosSection() {
   const { data: hospitales = [] } = useHospitales()
 
   const { data, isLoading, isError, refetch } = useCargosIndicadores(
-    { mes: mes || undefined, hospitalId: hospital || undefined, codigoRegistroId: carrera || undefined },
+    { hospitalId: hospital || undefined, codigoRegistroId: carrera || undefined },
     abierto,
   )
 
@@ -44,8 +35,6 @@ export function IndicadoresCargosSection() {
     const h = hospitales.find((x) => x.id === id)
     return h ? `${h.sigla} — ${h.nombre}` : ''
   }
-
-  const ambosReconstruidos = data?.actual.modo === 'reconstruido'
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200">
@@ -72,23 +61,11 @@ export function IndicadoresCargosSection() {
       {abierto && (
         <div className="px-6 pb-6 space-y-4">
           <p className="text-xs text-gray-400">
-            Cantidad de cargos gestionables a gestionar (en validación + vigentes) por carrera, comparada con el mes
-            anterior. Son los cargos sobre los que se generan bajas, concursos y nuevos cargos, no la dotación total.
+            Cantidad de cargos gestionables a gestionar (en validación + vigentes) por carrera. Son los cargos sobre los que se generan bajas, concursos y nuevos cargos, no la dotación total.
             Los cargos no vigentes no se cuentan. Vista informativa (solo lectura).
           </p>
 
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col text-xs text-gray-600 gap-1">
-              Mes
-              <input
-                type="month"
-                value={mes}
-                min="2020-01"
-                max={mesEnCurso()}
-                onChange={(e) => setMes(e.target.value)}
-                className="border border-gray-300 rounded-md px-2 py-1.5 text-sm font-primary"
-              />
-            </label>
             <div className="w-72">
               <ComboBuscable
                 modo="unico"
@@ -110,11 +87,10 @@ export function IndicadoresCargosSection() {
                 valueToDisplay={etiquetaHospital}
               />
             </div>
-            {(mes || carrera || hospital) && (
+            {(carrera || hospital) && (
               <button
                 type="button"
                 onClick={() => {
-                  setMes('')
                   setCarrera('')
                   setHospital('')
                 }}
@@ -139,19 +115,9 @@ export function IndicadoresCargosSection() {
           {data && (
             <>
               <p className="text-xs text-gray-500" role="note">
-                {ambosReconstruidos
-                  ? 'Ambos meses reconstruidos a partir de fechas; pueden diferir de la foto real.'
-                  : 'Mes anterior reconstruido a partir de fechas; puede diferir de la foto real.'}{' '}
-                Los valores con ~ incluyen cargos inferidos. El color indica el signo del cambio, no si es bueno o malo.
+                Foto de hoy. La comparación con el mes anterior no está disponible: las tablas nuevas no guardan el
+                historial de estados.
               </p>
-              {[data.actual, data.anterior].map(
-                (p) =>
-                  !p.disponible && (
-                    <p key={p.mes} className="text-xs text-amber-700" role="note">
-                      {p.mes}: sin datos reconstruibles ({p.motivoNoDisponible}).
-                    </p>
-                  ),
-              )}
               {!data.conciliacion.ok && (
                 <p role="alert" className="text-xs font-semibold text-red-700">
                   La suma de grupos no coincide con el total de cargos gestionables (a gestionar + no vigentes).
@@ -169,13 +135,6 @@ export function IndicadoresCargosSection() {
                   referenciaPersonas={data.referenciaPersonas}
                 />
               ))}
-              <PasaronNoVigenteBloque
-                filas={data.filas}
-                total={data.total}
-                actual={data.actual}
-                anterior={data.anterior}
-                noVigenteSinFecha={data.noVigenteSinFecha}
-              />
               {data.filas.length === 0 && <p className="text-sm text-gray-500">Sin cargos para los filtros elegidos.</p>}
             </>
           )}

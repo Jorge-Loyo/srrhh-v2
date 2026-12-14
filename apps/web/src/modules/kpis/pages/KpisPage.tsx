@@ -63,18 +63,18 @@ export function KpisPage() {
 
       {/* ── Cards bajas ───────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <KpiCard label="Bajas a validar" value={bajas?.bajasAValidar ?? 0} loading={loadingBajas} />
-        <KpiCard label="Bajas confirmadas" value={bajas?.bajasConfirmadas ?? 0} loading={loadingBajas} />
+        <KpiCard label="Bajas sin concurso" value={bajas?.bajasSinConcurso ?? 0} loading={loadingBajas} />
+        <KpiCard label="Bajas sin cargo" value={bajas?.bajasSinCargo ?? 0} loading={loadingBajas} />
       </div>
 
-      {/* ── Detalle bajas a validar por escalafón ─────────────────────── */}
+      {/* ── Detalle bajas sin concurso por carrera ─────────────────────── */}
       {loadingBajas ? (
         <SeccionSkeleton />
       ) : (bajas?.porEscalafon.length ?? 0) > 0 ? (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h2 className="font-primary text-base font-bold text-gray-900 mb-1">Bajas a validar por carrera</h2>
+          <h2 className="font-primary text-base font-bold text-gray-900 mb-1">Bajas sin concurso por carrera</h2>
           <p className="text-xs text-gray-400 mb-4">
-            Cargos detectados como vacantes por el padrón, pendientes de confirmación administrativa
+            Bajas desde 2026 con el cargo libre y sin concurso. Se gestionan en Incidencias.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2">
             {bajas?.porEscalafon.map((e) => (

@@ -1113,6 +1113,25 @@ export async function getBajasSinConcursoService(q: BajasSinConcursoQuery) {
   }
 }
 
+/** Los dos totales de la pestaña y, para las bajas con cargo libre, cuántas hay por código de registro. */
+export async function contarBajasSinConcursoService(q: BajasSinConcursoQuery) {
+  const cuerpo = Prisma.sql`
+    FROM (${SQL_BAJAS_BASE(q)}) b
+    LEFT JOIN dim_cargos g ON g.codigo_cargo = b.codigo_cargo
+    WHERE b.fecha_baja >= ${new Date(`${q.desde}T00:00:00Z`)}`
+  const [conteo, porCarrera] = await Promise.all([
+    prisma.$queryRaw<{ con_cargo: number; sin_cargo: number }[]>(Prisma.sql`
+      SELECT count(*) FILTER (WHERE ${SQL_CARGO_LIBRE})::int AS con_cargo,
+             count(*) FILTER (WHERE g.codigo_cargo IS NULL)::int AS sin_cargo
+      ${cuerpo}`),
+    prisma.$queryRaw<{ codigoRegistro: string | null; total: number }[]>(Prisma.sql`
+      SELECT b.codigo_registro AS "codigoRegistro", count(*)::int AS total
+      ${cuerpo} AND ${SQL_CARGO_LIBRE}
+      GROUP BY 1 ORDER BY 2 DESC`),
+  ])
+  return { conCargo: conteo[0]?.con_cargo ?? 0, sinCargo: conteo[0]?.sin_cargo ?? 0, porCarrera }
+}
+
 /** Pasa a No vigente el cargo de cada baja (vacante y sin concurso abierto) y resuelve la incidencia. */
 export async function bajasANoVigenteService(ids: string[]) {
   return prisma.$transaction(async (tx) => {

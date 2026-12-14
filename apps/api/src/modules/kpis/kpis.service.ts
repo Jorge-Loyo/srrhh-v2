@@ -2,7 +2,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
-import { getBajasSinConcursoService } from '../dim-incidencias/dim-incidencias.service.js'
+import { contarBajasSinConcursoService, getBajasSinConcursoService } from '../dim-incidencias/dim-incidencias.service.js'
 import { bajasSinConcursoQuerySchema } from '../dim-incidencias/dim-incidencias.schema.js'
 import { SUB_ESTADO_3_SQL_PG } from '../concursos-cph/concursosCph.calc.js'
 import type {
@@ -493,30 +493,17 @@ export async function getKpisDotacionHistoricaService(_query: KpisDotacionHistor
 // - bajasConfirmadas: cargos en estado `no_vigente` — bajas ya procesadas.
 // - porEscalafon: desglose de validacion_vacante por escalafón canónico.
 export async function getKpisBajasService(query: KpisBajasQuery) {
-  const { hospitalId } = query
-  const where = hospitalId ? { hospitalId } : {}
-
-  const [aValidar, confirmadas, porEscalafonRows] = await Promise.all([
-    prisma.cargo.count({ where: { ...where, estado: 'validacion_vacante' } }),
-    prisma.cargo.count({ where: { ...where, estado: 'no_vigente' } }),
-    prisma.$queryRaw<{ escalafon: string; total: bigint }[]>(Prisma.sql`
-      SELECT e.nombre AS escalafon, count(*)::bigint AS total
-      FROM cargos c
-      JOIN escalafones e ON e.id = c.escalafon_id
-      WHERE c.estado = 'validacion_vacante'
-        ${hospitalId ? Prisma.sql`AND c.hospital_id = ${hospitalId}::uuid` : Prisma.empty}
-      GROUP BY e.nombre
-      ORDER BY total DESC
-    `),
+  // Mismo criterio que la pestaña Bajas sin concurso de Incidencias.
+  const sigla = await siglaDeHospital(query.hospitalId)
+  const [bajas, carreras] = await Promise.all([
+    contarBajasSinConcursoService(bajasSinConcursoQuerySchema.parse({ efector: sigla ?? undefined })),
+    prisma.dimCarreras.findMany({ select: { codigoRegistro: true, litCodReg: true } }),
   ])
-
+  const nombre = new Map(carreras.map((c) => [c.codigoRegistro, c.litCodReg]))
   return {
-    bajasAValidar: aValidar,
-    bajasConfirmadas: confirmadas,
-    porEscalafon: porEscalafonRows.map((r) => ({
-      escalafon: r.escalafon,
-      total: Number(r.total),
-    })),
+    bajasSinConcurso: bajas.conCargo,
+    bajasSinCargo: bajas.sinCargo,
+    porEscalafon: bajas.porCarrera.map((r) => ({ escalafon: nombre.get(r.codigoRegistro ?? '') ?? 'Sin carrera', total: r.total })),
   }
 }
 
