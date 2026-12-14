@@ -1,6 +1,6 @@
 # Sprint 31 — MVP Entrega 18 de Diciembre 2026
 
-> **Empezar por [Estado al 11/12 (noche)](#estado-al-1112-noche--manda-sobre-las-secciones-anteriores)**: lo hecho, lo que falta para el 18 y el estado de las decisiones. El [Traspaso Jorge ↔ Agustín (2 dic)](#traspaso-jorge--agustín-2-dic) y lo que sigue quedan como historia.
+> **Empezar por [Estado al 14/12](#estado-al-1412--manda-sobre-las-secciones-anteriores)**: lo hecho desde el 11/12, lo que falta para el 18 y el deploy. [Estado al 11/12 (noche)](#estado-al-1112-noche) sigue valiendo para lo hecho antes. El [Traspaso Jorge ↔ Agustín (2 dic)](#traspaso-jorge--agustín-2-dic) y lo que sigue quedan como historia.
 
 > **Deadline:** 18 de diciembre de 2026
 > **Equipo:** Jorge (Backend) + Agustín (Frontend)
@@ -10,39 +10,82 @@
 
 ---
 
-## Estado al 11/12 (noche) — manda sobre las secciones anteriores
+## Estado al 14/12 — manda sobre las secciones anteriores
+
+`jorge` = `origin/main` = `Jorge-Loyo/main` (`ae4b98a`). Base de datos: la de laboratorio, con 91 migraciones aplicadas (la última, `20261231000000_dim_alertas_vencimiento`).
+
+### Deploy (decisión del 14/12)
+
+- **Base:** se cambió de base de datos en Neon y la clave quedó rotada (X-2 resuelto). Producción usa la base de **laboratorio**, que es la que está probada: ya no se copia el laboratorio a otra base.
+- **Antes de abrir a los usuarios:** `prisma migrate status` sin pendientes contra esa base, y revisar que no queden datos de prueba (concursos, cargos o usuarios creados en las pruebas).
+
+### Hecho del 12 al 14/12
+
+| Tema                         | Qué quedó                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Carga Semanal                | Padrón del 13-12 cargado y verificado (sesión `cd1f9b1f`). El cargo de un puesto que sale del padrón sin baja queda Vacante. El designado de un concurso (CPH y CEETPS) que aparece en el padrón ocupa el cargo si está libre, es del mismo efector y carrera, y la actividad es nueva (empezó después de creado el concurso). El concurso se finaliza y la incidencia de puesto nuevo se resuelve: 25 concursos con la regla. |
+| Concursos                    | Botón "Mis efectores" en la bandeja `/cargos/concurso`.                                                                                                                                                                                                                                                                                                                                                                        |
+| Personas                     | `/personas` con el formato de `/cargos`: el detalle se abre en un panel lateral sobre `dim_*` (datos, cargos, concursos donde fue designada, cadena de mando, roles SIAL). `/personas/:id` redirige al panel.                                                                                                                                                                                                                  |
+| Tablero y Dotación (Agustín) | KPIs, distribución de cargos, áreas programáticas y tarjetas de Bajas e Indicadores de cargos sobre `dim_*`. Dotación MSGC corregida. Pantalla de error propia.                                                                                                                                                                                                                                                                |
+| Incidencias                  | Cambios de campos sin falsos positivos y más rápido (Agustín). El aviso de Vencimientos ya no dice "1 días".                                                                                                                                                                                                                                                                                                                   |
+| Limpieza                     | Eliminados Mi kanban viejo, Gestión concursos (kanban viejo), la API vieja de padrón y de Bajas SIAL, el módulo de presentación y los endpoints de Retenciones. Permisos: quedan solo los reales (55). Las acciones de baja y retención usan las pestañas de Gestión de Cargos (`tab:baja-cargo`, `tab:cobertura-vacantes`). La limpieza de `sync-cargos-msgc` queda retirada: borraba tablas en uso.                          |
+
+### Falta para el 18/12
+
+1. **Prueba de punta a punta en el navegador (X-4):** alta por baja, etapa 1 con un Supervisor (Joel Estrada) y con SGRASV (AlexisJeremias), transferencias, retenciones, operaciones de la POU, Actualizador de Cargos y una alerta de Vencimientos real.
+2. **Deploy el 17/12 a la tarde** sobre la base de laboratorio (ver arriba).
+3. **Test de `kpisDotacion` (Agustín):** "el CTE real del sistema se puede importar y no trae parámetros" falla desde `a028897` (tarda 5,3 s; puede ser el límite de 5 s del test).
+4. **Decisiones abiertas:** qué operaciones de D2 se muestran en la demo; X-14 (el Actualizador corre en local).
+
+El enganche CEETPS con el padrón (punto 3 del 11/12) quedó hecho. D10 (quién escribe en el laboratorio) pasa a ser la regla de producción: toda escritura sobre la base lleva backup previo.
+
+### Para después del 18 (Sprint 32)
+
+- O-12, O-17 y O-23 del organigrama.
+- Regla D1 de titular y reemplazante: 5 personas volvieron de la retención y su R- sigue existiendo.
+- El detalle de persona ya lee `dim_*`. Siguen pendientes las otras pantallas viejas que leen `concursos_ceetps` y la migración total a `dim_*` (ver `SPRINT_32_DISENO_cierre_dim.md`).
+
+---
+
+## Estado al 11/12 (noche)
+
 `jorge` = `origin/main` = `Jorge-Loyo/main`. Neon laboratorio `ep-crimson-band`: 91 migraciones aplicadas (la última, `20261231000000_dim_alertas_vencimiento`). Las secciones de más abajo son históricas (1 al 3/12): sirven de contexto, pero sus estados quedaron viejos.
 
 ### Hecho del alcance del MVP
-| Flujo | Qué quedó (sobre `dim_*`) |
-| --- | --- |
-| Carga de datos | Carga Semanal: el padrón es ley. Un puesto vigente sin actividad abierta se reabre (no reusa un código ocupado); la revista de la actividad sigue al padrón; cada retención tiene su reemplazo (R- o -TTR); un período nuevo trae su propia fecha de fin; el snapshot guarda el origen de cada fila (`cargos_salud` / `bajas_salud`). O-30 resuelto: las fechas de `dim_puestos` coinciden con el padrón del 09-12 en todos los puestos. |
-| Actualizadores | Concursos: cargo de la baja (o su R-/TTR), cargo automático si la baja está en Bajas SIAL o en las semanales y la persona no tenía cargo, propuestas con aceptación para el resto. Cargos (Seguimiento MSGC): reporte de solo lectura, comparado primero por persona; reconoce R-, -TTR, `-R` y `DGAH<sigla>`; cruza concursos con la Traza por expediente. |
-| Incidencias MSGC | Pestañas revisadas y corregidas: Puestos sin cargo, Bajas sin concurso (desde 2026, sub-pestañas Con cargo / Sin cargo, acciones Pasar a No vigente y Crear cargo), Desaparición sin baja SIAL, Cambios de campos (suma puesto y especialidad), Bloqueados, Retenciones (mapa titular → cargo retenido → suplente) y Vencimientos (conducción y estructura, con alertas por rol que notifican). |
-| Cargos | Retención: R-<código>, y <código>-TTR en conducción. Alta por baja con el botón "Habilitar cargos activos". Datos normalizados con el Seguimiento MSGC 06-12: 75 cargos creados, 517 personas al código del mapeo, 838 cargos sin uso borrados, estados y efectores alineados, cada jefatura con su cargo base en `dim_ceetps_jefatura_base`. |
-| Concursos | Wizard CPH etapas 1 a 5 y CEETPS etapas 1 a 5 (Agustín, 11/12) sobre `dim_concurso`. Etapa 1: la editan solo SGRASV y su rol hijo Supervisión de Concursos; quien no es SGRASV la deja pendiente de SGRASV; la baja ya no bloquea; un cargo CPH-G se concursa por uno igual; después de la etapa 1 solo se edita el IF de autorización. Concursos de designados ya en el padrón finalizados (137). |
-| Limpieza | Eliminadas las páginas `/bajas`, `/bajas/vinculacion`, `/retenciones/*`, `/dim-incidencias/concursos` y la Jornada de sorteos (pantalla y tablas). Permisos ordenados como el menú; sin el permiso de la Incidencias vieja. |
+
+| Flujo            | Qué quedó (sobre `dim_*`)                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Carga de datos   | Carga Semanal: el padrón es ley. Un puesto vigente sin actividad abierta se reabre (no reusa un código ocupado); la revista de la actividad sigue al padrón; cada retención tiene su reemplazo (R- o -TTR); un período nuevo trae su propia fecha de fin; el snapshot guarda el origen de cada fila (`cargos_salud` / `bajas_salud`). O-30 resuelto: las fechas de `dim_puestos` coinciden con el padrón del 09-12 en todos los puestos. |
+| Actualizadores   | Concursos: cargo de la baja (o su R-/TTR), cargo automático si la baja está en Bajas SIAL o en las semanales y la persona no tenía cargo, propuestas con aceptación para el resto. Cargos (Seguimiento MSGC): reporte de solo lectura, comparado primero por persona; reconoce R-, -TTR, `-R` y `DGAH<sigla>`; cruza concursos con la Traza por expediente.                                                                              |
+| Incidencias MSGC | Pestañas revisadas y corregidas: Puestos sin cargo, Bajas sin concurso (desde 2026, sub-pestañas Con cargo / Sin cargo, acciones Pasar a No vigente y Crear cargo), Desaparición sin baja SIAL, Cambios de campos (suma puesto y especialidad), Bloqueados, Retenciones (mapa titular → cargo retenido → suplente) y Vencimientos (conducción y estructura, con alertas por rol que notifican).                                          |
+| Cargos           | Retención: R-<código>, y <código>-TTR en conducción. Alta por baja con el botón "Habilitar cargos activos". Datos normalizados con el Seguimiento MSGC 06-12: 75 cargos creados, 517 personas al código del mapeo, 838 cargos sin uso borrados, estados y efectores alineados, cada jefatura con su cargo base en `dim_ceetps_jefatura_base`.                                                                                            |
+| Concursos        | Wizard CPH etapas 1 a 5 y CEETPS etapas 1 a 5 (Agustín, 11/12) sobre `dim_concurso`. Etapa 1: la editan solo SGRASV y su rol hijo Supervisión de Concursos; quien no es SGRASV la deja pendiente de SGRASV; la baja ya no bloquea; un cargo CPH-G se concursa por uno igual; después de la etapa 1 solo se edita el IF de autorización. Concursos de designados ya en el padrón finalizados (137).                                       |
+| Limpieza         | Eliminadas las páginas `/bajas`, `/bajas/vinculacion`, `/retenciones/*`, `/dim-incidencias/concursos` y la Jornada de sorteos (pantalla y tablas). Permisos ordenados como el menú; sin el permiso de la Incidencias vieja.                                                                                                                                                                                                              |
 
 ### Falta para el 18/12
+
 1. **Prueba de punta a punta en el navegador (X-4):** Carga Semanal con un padrón nuevo, alta por baja, etapa 1 con un Supervisor y con SGRASV, transferencias, retenciones, operaciones de la POU, Actualizador de Cargos y una alerta de Vencimientos real.
 2. **Deploy:** rotar la clave de Neon (X-2); copiar el laboratorio limpio a producción (decisión del 3/12) revisando antes que no queden datos de prueba.
 3. **Enganche CEETPS con el padrón (Agustín → Jorge):** al cargar el padrón, el designado de un concurso CEETPS debería dejar el cargo ocupado, como ya pasa en CPH (`CEETPS_MODULO_SOBRE_DIM.md`, sección 4).
 4. **Decisiones abiertas:** qué operaciones de D2 se muestran en la demo; D10 (laboratorio compartido); O-12, O-17 y O-23 del organigrama; X-14 (entorno de la API: el Actualizador corre en local).
 
 ### Estado de las decisiones y preguntas
-| # | Estado al 11/12 |
-| --- | --- |
-| D6 | ✅ Resuelto: ninguna actividad guarda el número de carrera como código de cargo; `dim_cargos.estado` tiene solo Vigente, En validación y No vigente. |
-| D10 | ⏳ Sigue abierto: quién escribe en el laboratorio y cuándo. |
-| D11 | ✅ Resuelto (3/12) y reforzado: la carga alinea la revista de la actividad con el padrón. |
-| X-11 | ✅ Actualizador de concursos subido y aplicado (última corrida 11/12). |
-| X-12 | ✅ Diferencias con el mapeo MSGC normalizadas con el Seguimiento 06-12 (lo que queda en el reporte es dato real, no de código). |
-| O-12, O-17, O-23 | ⏳ Pendientes de Jorge (organigrama). |
+
+| #                | Estado al 11/12                                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D6               | ✅ Resuelto: ninguna actividad guarda el número de carrera como código de cargo; `dim_cargos.estado` tiene solo Vigente, En validación y No vigente. |
+| D10              | ⏳ Sigue abierto: quién escribe en el laboratorio y cuándo.                                                                                          |
+| D11              | ✅ Resuelto (3/12) y reforzado: la carga alinea la revista de la actividad con el padrón.                                                            |
+| X-11             | ✅ Actualizador de concursos subido y aplicado (última corrida 11/12).                                                                               |
+| X-12             | ✅ Diferencias con el mapeo MSGC normalizadas con el Seguimiento 06-12 (lo que queda en el reporte es dato real, no de código).                      |
+| O-12, O-17, O-23 | ⏳ Pendientes de Jorge (organigrama).                                                                                                                |
 
 ### Para después del 18 (Sprint 32)
+
 Pantallas viejas que todavía leen `concursos_ceetps` (vacía): detalle de cargo y de persona, kanbans, autorizaciones viejas y varios servicios. Regla D1 de titular y reemplazante (cuando el titular cesa). Migración total a `dim_*` y borrado de tablas legacy (ver `SPRINT_32_DISENO_cierre_dim.md`, sección "Avance al 11/12").
 
 ---
+
 ## Alcance
 
 | Módulo                         | Funcionalidades                                                                                                    |
@@ -63,7 +106,9 @@ Pantallas viejas que todavía leen `concursos_ceetps` (vacía): detalle de cargo
 `jorge` local = `ba5a17b` (sin push; `origin/jorge` = `origin/main` = `50e7c0e`). Base: Neon laboratorio `ep-crimson-band`, 74/74 migraciones aplicadas.
 
 ### Documentos de inicio de concursos (rama `feat/documentos-inicio-concursos`, sin push)
+
 La pestaña "Cobertura de vacantes" pasa a llamarse **"Documentos de inicio de concursos"** (misma ruta `/cargos/alta-por-baja`, mismo permiso `tab:cobertura-vacantes`). Ya no lista las bajas pendientes de SIAL: lista lo que se gestiona desde el sistema (tabla nueva `dim_gestiones_concurso`).
+
 - **Columnas:** Fecha, Tipo, Documento de origen, Código de cargo, Puesto, Efector, Carrera, Especialidad, Concurso, Estado y Descargar. Filtros por efector, carrera y estado.
 - **Cuatro tipos y su documento de origen:** Alta por baja = el EE de baja. Retención de cargo = el documento respaldatorio (el código del cargo es el `R-`). Cobertura de dotación = `dim_puestos.doc_respald_alta` del puesto. Ampliación = el expediente de la solicitud de alta de cargo.
 - **Cuándo se registra:** alta por baja, retención y cobertura se registran en la misma transacción que el concurso. La ampliación se registra cuando el director autoriza la acción de alta de cargo (alta nueva siempre; Pasar POU a POF y Modificar POU solo si el cargo queda vacante). Si el cargo está ocupado no hay concurso: la persona pasa al cargo nuevo y no se registra gestión.
@@ -73,6 +118,7 @@ La pestaña "Cobertura de vacantes" pasa a llamarse **"Documentos de inicio de c
 - **Pregunta abierta para Jorge:** tras confirmar una gestión el sistema sigue yendo a `/cargos/concurso`. Se mantuvo el comportamiento actual. ¿Queremos que vuelva a esta tabla?
 - **Fase 2:** migrar "Baja de cargo" a `dim_*` y recién ahí borrar el módulo bajas legacy y el modo legacy de `NuevaBajaPage`. No se tocaron.
 - **Vacantes de cobertura sin documento de alta:** de 2.290 vacantes (`dim_cargos` Vigente, sub-estado Vacante) solo 261 (11,4 %) llegan a un `doc_respald_alta` (9 por actividad, 261 por `dim_mapeo_cargo.id_sial_rol`, 5 por `dim_concurso.id_sial_rol_baja`, unión = 261). Las otras 2.029 generan la gestión con documento de origen vacío.
+
 ### Hecho el 3/12
 
 | Tema                              | Qué quedó                                                                                                                                                                                                                                           | Dónde                                                                |
@@ -88,12 +134,12 @@ La pestaña "Cobertura de vacantes" pasa a llamarse **"Documentos de inicio de c
 
 ### Tanda chica de D2 (rama `tanda-d2-cargos-alta`, antes del deploy a los testers)
 
-| Tema | Qué quedó |
-| ---- | --------- |
-| Permiso del selector de `/cargos/alta` | `GET /api/v1/dim-incidencias/cargos` acepta `dim_incidencias:ver` o `solicitudes-alta:crear`, esto último solo con `universo=pou\|estructura`. Sin `universo` y el resto de `/dim-incidencias` siguen pidiendo `dim_incidencias`. Director, editor, concursales_cph y alta_cargo ven la lista del wizard y no ven la pestaña Incidencias. No se tocaron permisos en la base. |
-| N+1 del alta nueva | `crearAltaNuevaDimTx` crea primero todos los cargos, resuelve puesto/especialidad una vez y llama a `crearDimConcursosParaCargosTx` una sola vez con todos los códigos (antes una vez por cargo, ~600 consultas con 50 cargos). El test de costo acota ≤ 3 consultas por cargo y exige un solo insert de concursos con 20 y 25 cargos. |
-| Vínculo jefatura ↔ base | `bajas-salud` no pasa a Vacante un cargo base de `dim_ceetps_jefatura_base` mientras su jefatura tiene fila abierta en `dim_actividad_hechos` (helper `basesConJefaturaOcupada`, 2 consultas por lote). Si la jefatura se libera, el base sigue la regla normal. Los demás procesos que escriben `dim_cargos` (`cargos-salud`, retenciones, D2, transferencias) no recalculan Ocupado/Vacante sobre cargos existentes, así que no hizo falta tocarlos. EG no tiene base y no entra. |
-| Jefaturas que no se concursan | `esCargoNoConcursable` (`ENF-J`, `TEC-J`, `SGAII-J`, `EG-J` y `EG-`) se aplica en: el helper por lote de concursos, `crearDimConcursoDesdeBaja`, `crearConcursoDimTx` (rechaza con 400), la incidencia `baja_gestionable` de `bajas-salud` y la incidencia `puesto_nuevo_gestionable` de `cargos-salud`. `CPH-J-*` sigue concursándose. El Actualizador (importa concursos de archivos) no se tocó. |
+| Tema                                   | Qué quedó                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Permiso del selector de `/cargos/alta` | `GET /api/v1/dim-incidencias/cargos` acepta `dim_incidencias:ver` o `solicitudes-alta:crear`, esto último solo con `universo=pou\|estructura`. Sin `universo` y el resto de `/dim-incidencias` siguen pidiendo `dim_incidencias`. Director, editor, concursales_cph y alta_cargo ven la lista del wizard y no ven la pestaña Incidencias. No se tocaron permisos en la base.                                                                                                        |
+| N+1 del alta nueva                     | `crearAltaNuevaDimTx` crea primero todos los cargos, resuelve puesto/especialidad una vez y llama a `crearDimConcursosParaCargosTx` una sola vez con todos los códigos (antes una vez por cargo, ~600 consultas con 50 cargos). El test de costo acota ≤ 3 consultas por cargo y exige un solo insert de concursos con 20 y 25 cargos.                                                                                                                                              |
+| Vínculo jefatura ↔ base                | `bajas-salud` no pasa a Vacante un cargo base de `dim_ceetps_jefatura_base` mientras su jefatura tiene fila abierta en `dim_actividad_hechos` (helper `basesConJefaturaOcupada`, 2 consultas por lote). Si la jefatura se libera, el base sigue la regla normal. Los demás procesos que escriben `dim_cargos` (`cargos-salud`, retenciones, D2, transferencias) no recalculan Ocupado/Vacante sobre cargos existentes, así que no hizo falta tocarlos. EG no tiene base y no entra. |
+| Jefaturas que no se concursan          | `esCargoNoConcursable` (`ENF-J`, `TEC-J`, `SGAII-J`, `EG-J` y `EG-`) se aplica en: el helper por lote de concursos, `crearDimConcursoDesdeBaja`, `crearConcursoDimTx` (rechaza con 400), la incidencia `baja_gestionable` de `bajas-salud` y la incidencia `puesto_nuevo_gestionable` de `cargos-salud`. `CPH-J-*` sigue concursándose. El Actualizador (importa concursos de archivos) no se tocó.                                                                                 |
 
 Pruebas: tests nuevos `dim-cargos-permiso-selector`, `jefatura-base` y casos nuevos en `alta-concursos-automaticos`; `operaciones-cargo-alta` ajustado (un insert por lote en vez de uno por cargo). Suite completa de la API: 1919 pasan; fallan 5 de `scripts/sync-cargos-msgc/limpieza.test.ts` (ya fallaban antes de esta tanda) y 1 de `crPorCarrera` que pasó sola (timeout de 5 s bajo carga). `tsc` API: 98 errores (igual que la base). `tsc` web: 0.
 
@@ -155,15 +201,16 @@ Actualizado 2026-12-02 (noche): semanas 1 y 2 cerradas; semana 3 cerrada en cód
 
 Solo el MVP, con `dim_*` de punta a punta. Todo lo demás queda para después, aunque hoy lea legacy (KPIs, Reportes, Dotación, Vinculaciones, alertas).
 
-| Flujo | Incluye | Pendiente de Jorge | Pendiente de Agustín |
-| --- | --- | --- | --- |
-| Carga de datos | Carga Semanal, Actualizadores de concursos, Incidencias MSGC | Fechas (script O-30) | Probar con escritura |
-| Cargos | Alta (POF y Estructura), operaciones de la POU, Alta por Baja, transferencias, retenciones | Operaciones de la POU y alta sobre `dim_*` (en curso) | Probar con escritura; POU cuando avise |
-| Concursos | Wizard CPH y CEETPS sobre `dim_concurso`: abrir con "Ver", designar con CUIL, solapas | Todo el backend (arranca al terminar la POU); estado de los `q-desierto` y `dim-concursosCph.calc.ts` | Parte de pantalla |
+| Flujo          | Incluye                                                                                    | Pendiente de Jorge                                                                                    | Pendiente de Agustín                   |
+| -------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Carga de datos | Carga Semanal, Actualizadores de concursos, Incidencias MSGC                               | Fechas (script O-30)                                                                                  | Probar con escritura                   |
+| Cargos         | Alta (POF y Estructura), operaciones de la POU, Alta por Baja, transferencias, retenciones | Operaciones de la POU y alta sobre `dim_*` (en curso)                                                 | Probar con escritura; POU cuando avise |
+| Concursos      | Wizard CPH y CEETPS sobre `dim_concurso`: abrir con "Ver", designar con CUIL, solapas      | Todo el backend (arranca al terminar la POU); estado de los `q-desierto` y `dim-concursosCph.calc.ts` | Parte de pantalla                      |
 
 **Reglas:** avisar a Jorge antes de cualquier prueba con escritura en laboratorio. No tocar los 309 cargos con dos concursos abiertos (los está revisando). Producción, cuando Jorge avise.
 
 **Entornos (Jorge, 3/12):**
+
 - El MVP se muestra sobre **laboratorio**.
 - Producción va a ser una **copia de laboratorio, una vez limpio**. Lo que hoy figura como producción es una base de testing, igual que el resto: estamos en desarrollo.
 - Por eso, lo que quede de las pruebas en laboratorio pasaría a producción: revertir siempre.
@@ -220,9 +267,9 @@ Solo el MVP, con `dim_*` de punta a punta. Todo lo demás queda para después, a
 | B-14 / X-2          | Rotar la clave de Neon. **Pospuesto por Jorge** para desarrollo; obligatorio antes de producción                                                                                                                                                                                                                                                                                                      | Jorge                     |
 | D2                  | Pasar POU a POF, Eliminar, Modificar cargo POU y Editar Estructura: **reglas aprobadas por Jorge (`.agents/tasks/d2-operaciones-cargo/reglas.md`) e implementadas** (rama `d2-operaciones-cargo`). Aprobar actúa sobre el cargo original en `dim_cargos` y ya no crea un cargo de más. Decisión de Jorge: no se bloquean, se hacen funcionar. Falta aplicar las migraciones y probar con datos reales | Jorge + Agustín + Negocio |
 | D6                  | `dim_actividad_hechos.codigo_cargo`: medido el 2/12, **49.019 filas tienen código de cargo real, 16.233 tienen el código de carrera** ("24", "37", "23"… sobre todo residentes/suplentes) y 56 nulas. Decidir si se completa con el código real                                                                                                                                                       | Jorge                     |
-| X-6 / D8            | ✅ Decidido (Jorge, 3/12): los nodos creados/editados a mano se conservan hasta que aparezcan en el Árbol oficial. Se marcan con `dim_organigrama.origen = 'manual'` (migración `20261220000000_dim_organigrama_origen`, escrita y **sin aplicar**)                                                                                                                                                                                                                                                                                                             | Jorge                     |
-| X-7 / D9            | ✅ Decidido (Jorge, 3/12): se saca la validación POU de la confirmación de transferencias. La validación POU queda solo en las operaciones de la POU (D2)                                                                                                                                                                                                                                                                                                                                     | Jorge                     |
-| D11 | ✅ Decidido (Jorge, 3/12): los datos ya están normalizados a `activo` / `retencion de cargo` / `comision` y los procesadores de carga guardan siempre esos valores | Jorge                     |
+| X-6 / D8            | ✅ Decidido (Jorge, 3/12): los nodos creados/editados a mano se conservan hasta que aparezcan en el Árbol oficial. Se marcan con `dim_organigrama.origen = 'manual'` (migración `20261220000000_dim_organigrama_origen`, escrita y **sin aplicar**)                                                                                                                                                   | Jorge                     |
+| X-7 / D9            | ✅ Decidido (Jorge, 3/12): se saca la validación POU de la confirmación de transferencias. La validación POU queda solo en las operaciones de la POU (D2)                                                                                                                                                                                                                                             | Jorge                     |
+| D11                 | ✅ Decidido (Jorge, 3/12): los datos ya están normalizados a `activo` / `retencion de cargo` / `comision` y los procesadores de carga guardan siempre esos valores                                                                                                                                                                                                                                    | Jorge                     |
 | D10                 | Quién usa el laboratorio y cuándo                                                                                                                                                                                                                                                                                                                                                                     | Jorge + Agustín           |
 | Transferencias      | Probar declarar → carga con el CUIL → "apareció en padrón" → confirmar                                                                                                                                                                                                                                                                                                                                | Jorge + Agustín           |
 | Árbol y POU         | Probar su carga (reemplazan tablas completas: coordinar antes)                                                                                                                                                                                                                                                                                                                                        | Jorge + Agustín           |
@@ -666,8 +713,11 @@ Retenciones lee `cargos`/`ocupaciones` legacy. Esas tablas **ya no se actualizan
 ## Para Agustín
 
 > Rama `jorge` a partir de `e9086e6`. Leer esto antes de mergear o de tocar los archivos de abajo.
+
 ### Documentos de inicio de concursos (rama `feat/documentos-inicio-concursos`)
+
 Detalle de producto en "Estado al 3/12 (tarde)". Archivos web:
+
 - **Creados:** `apps/web/src/modules/cargos/lib/gestionesConcurso.ts` y `gestionesConcurso.test.ts` (tipos, etiquetas, adaptador dim → `getCasoCph`/`getCasoCeetps`, disponibilidad de descargas) y `apps/web/src/modules/cargos/hooks/useGestionesConcurso.ts`.
 - **Tocados:** `pages/AltaPorBajaPage.tsx` (reescrita), `components/CargosLayout.tsx` (nombre de la pestaña), `pages/NuevaBajaPage.tsx` (se quitó la precarga `?codigoCargo=`), `apps/web/src/shared/lib/exportConcursoDocs.ts` (se agregó `exportGestionDocumento`; `getCasoCph` y `getCasoCeetps` no cambian).
 - **Borrados:** `hooks/useBajas.ts` y `hooks/useBandejaConcursos.ts` (sin importadores). `useDimIncidencias.ts` conserva sus exports.
@@ -675,7 +725,9 @@ Detalle de producto en "Estado al 3/12 (tarde)". Archivos web:
 - **Cambia para el usuario:** la pestaña muestra gestiones y no bajas SIAL; se pierde el botón "Gestión de cargo" por fila y la precarga del cargo en el wizard.
 
 ### Wizard de concursos sobre dim_*, etapa 1 (rama `feat/dim-wizard-etapa1-carga-semanal`)
+
 Diseño aprobado: `.agents/tasks/dim-wizard-etapa1/diseno_etapa1.md`. "Ver" abre `ConcursoDimWizard` (CPH y CEETPS) leyendo `dim_*`; la etapa 1 se completa y guarda en `dim_*`; etapas 2 a 5 en solo lectura.
+
 - **Web, creados:** `apps/web/src/modules/concursos-dim/` (`pages/ConcursoDimWizard.tsx`, `components/{Etapa1Form,ConfirmarCambiosModal,AutorizacionBanner,DocumentosPanel,EtapasSoloLectura}.tsx`, `hooks/useConcursoDim.ts`, `lib/etapa1.ts` y `etapa1.test.ts`).
 - **Web, tocado:** `apps/web/src/app/router.tsx` (`concursos/cph/:id/wizard`, `concursos/ceetps/:id/wizard` y `/etapas` renderizan el wizard dim; se quitó el import de `ConcursoCeetpsWizard`). `ConcursoCphWizard`, `ConcursoCeetpsWizard` y `ConcursoCeetpsDetail` no se tocaron. Desde `CargoDetailPanel` y `nuevosCargos.ts` los CEETPS siguen yendo a `/concursos/ceetps/:id` (Detail legacy).
 - **API:** módulo nuevo `dim-concursos-comun/` (`etapa1.core|schema|service|autorizacion|routes`), `shared/{concursoAbierto,transformacionCargo,transformacionCargo.pure}.ts`; tocados `dim-concursos-{cph,ceetps}` (rutas GET `/catalogos`, `/:id`, `/:id/documentos`, POST `/:id/etapa1/evaluar`, PUT `/:id/etapa1`; el PATCH rechaza campos de etapa 1; desierto = `no_iniciado`; suspender pasa el cargo vacante a No vigente), `autorizaciones.service.ts` (rama `referenciaTipo='dim_concurso'`), `operaciones-cargo.ts` y `dim-incidencias.service.ts` (concurso abierto sin `suspendido`), `dim-gestiones-concurso.service.ts` (`armarDocumentosDeConcurso`), `dim-concursosCph.calc.ts` (`a-autzn` en etapa 2, `q-desierto` fuera de la 5).
@@ -683,13 +735,17 @@ Diseño aprobado: `.agents/tasks/dim-wizard-etapa1/diseno_etapa1.md`. "Ver" abre
 - **Reglas implementadas:** todo concurso pide al menos SGRASV; cambio de efector o carrera suma al Director después; cambio de efector/carrera o de prefijo transforma el cargo (el viejo queda No vigente y se crea uno nuevo, p. ej. `ENF-` a `ENF-ATP-` con `transformar.prefijo`); un solo concurso abierto por cargo; cargo solo Vigente / En validación; jefaturas ENF-J, TEC-J, SGAII-J, EG-J y EG no se concursan.
 - **División 1 a 2 (implementada):** casilla "Dividir en 2 cargos ENF-ATP" en la caratulación (solo carrera 87, puesto de enfermería, origen 87 u 85), con 2 expedientes (`division.expedientes`, el primero es `eeConcurso`). Al aprobar la cadena: origen No vigente, 2 cargos `ENF-ATP-` (`dividirCargoDeConcursoTx` en `shared/transformacionCargo.ts`), el concurso original queda principal con el cargo 1 y se crea el hermano (cargo 2, expediente 2, etiquetas y gestión copiadas, `concurso_principal_id`). 409 si ya fue dividido, es hermano, un expediente lo usa otro concurso, no hay cargo en `dim_cargos`, el cargo tiene ocupante o no es etapa 1. Migración sin aplicar **`20261223000200_dim_concurso_principal`** (M3, obligatoria para dividir). Web tocado: `lib/etapa1.ts`, `components/Etapa1Form.tsx`, `components/ConfirmarCambiosModal.tsx`, `lib/etapa1.test.ts`. Falta para etapas 2 a 5: que jurado, inscriptos y orden de mérito resuelvan `concursoIdEfectivo` (`etapa1.core.ts`; el detalle ya devuelve `division`); no se copia nada al hermano. Carga horaria ATP sin dato: no se escribe.
 - **Falta (etapas 2 a 5 y pendientes de etapa 1):** ver sección 12 del diseño. Resumen: sorteo de jurado, inscriptos, designación y desierto todavía usan `prisma.persona/cargo/ocupacion` (legacy); hay que reescribirlos contra `dim_personas` y `dim_actividad_hechos`. **Pendiente de etapa 1:** script de los 37 pares (`aplicarDivisionExistenteTx`, dry-run, sin OK de Jorge no se ejecuta), mostrar `payload.cambios` en `AutorizacionesPage`, tests de integración contra la base de laboratorio. Dato a revisar: en Neon dev hay concursos cuya carrera (87) no coincide con la de su cargo (83).
+
 ### Gestión de Concursos `/cargos/concurso` (rama `feat/concursos-gestion`)
+
 Pedido de Jorge: botones CPH/CEETPS, etiquetas de `dim_etiquetas_concurso`, buscador por expedientes y personas, filtros Carrera/Puesto/Especialidad, paso y sub-estado correctos, columna "Expediente de concurso", orden y siglas desde `dim_efectores`.
+
 - **Web tocados:** `modules/concursos-cph/components/ConcursosListaTab.tsx` (prop nueva `fuente="dim"`; sin el campo Especialidad de la barra; stepper recibe `{paso, minimo}`), `modules/concursos-cph/lib/etapas.ts` (se agrega `pasoConcurso`, `etapaActual` no cambia) y `etapas.test.ts`, `lib/labels.ts` (`formatearSubEstado`, `p-suspendido` y `c2-inscripcion ex` en `SUB_ESTADO_OPTIONS`), `modules/cargos/hooks/useBandejaGestionDim.ts` (etiquetas, etapa, sub-estado CEETPS, siglas, filtros nuevos, hook `useConcursosDimCatalogos`), `modules/cargos/pages/BandejaConcursosPage.tsx`, `modules/dim-incidencias/hooks/useDimIncidencias.ts` (tipos), `shared/hooks/useEtiquetas.ts` (invalida `bandeja-gestion-dim`).
 - **Cambia para las otras pantallas:** el encabezado "Respaldatoria" pasa a "Expediente de concurso" donde `columnaRespaldatoria="concurso"`; el campo "Especialidad..." de la barra superior se quitó en todas las pantallas que usan `ConcursosListaTab`; `subEstadoLabel` da formato único también a valores no catalogados.
 - **Paso (1 a 5):** CPH por sub-estado a…q; CEETPS por el número ("2 - autorizado" = 2, "3 - dispo llamado" = 2, "4 - ifacs" y "5 - insal" = 4, "6 - tad", "7 - dispo designación" y "8 - finalizado" = 5). `q-desierto` = paso 1.
 - **Falta en la base:** `p-suspendido` no dice en qué paso estaba; el Excel lo dice en ETAPA TABLERO, pero `dim_concurso` solo guarda `etapa` 1 o 2. Con etapa 1 se muestra paso 1; con etapa 2 no se resalta ningún paso (solo se marca el 1 como hecho). Propuesta: columna `etapa_tablero` en `dim_concurso` que cargue el Actualizador, y mapear sorteo = 2, inscrip/examen/para dispo/o.m. = 3, tad/adj./firma/apto médico/informe final/notif. agente/alta en sial = 5.
 - **Fecha de expediente:** `dim_concurso` no tiene fecha de expediente; el orden usa la clave AAAA-número de `ee_concurso` (año y número como enteros, sin expediente al final).
+
 ### D2: operaciones sobre cargos existentes (rama `d2-operaciones-cargo`, 2026-12-03)
 
 Decisión de Jorge: las cuatro operaciones no se bloquean, se hacen funcionar. Reglas aprobadas en `.agents/tasks/d2-operaciones-cargo/reglas.md` (v3, puntos 1-4 de la sección 8 aprobados).
@@ -768,17 +824,17 @@ Archivos web tocados: `personas/pages/PersonaDetailPanel.tsx` (sin botones ni mo
 
 Fuente: mapeo MSGC oficial cargado en `dim_mapeo_cargo` (52.555 filas; hoja NOMINAL = id_sial_rol → código de cargo). Hay 15.466 casos con el mismo prefijo y otro número; en 14.359 el código del mapeo ya lo tiene otra persona en el sistema (observación O-29 de Agustín). Por eso la renumeración se hace toda junta, incluidos concursos y retenciones. La renumeración masiva de datos es un paso aparte; este bloque cubre el código.
 
-| #   | Tema                              | Decisión                                                                                                                                  |
-| --- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| M1  | Códigos distintos al mapeo        | Manda el mapeo. Se renumera de forma consistente (cargos, actividades, concursos y retenciones) para que no queden dos personas con el mismo cargo. |
-| M2  | Mismo prefijo, otro número        | Manda el prefijo del mapeo.                                                                                                               |
-| M3  | Resto de las diferencias          | Manda el mapeo, con renumeración consistente.                                                                                             |
-| M4  | Códigos que no aparecen en el mapeo | Se busca el código en el mapeo. Lo que quede se evalúa con un informe Excel de vigentes / no vigentes.                                  |
-| C1  | Subestados                        | Para el MVP solo los subestados de la etapa 1. El resto queda con la etapa declarada, sin indagar. Se revisa flujo por flujo después del MVP. |
-| D1  | Titular cesa (R)                  | Fuera del MVP. Regla en `SPRINT_32_DISENO_cierre_dim.md`.                                                                                 |
-| X-6 | Nodos manuales del Árbol          | Se conservan (ver abajo).                                                                                                                 |
-| X-7 | Validación POU en transferencias  | Se saca.                                                                                                                                  |
-| D11 | Situación de revista              | Normalizada; los procesadores guardan el valor normalizado.                                                                               |
+| #   | Tema                                | Decisión                                                                                                                                            |
+| --- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1  | Códigos distintos al mapeo          | Manda el mapeo. Se renumera de forma consistente (cargos, actividades, concursos y retenciones) para que no queden dos personas con el mismo cargo. |
+| M2  | Mismo prefijo, otro número          | Manda el prefijo del mapeo.                                                                                                                         |
+| M3  | Resto de las diferencias            | Manda el mapeo, con renumeración consistente.                                                                                                       |
+| M4  | Códigos que no aparecen en el mapeo | Se busca el código en el mapeo. Lo que quede se evalúa con un informe Excel de vigentes / no vigentes.                                              |
+| C1  | Subestados                          | Para el MVP solo los subestados de la etapa 1. El resto queda con la etapa declarada, sin indagar. Se revisa flujo por flujo después del MVP.       |
+| D1  | Titular cesa (R)                    | Fuera del MVP. Regla en `SPRINT_32_DISENO_cierre_dim.md`.                                                                                           |
+| X-6 | Nodos manuales del Árbol            | Se conservan (ver abajo).                                                                                                                           |
+| X-7 | Validación POU en transferencias    | Se saca.                                                                                                                                            |
+| D11 | Situación de revista                | Normalizada; los procesadores guardan el valor normalizado.                                                                                         |
 
 **Qué hace el código (rama `msgc-renumeracion`):**
 
@@ -802,10 +858,10 @@ Cada una tiene su detalle más arriba. Ninguna se ejecutó sin decidirse.
 | D5  | **Regla R-01** en Validación: se ofrecen pares que la regla rechaza con 409                                                                                                                                                                                                                                                | Agustín                        | ✅ Resuelto (3/12): botón deshabilitado con el motivo. Confirmar con Negocio los 21 casos sin ningún botón habilitado                                                                           |
 | D6  | **Datos de `dim_*` (B-19)**: `dim_actividad_hechos.codigo_cargo` guarda la carrera y `dim_cargos.estado` mezcla etiquetas con códigos                                                                                                                                                                                      | Jorge                          | Corrección de datos, **después de ver Neon producción** (no tocar sin tu OK)                                                                                                                    |
 | D7  | **X-5**: formato del código de cargo en transferencias (`id_sial_rol` hoy)                                                                                                                                                                                                                                                 | Jorge                          | —                                                                                                                                                                                               |
-| D8  | **X-6**: nodos creados a mano vs. TRUNCATE de `dim_organigrama` en la carga del Árbol | Jorge | ✅ Se conservan hasta que aparezcan en el Árbol oficial (ver "Decisiones de Jorge del 3/12") |
-| D9  | **X-7**: la validación POU (G-J2) solo aplica a transferencias; el alta legacy no la usa | Jorge | ✅ Se saca de transferencias; queda solo en las operaciones de la POU (D2) |
+| D8  | **X-6**: nodos creados a mano vs. TRUNCATE de `dim_organigrama` en la carga del Árbol                                                                                                                                                                                                                                      | Jorge                          | ✅ Se conservan hasta que aparezcan en el Árbol oficial (ver "Decisiones de Jorge del 3/12")                                                                                                    |
+| D9  | **X-7**: la validación POU (G-J2) solo aplica a transferencias; el alta legacy no la usa                                                                                                                                                                                                                                   | Jorge                          | ✅ Se saca de transferencias; queda solo en las operaciones de la POU (D2)                                                                                                                      |
 | D10 | **Laboratorio compartido**: dos personas escribiendo en la misma Neon                                                                                                                                                                                                                                                      | Agustín + Jorge                | Acordar quién la usa y cuándo; usar `dim_carga_sesiones` para ver actividad ajena                                                                                                               |
-| D11 | **Helper `normalizarSituacionRevista`**: no convertía `_` en espacio (1.391 `retencion_de_cargo`) | Jorge | ✅ Normalizado en datos; los procesadores guardan el valor normalizado (3/12) |
+| D11 | **Helper `normalizarSituacionRevista`**: no convertía `_` en espacio (1.391 `retencion_de_cargo`)                                                                                                                                                                                                                          | Jorge                          | ✅ Normalizado en datos; los procesadores guardan el valor normalizado (3/12)                                                                                                                   |
 | D12 | **Pantallas que leen datos legacy sin actualizar** (ver abajo)                                                                                                                                                                                                                                                             | Agustín                        | Auditado (3/12), ver "Pendientes sin dependencias". **Falta decidir** (hay propuesta)                                                                                                           |
 | D13 | **API vieja** (`/incidencias`, `/padron`, `/bajas-sial`) sin pantalla que la use                                                                                                                                                                                                                                           | Agustín + Jorge                | Eliminar en un cambio aparte, con revisión                                                                                                                                                      |
 
@@ -1036,7 +1092,7 @@ Empezar por acá. Las subsecciones de más abajo son el detalle en orden cronol�
 | #    | Hallazgo                                                                                                   | Detalle                                                                                                                                |
 | ---- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | O-23 | La carga del Árbol pisa `dim_efectores.nombre` con la descripción normalizada del primer nodo de nivel ≤ 3 | Visto en el código; efecto en datos sin verificar                                                                                      |
-| O-24 | Los nodos creados a mano se pierden con la siguiente carga del Árbol                                       | Es X-6 / D8 (resuelto: se conservan, ver "Decisiones de Jorge del 3/12") |
+| O-24 | Los nodos creados a mano se pierden con la siguiente carga del Árbol                                       | Es X-6 / D8 (resuelto: se conservan, ver "Decisiones de Jorge del 3/12")                                                               |
 | O-25 | La ruta vieja `POST /organigrama/upload` sigue existiendo sin pantalla                                     |                                                                                                                                        |
 | O-26 | La primera apertura sigue tardando (~12 s en local) y los árboles 4-10 s                                   | ~170 ms de ida y vuelta por consulta desde el equipo local. Sin medir en producción. Para la demo, abrir la portada unos minutos antes |
 | O-27 | El caché no se entera de lo escrito por fuera de la API (scripts, otra instancia)                          | Vence a los 15 min                                                                                                                     |
@@ -1191,22 +1247,22 @@ El inventario, las fases y la brecha de los endpoints `dim-concursos-*` (decisi�
 
 Actualizado 2026-12-02 (noche).
 
-| #    | Pendiente                                                                                                            | Estado                                                                 | Quién                       |
-| ---- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------- |
-| X-1  | Migración `20261216000000_dim_transferencias_declaradas` en `ep-crimson-band`                                        | ✅ aplicada (1/12); prueba de API OK                                   | Jorge                       |
-| X-2  | Rotar la clave de Neon (historial de git y chat)                                                                     | ⏸ pospuesto para desarrollo; obligatorio antes de producción           | Jorge                       |
-| X-3  | Push de `jorge` y merge con `main`                                                                                   | ✅ `316a342` en las dos ramas (2/12)                                   | Jorge                       |
-| X-4  | Probar en el navegador: Importación/Carga Semanal + Excel, pestaña Transferencias, Retenciones con el contrato nuevo | ⏳                                                                     | Jorge + Agustín             |
-| X-5  | Formato del código de cargo en transferencias                                                                        | ✅ según la carrera declarada; reutiliza el cargo del puesto si existe | Jorge                       |
-| X-6  | Nodos del organigrama creados a mano se pierden con el TRUNCATE del Árbol | ✅ nodos manuales conservados (`origen = manual`) hasta que el Árbol oficial los traiga; migración sin aplicar | Jorge                       |
-| X-7  | La validación POU solo aplica a transferencias | ✅ sacada de transferencias; queda en las operaciones de la POU | Jorge                       |
-| X-8  | Bugs B-12 a B-24                                                                                                     | ✅ ver "Traspaso — 3. Resuelto"                                        | Jorge + Agustín             |
-| X-9  | Migraciones `20261217*` (Actualizadores) y `20261218*` (B-12, X-5, B-17, B-16) en laboratorio                        | ✅ aplicadas (2/12), 72 migraciones registradas                        | Jorge                       |
-| X-10 | Datos de laboratorio: B-12 duplicadas, B-15 vocabulario, B-19 fechas                                                 | ✅ corregidos con respaldo en `.agents/backups/`                       | Jorge                       |
-| X-11 | Actualizador de concursos: subir los dos Excel, revisar la vista previa y confirmar                                  | ✅ aplicado (11/12)                                                                     | Jorge                       |
-| X-12 | 19.420 diferencias de códigos entre el mapeo MSGC y `dim_actividad_hechos`                                           | ✅ normalizado con el Seguimiento 06-12 (11/12)                            | Jorge                       |
-| X-13 | D2, D6, D10, D11, concursos en el wizard (2.2) y preguntas O-12/O-17/O-23                                            | ⏳ decisiones                                                          | Jorge (+ Agustín / Negocio) |
-| X-14 | API sin Docker o repo en el disco de Linux (lentitud de `/mnt/c`)                                                    | ⏳ decisión de entorno                                                 | Jorge                       |
+| #    | Pendiente                                                                                                            | Estado                                                                                                         | Quién                       |
+| ---- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| X-1  | Migración `20261216000000_dim_transferencias_declaradas` en `ep-crimson-band`                                        | ✅ aplicada (1/12); prueba de API OK                                                                           | Jorge                       |
+| X-2  | Rotar la clave de Neon (historial de git y chat)                                                                     | ⏸ pospuesto para desarrollo; obligatorio antes de producción                                                   | Jorge                       |
+| X-3  | Push de `jorge` y merge con `main`                                                                                   | ✅ `316a342` en las dos ramas (2/12)                                                                           | Jorge                       |
+| X-4  | Probar en el navegador: Importación/Carga Semanal + Excel, pestaña Transferencias, Retenciones con el contrato nuevo | ⏳                                                                                                             | Jorge + Agustín             |
+| X-5  | Formato del código de cargo en transferencias                                                                        | ✅ según la carrera declarada; reutiliza el cargo del puesto si existe                                         | Jorge                       |
+| X-6  | Nodos del organigrama creados a mano se pierden con el TRUNCATE del Árbol                                            | ✅ nodos manuales conservados (`origen = manual`) hasta que el Árbol oficial los traiga; migración sin aplicar | Jorge                       |
+| X-7  | La validación POU solo aplica a transferencias                                                                       | ✅ sacada de transferencias; queda en las operaciones de la POU                                                | Jorge                       |
+| X-8  | Bugs B-12 a B-24                                                                                                     | ✅ ver "Traspaso — 3. Resuelto"                                                                                | Jorge + Agustín             |
+| X-9  | Migraciones `20261217*` (Actualizadores) y `20261218*` (B-12, X-5, B-17, B-16) en laboratorio                        | ✅ aplicadas (2/12), 72 migraciones registradas                                                                | Jorge                       |
+| X-10 | Datos de laboratorio: B-12 duplicadas, B-15 vocabulario, B-19 fechas                                                 | ✅ corregidos con respaldo en `.agents/backups/`                                                               | Jorge                       |
+| X-11 | Actualizador de concursos: subir los dos Excel, revisar la vista previa y confirmar                                  | ✅ aplicado (11/12)                                                                                            | Jorge                       |
+| X-12 | 19.420 diferencias de códigos entre el mapeo MSGC y `dim_actividad_hechos`                                           | ✅ normalizado con el Seguimiento 06-12 (11/12)                                                                | Jorge                       |
+| X-13 | D2, D6, D10, D11, concursos en el wizard (2.2) y preguntas O-12/O-17/O-23                                            | ⏳ decisiones                                                                                                  | Jorge (+ Agustín / Negocio) |
+| X-14 | API sin Docker o repo en el disco de Linux (lentitud de `/mnt/c`)                                                    | ⏳ decisión de entorno                                                                                         | Jorge                       |
 
 **Post-MVP:** migración total a `dim_*` de los módulos que todavía leen legacy (`cargos`, `bajas`, `kpis`, `dotacion`, `personas`); ver fase 4 de `SPRINT_32_DISENO_cierre_dim.md`.
 ---
