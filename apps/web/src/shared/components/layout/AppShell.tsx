@@ -95,14 +95,13 @@ export function AppShell() {
   const verConcursosCeetps = can(user, 'concursos-ceetps', 'ver')
   const verDimIncidencias    = can(user, 'dim_incidencias', 'ver')
   const verKanbanDim         = can(user, 'dim_kanban', 'ver')
-  const verKanbanSupervisor  = can(user, 'tareas', 'ver_kanban_supervisor')
 
   const verImportacion   = importacionSubitems.length > 0
   const verConfiguracion = configuracionSubitems.length > 0
 
   // Un grupo es visible si al menos uno de sus ítems lo es.
   const grupoVisualizacion = verInicio || verReportes || verKpis || verDotacion || verOrganigrama || verPou || verPersonas || verCargos
-  const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verDimIncidencias || verKanbanDim || verKanbanSupervisor
+  const grupoGestion       = verGestionCargos || verConcursosCph || verConcursosCeetps || verDimIncidencias || verKanbanDim
   const grupoVistaAdmin    = verImportacion || verConfiguracion
 
   const gestionActivo = itemGestionActivo(location.pathname)
@@ -270,15 +269,7 @@ export function AppShell() {
           )}
 
 
-          {/* Kanban supervisor — vista propia del supervisor */}
-          {verKanbanSupervisor && (
-            <NavLink to="/tareas/kanban-supervisor" className={itemClass} title={collapsed ? 'Mi kanban' : undefined}>
-              <span className="text-base shrink-0">📋</span>
-              {!collapsed && <span className="truncate">Mi kanban</span>}
-            </NavLink>
-          )}
-
-          {/* ── VISTA ADMIN ───────────────────────────────────────────────── */}
+                    {/* ── VISTA ADMIN ───────────────────────────────────────────────── */}
           {grupoVistaAdmin && <GroupHeader titulo="Vista Admin" collapsed={collapsed} />}
 
           {/* Importación — página con pestañas (Padrón / Bajas Consolidadas /

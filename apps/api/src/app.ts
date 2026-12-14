@@ -13,7 +13,6 @@ import { perfilRoutes } from './modules/perfil/perfil.routes.js'
 import { auditLog } from './shared/middleware/audit.middleware.js'
 import { personasRoutes } from './modules/personas/personas.routes.js'
 import { cargosRoutes } from './modules/cargos/cargos.routes.js'
-import { padronRoutes } from './modules/padron/padron.routes.js'
 import { concursosRoutes } from './modules/concursos/concursos.routes.js'
 import { concursosCphRoutes } from './modules/concursos-cph/concursos-cph.routes.js'
 import { concursosCeetpsRoutes } from './modules/concursos-ceetps/concursos-ceetps.routes.js'
@@ -24,7 +23,6 @@ import { puestosRoutes } from './modules/puestos/puestos.routes.js'
 import { usuariosRoutes } from './modules/usuarios/usuarios.routes.js'
 import { kpisRoutes } from './modules/kpis/kpis.routes.js'
 import { bajasRoutes } from './modules/bajas/bajas.routes.js'
-import { bajasSialRoutes } from './modules/bajas-sial/bajas-sial.routes.js'
 import { puestosCargoRoutes } from './modules/puestos-cargo/puestos-cargo.routes.js'
 import { rolesRoutes } from './modules/roles/roles.routes.js'
 import { permisosRoutes } from './modules/permisos/permisos.routes.js'
@@ -120,7 +118,6 @@ await app.register(authRoutes, { prefix: '/api/v1/auth' })
 await app.register(perfilRoutes, { prefix: '/api/v1/perfil' })
 await app.register(personasRoutes, { prefix: '/api/v1/personas' })
 await app.register(cargosRoutes, { prefix: '/api/v1/cargos' })
-await app.register(padronRoutes, { prefix: '/api/v1/padron' })
 await app.register(concursosRoutes, { prefix: '/api/v1/concursos' })
 await app.register(concursosCphRoutes, { prefix: '/api/v1/concursos-cph' })
 await app.register(concursosCeetpsRoutes, { prefix: '/api/v1/concursos-ceetps' })
@@ -131,7 +128,6 @@ await app.register(puestosRoutes, { prefix: '/api/v1/puestos' })
 await app.register(usuariosRoutes, { prefix: '/api/v1/usuarios' })
 await app.register(kpisRoutes, { prefix: '/api/v1/kpis' })
 await app.register(bajasRoutes, { prefix: '/api/v1/bajas' })
-await app.register(bajasSialRoutes, { prefix: '/api/v1/bajas-sial' })
 await app.register(puestosCargoRoutes, { prefix: '/api/v1/puestos-cargo' })
 await app.register(rolesRoutes, { prefix: '/api/v1/roles' })
 await app.register(permisosRoutes, { prefix: '/api/v1/permisos' })

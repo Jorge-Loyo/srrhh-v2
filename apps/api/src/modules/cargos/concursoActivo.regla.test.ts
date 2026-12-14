@@ -150,18 +150,6 @@ describe('paridad: la regla TS coincide con todas las copias SQL', () => {
     )
   })
 
-  it('paso 11 (padron.service.ts) arma el SQL con el fragmento compartido y sin listas propias', () => {
-    const src = readFileSync(resolve(raiz, 'apps/api/src/modules/padron/padron.service.ts'), 'utf8')
-    expect(src).toContain("Prisma.raw(sqlCargoTieneConcursoActivo('c.id'))")
-    expect(src).not.toContain("'no_iniciado','activo','suspendido'")
-    expect(src).not.toContain("'sin_autorizar','autorizado','en_proceso'")
-    const frag = norm(sqlCargoTieneConcursoActivo('c.id'))
-    expect(frag).toContain(sqlEstadoCphActivo('cph'))
-    expect(frag).toContain(sqlEstadoCeetpsActivo('ce'))
-    expect(frag.split(sqlConcursoAutorizadoParaContar('co'))).toHaveLength(3) // una vez por tipo
-    expect(frag).toContain('JOIN concursos co ON co.id = cph.concurso_id')
-    expect(frag).toContain('JOIN concursos co ON co.id = ce.concurso_id')
-  })
 
   it('scripts/sql/recalcular-sub-estado-cargos.sql contiene la misma condición y listas', () => {
     const sql = norm(readFileSync(resolve(raiz, 'scripts/sql/recalcular-sub-estado-cargos.sql'), 'utf8').replace(/^--.*$/gm, ''))
