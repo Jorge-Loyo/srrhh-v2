@@ -422,6 +422,12 @@ export async function aplicarCambiosBajasSalud(
     }
   }
   console.log(`[bajas-salud] gestionables OK`)
+  // Jefatura que se queda sin ocupante por una baja: su cargo base se libera y entra a Bajas sin concurso.
+  {
+    const { alinearJefaturas } = await import('./jefaturas.js')
+    const j = await alinearJefaturas(sesionId)
+    console.log(`[bajas-salud] jefaturas: ${j.tomas} tomadas, ${j.jefaturasCreadas} jefaturas y ${j.basesCreadas} bases creadas, ${j.dejas} dejadas, ${j.liberadas} liberadas`)
+  }
 
   // Snapshot
   console.log(`[bajas-salud] snapshot...`)

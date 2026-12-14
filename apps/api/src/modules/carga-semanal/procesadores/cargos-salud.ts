@@ -739,6 +739,12 @@ export async function aplicarCambiosCargosSalud(
     const cambiados = await aplicarPuestosDelPadron(await planificarPuestosDelPadron())
     console.log(`[cargos-salud] cargos que toman el puesto del padrón: ${cambiados}`)
   }
+  // Jefaturas ENF-J / TEC-J / SGAII-J: se asignan por repartición (JCAT del puesto) y liberan su base al quedar vacantes.
+  {
+    const { alinearJefaturas } = await import('./jefaturas.js')
+    const j = await alinearJefaturas(sesionId)
+    console.log(`[cargos-salud] jefaturas: ${j.tomas} tomadas, ${j.jefaturasCreadas} jefaturas y ${j.basesCreadas} bases creadas, ${j.dejas} dejadas, ${j.liberadas} liberadas`)
+  }
   // El padrón es ley: situación de revista de las actividades abiertas y reemplazo (R-/TTR) de cada retención.
   {
     const { alinearRevistaConPadron, asegurarReemplazosDeRetenciones } = await import('./revista-padron.js')

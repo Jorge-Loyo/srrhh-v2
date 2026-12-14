@@ -185,13 +185,15 @@ export async function listPersonasService(query: PersonasQuery) {
 
   // Solo jefes: actividad VIGENTE (sin fecha_hasta) sobre un cargo de CONDUCCIÓN.
   if (soloJefes)
+    // Jefe: actividad abierta sobre un cargo de conducción o cuyo puesto trae JCAT (jefaturas ENF/TEC/SGAII).
     conditions.push(Prisma.sql`EXISTS (
       SELECT 1 FROM dim_actividad_hechos aj
-      JOIN dim_cargos cj ON cj.codigo_cargo = aj.codigo_cargo
-      JOIN dim_tipos_cargos tj ON tj.id = cj.tipo_cargo_id
+      LEFT JOIN dim_puestos pj ON pj.id_sial_rol = aj.id_sial_rol
+      LEFT JOIN dim_cargos cj ON cj.codigo_cargo = aj.codigo_cargo
+      LEFT JOIN dim_tipos_cargos tj ON tj.id = cj.tipo_cargo_id
       WHERE aj.cuil = p.cuil
         AND aj.fecha_hasta IS NULL
-        AND tj.tipo_cargo = 'conduccion'
+        AND (tj.tipo_cargo = 'conduccion' OR NULLIF(NULLIF(trim(pj.jcat), ''), '0') IS NOT NULL)
     )`)
 
   // Cargo vigente ocupado: actividad abierta sobre un cargo 'Vigente' de una
@@ -276,6 +278,10 @@ interface ActividadRow {
   tipoCargo: string | null
   tipoCargoNombre: string | null
   tienePuesto: boolean
+  jcat: string | null
+  codigoBase: string | null
+  baseLiteralPuesto: string | null
+  baseEspecialidad: string | null
   alta: Date | null
   modif: Date | null
 }
@@ -374,11 +380,19 @@ export async function getPersonaByIdService(id: string) {
         t.tipo_cargo AS "tipoCargo",
         t.nombre AS "tipoCargoNombre",
         (pu.id_sial_rol IS NOT NULL) AS "tienePuesto",
+        NULLIF(NULLIF(trim(pu.jcat), ''), '0') AS jcat,
+        jb.codigo_base AS "codigoBase",
+        tb.nombre AS "baseLiteralPuesto",
+        eb.nombre AS "baseEspecialidad",
         ${FECHA_ALTA} AS alta,
         ${FECHA_MODIF} AS modif
       FROM dim_actividad_hechos a
       LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
       LEFT JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
+      LEFT JOIN dim_ceetps_jefatura_base jb ON jb.codigo_jefatura = a.codigo_cargo AND a.fecha_hasta IS NULL
+      LEFT JOIN dim_cargos cb ON cb.codigo_cargo = jb.codigo_base
+      LEFT JOIN dim_tipos_cargos tb ON tb.id = cb.tipo_cargo_id
+      LEFT JOIN dim_especialidades eb ON eb.id = cb.especialidad_id
       LEFT JOIN dim_especialidades esp ON esp.id = c.especialidad_id
       LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
       LEFT JOIN dim_carreras dc ON dc.codigo_registro = pu.codigo_registro
@@ -435,10 +449,12 @@ export async function getPersonaByIdService(id: string) {
   ])
 
   // Ocupaciones (forma que ya consume el panel): una por fila de actividad.
-  const ocupaciones = actividad.map((r) => {
-    const esJefatura = r.tipoCargo === 'conduccion'
+  // Jefe = el puesto trae JCAT o el cargo es de conducción. Si la jefatura tiene un cargo base adentro, la persona
+  // muestra los dos cargos: la jefatura y, a continuación, su base.
+  const ocupaciones = actividad.flatMap((r) => {
+    const esJefatura = !!r.jcat || r.tipoCargo === 'conduccion'
     const situacion = r.situacionRevista ?? r.puestoSituacionRevista
-    return {
+    const o = {
       id: String(r.actividadId),
       personaId: id,
       cargoId: r.cargoIdSistema ?? r.codigoCargo ?? '',
@@ -447,8 +463,10 @@ export async function getPersonaByIdService(id: string) {
       situacionRevista: situacion,
       desde: r.fechaDesde,
       hasta: r.fechaHasta,
-      codigoJefaturas: esJefatura ? 'conduccion' : null,
-      jefeEscalafon: esJefatura ? r.tipoCargoNombre : null,
+      codigoJefaturas: esJefatura ? (r.jcat ?? 'conduccion') : null,
+      jefeEscalafon: esJefatura ? (r.jcat ? `JCAT ${r.jcat}` : r.tipoCargoNombre) : null,
+      jcat: r.jcat,
+      cargoBaseDe: null as string | null,
       documentacionJefatura: null,
       comentariosJefaturas: null,
       comision: null,
@@ -480,6 +498,24 @@ export async function getPersonaByIdService(id: string) {
           : null,
       },
     }
+    if (!r.codigoBase) return [o]
+    const base = {
+      ...o,
+      id: `${r.actividadId}-base`,
+      cargoId: r.codigoBase,
+      codigoJefaturas: null,
+      jefeEscalafon: null,
+      jcat: null,
+      cargoBaseDe: r.codigoCargo,
+      cargo: {
+        ...o.cargo,
+        id: r.codigoBase,
+        codigo: r.codigoBase,
+        literalPuesto: r.baseLiteralPuesto ?? r.literalPuesto,
+        especialidad: r.baseEspecialidad ?? r.especialidad,
+      },
+    }
+    return [o, base]
   })
 
   // Historial de padrón: cada id_sial_rol que tuvo la persona, con sus fechas.

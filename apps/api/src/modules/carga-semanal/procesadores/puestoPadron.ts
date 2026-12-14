@@ -3,6 +3,7 @@
 // La especialidad se elige, en orden: la del padrón si existe para el puesto nuevo, la actual si existe para el
 // puesto nuevo, la única del puesto nuevo, o queda la actual. Los concursos del cargo todavía en etapa 1 siguen al
 // cargo. Un puesto del padrón que no está en el catálogo de la carrera no cambia nada (queda para revisar).
+// Jefaturas ENF-J / TEC-J / SGAII-J / EG-J: el puesto del padrón es el del cargo base, así que lo toma el base.
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../../shared/prisma.js'
 
@@ -19,11 +20,16 @@ export interface CambioPuestoCargo {
 export async function planificarPuestosDelPadron(db: Db = prisma): Promise<CambioPuestoCargo[]> {
   const filas = await db.$queryRaw<{ codigo_cargo: string; tipo_cargo_id: number; puesto: string; especialidad_id: number | null }[]>(Prisma.sql`
     WITH vig AS (
-      SELECT DISTINCT ON (a.codigo_cargo) a.codigo_cargo, p.literal_puesto, p.especialidad AS esp_padron
+      -- En las jefaturas ENF-J / TEC-J / SGAII-J / EG-J el padrón trae el puesto BASE del jefe: lo toma su cargo
+      -- base vinculado, no la jefatura.
+      SELECT DISTINCT ON (COALESCE(jb.codigo_base, a.codigo_cargo)) COALESCE(jb.codigo_base, a.codigo_cargo) AS codigo_cargo,
+             p.literal_puesto, p.especialidad AS esp_padron
       FROM dim_actividad_hechos a
       JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+      LEFT JOIN dim_ceetps_jefatura_base jb ON jb.codigo_jefatura = a.codigo_cargo
       WHERE a.fecha_hasta IS NULL AND a.codigo_cargo IS NOT NULL AND p.literal_puesto IS NOT NULL
-      ORDER BY a.codigo_cargo, a.fecha_desde DESC, a.id DESC
+        AND (jb.codigo_base IS NOT NULL OR a.codigo_cargo !~ '^(ENF|TEC|SGAII|EG)-J-')
+      ORDER BY COALESCE(jb.codigo_base, a.codigo_cargo), a.fecha_desde DESC, a.id DESC
     )
     SELECT c.codigo_cargo, n.id AS tipo_cargo_id, n.nombre AS puesto,
       COALESCE(

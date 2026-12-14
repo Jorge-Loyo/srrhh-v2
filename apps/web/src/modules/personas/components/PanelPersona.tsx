@@ -34,7 +34,8 @@ const idSialBase = (idSialRol: string | null | undefined) => idSialRol?.split('-
 // Si en la misma repartición y puesto hay una ocupación vigente con jefatura y otra sin, se oculta la de sin jefatura.
 function filtrarDuplicados(ocupaciones: OcupacionConCargo[]): OcupacionConCargo[] {
   const grupos = new Map<string, OcupacionConCargo[]>()
-  for (const o of ocupaciones.filter((o) => !o.hasta)) {
+  // El cargo base de una jefatura nunca se oculta: el jefe muestra los dos cargos.
+  for (const o of ocupaciones.filter((o) => !o.hasta && !o.cargoBaseDe)) {
     const key = `${o.cargo.codigoRepa ?? ''}|${o.cargo.literalPuesto ?? ''}`
     grupos.set(key, [...(grupos.get(key) ?? []), o])
   }
@@ -128,12 +129,14 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
   const vigente = ocupaciones.find((o) => !o.hasta && !esRetencion(o)) ?? ocupaciones.find((o) => !o.hasta)
   const especialidad = vigente?.cargo.especialidad ?? p.especialidadPrincipal
   const idSial = p.ocupaciones[0]?.idSialRol?.split('-')[0] ?? null
+  // Roles SIAL (sin las filas de cargo base, que repiten el rol de su jefatura).
+  const roles = p.ocupaciones.filter((o) => !o.cargoBaseDe)
   const edad = anios(p.fechaNacimiento)
   const antiguedad = anios(p.antiguedadDesde)
   const bajasPorIdSial = new Map(bajasSial.map((b) => [b.cargo, b]))
-  const idSialesEnSistema = new Set(p.ocupaciones.map((o) => idSialBase(o.idSialRol)))
+  const idSialesEnSistema = new Set(roles.map((o) => idSialBase(o.idSialRol)))
   const bajasFuera = bajasSial.filter((b) => !idSialesEnSistema.has(b.cargo))
-  const sinCodigo = p.ocupaciones.filter((o) => !o.cargo.codigo).length + bajasFuera.filter((b) => !b.codigo_cargo).length
+  const sinCodigo = roles.filter((o) => !o.cargo.codigo).length + bajasFuera.filter((b) => !b.codigo_cargo).length
   const concursos = [
     ...p.concursosCphDesignado.map((c) => ({ ...c, tipo: 'cph' })),
     ...(p.concursosCeetpsDesignado ?? []).map((c) => ({ ...c, tipo: 'ceetps' })),
@@ -150,7 +153,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
             <p className="font-mono text-xs text-white/70">CUIL {p.cuil}{idSial ? ` · ID SIAL ${idSial}` : ''}</p>
             {vigente?.cargo.literalPuesto && (
               <p className="mt-1 text-sm text-white/90">
-                {capitalizar(vigente.cargo.literalPuesto)}{especialidad ? ` · ${capitalizar(especialidad)}` : ''}{vigente.cargo.hospital ? ` · ${vigente.cargo.hospital.sigla}` : ''}
+                {vigente.codigoJefaturas ? "★ " : ""}{capitalizar(vigente.cargo.literalPuesto)}{especialidad ? ` · ${capitalizar(especialidad)}` : ''}{vigente.cargo.hospital ? ` · ${vigente.cargo.hospital.sigla}` : ''}
               </p>
             )}
           </>
@@ -200,6 +203,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-gray-900">
+                          {jefatura && <span className="mr-1 text-amber-500" title={o.jcat ? `Cargo de jefe (JCAT ${o.jcat})` : 'Cargo de jefe'} aria-label="Cargo de jefe">★</span>}
                           {capitalizar(o.cargo.literalPuesto) || '—'}
                           {o.cargo.especialidad && <span className="font-normal text-gray-600"> · {capitalizar(o.cargo.especialidad)}</span>}
                         </p>
@@ -209,7 +213,8 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {jefatura && <span className="rounded-full bg-primary/30 px-2 py-0.5 text-[11px] font-semibold text-gray-900" title={o.jefeEscalafon ?? undefined}>Jefatura</span>}
+                        {jefatura && <span className="rounded-full bg-primary/30 px-2 py-0.5 text-[11px] font-semibold text-gray-900" title={o.jefeEscalafon ?? undefined}>Jefatura{o.jcat ? ` · ${o.jcat}` : ''}</span>}
+                        {o.cargoBaseDe && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700" title={`Cargo base de la jefatura ${o.cargoBaseDe}`}>Cargo base</span>}
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge}`}>{etiqueta}</span>
                       </div>
                     </div>
@@ -270,7 +275,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
         </div>
 
         <Plegable
-          titulo={`Historial de roles SIAL (${p.ocupaciones.length + bajasFuera.length})`}
+          titulo={`Historial de roles SIAL (${roles.length + bajasFuera.length})`}
           aviso={sinCodigo > 0 ? `⚠ ${sinCodigo} sin código de cargo` : undefined}
         >
           <div className="overflow-x-auto">
@@ -281,7 +286,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {[...p.ocupaciones].sort((a, b) => Number(!!a.hasta) - Number(!!b.hasta)).map((o) => {
+                {[...roles].sort((a, b) => Number(!!a.hasta) - Number(!!b.hasta)).map((o) => {
                   const baja = bajasPorIdSial.get(idSialBase(o.idSialRol) ?? '')
                   return (
                     <tr key={o.id} className={!o.cargo.codigo ? 'bg-amber-50' : baja ? 'bg-red-50' : ''}>
@@ -312,7 +317,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                     <td className="px-3 py-2 font-semibold text-red-700">Baja{b.mot_baja ? ` · ${capitalizar(b.mot_baja)}` : ''}</td>
                   </tr>
                 ))}
-                {!p.ocupaciones.length && !bajasFuera.length && (
+                {!roles.length && !bajasFuera.length && (
                   <tr><td colSpan={8} className="px-3 py-4 text-center text-gray-400">Sin roles registrados.</td></tr>
                 )}
               </tbody>

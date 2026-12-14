@@ -277,6 +277,10 @@ export interface Ocupacion {
 // Ocupacion con cargo siempre expandido — usado en PersonaDetail
 export interface OcupacionConCargo extends Ocupacion {
   cargo: Cargo & { hospital: Hospital; escalafon: Escalafon; codigoRegistro: CodigoRegistro | null }
+  // JCAT del puesto en el padrón: con valor, la persona conduce la repartición (cargo de jefe).
+  jcat?: string | null
+  // Cargo base que el jefe tiene adentro de su jefatura (ENF-J / TEC-J / SGAII-J): código de esa jefatura.
+  cargoBaseDe?: string | null
 }
 
 export interface PadronSnapshot {
