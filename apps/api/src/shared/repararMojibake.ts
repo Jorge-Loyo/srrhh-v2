@@ -13,8 +13,9 @@ export function repararMojibake(s: string): string
 export function repararMojibake(s: string | null): string | null
 export function repararMojibake(s: string | null): string | null {
   if (!s || !/[ÂÃ]/.test(s)) return s
-  // "Á" es C3 81 y 0x81 no existe en Windows-1252: llega como "Ã?" ("Ã?ngel", "Ã?lvarez").
-  return s.replace(/Ã\?/g, 'Á').replace(PAR, (todo, primero: string, segundo: string) => {
+  // "Á" (C3 81) e "Í" (C3 8D) usan bytes que no existen en Windows-1252: llegan como "Ã?". Al comienzo de la palabra
+  // casi siempre es Á ("Ã?ngel", "Ã?lvarez"); en el medio, Í ("RODRÃ?GUEZ", "DÃ?AZ", "COSQUÃ?N").
+  return s.replace(/(^|[^A-Za-zÀ-ÿ])Ã\?/g, '$1Á').replace(/Ã\?/g, 'Í').replace(PAR, (todo, primero: string, segundo: string) => {
     const b1 = primero === 'Â' ? 0xc2 : 0xc3
     const b2 = CP1252[segundo] ?? segundo.charCodeAt(0)
     if (b2 < 0x80 || b2 > 0xbf) return todo

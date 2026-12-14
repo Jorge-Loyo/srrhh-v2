@@ -739,6 +739,15 @@ export async function aplicarCambiosCargosSalud(
     const cambiados = await aplicarPuestosDelPadron(await planificarPuestosDelPadron())
     console.log(`[cargos-salud] cargos que toman el puesto del padrón: ${cambiados}`)
   }
+  // Modalidad de los cargos CPH según su código (CPH-G y CPH-J-POU son POU; el resto, POF).
+  {
+    const { MODALIDAD_CPH_SQL } = await import('../../../shared/modalidadCph.js')
+    const { Prisma } = await import('@prisma/client')
+    const n = await prisma.$executeRaw(Prisma.sql`
+      UPDATE dim_cargos SET modalidad = ${MODALIDAD_CPH_SQL}
+      WHERE codigo_cargo LIKE 'CPH-%' AND modalidad IS DISTINCT FROM ${MODALIDAD_CPH_SQL}`)
+    console.log(`[cargos-salud] modalidad CPH alineada al código: ${n}`)
+  }
   // Jefaturas ENF-J / TEC-J / SGAII-J: se asignan por repartición (JCAT del puesto) y liberan su base al quedar vacantes.
   {
     const { alinearJefaturas } = await import('./jefaturas.js')

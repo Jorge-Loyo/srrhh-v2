@@ -15,6 +15,7 @@ import type { BajasSinConcursoQuery, BloqueadosQuery, RetencionesQuery } from '.
 import { prefijoPropuesta } from '../actualizadores/concursos/cargoBaja.js'
 import { crearCatalogos } from '../actualizadores/catalogos.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
+import { modalidadPorCodigo } from '../../shared/modalidadCph.js'
 import type { DimIncidenciasQuery, DimConcursosQuery, PaginadoQuery, AltaPorBajaBody, BorradorAltaPorBajaBody, DimCargosQuery } from './dim-incidencias.schema.js'
 
 // ─── Puente baja → concurso dim_* ────────────────────────────────────────────
@@ -1196,7 +1197,7 @@ export async function crearCargoDeBajaService(id: string) {
       data: {
         codigoCargo, codigoRegistro: d.cr, tipoCargoid,
         especialidadId: tipoCargoid ? cat.resolverEspecialidadId(tipoCargoid, d.especialidad) : null,
-        efector: d.efector, estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: 'Vacante',
+        efector: d.efector, estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: 'Vacante', modalidad: modalidadPorCodigo(codigoCargo),
         literalPuestoLegacy: d.literal?.slice(0, 150) ?? null, especialidadLegacy: d.especialidad ?? null,
       },
     })

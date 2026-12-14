@@ -11,8 +11,10 @@ describe('repararMojibake', () => {
     expect(repararMojibake('3Â°"A" Ciudad Autónoma')).toBe('3°"A" Ciudad Autónoma')
     expect(repararMojibake(null)).toBeNull()
   })
-  it('"Ã?" es la Á que perdió el segundo byte', () => {
+  it('"Ã?": Á al comienzo de la palabra, Í en el medio', () => {
     expect(repararMojibake('General Ã?lvarez 450')).toBe('General Álvarez 450')
+    expect(repararMojibake('RODRÃ?GUEZ PEÑA')).toBe('RODRÍGUEZ PEÑA')
+    expect(repararMojibake('Ã?ngel DÃ?AZ')).toBe('Ángel DÍAZ')
   })
   it('lo irrecuperable queda como está', () => {
     expect(repararMojibake('Calle Beltran 1866 CAÃ@')).toBe('Calle Beltran 1866 CAÃ@')
