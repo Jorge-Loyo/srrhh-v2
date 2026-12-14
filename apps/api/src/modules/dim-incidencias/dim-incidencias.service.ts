@@ -472,9 +472,17 @@ async function idsOrdenadosPorExpediente(dir: 'asc' | 'desc'): Promise<string[]>
   const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM dim_concurso ORDER BY ${orden}`)
   return rows.map((r) => r.id)
 }
-export async function listDimConcursosService(q: DimConcursosQuery) {
+export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: string) {
   // efectorIds: lista separada por comas de siglas (OR), tiene prioridad sobre efector
-  const efectores = q.efectorIds ? q.efectorIds.split(',').map((s) => s.trim()).filter(Boolean) : null
+  let efectores = q.efectorIds ? q.efectorIds.split(',').map((s) => s.trim()).filter(Boolean) : null
+  // "Mis efectores": se cruza con los efectores asignados al usuario (sin asignados, no trae nada).
+  if (q.misEfectores) {
+    const mios = usuarioId
+      ? (await prisma.dimUsuarioEfector.findMany({ where: { usuarioId }, select: { efector: true } })).map((e) => e.efector)
+      : []
+    efectores = efectores ? efectores.filter((e) => mios.includes(e)) : mios
+    if (!efectores.length) efectores = ['__sin_efectores__']
+  }
 
   // Rangos de fecha: baja (en dim_concurso_cph.fecha_baja) y concurso (createdAt)
   const fechaBajaDesde  = q.fechaBajaDesde  ? new Date(q.fechaBajaDesde)  : null

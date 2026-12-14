@@ -33,7 +33,7 @@ import { apiClient } from '@/shared/lib/api-client'
 import { EstadoConcursoCeetps } from '@srrhh/types'
 import { ESTADO_LABEL as ESTADO_LABEL_CEETPS } from '@/modules/concursos-ceetps/lib/labels'
 import { etapaActual, pasoConcurso, type PasoConcurso } from '../lib/etapas'
-import { useConcursosDimCatalogos, type FiltrosDim } from '@/modules/cargos/hooks/useBandejaGestionDim'
+import { useConcursosDimCatalogos, useMisEfectores, type FiltrosDim } from '@/modules/cargos/hooks/useBandejaGestionDim'
 
 export const LIMIT = 50
 
@@ -224,6 +224,9 @@ export function ConcursosListaTab({
   const [conduccion, setConduccion] = useState<'' | 'true' | 'false'>('')
   // Filtros de la bandeja dim_*: tipo rápido (CPH/CEETPS) y catálogos Carrera / Puesto / Especialidad.
   const [tipoRapido, setTipoRapido] = useState<'' | 'cph' | 'ceetps'>('')
+  // "Mis efectores": solo los concursos de los efectores asignados al usuario.
+  const [misEfectores, setMisEfectores] = useState(false)
+  const { data: efectoresMios } = useMisEfectores(esDim)
   const [carreraDim, setCarreraDim] = useState('')
   const [puestoDimId, setPuestoDimId] = useState('')
   const [especialidadDimId, setEspecialidadDimId] = useState('')
@@ -304,6 +307,7 @@ export function ConcursosListaTab({
     ...(puestoDebounced && { puesto: puestoDebounced }),
     ...(conduccion && { conduccion: conduccion === 'true' }),
     ...(esDim && tipoRapido && { tipo: tipoRapido }),
+    ...(esDim && misEfectores && { misEfectores: true }),
     ...(esDim && carreraDim && { carrera: carreraDim }),
     ...(esDim && puestoDimId && { tipoCargoId: Number(puestoDimId) }),
     ...(esDim && especialidadDimId && { especialidadId: Number(especialidadDimId) }),
@@ -592,6 +596,22 @@ export function ConcursosListaTab({
 
         {/* Filtro rápido por estado (4 botones) + filtros avanzados */}
         <div className="flex flex-wrap items-center gap-2">
+          {esDim && (
+            <button
+              type="button"
+              onClick={() => resetPage(setMisEfectores)(!misEfectores)}
+              aria-pressed={misEfectores}
+              disabled={!efectoresMios?.length}
+              title={efectoresMios?.length ? `Tus efectores: ${efectoresMios.join(', ')}` : 'No tenés efectores asignados'}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                misEfectores
+                  ? 'bg-navy text-white border-navy'
+                  : 'bg-white text-gray-700 border-gray-400 hover:border-navy hover:text-navy'
+              }`}
+            >
+              Mis efectores{efectoresMios?.length ? ` (${efectoresMios.length})` : ''}
+            </button>
+          )}
           {esDim && !tipoFijo &&
             (['cph', 'ceetps'] as const).map((t) => (
               <button
@@ -720,6 +740,8 @@ export function ConcursosListaTab({
                 setEspecialidad('')
               },
             })
+          if (misEfectores)
+            chips.push({ label: `Mis efectores: ${(efectoresMios ?? []).join(', ')}`, onClear: () => resetPage(setMisEfectores)(false) })
           if (tipoRapido)
             chips.push({ label: `Tipo: ${tipoRapido === 'cph' ? 'CPH' : 'CEETPS'}`, onClear: () => resetPage(setTipoRapido)('') })
           if (carreraDim)

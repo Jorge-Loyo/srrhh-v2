@@ -15,6 +15,8 @@ export interface FiltrosDim {
   especialidadId?: number
   /** Solo concursos desde esta etapa (/concursos/cph y /concursos/ceetps usan 2). */
   etapaDesde?: number
+  /** Solo los concursos de los efectores asignados al usuario. */
+  misEfectores?: boolean
 }
 const NOMBRES_CARRERA = [
   'nueva carrera profesional hospitalaria',
@@ -151,6 +153,7 @@ export function useBandejaGestionDim(filters: ConcursoCphFilters & FiltrosDim) {
       // hospitalIds: en esta bandeja son siglas de dim_efectores (CSV), tal cual las espera la API
       if (filters.hospitalIds)    params.efectorIds     = filters.hospitalIds
       if (filters.tipo)           params.tipo           = filters.tipo
+      if (filters.misEfectores)   params.misEfectores   = 'true'
       if (filters.etapaDesde)     params.etapaDesde     = filters.etapaDesde
       if (filters.carrera)        params.codigoRegistro = filters.carrera
       if (filters.tipoCargoId)    params.tipoCargoId    = filters.tipoCargoId
@@ -207,5 +210,15 @@ export function useConcursosDimCatalogos(habilitado = true) {
       const res = await apiClient.get<{ data: DimConcursosCatalogos }>('/api/v1/dim-incidencias/concursos/catalogos')
       return res.data.data
     },
+  })
+}
+
+/** Efectores asignados al usuario (dim_usuario_efectores). */
+export function useMisEfectores(enabled = true) {
+  return useQuery({
+    queryKey: ['mis-efectores'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await apiClient.get<{ data: string[] }>('/api/v1/dim-incidencias/mis-efectores')).data.data,
   })
 }

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { prisma } from '../../shared/prisma.js'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
@@ -132,12 +133,18 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
 
   // ── Concursos ──────────────────────────────────────────────────────────────
 
+  // Efectores asignados al usuario (para el botón "Mis efectores" de la bandeja).
+  app.get('/mis-efectores', async (request, reply) => {
+    const usuarioId = (request.user as { id?: string } | undefined)?.id
+    const filas = usuarioId ? await prisma.dimUsuarioEfector.findMany({ where: { usuarioId }, select: { efector: true }, orderBy: { efector: 'asc' } }) : []
+    return reply.send({ data: filas.map((f) => f.efector) })
+  })
   app.get(
     '/concursos',
     { preHandler: requirePermisoConcursos },
     async (request, reply) => {
       const query = dimConcursosQuerySchema.parse(request.query)
-      return reply.send(await listDimConcursosService(query))
+      return reply.send(await listDimConcursosService(query, (request.user as { id?: string } | undefined)?.id))
     },
   )
 

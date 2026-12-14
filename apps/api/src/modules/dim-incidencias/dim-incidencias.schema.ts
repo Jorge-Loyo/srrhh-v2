@@ -93,6 +93,8 @@ export const dimConcursosQuerySchema = z.object({
   fechaBajaHasta:    z.string().trim().min(1).optional(),
   fechaConcursoDesde: z.string().trim().min(1).optional(),
   fechaConcursoHasta: z.string().trim().min(1).optional(),
+  // Solo los concursos de los efectores asignados al usuario (dim_usuario_efectores): "Mis efectores".
+  misEfectores:      z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
 })
 
 export type DimConcursosQuery = z.infer<typeof dimConcursosQuerySchema>
