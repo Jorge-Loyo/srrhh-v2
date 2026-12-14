@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { prefijoCodigoMsgc } from '../../../shared/acronimoMsgc.js'
 import { prisma } from '../../../shared/prisma.js'
+import { repararMojibake } from '../../../shared/repararMojibake.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
@@ -86,7 +87,8 @@ export interface AdvertenciaFila {
 
 function str(v: unknown): string | null {
   if (v === null || v === undefined) return null
-  const s = String(v).trim()
+  // El padrón trae algunos textos (domicilio, localidad) con los acentos mal codificados ("AutÃ³noma").
+  const s = repararMojibake(String(v).trim())
   return s === '' ? null : s
 }
 
