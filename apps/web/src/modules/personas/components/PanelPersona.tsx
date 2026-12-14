@@ -230,7 +230,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                       <span>ID SIAL rol: <span className="font-mono">{o.idSialRol ?? '—'}</span></span>
                       <span>Carrera: {o.cargo.codigoRegistro ? `CR ${o.cargo.codigoRegistro.codigo}` : '—'}</span>
                       <span>Situación: {baja ? 'Baja' : capitalizar(o.situacionRevista) || '—'}</span>
-                      <span>Desde: {fecha(o.cargoDesdeFecha) ?? '—'}</span>
+                      <span>En el padrón desde: {fecha(o.cargoDesdeFecha) ?? '—'}</span>
                       {!baja && o.cargoHastaFecha && <span>Hasta: {fecha(o.cargoHastaFecha)}</span>}
                     </div>
                     {baja && (
@@ -282,7 +282,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
             <table className="w-full text-xs">
               <thead className="bg-gray-50 text-left uppercase tracking-wide text-gray-500">
                 <tr>
-                  {['Id SIAL rol', 'Cargo', 'Puesto', 'CR', 'Efector', 'Desde', 'Hasta', 'Estado'].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}
+                  {['Id SIAL rol', 'Cargo', 'Puesto', 'CR', 'Efector', 'En el padrón desde', 'Hasta', 'Estado'].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">

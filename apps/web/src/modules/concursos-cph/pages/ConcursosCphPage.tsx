@@ -16,25 +16,15 @@ type TabId = 'concursos' | 'jurados' | 'ordenes'
 
 export function ConcursosCphPage() {
   const { user } = useAuth()
-  const [tabRaw, setTab] = useState<TabId>('concursos')
-  const TAB_SLUG: Record<TabId, string> = {
-    concursos: 'concursos',
-    jurados: 'jurados',
-    ordenes: 'ordenes-merito',
-  }
-  const todasLasTabs: { id: TabId; label: string }[] = [
+  const [tab, setTab] = useState<TabId>('concursos')
+  const tabs: { id: TabId; label: string }[] = [
     { id: 'concursos', label: 'Concursos' },
     { id: 'jurados', label: 'Jurados' },
     { id: 'ordenes', label: 'Órdenes de mérito' },
   ]
-  const tabsPermitidas = todasLasTabs.filter((t) =>
-    can(user, 'concursos-cph', `tab:${TAB_SLUG[t.id]}`)
-  )
-  const tabs = tabsPermitidas
-  const tab = tabs.some((t) => t.id === tabRaw) ? tabRaw : tabs[0]?.id
   if (!user) return <div className="p-8 text-sm text-gray-400">Cargando...</div>
-  if (tabs.length === 0) {
-    return <div className="p-8 text-sm text-gray-500">Sin acceso a ninguna pestaña.</div>
+  if (!can(user, 'concursos-cph', 'ver')) {
+    return <div className="p-8 text-sm text-gray-500">No tenés permiso para ver esta sección.</div>
   }
   return (
     <div className="space-y-6">

@@ -10,8 +10,10 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 
 ## Para que decidas
 
+- [ ] **Urgente, permisos (arreglado en mi máquina, falta subir):** con la limpieza de hoy, **Concursos CPH no abría para nadie**, tampoco para `admin` («Sin acceso a ninguna pestaña»): la pantalla seguía exigiendo `tab:concursos`, `tab:jurados` y `tab:ordenes-merito`. Ahora pide `concursos-cph/ver`. Además, **guardar en el asistente CEETPS daba 403** a quien no es `admin`: la API pedía `dim-concursos-ceetps/editar`, que no existe; ahora `concursos-ceetps/editar`.
+- [ ] **Más permisos que la API pide y no existen** (solo `admin` pasa): `etiquetas/crear`, `ordenes_merito/crear`, `cargos/editar`, `tareas/ver_kanban_sgrasv`, `tareas/asignar_concurso`. No los toqué: decime cuáles se siguen usando.
 - [ ] **Transferencias, confirmame la regla:** «Crear cargo» duplicaba el cargo porque no miraba la actividad abierta (en el padrón del 13/12, 49.258 de 49.296 ya tienen cargo). Con el arreglo el botón es «Confirmar»: si el puesto ya tiene cargo en el efector destino, usa ese; si no tiene, lo crea, lo vincula a la actividad y da por resuelto el «puesto sin cargo»; si el cargo está en otro efector, rechaza. Asumí que la persona **no** conserva el código que tenía en el efector de origen. Si debe conservarlo, avisame.
-- [ ] **Retenciones, fecha "Retiene desde":** 1.792 de 1.795 muestran 08/11/2026, que es la fecha de la primera carga. 1.530 de esas tienen documentos de años anteriores. En la demo se puede leer como fecha real de la retención. Opciones: cambiar el texto a "En el padrón desde", ocultar la fecha cuando es la de la primera carga, o dejarlo.
+- [x] **Fecha de carga (resuelto):** la fecha que se mostraba como «Desde» o «Retiene desde» es la de carga (48.743 actividades con 08/11/2026). Ahora dice «En el padrón desde» en Retenciones, Dotación, Personas y los paneles de cargo. En «Puestos sin cargo» la columna es «Puesto desde», con la fecha real del puesto.
 - [ ] **Alertas de vencimiento:** al eliminar una alerta, los avisos que ya generó quedan. ¿Es lo esperado?
 - [ ] **Alta por baja, rol de la baja (arreglado, para que sepas):** «Nueva Baja» no guardaba `id_sial_rol_baja`. Ahora toma el rol del último ocupante del cargo, el mismo que muestra el buscador. Los concursos creados antes con esta pantalla siguen sin rol.
 - [ ] **Demo sobre producción:** "Pasar a No vigente" y "Crear cargo" no se pueden deshacer desde la pantalla. Conviene elegir de antemano los casos a mostrar.
@@ -38,7 +40,7 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 | Transferencias | Recorrida y arreglada, sin escribir | El formulario carga bien. La confirmación está probada con tests, no contra la base |
 | Etapa 1 | Pendiente | Faltan las claves. Te aviso antes |
 
-Mientras probaba el alta por baja (14/12, 13:03) alguien cargó en laboratorio un alta por baja de `ENF-00694` (HBU) y la mandó a autorizar a SGRASV. No la toqué: revertí solo mis tres filas. Como producción va a usar esta base, si fue una prueba hay que borrarla antes de abrir (concurso `372c53e1-5863-49a8-979b-9a8681bd7429`, su autorización pendiente y su documento de inicio).
+**Corrección sobre `ENF-00694`:** no parece una prueba. Entre el 09/12 y hoy hay 11 documentos de inicio cargados por varios usuarios reales, con expedientes reales. **El laboratorio ya se usa para trabajar: no borrar concursos ni documentos sin preguntar a quien los cargó.** Lo único claramente de prueba que encontré buscando por texto en las 111 tablas es el usuario `Prueba` (rol Supervisión de Concursos, activo).
 
 La carga semanal con un padrón nuevo conviene que la corras vos o hacerla juntos: cambia demasiadas tablas para revertirla con confianza.
 

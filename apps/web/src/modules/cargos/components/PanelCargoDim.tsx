@@ -73,7 +73,7 @@ export function PanelCargoDim({ codigo, onClose }: { codigo: string; onClose: ()
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-gray-600">
-                          {fecha(o.desde)} → {actual ? 'hoy' : fecha(o.hasta)}{o.situacionRevista ? ` · ${capitalizar(o.situacionRevista)}` : ''}
+                          {actual ? `En el padrón desde ${fecha(o.desde)}` : `En el padrón del ${fecha(o.desde)} al ${fecha(o.hasta)}`}{o.situacionRevista ? ` · ${capitalizar(o.situacionRevista)}` : ''}
                         </p>
                         {(o.docAlta || o.docBaja) && (
                           <p className="mt-0.5 font-mono text-[11px] text-gray-500">

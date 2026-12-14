@@ -246,7 +246,7 @@ export async function exportDimDotacionService(q: DimDotacionKpisQuery): Promise
     'Código de cargo': r.codigoCargo ?? '',
     'Código de repartición': r.codRep ?? '',
     'Repartición': r.descRep ?? '',
-    'Desde': fechaDMY(r.fechaDesde),
+    'En el padrón desde': fechaDMY(r.fechaDesde),
   }))
   const libro = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Dotación')
