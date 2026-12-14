@@ -34,7 +34,7 @@ import {
   deleteDimMiembroJuradoCeetpsService,
 } from './dim-inscriptos-jurado-ceetps.service.js'
 
-const WRITE = { modulo: 'dim-concursos-ceetps', accion: 'editar' }
+const WRITE = { modulo: 'concursos-ceetps', accion: 'editar' }
 
 export async function dimConcursosCeetpsRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
