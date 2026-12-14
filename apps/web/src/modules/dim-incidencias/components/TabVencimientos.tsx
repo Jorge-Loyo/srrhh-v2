@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { can } from '@/shared/lib/can'
 import { useDebounce } from '@/shared/hooks/useDebounce'
-import { capitalizar, capitalizarEtiqueta, getApiErrorMessage, nombrePersona } from '@/shared/lib/utils'
+import { capitalizar, capitalizarEtiqueta, getApiErrorMessage, nombrePersona, fechaCorta as fecha } from '@/shared/lib/utils'
 import { useDimEfectores } from '../../dotacion/hooks/useDimDotacion'
 import {
   useVencimientos, useAlertasVencimiento, useGuardarAlertaVencimiento, useEliminarAlertaVencimiento,
@@ -12,11 +12,6 @@ import {
 const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
 const LABEL_TIPO: Record<TipoVencimiento, string> = { conduccion: 'Conducción', estructura: 'Estructura' }
 
-function fecha(d: string | null | undefined) {
-  if (!d) return '—'
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d)
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : new Date(d).toLocaleDateString('es-AR')
-}
 /** Semáforo: vencido o ≤30 días rojo, ≤90 ámbar, el resto gris. */
 function claseDias(d: number) {
   if (d <= 30) return 'border-red-200 bg-red-50 text-red-700'

@@ -65,3 +65,10 @@ export function capitalizarEtiqueta(texto: string | null | undefined): string {
     })
     .join(' ')
 }
+
+/** Fecha ISO a dd/mm/aaaa; '—' si no hay. Lee el texto y no un Date, para no correr el día por la zona horaria. */
+export function fechaCorta(d: string | null | undefined): string {
+  if (!d) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : new Date(d).toLocaleDateString('es-AR')
+}

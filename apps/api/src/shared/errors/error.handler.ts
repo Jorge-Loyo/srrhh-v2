@@ -30,6 +30,12 @@ export function errorHandler(
     })
   }
 
+  // Un id de la URL que no es un UUID llega hasta Prisma y falla ahí (P2023):
+  // es un error del pedido, no del servidor.
+  if ('code' in error && error.code === 'P2023' && error.message.includes('creating UUID')) {
+    return reply.status(400).send({ error: { code: 'ID_INVALIDO', message: 'El identificador no es válido' } })
+  }
+
   // Errores de validación de Fastify
   if ('validation' in error && error.validation) {
     return reply.status(400).send({

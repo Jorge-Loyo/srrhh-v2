@@ -7,6 +7,7 @@ import { RequirePermiso } from '../modules/auth/components/RequirePermiso'
 import { useAuth } from '../modules/auth/hooks/useAuth'
 import { can } from '../shared/lib/can'
 import { SuspenseFallback } from '../shared/components/SuspenseFallback'
+import { PantallaError } from '../shared/components/PantallaError'
 
 // Route-based lazy loading: cada página de módulo (y sus dependencias pesadas
 // — @xyflow/react en el organigrama, jspdf/xlsx/docx en los exports, etc.) se
@@ -82,11 +83,16 @@ function RequireInicio() {
 export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
+    errorElement: <PantallaError />,
     children: [
       {
         path: '/',
         element: <AppShell />,
         children: [
+          // Sin path: un error de cualquier pantalla se muestra acá, con el menú a la vista.
+          {
+            errorElement: <PantallaError />,
+            children: [
           { index: true, element: <RequireInicio /> },
           // Perfil del propio usuario — sin RequirePermiso (cualquier
           // autenticado accede a su perfil, igual que Organigrama/POU).
@@ -299,6 +305,8 @@ export const router = createBrowserRouter([
                 element: <RequirePermiso permiso={{ modulo: 'configuracion', accion: 'tab:auditoria' }} />,
                 children: [{ path: 'configuracion/auditoria', element: <AuditoriaPage /> }],
               },
+            ],
+          },
             ],
           },
         ],
