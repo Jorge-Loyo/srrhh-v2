@@ -28,12 +28,12 @@ function mostrar(v: unknown): string {
   return capitalizar(String(v))
 }
 
-/** Etapas 2 a 5 en solo lectura: todavía se editan desde la carga semanal / Actualizadores. */
+/** Etapas 2 a 5 en solo lectura: la vista de Gestión de Cargos no las edita. */
 export function EtapasSoloLectura({ concurso, etapa }: { concurso: ConcursoDimDetalle; etapa: 2 | 3 | 4 | 5 }) {
   const hija = (concurso.tipo === 'cph' ? concurso.cph : concurso.ceetps) ?? {}
   return (
     <div className="space-y-3">
-      <p className="text-sm text-gray-500">Esta etapa todavía se edita desde la carga semanal / Actualizadores.</p>
+      <p className="text-sm text-gray-500">Las etapas 2 a 5 se gestionan desde Concursos {concurso.tipo.toUpperCase()}.</p>
       <dl className="grid grid-cols-2 md:grid-cols-3 gap-4">
         {CAMPOS[etapa][concurso.tipo].map(([campo, etiqueta]) => (
           <div key={campo}>
