@@ -9,6 +9,7 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 
 ## Para que decidas
 
+- [ ] **Transferencias, confirmame la regla:** «Crear cargo» duplicaba el cargo porque no miraba la actividad abierta (en el padrón del 13/12, 49.258 de 49.296 ya tienen cargo). Con el arreglo el botón es «Confirmar»: si el puesto ya tiene cargo en el efector destino, usa ese; si no tiene, lo crea, lo vincula a la actividad y da por resuelto el «puesto sin cargo»; si el cargo está en otro efector, rechaza. Asumí que la persona **no** conserva el código que tenía en el efector de origen. Si debe conservarlo, avisame.
 - [ ] **Retenciones, fecha "Retiene desde":** 1.792 de 1.795 muestran 08/11/2026, que es la fecha de la primera carga. 1.530 de esas tienen documentos de años anteriores. En la demo se puede leer como fecha real de la retención. Opciones: cambiar el texto a "En el padrón desde", ocultar la fecha cuando es la de la primera carga, o dejarlo.
 - [ ] **Alertas de vencimiento:** al eliminar una alerta, los avisos que ya generó quedan. ¿Es lo esperado?
 - [ ] **Alta por baja, rol de la baja:** «Nueva Baja» no guarda `id_sial_rol_baja`, aunque el buscador muestra el rol del último ocupante. En el concurso quedan en «—» el «ID SIAL rol de la baja» y el «Puesto (del rol de la baja)». No bloquea la etapa 1 (tu cambio del 11/12). ¿Lo completamos con el rol del último ocupante?
@@ -33,6 +34,7 @@ Documento vivo: se actualiza a medida que avanzan las pruebas.
 | Bajas sin concurso | Hecha, revertida | OK: "Pasar a No vigente" y "Crear cargo" |
 | Retenciones | Hecha (solo consulta) | OK: filtros, mapa y búsqueda |
 | Alta por baja | Hecha, revertida | OK: crea concurso CPH, documento de inicio y abre el asistente. Como `director` la etapa 1 queda en solo lectura, como corresponde |
+| Transferencias | Recorrida y arreglada, sin escribir | El formulario carga bien. La confirmación está probada con tests, no contra la base |
 | Etapa 1 | Pendiente | Faltan las claves. Te aviso antes |
 
 Mientras probaba el alta por baja (14/12, 13:03) alguien cargó en laboratorio un alta por baja de `ENF-00694` (HBU) y la mandó a autorizar a SGRASV. No la toqué: revertí solo mis tres filas. Como producción va a usar esta base, si fue una prueba hay que borrarla antes de abrir (concurso `372c53e1-5863-49a8-979b-9a8681bd7429`, su autorización pendiente y su documento de inicio).

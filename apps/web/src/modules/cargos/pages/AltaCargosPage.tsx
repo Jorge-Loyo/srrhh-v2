@@ -2086,7 +2086,7 @@ interface ResumenEnvio {
 // El usuario declara transferencias (apellido, nombre, CUIL, sigla origen y
 // destino). Se guardan en el backend (dim_transferencias_declaradas). Cuando una
 // carga semanal trae ese CUIL en la sigla destino, el backend la marca "apareció
-// en padrón" y el botón "Crear cargo" lo crea en dim_cargos con su código.
+// en padrón" y el botón "Confirmar" usa el cargo del puesto o lo crea en dim_cargos.
 // Fila de la tabla: muestra el estado devuelto por el backend
 function FilaTransferencia({ t }: { t: TransferenciaDeclarada }) {
   const confirmar = useConfirmarTransferencia()
@@ -2114,7 +2114,7 @@ function FilaTransferencia({ t }: { t: TransferenciaDeclarada }) {
         {t.estado === 'confirmada' ? (
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-              <span>✔</span> Cargo creado
+              <span>✔</span> Confirmada
             </span>
             <span className="font-mono text-xs text-gray-600">{t.codigoCargo}</span>
           </div>
@@ -2136,7 +2136,7 @@ function FilaTransferencia({ t }: { t: TransferenciaDeclarada }) {
           {t.estado === 'en_padron' && (
             <button type="button" onClick={onConfirmar} disabled={confirmar.isPending}
               className="btn-primary text-xs px-3 py-1 disabled:opacity-40">
-              {confirmar.isPending ? 'Creando...' : 'Crear cargo'}
+              {confirmar.isPending ? 'Confirmando...' : 'Confirmar'}
             </button>
           )}
           {errorAccion && <span className="text-xs text-red-500">{errorAccion}</span>}
@@ -2188,7 +2188,7 @@ function FormTransferencia({ onCreada, onCancelar }: {
         <div>
           <p className="text-sm font-bold text-gray-900">Declarar transferencia</p>
           <p className="text-xs text-gray-600 mt-0.5">
-            Ingresá los datos de la persona que se transfiere. Cuando aparezca en el padrón semanal podrás confirmar la transferencia y asignarle un código de cargo.
+            Ingresá los datos de la persona que se transfiere. Cuando aparezca en el padrón semanal podrás confirmar la transferencia.
           </p>
         </div>
       </div>
@@ -2255,7 +2255,7 @@ function TabTransferencias() {
         <div>
           <p className="text-sm font-bold text-gray-800">Transferencias declaradas</p>
           <p className="text-xs text-gray-500 mt-0.5">
-            Declarás la transferencia antes de que aparezca en el padrón. Cuando el padrón semanal la incluya, podés confirmarla y se asigna el código de cargo.
+            Declarás la transferencia antes de que aparezca en el padrón. Cuando el padrón semanal la incluya, podés confirmarla: queda con el cargo del puesto o con uno nuevo.
           </p>
         </div>
         <button type="button" onClick={() => setFormAbierto((v) => !v)}
@@ -2308,7 +2308,7 @@ function TabTransferencias() {
         <strong>¿Cómo funciona?</strong> Las transferencias declaradas se guardan en el servidor.
         Al confirmar la carga semanal del padrón, se busca el CUIL en la sigla destino. Cuando aparece, el estado cambia a
         <span className="mx-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold">● Apareció en padrón</span>
-        y podés crear su cargo, que recibe su código de cargo.
+        y podés confirmarla: se usa el cargo que ya tiene el puesto o, si no tiene, se crea uno.
       </div>
     </div>
   )
