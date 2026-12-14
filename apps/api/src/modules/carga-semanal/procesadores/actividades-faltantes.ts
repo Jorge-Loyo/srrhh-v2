@@ -84,7 +84,7 @@ export async function justificarPuestos(puestos: PuestoEnPadron[], db: Db = pris
          LEFT JOIN personas pe ON pe.id = ce.persona_designada_id
          WHERE c.estado::text IN ('no_iniciado', 'autorizado', 'activo')
            AND (c.id_sial_rol_baja = x.id
-                OR (x.cuil IS NOT NULL AND x.cuil <> '' AND (cph.designado_ref_cuil = x.cuil OR pe.cuil = x.cuil)))
+                OR (x.cuil IS NOT NULL AND x.cuil <> '' AND (cph.designado_ref_cuil = x.cuil OR ce.designado_ref_cuil = x.cuil OR pe.cuil = x.cuil)))
          LIMIT 1) AS concurso
       FROM unnest(${lote.map((p) => p.idSialRol)}::text[], ${lote.map((p) => p.cuil ?? '')}::text[]) AS x(id, cuil)
       LEFT JOIN dim_puestos pu ON pu.id_sial_rol = x.id`)

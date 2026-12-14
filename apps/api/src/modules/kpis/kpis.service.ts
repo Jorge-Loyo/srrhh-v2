@@ -1,6 +1,9 @@
 ﻿import { createRequire } from 'node:module'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
+import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
+import { getBajasSinConcursoService } from '../dim-incidencias/dim-incidencias.service.js'
+import { bajasSinConcursoQuerySchema } from '../dim-incidencias/dim-incidencias.schema.js'
 import { SUB_ESTADO_3_SQL_PG } from '../concursos-cph/concursosCph.calc.js'
 import type {
   KpisConcursosCeetpsQuery,
@@ -128,116 +131,60 @@ export async function getKpisConcursosCeetpsService(query: KpisConcursosCeetpsQu
 
 // ─── S6-1: KPIs de dotación para el tablero ─────────────────────────────────
 //
-// "vigente" = Cargo.estado = 'vigente' (dotación autorizada, sin importar si
-// hoy tiene a alguien asignado). "vacante" = de esos, el subconjunto sin una
-// Ocupacion con hasta IS NULL (nadie ocupándolo en este momento). "carrera" =
-// Escalafon, "efector" = Hospital — terminología del padrón GCBA.
-//
-// cargos_vigentes es una CTE repetida en las tres queries (en vez de un JOIN
-// gigante con GROUP BY GROUPING SETS) para que cada resultado sea una lista
-// plana simple de consumir en el frontend, igual que porHospital/porEstado
-// en getKpisConcursosCphService/getKpisConcursosCeetpsService.
+// Lee dim_cargos (antes la tabla legacy `cargos`, que dejó de actualizarse).
+// "vigente" = dim_cargos.estado 'Vigente'; "vacante" = de esos, sub_estado 'Vacante'.
+// Se excluyen las carreras que este sector no gestiona (Residencias y Docentes).
+
+/** El filtro llega con el id del hospital (catálogo legacy): se traduce a la sigla de dim_efectores. */
+async function siglaDeHospital(hospitalId: string | undefined): Promise<string | null> {
+  if (!hospitalId) return null
+  const hospital = await prisma.hospital.findUnique({ where: { id: hospitalId }, select: { sigla: true } })
+  return hospital?.sigla ?? '__ninguno__'
+}
+
 export async function getKpisDotacionService(query: KpisDotacionQuery) {
-  const { hospitalId } = query
-  const hospitalFilter = hospitalId ? Prisma.sql`AND c.hospital_id = ${hospitalId}::uuid` : Prisma.empty
+  const sigla = await siglaDeHospital(query.hospitalId)
+  const filas = await prisma.$queryRaw<
+    { codigo: string | null; carrera: string | null; sigla: string | null; efector: string | null; vigentes: number; vacantes: number }[]
+  >(Prisma.sql`
+    SELECT c.codigo_registro AS codigo, k.lit_cod_reg AS carrera, c.efector AS sigla, e.nombre AS efector,
+           count(*)::int AS vigentes,
+           count(*) FILTER (WHERE c.sub_estado = 'Vacante')::int AS vacantes
+    FROM dim_cargos c
+    LEFT JOIN dim_carreras k ON k.codigo_registro = c.codigo_registro
+    LEFT JOIN dim_efectores e ON e.sigla = c.efector
+    WHERE c.estado = ${DIM_CARGO_ESTADO.VIGENTE}
+      AND COALESCE(k.lit_cod_reg, '') !~* 'residencia|docente'
+      ${sigla ? Prisma.sql`AND c.efector = ${sigla}` : Prisma.empty}
+    GROUP BY 1, 2, 3, 4`)
 
-  const cargosVigentesCte = Prisma.sql`
-    WITH cargos_vigentes AS (
-      SELECT
-        c.id,
-        c.hospital_id,
-        c.escalafon_id,
-        EXISTS (
-          SELECT 1 FROM ocupaciones o WHERE o.cargo_id = c.id AND o.hasta IS NULL
-        ) AS ocupado
-      FROM cargos c
-      WHERE c.estado = 'vigente' ${hospitalFilter}
-        -- Excluir carreras que este sector NO gestiona: Residencias y Docentes
-        -- (incl. "Docentes Históricos"). No entran en ningún KPI de dotación.
-        AND NOT EXISTS (
-          SELECT 1 FROM escalafones eex
-          WHERE eex.id = c.escalafon_id
-            AND (eex.nombre ILIKE '%residencia%' OR eex.nombre ILIKE '%docente%')
-        )
-        -- Dedup del cargo espejo de jefatura: al jefe se le crea un cargo copia
-        -- (mismo puesto+repartición, mismo ocupante) SIN código de jefatura para
-        -- colgarle más dotación. Es el MISMO cargo → se excluye el espejo (cuya
-        -- ocupación vigente no tiene jefatura) cuando existe el cargo hermano
-        -- cuya ocupación vigente SÍ tiene jefatura, para el mismo ocupante.
-        AND NOT EXISTS (
-          SELECT 1
-          FROM ocupaciones oesp
-          JOIN ocupaciones ojef ON ojef.persona_id = oesp.persona_id AND ojef.hasta IS NULL
-          JOIN cargos cjef ON cjef.id = ojef.cargo_id AND cjef.estado = 'vigente' AND cjef.id <> c.id
-          WHERE oesp.cargo_id = c.id
-            AND oesp.hasta IS NULL
-            AND (oesp.codigo_jefaturas IS NULL OR TRIM(oesp.codigo_jefaturas) IN ('', '0'))
-            -- Mismo literal de puesto; NO se exige codigo_repa idéntico (el SIAL
-            -- crea el fantasma con repa que difiere en 1-2 dígitos del real —
-            -- casos Charabora/Hernandez/Merino oct-2026). Una persona no ocupa
-            -- dos puestos del mismo literal de conducción a la vez.
-            AND coalesce(cjef.literal_puesto, '') = coalesce(c.literal_puesto, '')
-            AND ojef.codigo_jefaturas IS NOT NULL
-            AND TRIM(ojef.codigo_jefaturas) NOT IN ('', '0')
-        )
-    )
-  `
-
-  const [totalRows, porCarrera, porEfector] = await Promise.all([
-    prisma.$queryRaw<{ total: bigint; vacantes: bigint }[]>(Prisma.sql`
-      ${cargosVigentesCte}
-      SELECT count(*)::bigint AS total, count(*) FILTER (WHERE NOT ocupado)::bigint AS vacantes
-      FROM cargos_vigentes
-    `),
-
-    prisma.$queryRaw<{ escalafonId: string; codigo: string; nombre: string; vigentes: bigint; vacantes: bigint }[]>(
-      Prisma.sql`
-        ${cargosVigentesCte}
-        SELECT
-          cv.escalafon_id AS "escalafonId", e.codigo, e.nombre,
-          count(*)::bigint AS vigentes,
-          count(*) FILTER (WHERE NOT cv.ocupado)::bigint AS vacantes
-        FROM cargos_vigentes cv
-        JOIN escalafones e ON e.id = cv.escalafon_id
-        GROUP BY cv.escalafon_id, e.codigo, e.nombre
-        ORDER BY vigentes DESC
-      `
-    ),
-
-    prisma.$queryRaw<{ hospitalId: string; sigla: string; nombre: string; vigentes: bigint; vacantes: bigint }[]>(
-      Prisma.sql`
-        ${cargosVigentesCte}
-        SELECT
-          cv.hospital_id AS "hospitalId", h.sigla, h.nombre,
-          count(*)::bigint AS vigentes,
-          count(*) FILTER (WHERE NOT cv.ocupado)::bigint AS vacantes
-        FROM cargos_vigentes cv
-        JOIN hospitales h ON h.id = cv.hospital_id
-        GROUP BY cv.hospital_id, h.sigla, h.nombre
-        ORDER BY vigentes DESC
-      `
-    ),
-  ])
-
-  const { total, vacantes } = totalRows[0] ?? { total: 0n, vacantes: 0n }
+  const carreras = new Map<string, { escalafonId: string; codigo: string; nombre: string; vigentes: number; vacantes: number }>()
+  const efectores = new Map<string, { hospitalId: string; sigla: string; nombre: string; vigentes: number; vacantes: number }>()
+  let totalVigentes = 0
+  let vacantes = 0
+  for (const f of filas) {
+    totalVigentes += f.vigentes
+    vacantes += f.vacantes
+    // Hay códigos de registro distintos con el mismo nombre de carrera: se muestran juntos.
+    const nombre = f.carrera ?? 'Sin carrera'
+    const codigo = f.codigo ?? '—'
+    const carrera = carreras.get(nombre) ?? { escalafonId: codigo, codigo, nombre, vigentes: 0, vacantes: 0 }
+    carrera.vigentes += f.vigentes
+    carrera.vacantes += f.vacantes
+    carreras.set(nombre, carrera)
+    if (!f.sigla) continue
+    const efector = efectores.get(f.sigla) ?? { hospitalId: f.sigla, sigla: f.sigla, nombre: f.efector ?? f.sigla, vigentes: 0, vacantes: 0 }
+    efector.vigentes += f.vigentes
+    efector.vacantes += f.vacantes
+    efectores.set(f.sigla, efector)
+  }
+  const porVigentes = (a: { vigentes: number }, b: { vigentes: number }) => b.vigentes - a.vigentes
 
   return {
-    totalVigentes: Number(total),
-    vacantes: Number(vacantes),
-    porCarrera: porCarrera.map((r) => ({
-      escalafonId: r.escalafonId,
-      codigo: r.codigo,
-      nombre: r.nombre,
-      vigentes: Number(r.vigentes),
-      vacantes: Number(r.vacantes),
-    })),
-    porEfector: porEfector.map((r) => ({
-      hospitalId: r.hospitalId,
-      sigla: r.sigla,
-      nombre: r.nombre,
-      vigentes: Number(r.vigentes),
-      vacantes: Number(r.vacantes),
-    })),
+    totalVigentes,
+    vacantes,
+    porCarrera: [...carreras.values()].sort(porVigentes),
+    porEfector: [...efectores.values()].sort(porVigentes),
   }
 }
 
@@ -251,15 +198,14 @@ export async function getKpisDotacionService(query: KpisDotacionQuery) {
 // autorizado → en_proceso → finalizado), no hay una secuencia de fechas
 // intermedias que promediar.
 //
-// ETAPAS_CPH son los pares consecutivos de fecha-hito con fecha real en el
-// modelo (se salta niveles que solo tienen un campo de texto/boolean sin
-// fecha propia, como C-DISPO DE LLAMADO → disposicion o H-TAD → eeDesignacion,
-// ver calcSubEstado() en concursosCph.calc.ts). El promedio de cada etapa
-// solo cuenta concursos con ambas fechas cargadas y en orden cronológico
-// correcto (columna_hasta >= columna_desde) — evita que datos cargados fuera
-// de orden (común en carga manual) distorsionen el promedio.
+// ETAPAS_CPH son los pares consecutivos de fecha-hito con fecha real en
+// dim_concurso_cph (se salta niveles que solo tienen un campo de texto/boolean
+// sin fecha propia). dim_* no guarda la fecha de carátula del expediente, así
+// que no hay tramo "Carátula → Autorización". El promedio de cada etapa solo
+// cuenta concursos con ambas fechas cargadas y en orden cronológico correcto
+// (columna_hasta >= columna_desde) — evita que datos cargados fuera de orden
+// (común en carga manual) distorsionen el promedio.
 const ETAPAS_CPH: { etapa: string; desde: string; hasta: string }[] = [
-  { etapa: 'Carátula → Autorización', desde: 'fecha_ee_concurso', hasta: 'fecha_autorizacion' },
   { etapa: 'Autorización → Sorteo de jurado', desde: 'fecha_autorizacion', hasta: 'sorteo_jurado' },
   { etapa: 'Sorteo de jurado → Examen', desde: 'sorteo_jurado', hasta: 'fecha_examen' },
   { etapa: 'Examen → Orden de mérito', desde: 'fecha_examen', hasta: 'fecha_orden_merito' },
@@ -271,35 +217,28 @@ const ETAPAS_CPH: { etapa: string; desde: string; hasta: string }[] = [
 ]
 
 export async function getKpisConcursosService(query: KpisConcursosQuery) {
-  const { hospitalId } = query
-  const whereCph: Prisma.ConcursoCphWhereInput = hospitalId ? { hospitalId } : {}
-  const whereCeetps: Prisma.ConcursoCeetpsWhereInput = hospitalId ? { hospitalId } : {}
-  const hospitalFilterSql = hospitalId ? Prisma.sql`AND hospital_id = ${hospitalId}::uuid` : Prisma.empty
+  const sigla = await siglaDeHospital(query.hospitalId)
+  const porEfector = sigla ? { efector: sigla } : {}
 
   const etapaSelect = Prisma.join(
-    ETAPAS_CPH.map(
-      (e, i) => Prisma.sql`
-        AVG((${Prisma.raw(e.hasta)}::date - ${Prisma.raw(e.desde)}::date)) FILTER (
-          WHERE ${Prisma.raw(e.hasta)} IS NOT NULL AND ${Prisma.raw(e.desde)} IS NOT NULL
-            AND ${Prisma.raw(e.hasta)} >= ${Prisma.raw(e.desde)}
-        ) AS "d${i}",
-        COUNT(*) FILTER (
-          WHERE ${Prisma.raw(e.hasta)} IS NOT NULL AND ${Prisma.raw(e.desde)} IS NOT NULL
-            AND ${Prisma.raw(e.hasta)} >= ${Prisma.raw(e.desde)}
-        ) AS "n${i}"
-      `
-    ),
+    ETAPAS_CPH.map((e, i) => {
+      const enOrden = Prisma.raw(`h.${e.hasta} >= h.${e.desde}`)
+      return Prisma.sql`
+        AVG(${Prisma.raw(`h.${e.hasta}::date - h.${e.desde}::date`)}) FILTER (WHERE ${enOrden}) AS ${Prisma.raw(`"d${i}"`)},
+        COUNT(*) FILTER (WHERE ${enOrden}) AS ${Prisma.raw(`"n${i}"`)}`
+    }),
     ',\n'
   )
 
   const [totalCph, totalCeetps, porSubEstadoCph, etapaRows] = await Promise.all([
-    prisma.concursoCph.count({ where: whereCph }),
-    prisma.concursoCeetps.count({ where: whereCeetps }),
-    prisma.concursoCph.groupBy({ by: ['subEstado'], where: whereCph, _count: { _all: true } }),
+    prisma.dimConcurso.count({ where: { tipo: 'cph', ...porEfector } }),
+    prisma.dimConcurso.count({ where: { tipo: 'ceetps', ...porEfector } }),
+    prisma.dimConcursoCph.groupBy({ by: ['subEstado'], where: { concurso: { tipo: 'cph', ...porEfector } }, _count: { _all: true } }),
     prisma.$queryRaw<Record<string, number | bigint | null>[]>(Prisma.sql`
       SELECT ${etapaSelect}
-      FROM concursos_cph
-      WHERE true ${hospitalFilterSql}
+      FROM dim_concurso_cph h
+      JOIN dim_concurso c ON c.id = h.concurso_id
+      WHERE c.tipo::text = 'cph' ${sigla ? Prisma.sql`AND c.efector = ${sigla}` : Prisma.empty}
     `),
   ])
 
@@ -330,8 +269,8 @@ export async function getKpisConcursosService(query: KpisConcursosQuery) {
 // Las dos leen el esquema dim_* (antes leían las tablas legacy, vacías):
 // - "concursos vencidos" (CPH): dim_concurso activo o autorizado con la inscripción cerrada
 //   (dim_concurso_cph.fecha_insc_hasta < hoy) y sin fecha de examen.
-// - "bajas sin concurso": incidencias de baja gestionable pendientes (dim_incidencias), las mismas de
-//   Incidencias > Bajas sin concurso. La lista trae las 100 más recientes y aparte el total.
+// - "bajas sin concurso": las mismas que Incidencias > Bajas sin concurso > Con cargo (desde 2026, con el cargo
+//   libre y sin concurso abierto). La lista trae las 100 más recientes y aparte el total.
 const DIA_MS = 24 * 60 * 60 * 1000
 function diasDesde(fecha: Date, hoy: Date): number {
   return Math.floor((hoy.getTime() - fecha.getTime()) / DIA_MS)
@@ -341,12 +280,9 @@ export async function getKpisAlertasService(query: KpisAlertasQuery) {
   const { hospitalId } = query
   const hoy = new Date()
   hoy.setHours(0, 0, 0, 0)
-  // El filtro llega con el id del hospital (catálogo legacy): se traduce a la sigla de dim_efectores.
-  const sigla = hospitalId
-    ? (await prisma.hospital.findUnique({ where: { id: hospitalId }, select: { sigla: true } }))?.sigla ?? '__ninguno__'
-    : null
+  const sigla = await siglaDeHospital(hospitalId)
   const LIMITE_BAJAS = 100
-  const [concursosVencidos, bajas, totalBajas] = await Promise.all([
+  const [concursosVencidos, bajas] = await Promise.all([
     // Concursos CPH (dim_concurso) con la inscripción cerrada y sin fecha de examen.
     prisma.dimConcurso.findMany({
       where: {
@@ -361,17 +297,7 @@ export async function getKpisAlertasService(query: KpisAlertasQuery) {
       orderBy: { cph: { fechaInscHasta: 'asc' } },
       take: 200,
     }),
-    // Bajas gestionables sin concurso: incidencias de baja pendientes (las mismas de Incidencias > Bajas sin concurso).
-    prisma.$queryRaw<{ id: string; codigo_cargo: string | null; id_sial_rol: string | null; efector: string; apellido_nombre: string | null; fecha_baja: Date | null }[]>(Prisma.sql`
-      SELECT i.id::text AS id, i.codigo_cargo, i.id_sial_rol, i.efector, p.apellido_nombre, pu.puesto_hasta AS fecha_baja
-      FROM dim_incidencias i
-      LEFT JOIN dim_puestos pu ON pu.id_sial_rol = i.id_sial_rol
-      LEFT JOIN dim_personas p ON p.cuil = i.cuil
-      WHERE i.tipo = 'baja_gestionable' AND i.estado::text = 'pendiente'
-        ${sigla ? Prisma.sql`AND i.efector = ${sigla}` : Prisma.empty}
-      ORDER BY pu.puesto_hasta DESC NULLS LAST
-      LIMIT ${LIMITE_BAJAS}`),
-    prisma.dimIncidencia.count({ where: { tipo: 'baja_gestionable', estado: 'pendiente', ...(sigla && { efector: sigla }) } }),
+    getBajasSinConcursoService(bajasSinConcursoQuerySchema.parse({ limit: LIMITE_BAJAS, efector: sigla ?? undefined })),
   ])
   return {
     concursosVencidos: concursosVencidos.map((c) => ({
@@ -382,16 +308,16 @@ export async function getKpisAlertasService(query: KpisAlertasQuery) {
       fechaInscHasta: c.cph?.fechaInscHasta ?? null,
       diasVencido: c.cph?.fechaInscHasta ? diasDesde(c.cph.fechaInscHasta, hoy) : 0,
     })),
-    bajasSinConcurso: bajas.map((b) => ({
+    bajasSinConcurso: bajas.rows.map((b) => ({
       id: b.id,
-      cargoCodigo: b.codigo_cargo ?? b.id_sial_rol ?? '—',
+      cargoCodigo: b.codigoCargo ?? b.idSialRol ?? '—',
       hospitalSigla: b.efector,
-      personaApellidoNombre: b.apellido_nombre,
-      fechaBaja: b.fecha_baja,
-      diasSinConcurso: b.fecha_baja ? Math.max(0, diasDesde(b.fecha_baja, hoy)) : 0,
+      personaApellidoNombre: b.apellidoNombre,
+      fechaBaja: b.fechaBaja,
+      diasSinConcurso: b.fechaBaja ? Math.max(0, diasDesde(b.fechaBaja, hoy)) : 0,
     })),
     /** Total de bajas sin concurso (la lista trae las más recientes). */
-    bajasSinConcursoTotal: totalBajas,
+    bajasSinConcursoTotal: bajas.total,
   }
 }
 
