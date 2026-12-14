@@ -8,7 +8,6 @@ export type ItemGestionActivo = 'gestion-cargos' | 'concursos-cph' | 'concursos-
 
 const RUTAS_GESTION_CARGOS = [
   '/cargos/alta',
-  '/cargos/baja',
   '/cargos/alta-por-baja',
   '/cargos/concurso',
   '/cargos/nuevos-cargos',

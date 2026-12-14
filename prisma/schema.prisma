@@ -1680,6 +1680,8 @@ model DimActividadHechos {
   esActual         Boolean?  @default(dbgenerated("(fecha_hasta IS NULL)")) @map("es_actual")
   srDocRespaldo    String?   @map("sr_doc_respaldo") @db.VarChar(500)
   srComentario     String?   @map("sr_comentario")
+  /// Jefaturas ENF-J / TEC-J / SGAII-J: cargo base que el jefe tuvo adentro durante esta actividad (queda como historia).
+  codigoCargoBase  String?   @map("codigo_cargo_base") @db.VarChar(30)
 
   @@index([codigoCargo])
   @@index([cuil])

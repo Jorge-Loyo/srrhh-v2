@@ -39,7 +39,8 @@ export function registrarRutasEtapa1(app: FastifyInstance, tipo: TipoConcursoDim
 
   app.post<{ Params: { id: string } }>('/:id/etapa1/evaluar', EDITAR_ETAPA1, async (req, reply) => {
     const body = etapa1BodySchema.parse(req.body)
-    return reply.send({ data: await evaluarEtapa1Service(tipo, req.params.id, body) })
+    const user = (req as unknown as { user?: { id?: string } }).user
+    return reply.send({ data: await evaluarEtapa1Service(tipo, req.params.id, body, user?.id) })
   })
 
   app.put<{ Params: { id: string } }>('/:id/etapa1', EDITAR_ETAPA1, async (req, reply) => {

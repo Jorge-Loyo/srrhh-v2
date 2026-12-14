@@ -56,7 +56,6 @@ const AltaCargosPage = lazy(() => import('../modules/cargos/pages/AltaCargosPage
 const AltaPorBajaPage = lazy(() => import('../modules/cargos/pages/AltaPorBajaPage').then((m) => ({ default: m.AltaPorBajaPage })))
 const BandejaConcursosPage = lazy(() => import('../modules/cargos/pages/BandejaConcursosPage').then((m) => ({ default: m.BandejaConcursosPage })))
 const NuevosCargosPage = lazy(() => import('../modules/cargos/pages/NuevosCargosPage').then((m) => ({ default: m.NuevosCargosPage })))
-const BajaCargosPage = lazy(() => import('../modules/cargos/pages/BajaCargosPage').then((m) => ({ default: m.BajaCargosPage })))
 const NuevaBajaPage = lazy(() => import('../modules/cargos/pages/NuevaBajaPage').then((m) => ({ default: m.NuevaBajaPage })))
 const ConcursosCphPage = lazy(() => import('../modules/concursos-cph/pages/ConcursosCphPage').then((m) => ({ default: m.ConcursosCphPage })))
 const ConcursoCphWizard = lazy(() => import('../modules/concursos-cph/pages/ConcursoCphWizard').then((m) => ({ default: m.ConcursoCphWizard })))
@@ -221,12 +220,10 @@ export const router = createBrowserRouter([
                 children: [{ path: 'cargos/alta', element: <AltaCargosPage /> }],
               },
               {
-                element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:baja-cargo' }} />,
-                children: [{ path: 'cargos/baja', element: <BajaCargosPage /> }],
-              },
-              {
                 element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:cobertura-vacantes' }} />,
-                children: [{ path: 'cargos/alta-por-baja', element: <AltaPorBajaPage /> }],
+                children: [
+                  { path: 'cargos/alta-por-baja', element: <AltaPorBajaPage /> },
+                ],
               },
               {
                 element: <RequirePermiso permiso={{ modulo: 'cargos', accion: 'tab:concurso' }} />,
@@ -243,8 +240,10 @@ export const router = createBrowserRouter([
             ],
           },
           { path: 'cargos/:id', element: <CargoDetailPanel /> },
-          { path: 'cargos/baja/nueva', element: <NuevaBajaPage /> },
-          { path: 'cargos/baja/:bajaId/editar', element: <NuevaBajaPage /> },
+          { path: 'cargos/alta-por-baja/nueva', element: <NuevaBajaPage /> },
+          // La pestaña Baja de cargo se eliminó (14/12): las bajas llegan del padrón y se gestionan en Incidencias MSGC.
+          { path: 'cargos/baja', element: <Navigate to="/cargos/alta-por-baja" replace /> },
+          { path: 'cargos/baja/*', element: <Navigate to="/cargos/alta-por-baja" replace /> },
           { path: 'concursos/cph', element: <ConcursosCphPage /> },
           // S13-A/S13-C: unificado en /autorizaciones — esta ruta pegaba directo a
           // POST /concursos-cph/:id/autorizar, que nunca tocaba la tabla `autorizaciones`

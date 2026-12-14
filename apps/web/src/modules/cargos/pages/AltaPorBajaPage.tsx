@@ -52,7 +52,7 @@ export function AltaPorBajaPage() {
 
   function elegirOrigen(valor: string) {
     setModalOrigen(false)
-    navigate(`/cargos/baja/nueva?origen=${encodeURIComponent(valor)}`)
+    navigate(`/cargos/alta-por-baja/nueva?origen=${encodeURIComponent(valor)}`)
   }
 
   const { data, isLoading, isError } = useGestionesConcurso({

@@ -28,17 +28,18 @@ describe('jefaturas ENF-J / TEC-J / SGAII-J', () => {
     expect(d.$executeRaw).toHaveBeenCalledTimes(1)
   })
   it('liberar: base Vacante, jefatura Vacante, sin vínculo e incidencia de baja con el código del base', async () => {
-    const d = { $queryRaw: vi.fn().mockResolvedValue([{ n: 0 }]), $executeRaw: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(0).mockResolvedValue(1) }
+    const d = { $queryRaw: vi.fn().mockResolvedValue([{ n: 0 }]), $executeRaw: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(0).mockResolvedValue(1) }
     await j.aplicarBasesLiberadas([{
       codigoJefatura: 'ENF-J-1', codigoBase: 'ENF-1', idSialRol: 'R-1', cuil: '27000000001', efector: 'HBU',
       codigoRegistro: '87', literalPuesto: 'licenciado en enfermeria', especialidad: 'enfermeria', conBaja: true, baseOcupada: false,
     }], '00000000-0000-0000-0000-000000000000', d as never)
     const sqls = d.$executeRaw.mock.calls.map((c) => (c[0].strings as string[]).join('?'))
-    expect(sqls[0]).toContain("sub_estado = 'Vacante'")
-    expect(sqls[0]).toContain("'En validación'")
+    expect(sqls[0]).toContain('codigo_cargo_base')
     expect(sqls[1]).toContain("sub_estado = 'Vacante'")
-    expect(sqls[2]).toContain('DELETE FROM dim_ceetps_jefatura_base')
-    expect(sqls[4]).toContain('INSERT INTO dim_incidencias')
+    expect(sqls[1]).toContain("'En validación'")
+    expect(sqls[2]).toContain("sub_estado = 'Vacante'")
+    expect(sqls[3]).toContain('DELETE FROM dim_ceetps_jefatura_base')
+    expect(sqls[5]).toContain('INSERT INTO dim_incidencias')
   })
   it('liberar sin baja (salió del padrón): no crea incidencia', async () => {
     const d = db()
@@ -46,7 +47,7 @@ describe('jefaturas ENF-J / TEC-J / SGAII-J', () => {
       codigoJefatura: 'ENF-J-1', codigoBase: 'ENF-1', idSialRol: 'R-1', cuil: null, efector: 'HBU',
       codigoRegistro: '87', literalPuesto: 'x', especialidad: null, conBaja: false, baseOcupada: false,
     }], 's', d as never)
-    expect(d.$executeRaw).toHaveBeenCalledTimes(3)
+    expect(d.$executeRaw).toHaveBeenCalledTimes(4)
     expect(d.$queryRaw).not.toHaveBeenCalled()
   })
 })
@@ -69,6 +70,6 @@ describe('jefaturas: crear lo que falta y desvincular', () => {
       codigoJefatura: 'ENF-J-1', codigoBase: 'ENF-1', idSialRol: 'R', cuil: null, efector: 'HBU', codigoRegistro: '87',
       literalPuesto: 'x', especialidad: null, conBaja: true, baseOcupada: true,
     }], 's', d as never)
-    expect(d.$executeRaw).toHaveBeenCalledTimes(2)
+    expect(d.$executeRaw).toHaveBeenCalledTimes(3)
   })
 })

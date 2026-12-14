@@ -381,7 +381,7 @@ export async function getPersonaByIdService(id: string) {
         t.nombre AS "tipoCargoNombre",
         (pu.id_sial_rol IS NOT NULL) AS "tienePuesto",
         NULLIF(NULLIF(trim(pu.jcat), ''), '0') AS jcat,
-        jb.codigo_base AS "codigoBase",
+        COALESCE(a.codigo_cargo_base, jb.codigo_base) AS "codigoBase",
         tb.nombre AS "baseLiteralPuesto",
         eb.nombre AS "baseEspecialidad",
         ${FECHA_ALTA} AS alta,
@@ -390,7 +390,7 @@ export async function getPersonaByIdService(id: string) {
       LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
       LEFT JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
       LEFT JOIN dim_ceetps_jefatura_base jb ON jb.codigo_jefatura = a.codigo_cargo AND a.fecha_hasta IS NULL
-      LEFT JOIN dim_cargos cb ON cb.codigo_cargo = jb.codigo_base
+      LEFT JOIN dim_cargos cb ON cb.codigo_cargo = COALESCE(a.codigo_cargo_base, jb.codigo_base)
       LEFT JOIN dim_tipos_cargos tb ON tb.id = cb.tipo_cargo_id
       LEFT JOIN dim_especialidades eb ON eb.id = cb.especialidad_id
       LEFT JOIN dim_especialidades esp ON esp.id = c.especialidad_id

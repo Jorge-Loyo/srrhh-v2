@@ -22,7 +22,6 @@ const CARGOS_VER_PERMISO = { modulo: 'cargos', accion: 'tab:ver-cargos' }
 
 const CARGOS_GESTION_SUBITEMS = [
   { to: '/cargos/alta',          label: 'Alta de cargo',         permiso: { modulo: 'cargos', accion: 'tab:alta-cargo' } },
-  { to: '/cargos/baja',          label: 'Baja de cargo',         permiso: { modulo: 'cargos', accion: 'tab:baja-cargo' } },
   { to: '/cargos/alta-por-baja', label: 'Cobertura de vacantes', permiso: { modulo: 'cargos', accion: 'tab:cobertura-vacantes' } },
 ]
 

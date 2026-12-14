@@ -451,12 +451,16 @@ export async function getCatalogosEtapa1() {
 
 // ─── POST /:id/etapa1/evaluar ────────────────────────────────────────────────
 
-export async function evaluarEtapa1Service(tipo: TipoConcursoDim, id: string, body: Etapa1Body) {
+export async function evaluarEtapa1Service(tipo: TipoConcursoDim, id: string, body: Etapa1Body, usuarioId?: string) {
   const c = await cargarConcurso(prisma, tipo, id)
   const r = await resolverPropuesta(prisma, c, propuestaDeBody(body))
+  // Mismo criterio que al guardar: pasar a la etapa 2 sin el permiso de SGRASV queda pendiente de SGRASV.
+  const esSgrasv = usuarioId ? await usuarioTienePermiso(prisma, usuarioId, 'autorizaciones', 'resolver_sgrasv') : false
+  const pasaAEtapa2 = estaEnEtapa1(tipo, hijaDe(c).subEstado, c.etapa)
+  const autorizacion: ResultadoGuardado['autorizacion'] = pasaAEtapa2 && !esSgrasv ? 'sgrasv' : r.evaluacion.autorizacion
   return {
     cambios: r.evaluacion.cambios,
-    autorizacion: r.evaluacion.autorizacion,
+    autorizacion,
     transformacion: r.evaluacion.transformacion
       ? {
           cargoOrigen: r.evaluacion.transformacion.cargoOrigen,
@@ -468,7 +472,7 @@ export async function evaluarEtapa1Service(tipo: TipoConcursoDim, id: string, bo
       : null,
     requiereMotivoCambioEspecialidad: r.requiereMotivo,
     bloqueos: r.bloqueos,
-    completaEtapa1: r.enEtapa1 && r.evaluacion.autorizacion === 'ninguna',
+    completaEtapa1: r.enEtapa1 && autorizacion === 'ninguna',
   }
 }
 

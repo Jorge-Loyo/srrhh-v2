@@ -126,6 +126,7 @@ export async function aplicarBasesACrear(plan: CargoACrear[], db: Db = prisma): 
     await db.$executeRaw(Prisma.sql`DELETE FROM dim_ceetps_jefatura_base WHERE codigo_jefatura = ${c.codigoOrigen}`)
     await db.$executeRaw(Prisma.sql`
       INSERT INTO dim_ceetps_jefatura_base (codigo_jefatura, codigo_base, id_sial_rol) VALUES (${c.codigoOrigen}, ${codigo}, ${c.idSialRol})`)
+    await db.$executeRaw(Prisma.sql`UPDATE dim_actividad_hechos SET codigo_cargo_base = ${codigo} WHERE id = ${c.actividadId}`)
     creados.push(codigo)
   }
   return creados
@@ -147,7 +148,7 @@ export async function aplicarTomasDeJefatura(plan: TomaJefatura[], db: Db = pris
   let n = 0
   for (const t of plan) {
     const r = await db.$executeRaw(Prisma.sql`
-      UPDATE dim_actividad_hechos SET codigo_cargo = ${t.codigoJefatura}
+      UPDATE dim_actividad_hechos SET codigo_cargo = ${t.codigoJefatura}, codigo_cargo_base = ${t.codigoBase}
       WHERE id = ${t.actividadId} AND fecha_hasta IS NULL AND codigo_cargo = ${t.codigoBase}
         AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = ${t.codigoJefatura} AND o.fecha_hasta IS NULL)`)
     if (!r) continue
@@ -165,7 +166,7 @@ export async function aplicarDejasDeJefatura(plan: DejaJefatura[], db: Db = pris
   let n = 0
   for (const d of plan) {
     const r = await db.$executeRaw(Prisma.sql`
-      UPDATE dim_actividad_hechos SET codigo_cargo = ${d.codigoBase}
+      UPDATE dim_actividad_hechos SET codigo_cargo = ${d.codigoBase}, codigo_cargo_base = NULL
       WHERE id = ${d.actividadId} AND fecha_hasta IS NULL AND codigo_cargo = ${d.codigoJefatura}`)
     if (!r) continue
     n++
@@ -224,6 +225,11 @@ export async function planificarBasesLiberadas(db: Db = prisma): Promise<BaseLib
  */
 export async function aplicarBasesLiberadas(plan: BaseLiberada[], sesionId: string, db: Db = prisma): Promise<number> {
   for (const b of plan) {
+    // La última actividad de la jefatura guarda su base: la persona sigue mostrando los dos cargos después de la baja.
+    await db.$executeRaw(Prisma.sql`
+      UPDATE dim_actividad_hechos SET codigo_cargo_base = ${b.codigoBase}
+      WHERE id = (SELECT id FROM dim_actividad_hechos WHERE codigo_cargo = ${b.codigoJefatura} ORDER BY fecha_hasta DESC NULLS FIRST, id DESC LIMIT 1)
+        AND codigo_cargo_base IS NULL`)
     if (b.baseOcupada) {
       await db.$executeRaw(Prisma.sql`UPDATE dim_cargos SET sub_estado = 'Vacante' WHERE codigo_cargo = ${b.codigoJefatura} AND sub_estado = 'Ocupado'`)
       await db.$executeRaw(Prisma.sql`DELETE FROM dim_ceetps_jefatura_base WHERE codigo_jefatura = ${b.codigoJefatura}`)
@@ -249,12 +255,33 @@ export async function aplicarBasesLiberadas(plan: BaseLiberada[], sesionId: stri
   return plan.length
 }
 
-/** Los tres pasos en orden (toma, deja, libera). Devuelve las cantidades para el log de la carga. */
+// Las bajas de jefaturas que se gestionan (Bajas sin concurso) son desde 2026.
+const DESDE_JEFATURAS_CERRADAS = new Date('2026-01-01T00:00:00Z')
+
+/**
+ * Jefatura que quedó sin ocupante y cuyo jefe nunca tuvo base (sin vínculo ni historia): se le crea el base con el
+ * puesto del padrón y se vincula, para que el paso de liberar lo deje Vacante y lo mande a Bajas sin concurso.
+ */
+export async function planificarBasesDeJefaturasCerradas(db: Db = prisma): Promise<CargoACrear[]> {
+  const filas = await db.$queryRaw<{ actividad_id: number; id_sial_rol: string; codigo_origen: string }[]>(Prisma.sql`
+    SELECT DISTINCT ON (a.codigo_cargo) a.id AS actividad_id, a.id_sial_rol, a.codigo_cargo AS codigo_origen
+    FROM dim_actividad_hechos a
+    WHERE a.codigo_cargo ~ ${JEFATURA_RE} AND a.fecha_hasta >= ${DESDE_JEFATURAS_CERRADAS}::date
+      AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = a.codigo_cargo AND o.fecha_hasta IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM dim_ceetps_jefatura_base v WHERE v.codigo_jefatura = a.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos h WHERE h.codigo_cargo = a.codigo_cargo AND h.codigo_cargo_base IS NOT NULL)
+    ORDER BY a.codigo_cargo, a.fecha_hasta DESC, a.id DESC`)
+  return filas.filter((f) => typeof f.codigo_origen === 'string')
+    .map((f) => ({ actividadId: Number(f.actividad_id), idSialRol: f.id_sial_rol, codigoOrigen: f.codigo_origen, familia: f.codigo_origen.split('-')[0]! }))
+}
+
+/** Los pasos en orden (toma, crea, deja, libera). Devuelve las cantidades para el log de la carga. */
 export async function alinearJefaturas(sesionId: string, db: Db = prisma) {
   const tomas = await aplicarTomasDeJefatura(await planificarTomasPorVinculo(db), db)
     + await aplicarTomasDeJefatura(await planificarTomasDeJefatura(db), db)
   const jefaturasCreadas = (await aplicarJefaturasACrear(await planificarJefaturasACrear(db), db)).length
   const basesCreadas = (await aplicarBasesACrear(await planificarBasesACrear(db), db)).length
+    + (await aplicarBasesACrear(await planificarBasesDeJefaturasCerradas(db), db)).length
   const dejas = await aplicarDejasDeJefatura(await planificarDejasDeJefatura(db), db)
   const liberadas = await aplicarBasesLiberadas(await planificarBasesLiberadas(db), sesionId, db)
   return { tomas, jefaturasCreadas, basesCreadas, dejas, liberadas }
