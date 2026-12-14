@@ -63,8 +63,6 @@ export const SECCIONES: SeccionPermisos[] = [
   { id: 'cargos-ver', label: 'Cargos (consulta)', icono: '🗂️', modulos: ['cargos'], acciones: ['tab:ver-cargos'], grupo: 'visualizacion' },
   // ── GESTIÓN ────────────────────────────────────────────────────────────
   { id: 'cargos-gestion', label: 'Gestión de Cargos', icono: '🛠️', modulos: ['cargos'], acciones: ['ver', 'crear', 'tab:alta-cargo', 'tab:baja-cargo', 'tab:cobertura-vacantes', 'tab:concurso', 'concurso:etapa1', 'tab:nuevos-cargos'], grupo: 'gestion' },
-  // Acciones de la API que usan Baja de cargo y la retención (sin pantalla propia).
-  { id: 'bajas-retenciones', label: 'Bajas y retenciones (acciones)', icono: '🔁', modulos: ['bajas', 'retenciones'], grupo: 'gestion' },
   { id: 'concursos-cph', label: 'Concursos CPH', icono: '⚖️', modulos: ['concursos-cph'], grupo: 'gestion' },
   { id: 'concursos-ceetps', label: 'Concursos CEETPS', icono: '🏥', modulos: ['concursos-ceetps'], grupo: 'gestion' },
   { id: 'dim-incidencias', label: 'Incidencias MSGC', icono: '📌', modulos: ['dim_incidencias'], grupo: 'gestion' },

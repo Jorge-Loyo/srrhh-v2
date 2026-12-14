@@ -122,7 +122,7 @@ function useBajas(filters: BajaFilters) {
 export function BajaCargosPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
-  const puedeCrear = can(user, 'bajas', 'crear')
+  const puedeCrear = can(user, 'cargos', 'tab:baja-cargo')
 
   const [search,     setSearch]     = useState('')
   const [hospitalId, setHospitalId] = useState('')

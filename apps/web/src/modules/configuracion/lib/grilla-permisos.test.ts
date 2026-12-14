@@ -34,8 +34,6 @@ const CATALOGO: Permiso[] = [
   permiso('cargos', 'tab:alta-cargo'),
   permiso('cargos', 'tab:baja-cargo'),
   permiso('cargos', 'tab:cobertura-vacantes'),
-  permiso('bajas', 'crear'),
-  permiso('retenciones', 'ver'),
   permiso('concursos-cph', 'ver'),
   permiso('concursos-ceetps', 'ver'),
   permiso('dim_incidencias', 'ver'),
@@ -65,7 +63,7 @@ describe('construirGrupos — asignación de grupos', () => {
   })
 
   it('coloca cada sección de Gestión en el grupo gestion', () => {
-    for (const id of ['cargos-gestion', 'bajas-retenciones', 'concursos-cph', 'concursos-ceetps', 'dim-incidencias']) {
+    for (const id of ['cargos-gestion', 'concursos-cph', 'concursos-ceetps', 'dim-incidencias']) {
       expect(porId.get(id)?.grupo, id).toBe('gestion')
     }
   })

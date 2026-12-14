@@ -7,14 +7,13 @@ import {
   getCadenaRetencionService,
   getCargoConRemplazanteService,
   titularCesaService,
-  listValidacionRetencionesService,
-  listRetenidosService,
-  listVencimientosService,
   renovarPeriodoService,
 } from './retenciones.service.js'
 
-const WRITE_PERMISO = { modulo: 'retenciones', accion: 'crear' }
-const READ_PERMISO = { modulo: 'retenciones', accion: 'ver' }
+// La retención se registra desde Gestión de Cargos (Cobertura de vacantes / Baja de cargo); la cadena se consulta
+// también desde el detalle del cargo. Ya no hay permisos propios de 'retenciones' (pantallas eliminadas, 14/12/2026).
+const WRITE_PERMISO = [{ modulo: 'cargos', accion: 'tab:cobertura-vacantes' }, { modulo: 'cargos', accion: 'tab:baja-cargo' }]
+const READ_PERMISO = [{ modulo: 'cargos', accion: 'ver' }, { modulo: 'cargos', accion: 'tab:ver-cargos' }, { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }]
 
 export async function retencionesRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate)
@@ -29,24 +28,6 @@ export async function retencionesRoutes(app: FastifyInstance) {
       return reply.send({ data })
     }
   )
-
-  // GET /validacion — personas con 2+ cargos activos sin retención/comisión formalizada
-  app.get('/validacion', { preHandler: requirePermiso(READ_PERMISO) }, async (_request, reply) => {
-    const data = await listValidacionRetencionesService()
-    return reply.send({ data })
-  })
-
-  // GET /retenidos — cargos ya retenidos (situacionRevista = 'retencion de cargo')
-  app.get('/retenidos', { preHandler: requirePermiso(READ_PERMISO) }, async (_request, reply) => {
-    const data = await listRetenidosService()
-    return reply.send({ data })
-  })
-
-  // GET /vencimientos — S19-9: cargos TTR con período por vencer (para SGRASV)
-  app.get('/vencimientos', { preHandler: requirePermiso(READ_PERMISO) }, async (_request, reply) => {
-    const data = await listVencimientosService()
-    return reply.send({ data })
-  })
 
   // GET /cadena/:codigoCargo — S18-4: cadena completa desde el base
   app.get<{ Params: { codigoCargo: string } }>(
