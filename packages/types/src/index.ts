@@ -1482,8 +1482,8 @@ export interface KpiAlertas {
 
 // KPIs de bajas — GET /api/v1/kpis/bajas
 export interface KpiBajas {
-  bajasAValidar: number
-  bajasConfirmadas: number
+  bajasSinConcurso: number
+  bajasSinCargo: number
   porEscalafon: { escalafon: string; total: number }[]
 }
 

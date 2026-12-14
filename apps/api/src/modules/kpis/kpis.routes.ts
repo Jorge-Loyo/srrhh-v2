@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { cargosIndicadoresQuerySchema } from './cargos-indicadores.schema.js'
-import { getCargosIndicadoresService } from './cargos-indicadores.service.js'
+import { getCargosIndicadoresDimService } from './cargos-indicadores.dim.service.js'
 import {
   kpisConcursosCphQuerySchema,
   kpisConcursosCeetpsQuerySchema,
@@ -37,7 +37,7 @@ export async function kpisRoutes(app: FastifyInstance) {
     { preHandler: requirePermiso({ modulo: 'reportes', accion: 'ver' }) },
     async (request, reply) => {
       const query = cargosIndicadoresQuerySchema.parse(request.query)
-      const data = await getCargosIndicadoresService(query, request.log)
+      const data = await getCargosIndicadoresDimService(query, request.log)
       return reply.send({ data })
     },
   )
