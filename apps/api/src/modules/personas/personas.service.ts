@@ -47,8 +47,7 @@ async function assertCuil(id: string): Promise<void> {
 // (puesto + cargo) que cumple TODAS las dimensiones del grupo en esa misma
 // fila — no solo su puesto "principal". Antes se filtraba sobre un LATERAL del
 // cargo principal (plan patológico sobre ~50k personas); el EXISTS usa los
-// índices de dim_actividad_hechos (cuil) y dim_puestos (pkey). Varios grupos se
-// combinan con OR.
+// índices de dim_actividad_hechos (cuil) y dim_puestos (pkey).
 //   repartición         → dim_puestos.efector (sigla)
 //   escalafón           → dim_puestos.codigo_registro ∈ dim_carreras del escalafón
 //   código de registro  → dim_puestos.codigo_registro
@@ -147,7 +146,6 @@ export async function listPersonasService(query: PersonasQuery) {
     idSial,
     soloJefes,
     conCargoVigente,
-    grupos,
   } = query
   const offset = (page - 1) * limit
 
@@ -170,20 +168,9 @@ export async function listPersonasService(query: PersonasQuery) {
 
   if (activo !== undefined) conditions.push(Prisma.sql`p.activo = ${activo}`)
 
-  // S21: cascada de catálogo con UNIONES (OR). Los campos sueltos forman el
-  // "grupo en edición"; se combinan con los `grupos` recibidos. Cada grupo es
-  // un AND de sus campos; entre grupos hay OR. Los filtros globales (search,
-  // activo, idSial, soloJefes) se aplican con AND sobre la unión.
-  const gruposCatalogo: GrupoCatalogo[] = [
-    ...(grupos ?? []),
-    { hospitalId, escalafonId, codigoRegistroId, modalidad, puestoCargoId, especialidadPuestoId },
-  ]
-  const orClauses = gruposCatalogo
-    .map(condicionesCatalogo)
-    .filter((c): c is Prisma.Sql => c !== null)
-  if (orClauses.length > 0) {
-    conditions.push(Prisma.sql`(${Prisma.join(orClauses, ' OR ')})`)
-  }
+  // Cascada de catálogo: un EXISTS sobre la actividad de la persona (AND con el resto de los filtros).
+  const catalogo = condicionesCatalogo({ hospitalId, escalafonId, codigoRegistroId, modalidad, puestoCargoId, especialidadPuestoId })
+  if (catalogo) conditions.push(catalogo)
 
   // ID SIAL: el id_sial_rol exacto o el id_sial base (`<id>-<n>`).
   if (idSial) {

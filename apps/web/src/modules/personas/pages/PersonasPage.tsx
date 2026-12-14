@@ -1,12 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import type { PersonaFilters } from '@srrhh/types'
 import { useDebounce } from '@/shared/hooks/useDebounce'
-import type { FiltrosCatalogoValores } from '@/shared/components/filtros/FiltrosCatalogo'
-import {
-  FiltrosCatalogoUniones,
-  type GrupoCatalogo,
-  serializarGrupos,
-} from '@/shared/components/filtros/FiltrosCatalogoUniones'
+import { FiltrosCatalogoView, type FiltrosCatalogoValores } from '@/shared/components/filtros/FiltrosCatalogo'
 import { escalafonLabel } from '@/shared/lib/escalafonLabel'
 import { capitalizar, nombrePersona } from '@/shared/lib/utils'
 import { usePersonas, usePersonasCatalogos, useCatalogoFiltrosPersonas } from '../hooks/usePersonas'
@@ -31,19 +26,6 @@ export function PersonasPage() {
   const idSial       = searchParams.get('idSial') ?? ''
   const soloJefes    = searchParams.get('soloJefes') === 'true'
   const page         = Number(searchParams.get('page') ?? '1')
-
-  // S21: uniones (OR) de la cascada de catálogo. Persisten en la URL como JSON
-  // en el param `grupos` (incluye labels para presentación de los chips).
-  const grupos: GrupoCatalogo[] = (() => {
-    const raw = searchParams.get('grupos')
-    if (!raw) return []
-    try {
-      const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? (parsed as GrupoCatalogo[]) : []
-    } catch {
-      return []
-    }
-  })()
 
   function setParam(key: string, value: string) {
     setSearchParams((prev) => {
@@ -77,14 +59,13 @@ export function PersonasPage() {
     ...(activo && { activo: activo === 'true' }),
     ...(puestoCargoId && { puestoCargoId }),
     ...(especialidadPuestoId && { especialidadPuestoId }),
-    ...(grupos.length > 0 && { grupos: serializarGrupos(grupos) }),
     ...(idSial && { idSial }),
     ...(soloJefes && { soloJefes: true }),
   }
 
   const { data, isLoading, isFetching, isError } = usePersonas(filters)
   // Catálogos de los filtros: salen de dim_* (GET /api/v1/personas/catalogos).
-  // FiltrosCatalogoUniones pinta la cascada con este catálogo; acá se leen (misma
+  // FiltrosCatalogoView pinta la cascada con este catálogo; acá se leen (misma
   // cache de TanStack Query) para resolver los labels de los chips de filtros activos.
   const { data: catalogosDim } = usePersonasCatalogos()
   const hospitales = catalogosDim?.hospitales
@@ -126,60 +107,6 @@ export function PersonasPage() {
     especialidadPuestoId,
   }
 
-  // S21: fija el grupo en edición como una unión (OR), resolviendo sus labels
-  // desde las caches de catálogo, y limpia la cascada para armar el próximo.
-  function agregarUnion() {
-    const nuevo: GrupoCatalogo = {
-      reparticionId: hospitalId,
-      escalafonId,
-      codigoRegistroId,
-      modalidad: modalidad as '' | 'pof' | 'pou',
-      puestoCargoId,
-      especialidadPuestoId,
-      labels: {
-        reparticion: hospitalId ? hospitales?.find((h) => h.id === hospitalId)?.sigla : undefined,
-        escalafon: escalafonId
-          ? (() => {
-              const e = escalafones?.find((e) => e.id === escalafonId)
-              return e ? escalafonLabel(e.nombre) : undefined
-            })()
-          : undefined,
-        codigoRegistro: codigoRegistroId
-          ? (() => {
-              const cr = codigosRegistro?.find((c) => c.id === codigoRegistroId)
-              return cr ? `${cr.codigo} — ${cr.literal}` : undefined
-            })()
-          : undefined,
-        modalidad: modalidad ? (modalidad === 'pof' ? 'Planta (POF)' : 'Guardia (POU)') : undefined,
-        puesto: puestoCargoId ? puestoSeleccionado?.nombre : undefined,
-        especialidad: especialidadPuestoId
-          ? especialidadesDelPuesto.find((e) => e.id === especialidadPuestoId)?.nombre
-          : undefined,
-      },
-    }
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('grupos', JSON.stringify([...grupos, nuevo]))
-      // Limpia la cascada en edición.
-      for (const k of ['hospitalId', 'escalafonId', 'codigoRegistroId', 'modalidad', 'puestoCargoId', 'especialidadPuestoId']) {
-        next.delete(k)
-      }
-      next.delete('page')
-      return next
-    })
-  }
-
-  function quitarGrupo(index: number) {
-    const restantes = grupos.filter((_, i) => i !== index)
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev)
-      if (restantes.length) next.set('grupos', JSON.stringify(restantes))
-      else next.delete('grupos')
-      next.delete('page')
-      return next
-    })
-  }
-
   // ?persona=CUIL abre el panel lateral con el detalle (los enlaces viejos /personas/:id redirigen acá).
   const personaAbierta = searchParams.get('persona')
   function abrirPersona(cuil: string | null) {
@@ -216,7 +143,7 @@ export function PersonasPage() {
     else if (key === 'hospitalId') onChangeFiltros({ reparticionId: '' })
     else setParam(key, '')
   }
-  const hayFiltros = chips.length > 0 || grupos.length > 0 || !!activo || soloJefes
+  const hayFiltros = chips.length > 0 || !!activo || soloJefes
   const total = data?.meta.total ?? 0
 
   return (
@@ -246,12 +173,9 @@ export function PersonasPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <FiltrosCatalogoUniones
+          <FiltrosCatalogoView
             valores={valoresFiltros}
             onChange={onChangeFiltros}
-            grupos={grupos}
-            onAgregarUnion={agregarUnion}
-            onQuitarGrupo={quitarGrupo}
             mostrarModalidad={false}
             catalogo={catalogoFiltros}
           />

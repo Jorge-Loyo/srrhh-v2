@@ -61,13 +61,6 @@ describe('schema', () => {
     expect(() => personasQuerySchema.parse({ hospitalId: '' })).toThrow()
   })
 
-  it('parsea `grupos` JSON con ids dim y rechaza JSON inválido', () => {
-    const q = personasQuerySchema.parse({
-      grupos: JSON.stringify([{ hospitalId: 'HQ', codigoRegistroId: '37' }, {}]),
-    })
-    expect(q.grupos).toEqual([{ hospitalId: 'HQ', codigoRegistroId: '37' }])
-    expect(() => personasQuerySchema.parse({ grupos: '{no-json' })).toThrow()
-  })
 })
 
 describe('listPersonasService', () => {
@@ -184,16 +177,6 @@ describe('listPersonasService', () => {
     expect(sql).toContain('cc.tipo_cargo_id = $')
   })
 
-  it('grupos: cada grupo es un EXISTS y entre grupos hay OR', async () => {
-    await lista({
-      grupos: JSON.stringify([{ hospitalId: 'HQ' }, { codigoRegistroId: '83' }]),
-      especialidadPuestoId: '904',
-    })
-    const sql = sqlLista()
-    expect(sql.match(/EXISTS/g)).toHaveLength(3)
-    expect(sql.match(/\) OR EXISTS/g)).toHaveLength(2)
-    expect(valoresLista()).toEqual(expect.arrayContaining(['HQ', '83', 904]))
-  })
 
   it('soloJefes: actividad abierta sobre un cargo de conducción', async () => {
     await lista({ soloJefes: 'true' })

@@ -48,7 +48,7 @@ function PersonaRedirect() {
   const { id } = useParams<{ id: string }>()
   return <Navigate to={`/personas?persona=${encodeURIComponent(id ?? '')}`} replace />
 }
-// /cargos lee dim_cargos (CargosDimPage); CargosPage (tabla legacy `cargos`) queda sin ruta.
+// /cargos lee dim_cargos (CargosDimPage).
 const CargosDimPage = lazy(() => import('../modules/cargos/pages/CargosDimPage').then((m) => ({ default: m.CargosDimPage })))
 const CargoDetailPanel = lazy(() => import('../modules/cargos/pages/CargoDetailPanel').then((m) => ({ default: m.CargoDetailPanel })))
 const CargosLayout = lazy(() => import('../modules/cargos/components/CargosLayout').then((m) => ({ default: m.CargosLayout })))

@@ -1517,10 +1517,6 @@ export interface PersonaFilters {
   soloJefes?: boolean
   // Solo personas activas con un cargo vigente ocupado (candidatos a jurado CEETPS).
   conCargoVigente?: boolean
-  // S21: uniones (OR) de la cascada de catálogo — JSON array de grupos, cada
-  // grupo es un AND de {hospitalId,escalafonId,modalidad,puestoCargoId,
-  // especialidadPuestoId}; los grupos se combinan con OR. Ver personas.service.
-  grupos?: string
   page?: number
   limit?: number
 }
