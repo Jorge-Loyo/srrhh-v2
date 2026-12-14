@@ -1,6 +1,13 @@
+import { createRequire } from 'node:module'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import type { DimDotacionQuery, DimDotacionKpisQuery } from './dim-dotacion.schema.js'
+
+const require = createRequire(import.meta.url)
+const XLSX = require('xlsx') as {
+  utils: { json_to_sheet: (d: unknown[]) => unknown; book_new: () => unknown; book_append_sheet: (b: unknown, s: unknown, n: string) => void }
+  write: (b: unknown, o: Record<string, unknown>) => Buffer
+}
 
 // ─── Catálogos ───────────────────────────────────────────────────────────────
 
@@ -68,7 +75,7 @@ const SORT_EXPR: Record<string, Prisma.Sql> = {
   literalPuesto:    Prisma.sql`pue.literal_puesto`,
 }
 
-function buildWhere(q: DimDotacionQuery): Prisma.Sql {
+function buildWhere(q: DimDotacionKpisQuery): Prisma.Sql {
   const conds: Prisma.Sql[] = [Prisma.sql`dah.fecha_hasta IS NULL`]
 
   if (q.efector?.length)
@@ -150,14 +157,9 @@ export async function listDimDotacionService(q: DimDotacionQuery) {
 
 // ─── KPIs de actividad actual ────────────────────────────────────────────────
 
+// Mismos filtros que el listado: los números de arriba siempre cuentan lo que muestra la tabla.
 export async function getDimDotacionKpisService(q: DimDotacionKpisQuery) {
-  const conds: Prisma.Sql[] = [Prisma.sql`dah.fecha_hasta IS NULL`]
-  if (q.efector)
-    conds.push(Prisma.sql`pue.efector = ${q.efector}`)
-  if (q.codigoRegistro)
-    conds.push(Prisma.sql`pue.codigo_registro = ${q.codigoRegistro}`)
-
-  const where = Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}`
+  const where = buildWhere(q)
 
   const [totales, porSitRevista, porCarrera, porEfector] = await Promise.all([
     prisma.$queryRaw<{ total: bigint; personas: bigint }[]>(Prisma.sql`
@@ -216,6 +218,39 @@ export async function getDimDotacionKpisService(q: DimDotacionKpisQuery) {
       total:   Number(r.total),
     })),
   }
+}
+
+// ─── Excel con todo el resultado del filtro (sin paginar) ────────────────────
+
+const fechaDMY = (d: unknown) => {
+  if (!(d instanceof Date)) return ''
+  const s = d.toISOString().slice(0, 10)
+  return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`
+}
+
+export async function exportDimDotacionService(q: DimDotacionKpisQuery): Promise<Buffer> {
+  const rows = await prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+    SELECT ${SELECT} ${FROM} ${buildWhere(q)}
+    ORDER BY per.apellido_nombre ASC NULLS LAST, dah.id_sial_rol
+  `)
+  const filas = rows.map((r) => ({
+    'Apellido y nombre': r.apellidoNombre ?? '',
+    'CUIL': r.cuil ?? '',
+    'Id SIAL rol': r.idSialRol ?? '',
+    'Efector': r.efector ?? '',
+    'Código de registro': r.codigoRegistro ?? '',
+    'Carrera': r.litCodReg ?? '',
+    'Puesto': r.literalPuesto ?? '',
+    'Especialidad': r.especialidad ?? '',
+    'Situación de revista': r.situacionRevista ?? '',
+    'Código de cargo': r.codigoCargo ?? '',
+    'Código de repartición': r.codRep ?? '',
+    'Repartición': r.descRep ?? '',
+    'Desde': fechaDMY(r.fechaDesde),
+  }))
+  const libro = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Dotación')
+  return XLSX.write(libro, { type: 'buffer', bookType: 'xlsx', compression: true })
 }
 
 // ─── Detalle de un id_sial_rol ───────────────────────────────────────────────

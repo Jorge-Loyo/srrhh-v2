@@ -24,9 +24,6 @@ export const dimDotacionQuerySchema = z.object({
 
 export type DimDotacionQuery = z.infer<typeof dimDotacionQuerySchema>
 
-export const dimDotacionKpisQuerySchema = z.object({
-  efector:        z.string().trim().min(1).optional(),
-  codigoRegistro: z.string().trim().min(1).optional(),
-})
-
+// KPIs y Excel: los mismos filtros del listado, sin paginar ni ordenar.
+export const dimDotacionKpisQuerySchema = dimDotacionQuerySchema.omit({ page: true, limit: true, sortBy: true, sortDir: true })
 export type DimDotacionKpisQuery = z.infer<typeof dimDotacionKpisQuerySchema>

@@ -6,6 +6,7 @@ import { dimDotacionQuerySchema, dimDotacionKpisQuerySchema } from './dim-dotaci
 import {
   listDimDotacionService,
   getDimDotacionKpisService,
+  exportDimDotacionService,
   getDimActividadDetalleService,
   listDimEfectoresService,
   listDimCarrerasService,
@@ -57,6 +58,18 @@ export async function dimDotacionRoutes(app: FastifyInstance) {
       const query = dimDotacionKpisQuerySchema.parse(request.query)
       const data = await getDimDotacionKpisService(query)
       return reply.send({ data })
+    },
+  )
+
+  /** GET /export — Excel con todo el resultado del filtro actual (sin paginar). */
+  app.get(
+    '/export',
+    { preHandler: requirePermiso({ modulo: 'dotacion', accion: 'ver' }) },
+    async (request, reply) => {
+      const buffer = await exportDimDotacionService(dimDotacionKpisQuerySchema.parse(request.query))
+      reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      reply.header('Content-Disposition', `attachment; filename="dotacion_${new Date().toISOString().slice(0, 10)}.xlsx"`)
+      return reply.send(buffer)
     },
   )
 

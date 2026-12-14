@@ -4,7 +4,7 @@ import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { type TipoCarga, type listSesionesQuerySchema, type diffsQuerySchema } from './carga-semanal.schema.js'
 import type { z } from 'zod'
-// xlsx es CJS — mismo patrón que dotacion.service (createRequire en ESM).
+// xlsx es CJS — createRequire en ESM.
 const requireXlsx = createRequire(import.meta.url)
 const XLSX = requireXlsx('xlsx') as any
 

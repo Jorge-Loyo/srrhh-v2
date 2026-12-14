@@ -124,19 +124,31 @@ export function useDimDotacion(filters: DimDotacionFilters) {
   })
 }
 
-export function useDimDotacionKpis(efector?: string, codigoRegistro?: string) {
+// Los KPIs cuentan con los mismos filtros que el listado (sin paginar).
+export function useDimDotacionKpis(filters: Omit<DimDotacionFilters, 'page' | 'limit' | 'sortBy' | 'sortDir'>) {
   return useQuery({
-    queryKey: ['dim-dotacion-kpis', efector, codigoRegistro],
+    queryKey: ['dim-dotacion-kpis', filters],
     queryFn: async () => {
-      const res = await apiClient.get<{ data: DimDotacionKpis }>('/api/v1/dim-dotacion/kpis', {
-        params: {
-          ...(efector ? { efector } : {}),
-          ...(codigoRegistro ? { codigoRegistro } : {}),
-        },
-      })
+      const { page: _p, limit: _l, ...params } = toDimParams({ ...filters, page: 1, limit: 1 })
+      const res = await apiClient.get<{ data: DimDotacionKpis }>('/api/v1/dim-dotacion/kpis', { params })
       return res.data.data
     },
+    placeholderData: (prev) => prev,
   })
+}
+
+/** Descarga el Excel con todo el resultado del filtro actual. */
+export async function descargarExcelDotacion(filters: Omit<DimDotacionFilters, 'page' | 'limit' | 'sortBy' | 'sortDir'>): Promise<void> {
+  const { page: _p, limit: _l, ...params } = toDimParams({ ...filters, page: 1, limit: 1 })
+  const res = await apiClient.get<Blob>('/api/v1/dim-dotacion/export', { params, responseType: 'blob' })
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `dotacion_${new Date().toISOString().slice(0, 10)}.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
 
 export function useDimActividadDetalle(idSialRol: string | null) {

@@ -272,7 +272,12 @@ export async function aplicarCambiosBajasSalud(
     const values = lote.map((f) => Prisma.sql`(${f.idSialRol}::text, ${f.cargoHasta}::timestamptz)`)
     const cerradas = await prisma.$queryRaw<{ id_sial_rol: string }[]>`
       UPDATE dim_actividad_hechos AS dah
-      SET fecha_hasta = v.fecha_hasta
+      SET fecha_hasta = v.fecha_hasta,
+          -- Una actividad abierta por la carga (desde = fecha de corte) puede cerrarse con una baja anterior:
+          -- el desde pasa al inicio del puesto en el padrón (o al día de la baja) para que nunca quede desde > hasta.
+          fecha_desde = CASE WHEN dah.fecha_desde > v.fecha_hasta::date
+            THEN COALESCE((SELECT LEAST(pu.puesto_desde, v.fecha_hasta::date) FROM dim_puestos pu WHERE pu.id_sial_rol = dah.id_sial_rol), v.fecha_hasta::date)
+            ELSE dah.fecha_desde END
       FROM (VALUES ${Prisma.join(values)}) AS v(id_sial_rol, fecha_hasta)
       WHERE dah.id_sial_rol = v.id_sial_rol AND dah.fecha_hasta IS NULL
       RETURNING dah.id_sial_rol
