@@ -502,11 +502,13 @@ export interface BuscarCargosDimParams {
   especialidad?: string
   situacionRevista?: string
   soloVacantes?: boolean
+  /** Alta por baja: sin jefaturas no concursables (ENF-J/TEC-J/SGAII-J/EG); en su lugar, su cargo base. */
+  paraConcurso?: boolean
 }
 
 export async function buscarCargosDim(params: BuscarCargosDimParams): Promise<CargoDim[]> {
   const res = await apiClient.get<{ rows: CargoDim[] }>('/api/v1/dim-incidencias/cargos', {
-    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined },
+    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined, paraConcurso: params.paraConcurso ? 'true' : undefined },
   })
   return res.data.rows
 }

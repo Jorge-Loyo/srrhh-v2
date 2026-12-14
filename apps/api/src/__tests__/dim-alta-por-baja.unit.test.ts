@@ -182,7 +182,7 @@ describe('altaPorBajaService: rol de la baja', () => {
     dim.dimActividadHechos.findFirst.mockResolvedValue({ idSialRol: '001547112-4' })
     await altaPorBajaService(body)
     expect(dim.dimActividadHechos.findFirst.mock.calls[0]![0]).toMatchObject({
-      where: { codigoCargo: 'CPH-00010' },
+      where: { OR: [{ codigoCargo: 'CPH-00010' }, { codigoCargoBase: 'CPH-00010' }] },
       orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
     })
     expect(datos().idSialRolBaja).toBe('001547112-4')

@@ -121,6 +121,8 @@ export const dimCargosQuerySchema = z.object({
   modalidad:        z.string().trim().min(1).optional(),
   /** D2: selector de operaciones sobre cargos existentes. 'pou' = modalidad POU; 'estructura' = conducción. */
   universo:         z.enum(['pou', 'estructura']).optional(),
+  /** Buscador para concursar (alta por baja): sin jefaturas no concursables; en su lugar, su cargo base. */
+  paraConcurso:     z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 })
 export type DimCargosQuery = z.infer<typeof dimCargosQuerySchema>
 

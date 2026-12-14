@@ -1262,6 +1262,15 @@ export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: strin
     // B-16: retención de cargo. Se crea el remplazante R- (cadena + actividad retenida) y el concurso
     // va sobre ese cargo nuevo; el cargo retenido no cambia de código.
     let codigoCargo = body.codigoCargo
+    // Las jefaturas ENF-J / TEC-J / SGAII-J / EG-J y los cargos EG no se concursan: se concursa el cargo base del jefe.
+    if (body.motivoConcurso !== 'retencion_de_cargo' && esCargoNoConcursable(codigoCargo)) {
+      const base = await tx.dimActividadHechos.findFirst({
+        where: { codigoCargo, codigoCargoBase: { not: null } },
+        orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
+        select: { codigoCargoBase: true },
+      })
+      throw AppError.badRequest(`${codigoCargo} no se concursa${base?.codigoCargoBase ? `: se concursa su cargo base ${base.codigoCargoBase}` : ''}`)
+    }
     if (body.motivoConcurso === 'retencion_de_cargo') {
       if (!body.docRespaldatoria) throw AppError.badRequest('El documento de respaldo es obligatorio para una retención de cargo')
       const { remplazante } = await registrarRetencionTx(tx, {
@@ -1281,9 +1290,10 @@ export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: strin
     }
     // Rol de la persona que se fue: el del último ocupante del cargo, el mismo que muestra el buscador del wizard.
     // Con ese rol se reconoce la baja en las cargas semanales y en el Actualizador.
+    // El cargo base de una jefatura no tiene actividad propia: su ocupante es el jefe (actividad de la jefatura).
     const ocupante = body.motivoConcurso === 'alta_por_baja'
       ? await tx.dimActividadHechos.findFirst({
-          where:   { codigoCargo },
+          where:   { OR: [{ codigoCargo }, { codigoCargoBase: codigoCargo }] },
           orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
           select:  { idSialRol: true },
         })
@@ -1401,6 +1411,21 @@ async function codigosPorSituacion(situacion: string, f: { efector?: string; cod
 // Buscador de cargos del wizard Alta por Baja: mismos filtros que el buscador legacy (GET /api/v1/cargos),
 // sobre tablas dim_*.
 
+// Prefijos que no se concursan (mismo criterio que esCargoNoConcursable).
+const NO_CONCURSABLES = ['ENF-J-', 'TEC-J-', 'SGAII-J-', 'EG-J-', 'EG-']
+
+/** Cargos base de las jefaturas dadas: el que guarda cada actividad de jefatura y el vínculo vivo. */
+async function basesDeJefaturas(codigos: string[]): Promise<string[]> {
+  const jef = codigos.filter((c) => /^(ENF|TEC|SGAII)-J-/.test(c))
+  if (!jef.length) return []
+  const rows = await prisma.$queryRaw<{ codigo: string }[]>(Prisma.sql`
+    SELECT DISTINCT a.codigo_cargo_base AS codigo FROM dim_actividad_hechos a
+    WHERE a.codigo_cargo IN (${Prisma.join(jef)}) AND a.codigo_cargo_base IS NOT NULL
+    UNION
+    SELECT v.codigo_base FROM dim_ceetps_jefatura_base v WHERE v.codigo_jefatura IN (${Prisma.join(jef)})`)
+  return rows.map((r) => r.codigo)
+}
+
 /** Filtro de dim_cargos del listado (lo comparten el listado y la exportación de /cargos). */
 export async function construirWhereDimCargos(q: Omit<DimCargosQuery, 'page' | 'limit'>): Promise<Prisma.DimCargosWhereInput> {
   const and: Prisma.DimCargosWhereInput[] = []
@@ -1424,9 +1449,12 @@ export async function construirWhereDimCargos(q: Omit<DimCargosQuery, 'page' | '
   }
   if (q.puesto)       and.push({ dimTipoCargo: { nombre: { equals: q.puesto, mode: 'insensitive' } } })
   if (q.especialidad) and.push({ dimEspecialidad: { nombre: { equals: q.especialidad, mode: 'insensitive' } } })
-  if (q.search)           and.push({ codigoCargo: { in: await codigosPorTexto(q.search, f) } })
-  if (q.personaSearch)    and.push({ codigoCargo: { in: await codigosPorPersona(q.personaSearch, f) } })
-  if (q.situacionRevista) and.push({ codigoCargo: { in: await codigosPorSituacion(q.situacionRevista, f) } })
+  // Para concursar, una jefatura no concursable que matchea la búsqueda trae en su lugar su cargo base.
+  const conBases = async (codigos: string[]) => (q.paraConcurso ? [...codigos, ...await basesDeJefaturas(codigos)] : codigos)
+  if (q.search)           and.push({ codigoCargo: { in: await conBases(await codigosPorTexto(q.search, f)) } })
+  if (q.personaSearch)    and.push({ codigoCargo: { in: await conBases(await codigosPorPersona(q.personaSearch, f)) } })
+  if (q.situacionRevista) and.push({ codigoCargo: { in: await conBases(await codigosPorSituacion(q.situacionRevista, f)) } })
+  if (q.paraConcurso) and.push({ NOT: { OR: NO_CONCURSABLES.map((p) => ({ codigoCargo: { startsWith: p } })) } })
   return and.length ? { AND: and } : {}
 }
 
@@ -1450,10 +1478,17 @@ export async function listDimCargosService(q: DimCargosQuery) {
   const codigos = cargos.map((c) => c.codigoCargo)
   const actividades = codigos.length
     ? await prisma.dimActividadHechos.findMany({
-        where:   { codigoCargo: { in: codigos } },
+        // El cargo base de una jefatura no tiene actividad propia: su ocupante es el de la jefatura (codigo_cargo_base).
+        where:   { OR: [{ codigoCargo: { in: codigos } }, { codigoCargoBase: { in: codigos } }] },
         orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
-        select:  { codigoCargo: true, idSialRol: true, idSial: true, cuil: true, situacionRevista: true, fechaHasta: true },
+        select:  { codigoCargo: true, codigoCargoBase: true, idSialRol: true, idSial: true, cuil: true, situacionRevista: true, fechaHasta: true },
       })
+        .then((as) => {
+          const propios = new Set(as.filter((a) => a.codigoCargo && codigos.includes(a.codigoCargo)).map((a) => a.codigoCargo))
+          return as.map((a) => (a.codigoCargo && codigos.includes(a.codigoCargo) ? a
+            : a.codigoCargoBase && !propios.has(a.codigoCargoBase) ? { ...a, codigoCargo: a.codigoCargoBase } : null))
+            .filter((a): a is NonNullable<typeof a> => a !== null)
+        })
     : []
   const cuils = [...new Set(actividades.map((a) => a.cuil).filter((c): c is string => !!c))]
   const personas = cuils.length

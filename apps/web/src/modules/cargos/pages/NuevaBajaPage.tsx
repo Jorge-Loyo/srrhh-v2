@@ -140,6 +140,7 @@ function ModalBuscarCargo({
               limit: 40,
               estado: 'vigente',
               soloVacantes: true,
+              paraConcurso: true,
               codigoRegistro: codigoCobertura,
               ...(hospitalId && { efector: hospitalId }),
               ...(puestoCob && { puesto: puestoCob }),
@@ -152,6 +153,8 @@ function ModalBuscarCargo({
               ...(codigoRegistroId && { codigoRegistro: codigoRegistroId }),
               ...(busqueda.length >= 2 && { search: busqueda }),
               ...(personaBusq.length >= 2 && { personaSearch: personaBusq }),
+              // Jefaturas no CPH: no se concursan; el buscador trae su cargo base.
+              ...(!esRetencion && { paraConcurso: true }),
             },
       ),
   })
