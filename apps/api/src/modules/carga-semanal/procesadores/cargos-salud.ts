@@ -725,6 +725,12 @@ export async function aplicarCambiosCargosSalud(
     }
     console.log(`[cargos-salud] gestionables OK`)
   }
+  // El designado de un concurso que ya aparece en el padrón pasa a ocupar el cargo del concurso.
+  {
+    const { planificarDesignadosOcupanCargo, aplicarDesignadosOcupanCargo } = await import('./designadoOcupaCargo.js')
+    const asignados = await aplicarDesignadosOcupanCargo(await planificarDesignadosOcupanCargo())
+    console.log(`[cargos-salud] designados que pasan a ocupar el cargo del concurso: ${asignados}`)
+  }
   // El padrón es ley: situación de revista de las actividades abiertas y reemplazo (R-/TTR) de cada retención.
   {
     const { alinearRevistaConPadron, asegurarReemplazosDeRetenciones } = await import('./revista-padron.js')

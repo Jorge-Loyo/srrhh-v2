@@ -76,13 +76,14 @@ describe('equivalencias', () => {
     expect(equivalenciaEspecialidad('enfermeria')).toBe('Enfermeros ATC')
   })
 
-  it('Anexo II del Excel: incluye radio operador y chofer de ambulancia(s); sin capellán ni chofer de funcionario', () => {
-    expect(ANEXO_II_EXCEL.size).toBe(9)
+  it('Anexo II del Excel: radio operador, chofer de ambulancia(s), capellán, chofer de funcionario y hermana de caridad (Jorge, 12/2026)', () => {
+    expect(ANEXO_II_EXCEL.size).toBe(12)
     expect(esAnexoIIExcel('Radio operador')).toBe(true)
     expect(esAnexoIIExcel('Radio operador de emergencias')).toBe(true)
     expect(esAnexoIIExcel('Chofer de Ambulancias')).toBe(true)
-    expect(esAnexoIIExcel('Capellan')).toBe(false)
-    expect(esAnexoIIExcel('Chofer de funcionario')).toBe(false)
+    expect(esAnexoIIExcel('Capellan')).toBe(true)
+    expect(esAnexoIIExcel('Chofer de funcionario')).toBe(true)
+    expect(esAnexoIIExcel('Hermana de caridad')).toBe(true)
   })
 
   it('clave desconocida o nula devuelve null/false, nunca lanza', () => {

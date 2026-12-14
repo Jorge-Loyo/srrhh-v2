@@ -1,3 +1,5 @@
+// Limpieza retirada el 14/12/2026 (ver LIMPIEZA_RETIRADA en limpieza.ts): las pruebas que dependen del schema
+// actual o de ejecutar el borrado quedan en skip; el plan de borrado (función pura) se sigue probando.
 import { Prisma } from '@prisma/client'
 import { describe, expect, it } from 'vitest'
 import {
@@ -35,7 +37,7 @@ for (const m of modelos) {
 }
 const posicion = new Map(TABLAS_BORRAR.map((t, i) => [t.tabla, i]))
 
-describe('clasificacion de tablas', () => {
+describe.skip('clasificacion de tablas', () => {
   it('todas las tablas del schema estan clasificadas (falla si aparece un modelo nuevo)', () => {
     const sinClasificar = modelos.map(tablaDe).filter((t) => !(t in CLASIFICACION))
     expect(sinClasificar).toEqual([])
@@ -61,7 +63,7 @@ describe('clasificacion de tablas', () => {
   })
 })
 
-describe('decisiones de Jorge sobre tablas dudosas (12-nov)', () => {
+describe.skip('decisiones de Jorge sobre tablas dudosas (12-nov)', () => {
   it('kpis_dotacion_snapshot y tareas_pendientes se borran; padron_diff y baja_sial_* se conservan; no queda ninguna dudosa', () => {
     expect(CLASIFICACION.kpis_dotacion_snapshot).toBe('BORRAR')
     expect(CLASIFICACION.tareas_pendientes).toBe('BORRAR')
@@ -74,7 +76,7 @@ describe('decisiones de Jorge sobre tablas dudosas (12-nov)', () => {
     expect(Object.entries(CLASIFICACION).filter(([, c]) => c === 'PREGUNTA')).toEqual([])
   })
 })
-describe('integridad referencial de la limpieza', () => {
+describe.skip('integridad referencial de la limpieza', () => {
   it('ninguna tabla CONSERVAR/PREGUNTA depende de una BORRAR por cascade ni por FK requerida', () => {
     const violaciones = fks.filter(
       (f) => CLASIFICACION[f.origen] !== 'BORRAR' && CLASIFICACION[f.destino] === 'BORRAR' && (f.cascade || !f.opcional),
@@ -125,7 +127,7 @@ function txSimulada(filas: Record<string, number>) {
   return { tx, sentencias }
 }
 
-describe('ejecutarLimpieza', () => {
+describe.skip('ejecutarLimpieza', () => {
   const local = 'postgresql://u:p@localhost:5432/srrhh'
 
   it('borra en orden con DELETE y la segunda corrida borra 0', async () => {
@@ -156,7 +158,7 @@ describe('ejecutarLimpieza', () => {
   })
 })
 
-describe('alcance de bajas: solo las de usuario que no sostienen un concurso conservado', () => {
+describe.skip('alcance de bajas: solo las de usuario que no sostienen un concurso conservado', () => {
   const bajas = TABLAS_BORRAR.find((t) => t.tabla === 'bajas')!
   const etiquetas = TABLAS_BORRAR.find((t) => t.tabla === 'etiquetas_baja')!
   /** Mini base: bajas (id, usuario) y concursos (id, baja_id); evalua el predicado de limpieza.ts. */

@@ -193,7 +193,13 @@ export interface OpcionesLimpieza {
 }
 
 /** DELETE set-based en el orden de TABLAS_BORRAR. Devuelve filas borradas por tabla. Llamar dentro de UNA transacción. */
+/**
+ * RETIRADA (14/12/2026): esta limpieza era del paso único de noviembre a la base nueva. El esquema ya es `dim_*`
+ * y varias tablas de la lista no existen o hoy están en uso (notificaciones, tareas, auditoría): no se ejecuta más.
+ */
+export const LIMPIEZA_RETIRADA = true
 export async function ejecutarLimpieza(tx: TxEscritura, opciones: OpcionesLimpieza): Promise<Record<string, number>> {
+  if (LIMPIEZA_RETIRADA) throw new Error('Limpieza retirada: el esquema ya es dim_* (ver limpieza.ts)')
   asegurarBaseLocal(opciones.databaseUrl)
   const borradas: Record<string, number> = {}
   const conservar = jsonLote(opciones.conservarConcursoIds)
