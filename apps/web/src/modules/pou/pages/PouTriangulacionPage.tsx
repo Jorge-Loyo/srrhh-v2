@@ -38,10 +38,11 @@ const etiquetaPerfil = (p: string) => LABEL_PERFIL[p] ?? capitalizar(p)
 const Z = {
   doc:  { th: 'bg-sky-100 text-sky-900',         sub: 'bg-sky-50 text-sky-800',         td: 'bg-sky-50/60',     tdTot: 'bg-sky-100/70',     borde: 'border-l-2 border-l-sky-300' },
   sis:  { th: 'bg-emerald-100 text-emerald-900', sub: 'bg-emerald-50 text-emerald-800', td: 'bg-emerald-50/60', tdTot: 'bg-emerald-100/70', borde: 'border-l-2 border-l-emerald-300' },
+  ret:  { th: 'bg-orange-100 text-orange-900',   sub: 'bg-orange-50 text-orange-800',   td: 'bg-orange-50/60',  tdTot: 'bg-orange-100/70',  borde: 'border-l-2 border-l-orange-300' },
   dif:  { th: 'bg-gray-100 text-gray-800',       sub: 'bg-gray-50 text-gray-700',       td: 'bg-white',         tdTot: 'bg-gray-100',       borde: 'border-l-2 border-l-gray-300' },
   dias: { th: 'bg-amber-100 text-amber-900',     sub: 'bg-amber-50 text-amber-800',     td: 'bg-amber-50/60',   tdTot: 'bg-amber-100/70',   borde: 'border-l-2 border-l-amber-300' },
 }
-const COLUMNAS = 20 // 1 + documento 4 + sistema 6 + dif 1 + días 8
+const COLUMNAS = 20 // 1 + documento 4 + sistema 5 + dif 1 + retenidos 1 + días 8
 
 // Ocupados de un día contra la dotación diaria de la norma: rojo si faltan.
 function CeldaDia({ n, diaria, total, primera }: { n: number; diaria: number | null; total?: boolean; primera?: boolean }) {
@@ -73,7 +74,7 @@ function ModalDetalleCargos({
   const { data = [], isLoading } = useDetalleCargosComparacion({ sigla, perfil, especialidad })
 
   const filtrados = useMemo(() => {
-    if (columna === 'sistemaTotal')    return data
+    if (columna === 'sistemaTotal')    return data.filter((c) => c.subEstado !== 'retenido')
     if (columna === 'sistemaOcupado')  return data.filter((c) => c.subEstado === 'ocupado')
     if (columna === 'sistemaRetenido') return data.filter((c) => c.subEstado === 'retenido')
     if (columna === 'sistemaVacante')  return data.filter((c) => c.subEstado === 'vacante' && c.estado === 'vigente')
@@ -219,9 +220,6 @@ function FilaEspecialidad({ row, onOpenModal }: {
         <NumCell value={row.sistemaTotal} onClick={() => onOpenModal('sistemaTotal')} className="text-emerald-900" />
       </td>
       <td className={`${td} ${Z.sis.td}`}>
-        <NumCell value={row.sistemaRetenido} onClick={() => onOpenModal('sistemaRetenido')} className="text-amber-700" />
-      </td>
-      <td className={`${td} ${Z.sis.td}`}>
         <NumCell value={row.sistemaOcupado} onClick={() => onOpenModal('sistemaOcupado')} className="text-emerald-700" />
       </td>
       <td className={`${td} ${Z.sis.td}`}>
@@ -239,6 +237,10 @@ function FilaEspecialidad({ row, onOpenModal }: {
       </td>
       {/* Diferencia */}
       <td className={`${td} ${Z.dif.td} ${Z.dif.borde}`}>{badgeDif(row.diferencia)}</td>
+      {/* Retenidos: no cuentan para la diferencia */}
+      <td className={`${td} ${Z.ret.td} ${Z.ret.borde}`}>
+        <NumCell value={row.sistemaRetenido} onClick={() => onOpenModal('sistemaRetenido')} className="text-orange-800" />
+      </td>
       {/* Ocupados por día del POU (padrón) */}
       {row.ocupadosPorDia.map((n, i) => <CeldaDia key={i} n={n} diaria={sinNorma ? null : row.pouDiaria} primera={i === 0} />)}
       <td className={`px-1.5 py-2 text-center tabular-nums ${Z.dias.td} text-gray-400`} title="Ocupados sin día del POU en el padrón">{row.ocupadosSinDia || ''}</td>
@@ -298,12 +300,12 @@ function BloquePerfilSigla({
         <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouActivos}</td>
         <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouVacantes}</td>
         <td className={`${td} ${Z.sis.tdTot} ${Z.sis.borde} text-emerald-900`}>{totales.sistemaTotal}</td>
-        <td className={`${td} ${Z.sis.tdTot} text-amber-700`}>{totales.sistemaRetenido || '—'}</td>
         <td className={`${td} ${Z.sis.tdTot} text-emerald-700`}>{totales.sistemaOcupado}</td>
         <td className={`${td} ${Z.sis.tdTot} text-orange-700`}>{totales.sistemaVacante}</td>
         <td className={`${td} ${Z.sis.tdTot} text-indigo-700`}>{totales.sistemaConcurso || '—'}</td>
         <td className={`${td} ${Z.sis.tdTot} text-yellow-700`}>{totales.sistemaValidacion || '—'}</td>
         <td className={`${td} ${Z.dif.tdTot} ${Z.dif.borde}`}>{badgeDif(totales.diferencia)}</td>
+        <td className={`${td} ${Z.ret.tdTot} ${Z.ret.borde} text-orange-800`}>{totales.sistemaRetenido || '—'}</td>
         {totales.porDia.map((n, i) => <CeldaDia key={i} n={n} diaria={totales.pouDiaria} total primera={i === 0} />)}
         <td className={`px-1.5 py-2 text-center text-xs tabular-nums ${Z.dias.tdTot} text-gray-500`}>{totales.sinDia || ''}</td>
       </tr>
@@ -500,8 +502,10 @@ export function PouTriangulacionPage() {
               <tr>
                 <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200 bg-white min-w-[16rem]">Puesto / especialidad</th>
                 <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold ${Z.doc.th} ${Z.doc.borde} rounded-tl-md`}>📄 Documento POU (norma)</th>
-                <th colSpan={6} className={`px-3 py-2 text-center text-xs font-bold ${Z.sis.th} ${Z.sis.borde}`}>💻 Sistema (cargos)</th>
+                <th colSpan={5} className={`px-3 py-2 text-center text-xs font-bold ${Z.sis.th} ${Z.sis.borde}`}>💻 Sistema (cargos)</th>
                 <th rowSpan={2} className={`px-3 py-2 text-center text-xs font-bold ${Z.dif.th} ${Z.dif.borde} border-b border-gray-200`}>Dif.</th>
+                <th rowSpan={2} className={`px-3 py-2 text-center text-xs font-bold ${Z.ret.th} ${Z.ret.borde} border-b border-gray-200`}
+                  title="Ocupados por alguien en retención de cargo: ejerce otro puesto, no cubre la guardia y no cuenta para la diferencia">Retenidos</th>
                 <th colSpan={8} className={`px-3 py-2 text-center text-xs font-bold ${Z.dias.th} ${Z.dias.borde} rounded-tr-md`}
                   title="Ocupados según el día del POU que el padrón le asigna a cada uno. En rojo, los días con menos ocupados que la dotación diaria.">
                   📅 Ocupados por día (padrón)
@@ -513,7 +517,6 @@ export function PouTriangulacionPage() {
                 <th className={`${thSub} ${Z.doc.sub}`}>Activos</th>
                 <th className={`${thSub} ${Z.doc.sub}`}>Vacantes</th>
                 <th className={`${thSub} ${Z.sis.sub} ${Z.sis.borde}`}>Total</th>
-                <th className={`${thSub} ${Z.sis.sub}`} title="Ocupados por alguien en retención de cargo: ejerce otro puesto y no cubre la guardia">Retenidos</th>
                 <th className={`${thSub} ${Z.sis.sub}`} title="Ocupados que cubren la guardia">Ocupado</th>
                 <th className={`${thSub} ${Z.sis.sub}`}>Vacante</th>
                 <th className={`${thSub} ${Z.sis.sub}`}>Concurso</th>

@@ -252,7 +252,8 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     WITH g AS (${SQL_CARGOS_POU_DIM}),
     sistema AS (
       SELECT pou_id, sigla, perfil, especialidad,
-             COUNT(*)::int AS total,
+             -- Los retenidos (ejercen otro puesto) no cubren la guardia: no cuentan en el total ni en la diferencia.
+             COUNT(*) FILTER (WHERE sub_estado <> 'retenido')::int AS total,
              COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int AS ocupado,
              COUNT(*) FILTER (WHERE sub_estado = 'retenido')::int AS retenido,
              COUNT(*) FILTER (WHERE sub_estado = 'vacante' AND estado = 'vigente')::int AS vacante,
