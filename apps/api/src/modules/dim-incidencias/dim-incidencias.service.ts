@@ -1520,6 +1520,20 @@ export async function listDimCargosService(q: DimCargosQuery) {
   // Repartición del cargo: la del puesto del ocupante (o del último ocupante) en el padrón.
   const reparticionPorRol = new Map(puestosBaja.map((p) => [p.idSialRol, p.descRep ? { codigo: p.codRep, nombre: p.descRep } : null]))
 
+  // Reemplazo de cada cargo (retención): el cargo con cargo_retenido_codigo = este, o R-<código> / <código>-TTR,
+  // con su ocupante actual si lo tiene.
+  const reemplazos = codigos.length
+    ? await prisma.$queryRaw<{ retenido: string; codigo: string; sub_estado: string | null; ocupante: string | null }[]>(Prisma.sql`
+        SELECT DISTINCT ON (x.retenido) x.retenido, r.codigo_cargo AS codigo, r.sub_estado,
+          (SELECT p.apellido_nombre FROM dim_actividad_hechos a LEFT JOIN dim_personas p ON p.cuil = a.cuil
+            WHERE a.codigo_cargo = r.codigo_cargo AND a.fecha_hasta IS NULL LIMIT 1) AS ocupante
+        FROM unnest(${codigos}::text[]) AS x(retenido)
+        JOIN dim_cargos r ON r.cargo_retenido_codigo = x.retenido OR r.codigo_cargo IN ('R-' || x.retenido, x.retenido || '-TTR')
+        WHERE r.estado IS DISTINCT FROM 'No vigente'
+        ORDER BY x.retenido, (r.sub_estado = 'Ocupado') DESC, r.codigo_cargo`)
+    : []
+  const reemplazoPorCargo = new Map(reemplazos.map((r) => [r.retenido, { codigoCargo: r.codigo, subEstado: r.sub_estado, ocupante: r.ocupante }]))
+
   const rows = cargos.map((c) => {
     const ocupante = ocupantePorCargo.get(c.codigoCargo) ?? null
     return {
@@ -1535,6 +1549,7 @@ export async function listDimCargosService(q: DimCargosQuery) {
       ocupante,
       docRespBaja:    ocupante ? (docRespBajaPorRol.get(ocupante.idSialRol) ?? null) : null,
       reparticion:    ocupante ? (reparticionPorRol.get(ocupante.idSialRol) ?? null) : null,
+      reemplazo:      reemplazoPorCargo.get(c.codigoCargo) ?? null,
     }
   })
   if (!q.universo) return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }

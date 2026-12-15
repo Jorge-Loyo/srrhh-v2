@@ -297,6 +297,8 @@ function ModalBuscarCargo({
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Puesto</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Especialidad</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Persona</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 whitespace-nowrap">Situación de revista</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Reemplazante</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Estado</th>
                 </tr>
               </thead>
@@ -316,6 +318,23 @@ function ModalBuscarCargo({
                       {c.persona
                         ? <>{c.persona}{c.personaDeBaja && <span className="text-gray-400"> (último ocupante)</span>}</>
                         : <span className="text-gray-300">—</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                      {(() => {
+                        const sr = c.dim.ocupante?.vigente ? (c.dim.ocupante.situacionRevista ?? '') : ''
+                        if (!sr) return <span className="text-gray-300">—</span>
+                        const n = sr.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+                        const cls = n.startsWith('retencion') ? 'bg-amber-100 text-amber-800' : n.startsWith('comision') ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
+                        return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{sr.charAt(0).toUpperCase() + sr.slice(1)}</span>
+                      })()}
+                    </td>
+                    <td className="px-3 py-2.5 text-xs max-w-[170px]">
+                      {c.dim.reemplazo ? (
+                        <>
+                          <span className="font-mono font-semibold text-gray-800">{c.dim.reemplazo.codigoCargo}</span>
+                          <p className="text-[11px] text-gray-500">{c.dim.reemplazo.ocupante ?? 'Sin ocupante'}</p>
+                        </>
+                      ) : <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {(() => {

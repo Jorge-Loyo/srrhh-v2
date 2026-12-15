@@ -488,6 +488,8 @@ export interface CargoDim {
     apellidoNombre: string | null
     situacionRevista: string | null
   } | null
+  /** Cargo de reemplazo de una retención (R-… o …-TTR), con su ocupante actual si lo tiene. */
+  reemplazo?: { codigoCargo: string; subEstado: string | null; ocupante: string | null } | null
 }
 
 export interface BuscarCargosDimParams {
