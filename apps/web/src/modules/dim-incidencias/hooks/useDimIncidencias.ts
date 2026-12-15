@@ -450,6 +450,25 @@ export interface FilaPuestoSinCargo {
   codigoCargo: string | null
   actividadDesde: string | null
   motivo: MotivoSinCargo
+  /** Concursos a los que posiblemente fue designada la persona (hasta 3, el más probable primero). */
+  sugerencias?: SugerenciaConcurso[]
+}
+export interface SugerenciaConcurso {
+  concursoId: string
+  tipo: string
+  etapa: number | null
+  estado: string
+  codigoCargo: string | null
+  puesto: string | null
+  especialidad: string | null
+  efector: string
+  motivos: ('resolucion' | 'designado' | 'perfil' | 'especialidad')[]
+  puntaje: number
+}
+/** Asigna el puesto nuevo al cargo del concurso sugerido (finaliza el concurso). */
+export async function asignarPuestoAConcurso(idSialRol: string, concursoId: string): Promise<{ codigoCargo: string }> {
+  const res = await apiClient.post<{ data: { codigoCargo: string } }>(`/api/v1/dim-incidencias/analisis/puestos-sin-cargo/${encodeURIComponent(idSialRol)}/asignar`, { concursoId })
+  return res.data.data
 }
 export const LABEL_MOTIVO_SIN_CARGO: Record<MotivoSinCargo, string> = {
   sin_codigo:         'Actividad sin código de cargo',

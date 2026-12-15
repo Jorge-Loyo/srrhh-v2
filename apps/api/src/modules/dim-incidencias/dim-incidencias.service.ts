@@ -1032,8 +1032,108 @@ export async function getPuestosSinCargoService(q: PaginadoQuery) {
   )
   const gestionadas = todas.filter((r) => clasif.get(r.idSialRol))
   const total = gestionadas.length
-  const rows = gestionadas.slice((q.page - 1) * q.limit, q.page * q.limit)
+  const pagina = gestionadas.slice((q.page - 1) * q.limit, q.page * q.limit)
+  const sugerencias = await sugerirConcursosParaPuestos(pagina.map((r) => r.idSialRol))
+  const rows = pagina.map((r) => ({ ...r, sugerencias: sugerencias.get(r.idSialRol) ?? [] }))
   return { rows, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
+}
+
+// ─── Sugerencia de concurso para un puesto nuevo sin cargo ──────────────────────────────────────────────────────────
+// Clave de un documento para comparar la resolución de alta del padrón (RESOL/4927/MSGC/2026) con la de designación
+// del concurso (RESOL-2026-4927-GCABA-MSGC): número/organismo/año.
+const claveDoc = (col: Prisma.Sql) => Prisma.sql`(CASE
+  WHEN upper(${col}) ~ '^[A-Z]+-[0-9]{4}-[0-9]+-' THEN regexp_replace(upper(trim(${col})), '^[A-Z]+-([0-9]{4})-0*([0-9]+)-(GCABA-)?([A-Z]+).*$', '\\2/\\4/\\1')
+  WHEN upper(${col}) ~ '^[A-Z]+/[0-9]+/' THEN regexp_replace(upper(trim(${col})), '^[A-Z]+/0*([0-9]+)/([A-Z]+)/([0-9]{4}).*$', '\\1/\\2/\\3')
+  ELSE upper(trim(${col})) END)`
+
+export interface SugerenciaConcurso {
+  concursoId: string
+  tipo: string
+  etapa: number | null
+  estado: string
+  codigoCargo: string | null
+  puesto: string | null
+  especialidad: string | null
+  efector: string
+  /** Por qué se sugiere: resolucion (la del alta coincide con la de designación), designado (es la persona designada), perfil (mismo efector, carrera y puesto). */
+  motivos: ('resolucion' | 'designado' | 'perfil' | 'especialidad')[]
+  puntaje: number
+}
+
+/**
+ * Concursos a los que posiblemente fue designada la persona de cada puesto: la resolución de alta del padrón coincide
+ * con la de designación del concurso, la persona es la designada, o el concurso es del mismo efector, carrera y puesto
+ * y ya está en la designación (etapa 4 o 5). Solo concursos no suspendidos cuyo cargo está libre. Hasta 3 por puesto.
+ */
+export async function sugerirConcursosParaPuestos(roles: string[]): Promise<Map<string, SugerenciaConcurso[]>> {
+  const out = new Map<string, SugerenciaConcurso[]>()
+  if (!roles.length) return out
+  const filas = await prisma.$queryRaw<{
+    id_sial_rol: string; concurso_id: string; tipo: string; etapa: number | null; estado: string; codigo_cargo: string | null
+    puesto: string | null; especialidad: string | null; efector: string
+    m_res: boolean; m_des: boolean; m_perfil: boolean; m_esp: boolean
+  }[]>(Prisma.sql`
+    WITH p AS (
+      SELECT pu.id_sial_rol, pu.efector, ltrim(pu.codigo_registro, '0') AS cr, lower(unaccent(pu.literal_puesto)) AS puesto,
+             lower(unaccent(coalesce(pu.especialidad, ''))) AS esp, ${claveDoc(Prisma.sql`pu.doc_respald_alta`)} AS doc,
+             (SELECT a.cuil FROM dim_actividad_hechos a WHERE a.id_sial_rol = pu.id_sial_rol AND a.fecha_hasta IS NULL LIMIT 1) AS cuil
+      FROM dim_puestos pu WHERE pu.id_sial_rol IN (${Prisma.join(roles)})
+    ), c AS (
+      SELECT co.id, co.tipo::text AS tipo, co.etapa, co.estado::text AS estado, co.codigo_cargo, co.efector, ltrim(co.codigo_registro, '0') AS cr,
+             t.nombre AS puesto, e.nombre AS especialidad,
+             ${claveDoc(Prisma.sql`coalesce(h.resolucion_designacion, k.resolucion_designacion)`)} AS doc,
+             COALESCE(ph.cuil, h.designado_ref_cuil, pk.cuil, k.designado_ref_cuil) AS cuil
+      FROM dim_concurso co
+      LEFT JOIN dim_concurso_cph h ON h.concurso_id = co.id LEFT JOIN personas ph ON ph.id = h.persona_designada_id
+      LEFT JOIN dim_concurso_ceetps k ON k.concurso_id = co.id LEFT JOIN personas pk ON pk.id = k.persona_designada_id
+      LEFT JOIN dim_tipos_cargos t ON t.id = co.tipo_cargo_id
+      LEFT JOIN dim_especialidades e ON e.id = co.especialidad_id
+      WHERE co.estado::text <> 'suspendido' AND co.codigo_cargo IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = co.codigo_cargo AND o.fecha_hasta IS NULL)
+    )
+    SELECT p.id_sial_rol, c.id::text AS concurso_id, c.tipo, c.etapa, c.estado, c.codigo_cargo, c.puesto, c.especialidad, c.efector,
+           (p.doc IS NOT NULL AND c.doc IS NOT NULL AND p.doc = c.doc) AS m_res,
+           (p.cuil IS NOT NULL AND c.cuil = p.cuil) AS m_des,
+           (c.efector = p.efector AND c.cr = p.cr AND lower(unaccent(coalesce(c.puesto, ''))) = p.puesto) AS m_perfil,
+           (lower(unaccent(coalesce(c.especialidad, ''))) = p.esp AND p.esp <> '') AS m_esp
+    FROM p JOIN c ON (p.doc IS NOT NULL AND c.doc = p.doc)
+      OR (p.cuil IS NOT NULL AND c.cuil = p.cuil)
+      OR (c.efector = p.efector AND c.cr = p.cr AND lower(unaccent(coalesce(c.puesto, ''))) = p.puesto
+          AND c.estado IN ('activo', 'autorizado') AND coalesce(c.etapa, 1) >= 4)`)
+  for (const f of filas) {
+    const motivos: SugerenciaConcurso['motivos'] = []
+    if (f.m_res) motivos.push('resolucion')
+    if (f.m_des) motivos.push('designado')
+    if (f.m_perfil) motivos.push('perfil')
+    if (f.m_esp) motivos.push('especialidad')
+    const puntaje = (f.m_res ? 100 : 0) + (f.m_des ? 100 : 0) + (f.m_perfil ? 30 : 0) + (f.m_esp ? 10 : 0) + (f.etapa ?? 0)
+    const lista = out.get(f.id_sial_rol) ?? []
+    lista.push({
+      concursoId: f.concurso_id, tipo: f.tipo, etapa: f.etapa, estado: f.estado, codigoCargo: f.codigo_cargo,
+      puesto: f.puesto, especialidad: f.especialidad, efector: f.efector, motivos, puntaje,
+    })
+    out.set(f.id_sial_rol, lista)
+  }
+  for (const [k, l] of out) out.set(k, l.sort((a, b) => b.puntaje - a.puntaje).slice(0, 3))
+  return out
+}
+
+/**
+ * Asigna el puesto nuevo (actividad abierta sin código) al cargo del concurso sugerido: la actividad toma el código,
+ * el cargo queda Vigente / Ocupado, el concurso se finaliza y la incidencia de puesto nuevo se resuelve (misma regla
+ * que la carga semanal para el designado que ya está en el padrón).
+ */
+export async function asignarPuestoAConcursoService(idSialRol: string, concursoId: string) {
+  const co = await prisma.dimConcurso.findUnique({ where: { id: concursoId }, select: { codigoCargo: true, estado: true } })
+  if (!co?.codigoCargo) throw AppError.notFound('Concurso no encontrado o sin cargo')
+  if (co.estado === 'suspendido') throw AppError.badRequest('El concurso está suspendido')
+  const act = await prisma.dimActividadHechos.findFirst({ where: { idSialRol, fechaHasta: null, codigoCargo: null }, select: { id: true } })
+  if (!act) throw AppError.conflict('El puesto no tiene una actividad abierta sin código de cargo')
+  const { aplicarDesignadosOcupanCargo } = await import('../carga-semanal/procesadores/designadoOcupaCargo.js')
+  const n = await prisma.$transaction((tx) =>
+    aplicarDesignadosOcupanCargo([{ concursoId, codigoCargo: co.codigoCargo!, actividadId: act.id, idSialRol }], tx as never))
+  if (!n) throw AppError.conflict(`El cargo ${co.codigoCargo} ya tiene ocupante`)
+  return { codigoCargo: co.codigoCargo }
 }
 
 // ─── Bajas sin concurso ───────────────────────────────────────────────────────
