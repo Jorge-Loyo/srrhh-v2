@@ -157,8 +157,27 @@ function estadoDerivado(
 }
 
 export async function listGestionesConcursoService(query: GestionesConcursoQuery) {
-  const { page, limit, efector, codigoRegistro, estado, tipo } = query
+  const { page, limit, efector, codigoRegistro, estado, tipo, search } = query
+  // Buscador: CUIL de la persona de la baja, expediente (documento de origen, de baja o de concurso) o código de cargo.
+  let idsBusqueda: string[] | null = null
+  if (search) {
+    const like = `%${search}%`
+    const cuil = search.replace(/\D/g, '')
+    const filas = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT g.id::text AS id FROM dim_gestiones_concurso g
+      LEFT JOIN dim_concurso co ON co.id = g.concurso_id
+      LEFT JOIN dim_concurso_ceetps k ON k.concurso_id = co.id
+      WHERE g.documento_origen ILIKE ${like} OR g.codigo_cargo ILIKE ${like}
+        OR co.ee_concurso ILIKE ${like} OR co.ee_baja ILIKE ${like} OR k.expediente_concurso ILIKE ${like}
+        ${cuil.length >= 6 ? Prisma.sql`OR EXISTS (
+          SELECT 1 FROM dim_actividad_hechos a
+          WHERE (a.id_sial_rol = co.id_sial_rol_baja OR a.codigo_cargo = g.codigo_cargo OR a.codigo_cargo_base = g.codigo_cargo)
+            AND a.cuil LIKE ${`%${cuil}%`})` : Prisma.empty}
+      LIMIT 500`)
+    idsBusqueda = filas.map((f) => f.id)
+  }
   const where: Prisma.DimGestionConcursoWhereInput = {
+    ...(idsBusqueda && { id: { in: idsBusqueda } }),
     ...(efector && { efector }),
     ...(codigoRegistro && { codigoRegistro }),
     ...(tipo && { tipo }),

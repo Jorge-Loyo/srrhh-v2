@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // Gestiones de concurso: el mock expone SOLO modelos dim*; cualquier acceso a un modelo legacy lanza.
 const dim = {
   dimGestionConcurso: { count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
-  dimConcurso: { findUnique: vi.fn() },
+  dimConcurso: { findUnique: vi.fn(), findMany: vi.fn(async () => []) },
+  dimPuestos: { findUnique: vi.fn(async () => null) },
   dimActividadHechos: { findFirst: vi.fn() },
   dimPersonas: { findUnique: vi.fn() },
   dimConcursoDocumento: { findMany: vi.fn() },

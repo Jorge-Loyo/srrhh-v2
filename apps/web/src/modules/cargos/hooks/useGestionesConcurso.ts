@@ -15,6 +15,8 @@ export interface GestionesConcursoFilters {
   codigoRegistro?: string
   estado?: EstadoGestion
   tipo?: TipoGestion
+  /** CUIL, expediente o código de cargo. */
+  search?: string
 }
 
 // Historial de documentos de inicio de concursos gestionados desde el sistema.
