@@ -15,33 +15,53 @@ const ORDEN_PERFIL = [
 
 // Etiquetas legibles para la UI
 const LABEL_PERFIL: Record<string, string> = {
-  'especialista en la guardia medico': 'Especialista en la Guardia Médico',
-  'profesional de la guardia medico':  'Profesional de la Guardia Médico',
-  'jefe de seccion':                   'Jefe de Sección',
-  'jefe de unidad':                    'Jefe de Unidad',
-  'profesional de la salud':           'Profesional de la Salud',
-  'tecnico/a de la salud':             'Técnico/a de la Salud',
+  'especialista en la guardia medico': 'Especialista en la guardia médico',
+  'profesional de la guardia medico':  'Profesional de la guardia médico',
+  'jefe de seccion':                   'Jefe de sección',
+  'jefe de unidad':                    'Jefe de unidad',
+  'profesional de la salud':           'Profesional de la salud',
+  'tecnico/a de la salud':             'Técnico/a de la salud',
 }
 
 // Días del POU (lunes a domingo), como vienen ordenados en ocupadosPorDia.
 const DIAS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']
 const DIAS_LARGO = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 
+/** Primera letra en mayúscula ("terapia intensiva" → "Terapia intensiva"). */
+function capitalizar(s: string | null | undefined): string {
+  if (!s) return ''
+  return s.charAt(0).toLocaleUpperCase('es') + s.slice(1)
+}
+const etiquetaPerfil = (p: string) => LABEL_PERFIL[p] ?? capitalizar(p)
+
+// Zonas de la tabla: cada una con su color, para leerla de un vistazo.
+const Z = {
+  doc:  { th: 'bg-sky-100 text-sky-900',         sub: 'bg-sky-50 text-sky-800',         td: 'bg-sky-50/60',     tdTot: 'bg-sky-100/70',     borde: 'border-l-2 border-l-sky-300' },
+  sis:  { th: 'bg-emerald-100 text-emerald-900', sub: 'bg-emerald-50 text-emerald-800', td: 'bg-emerald-50/60', tdTot: 'bg-emerald-100/70', borde: 'border-l-2 border-l-emerald-300' },
+  dif:  { th: 'bg-gray-100 text-gray-800',       sub: 'bg-gray-50 text-gray-700',       td: 'bg-white',         tdTot: 'bg-gray-100',       borde: 'border-l-2 border-l-gray-300' },
+  dias: { th: 'bg-amber-100 text-amber-900',     sub: 'bg-amber-50 text-amber-800',     td: 'bg-amber-50/60',   tdTot: 'bg-amber-100/70',   borde: 'border-l-2 border-l-amber-300' },
+}
+const COLUMNAS = 19 // 1 + documento 4 + sistema 5 + dif 1 + días 8
+
 // Ocupados de un día contra la dotación diaria de la norma: rojo si faltan.
-function CeldaDia({ n, diaria }: { n: number; diaria: number | null }) {
+function CeldaDia({ n, diaria, total, primera }: { n: number; diaria: number | null; total?: boolean; primera?: boolean }) {
   const falta = diaria != null && diaria > 0 && n < diaria
+  const base = total ? Z.dias.tdTot : Z.dias.td
   return (
-    <td className={`px-1.5 py-2 text-center text-xs ${falta ? 'bg-red-100 text-red-700 font-bold' : n === 0 ? 'text-gray-300' : 'text-gray-700'}`}>
+    <td className={`px-1.5 py-2 text-center tabular-nums ${primera ? Z.dias.borde : ''} ${falta ? 'bg-red-100 text-red-700 font-bold' : `${base} ${n === 0 ? 'text-gray-300' : 'text-gray-700'}`}`}>
       {n}
     </td>
   )
 }
 
 function badgeDif(dif: number) {
-  if (dif === 0) return <span className="text-green-700 font-bold">0</span>
-  if (dif > 0)   return <span className="text-red-700 font-bold">-{dif}</span>   // faltan cargos
-  return           <span className="text-orange-700 font-bold">+{Math.abs(dif)}</span> // exceso
+  if (dif === 0) return <span className="inline-block min-w-[2rem] px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">0</span>
+  if (dif > 0)   return <span className="inline-block min-w-[2rem] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold">-{dif}</span>   // faltan cargos
+  return           <span className="inline-block min-w-[2rem] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 font-bold">+{Math.abs(dif)}</span> // exceso
 }
+
+const LABEL_ESTADO: Record<string, string> = { vigente: 'Vigente', validacion_vacante: 'En validación' }
+const LABEL_SUB: Record<string, string> = { ocupado: 'Ocupado', vacante: 'Vacante', concurso: 'En concurso' }
 
 // ── Modal detalle de cargos ──────────────────────────────────────────────────
 function ModalDetalleCargos({
@@ -66,17 +86,19 @@ function ModalDetalleCargos({
     sistemaVacante: 'Vacantes', sistemaConcurso: 'En concurso', sistemaValidacion: 'En validación',
   }
 
+  const th = 'px-3 py-2 text-left font-semibold text-gray-600 border-b'
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="bg-white rounded-lg shadow-xl w-full max-w-5xl max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-          <div>
-            <span className="font-bold text-gray-900">{sigla}</span>
-            <span className="mx-2 text-gray-400">·</span>
-            <span className="text-sm text-gray-600">{LABEL_PERFIL[perfil] ?? perfil}</span>
-            <span className="mx-2 text-gray-400">·</span>
-            <span className="text-sm text-gray-600">{especialidad}</span>
-            <span className="ml-3 text-xs font-semibold px-2 py-0.5 rounded bg-blue-100 text-blue-700">{LABEL_COL[columna]}</span>
+          <div className="flex items-center flex-wrap gap-x-2">
+            <span className="font-bold font-mono text-gray-900">{sigla}</span>
+            <span className="text-gray-300">·</span>
+            <span className="text-sm text-gray-600">{etiquetaPerfil(perfil)}</span>
+            <span className="text-gray-300">·</span>
+            <span className="text-sm font-medium text-gray-800">{capitalizar(especialidad)}</span>
+            <span className="ml-1 text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">{LABEL_COL[columna]}</span>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
             <XMarkIcon className="w-5 h-5" />
@@ -91,15 +113,15 @@ function ModalDetalleCargos({
             <table className="w-full text-xs border-collapse">
               <thead className="bg-gray-50 sticky top-0">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Código</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Estado</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Sub-estado</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Día</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Escritorio</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Ocupante</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">CUIL</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">ID SIAL</th>
-                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">En POU desde</th>
+                  <th className={th}>Código</th>
+                  <th className={th}>Estado</th>
+                  <th className={th}>Situación</th>
+                  <th className={`${th} bg-amber-50`}>Día</th>
+                  <th className={`${th} bg-amber-50`}>Escritorio</th>
+                  <th className={th}>Ocupante</th>
+                  <th className={th}>CUIL</th>
+                  <th className={th}>ID SIAL</th>
+                  <th className={th}>En POU desde</th>
                 </tr>
               </thead>
               <tbody>
@@ -109,7 +131,7 @@ function ModalDetalleCargos({
                     <td className="px-3 py-1.5">
                       <span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                         c.estado === 'vigente' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
-                      }`}>{c.estado}</span>
+                      }`}>{LABEL_ESTADO[c.estado] ?? capitalizar(c.estado)}</span>
                     </td>
                     <td className="px-3 py-1.5">
                       {c.subEstado && (
@@ -117,11 +139,11 @@ function ModalDetalleCargos({
                           c.subEstado === 'ocupado' ? 'bg-blue-100 text-blue-700'
                           : c.subEstado === 'vacante' ? 'bg-orange-100 text-orange-700'
                           : 'bg-purple-100 text-purple-700'
-                        }`}>{c.subEstado}</span>
+                        }`}>{LABEL_SUB[c.subEstado] ?? capitalizar(c.subEstado)}</span>
                       )}
                     </td>
-                    <td className="px-3 py-1.5 text-gray-800">{c.dia ?? <span className="text-gray-300">—</span>}</td>
-                    <td className="px-3 py-1.5 font-mono text-gray-700">{c.escritorio ?? <span className="text-gray-300">—</span>}</td>
+                    <td className="px-3 py-1.5 text-gray-800 bg-amber-50/40">{c.dia ? capitalizar(c.dia.toLocaleLowerCase('es')) : <span className="text-gray-300">—</span>}</td>
+                    <td className="px-3 py-1.5 font-mono text-gray-700 bg-amber-50/40">{c.escritorio ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-1.5 text-gray-800">{c.ocupanteNombre ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-1.5 font-mono text-gray-500">{c.ocupanteCuil ?? '—'}</td>
                     <td className="px-3 py-1.5 font-mono text-gray-500">{c.ocupanteIdSial ?? '—'}</td>
@@ -143,69 +165,67 @@ function ModalDetalleCargos({
 // ── Fila de especialidad ──────────────────────────────────────────────────────
 type ModalState = { sigla: string; perfil: string; especialidad: string; columna: string } | null
 
-function NumCell({ value, onClick }: { value: number; onClick?: () => void }) {
+function NumCell({ value, onClick, className = '' }: { value: number; onClick?: () => void; className?: string }) {
   if (value === 0) return <span className="text-gray-300">0</span>
   return (
-    <button
-      onClick={onClick}
-      className="font-semibold text-blue-600 hover:underline hover:text-blue-800 cursor-pointer"
-    >
+    <button onClick={onClick} className={`font-semibold hover:underline cursor-pointer ${className}`}>
       {value}
     </button>
   )
 }
 
-function FilaEspecialidad({ row, sigla, onOpenModal }: {
-  row: ComparacionPouRow; sigla: string
+// Borde izquierdo de la fila según el resultado: verde OK, rojo faltan, naranja exceso, violeta sin norma.
+function bordeEstado(row: { enNorma: boolean; diferencia: number }) {
+  if (!row.enNorma) return 'border-l-purple-400'
+  if (row.diferencia === 0) return 'border-l-green-400'
+  return row.diferencia > 0 ? 'border-l-red-400' : 'border-l-orange-400'
+}
+
+function FilaEspecialidad({ row, onOpenModal }: {
+  row: ComparacionPouRow
   onOpenModal: (columna: string) => void
 }) {
   const sinNorma = !row.enNorma
-  const difColor = sinNorma
-    ? 'bg-purple-50'
-    : row.diferencia === 0
-      ? 'bg-white'
-      : row.diferencia > 0
-        ? 'bg-red-50'
-        : 'bg-orange-50'
+  const td = 'px-3 py-2 text-center tabular-nums'
 
   return (
-    <tr className={`border-b border-gray-100 text-xs ${difColor}`}>
-      <td className="pl-8 pr-3 py-2 text-gray-800">
-        {row.especialidad}
+    <tr className="border-b border-gray-100 text-xs hover:brightness-95">
+      <td className={`pl-9 pr-3 py-2 text-gray-800 bg-white border-l-4 ${bordeEstado(row)}`}>
+        {capitalizar(row.especialidad)}
         {sinNorma && (
-          <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-700">Sin norma</span>
+          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-100 text-purple-700">Sin norma</span>
         )}
       </td>
-      {/* POU documento */}
-      <td className="px-3 py-2 text-center text-gray-400" title={row.pouSemanal != null ? `Semanal: ${row.pouSemanal}` : undefined}>{sinNorma ? '—' : row.pouDiaria ?? '—'}</td>
-      <td className="px-3 py-2 text-center font-semibold text-gray-400">{sinNorma ? '—' : row.pouDotacion}</td>
-      <td className="px-3 py-2 text-center text-gray-400">{sinNorma ? '—' : row.pouActivos}</td>
-      <td className="px-3 py-2 text-center text-gray-400">{sinNorma ? '—' : row.pouVacantes}</td>
+      {/* Documento POU */}
+      <td className={`${td} ${Z.doc.td} ${Z.doc.borde} text-sky-800`} title={row.pouSemanal != null ? `Semanal: ${row.pouSemanal}` : undefined}>{sinNorma ? '—' : row.pouDiaria ?? '—'}</td>
+      <td className={`${td} ${Z.doc.td} font-semibold text-sky-900`}>{sinNorma ? '—' : row.pouDotacion}</td>
+      <td className={`${td} ${Z.doc.td} text-sky-800`}>{sinNorma ? '—' : row.pouActivos}</td>
+      <td className={`${td} ${Z.doc.td} text-sky-800`}>{sinNorma ? '—' : row.pouVacantes}</td>
       {/* Sistema */}
-      <td className="px-3 py-2 text-center font-semibold text-gray-700">
-        <NumCell value={row.sistemaTotal} onClick={() => onOpenModal('sistemaTotal')} />
+      <td className={`${td} ${Z.sis.td} ${Z.sis.borde}`}>
+        <NumCell value={row.sistemaTotal} onClick={() => onOpenModal('sistemaTotal')} className="text-emerald-900" />
       </td>
-      <td className="px-3 py-2 text-center text-green-700">
-        <NumCell value={row.sistemaOcupado} onClick={() => onOpenModal('sistemaOcupado')} />
+      <td className={`${td} ${Z.sis.td}`}>
+        <NumCell value={row.sistemaOcupado} onClick={() => onOpenModal('sistemaOcupado')} className="text-emerald-700" />
       </td>
-      <td className="px-3 py-2 text-center text-orange-700">
-        <NumCell value={row.sistemaVacante} onClick={() => onOpenModal('sistemaVacante')} />
+      <td className={`${td} ${Z.sis.td}`}>
+        <NumCell value={row.sistemaVacante} onClick={() => onOpenModal('sistemaVacante')} className="text-orange-700" />
       </td>
-      <td className="px-3 py-2 text-center">
+      <td className={`${td} ${Z.sis.td}`}>
         {row.sistemaConcurso > 0
           ? <button onClick={() => onOpenModal('sistemaConcurso')} className="badge-indigo hover:opacity-80">{row.sistemaConcurso}</button>
           : <span className="text-gray-300">0</span>}
       </td>
-      <td className="px-3 py-2 text-center">
+      <td className={`${td} ${Z.sis.td}`}>
         {row.sistemaValidacion > 0
           ? <button onClick={() => onOpenModal('sistemaValidacion')} className="bg-yellow-100 text-yellow-800 px-1.5 py-0.5 rounded text-xs font-semibold hover:opacity-80">{row.sistemaValidacion}</button>
           : <span className="text-gray-300">0</span>}
       </td>
       {/* Diferencia */}
-      <td className="px-3 py-2 text-center">{badgeDif(row.diferencia)}</td>
+      <td className={`${td} ${Z.dif.td} ${Z.dif.borde}`}>{badgeDif(row.diferencia)}</td>
       {/* Ocupados por día del POU (padrón) */}
-      {row.ocupadosPorDia.map((n, i) => <CeldaDia key={i} n={n} diaria={sinNorma ? null : row.pouDiaria} />)}
-      <td className="px-1.5 py-2 text-center text-xs text-gray-400" title="Ocupados sin día del POU en el padrón">{row.ocupadosSinDia || ''}</td>
+      {row.ocupadosPorDia.map((n, i) => <CeldaDia key={i} n={n} diaria={sinNorma ? null : row.pouDiaria} primera={i === 0} />)}
+      <td className={`px-1.5 py-2 text-center tabular-nums ${Z.dias.td} text-gray-400`} title="Ocupados sin día del POU en el padrón">{row.ocupadosSinDia || ''}</td>
     </tr>
   )
 }
@@ -235,42 +255,44 @@ function BloquePerfilSigla({
     { pouDiaria:0, porDia:[0,0,0,0,0,0,0], sinDia:0, pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
   ), [filas])
 
-  const hayDif = totales.diferencia !== 0
+  const enNorma = filas.some((f) => f.enNorma)
+  const td = 'px-3 py-2 text-center text-xs font-semibold tabular-nums'
 
   return (
     <>
       {/* Cabecera del perfil */}
       <tr
-        className={`cursor-pointer select-none border-b border-gray-300 ${hayDif ? 'bg-red-50' : 'bg-gray-100'} hover:bg-gray-200`}
+        className="cursor-pointer select-none border-b border-gray-200 hover:brightness-95"
         onClick={() => setAbierto((v) => !v)}
       >
-        <td className="px-3 py-2 font-semibold text-sm text-gray-800" colSpan={1}>
+        <td className={`px-3 py-2 font-semibold text-sm text-gray-800 bg-gray-50 border-l-4 ${bordeEstado({ enNorma, diferencia: totales.diferencia })}`}>
           <div className="flex items-center gap-1.5">
             {abierto
               ? <ChevronDownIcon className="w-3.5 h-3.5 text-gray-500" />
               : <ChevronRightIcon className="w-3.5 h-3.5 text-gray-500" />}
-            {LABEL_PERFIL[perfil] ?? perfil}
-            <span className="ml-1 text-xs text-gray-400 font-normal">({filas.length} esp.)</span>
+            {etiquetaPerfil(perfil)}
+            <span className="ml-1 text-xs text-gray-400 font-normal">
+              {filas.length} especialidad{filas.length !== 1 ? 'es' : ''}
+            </span>
           </div>
         </td>
-        <td className="px-3 py-2 text-center text-xs text-gray-700">{totales.pouDiaria}</td>
-        <td className="px-3 py-2 text-center text-xs font-bold text-gray-700">{totales.pouDotacion}</td>
-        <td className="px-3 py-2 text-center text-xs text-green-700">{totales.pouActivos}</td>
-        <td className="px-3 py-2 text-center text-xs text-orange-700">{totales.pouVacantes}</td>
-        <td className="px-3 py-2 text-center text-xs font-bold text-gray-700">{totales.sistemaTotal}</td>
-        <td className="px-3 py-2 text-center text-xs text-green-700">{totales.sistemaOcupado}</td>
-        <td className="px-3 py-2 text-center text-xs text-orange-700">{totales.sistemaVacante}</td>
-        <td className="px-3 py-2 text-center text-xs">{totales.sistemaConcurso || '—'}</td>
-        <td className="px-3 py-2 text-center text-xs">{totales.sistemaValidacion || '—'}</td>
-        <td className="px-3 py-2 text-center text-xs">{badgeDif(totales.diferencia)}</td>
-        {totales.porDia.map((n, i) => <CeldaDia key={i} n={n} diaria={totales.pouDiaria} />)}
-        <td className="px-1.5 py-2 text-center text-xs text-gray-400">{totales.sinDia || ''}</td>
+        <td className={`${td} ${Z.doc.tdTot} ${Z.doc.borde} text-sky-900`}>{totales.pouDiaria}</td>
+        <td className={`${td} ${Z.doc.tdTot} text-sky-900`}>{totales.pouDotacion}</td>
+        <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouActivos}</td>
+        <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouVacantes}</td>
+        <td className={`${td} ${Z.sis.tdTot} ${Z.sis.borde} text-emerald-900`}>{totales.sistemaTotal}</td>
+        <td className={`${td} ${Z.sis.tdTot} text-emerald-700`}>{totales.sistemaOcupado}</td>
+        <td className={`${td} ${Z.sis.tdTot} text-orange-700`}>{totales.sistemaVacante}</td>
+        <td className={`${td} ${Z.sis.tdTot} text-indigo-700`}>{totales.sistemaConcurso || '—'}</td>
+        <td className={`${td} ${Z.sis.tdTot} text-yellow-700`}>{totales.sistemaValidacion || '—'}</td>
+        <td className={`${td} ${Z.dif.tdTot} ${Z.dif.borde}`}>{badgeDif(totales.diferencia)}</td>
+        {totales.porDia.map((n, i) => <CeldaDia key={i} n={n} diaria={totales.pouDiaria} total primera={i === 0} />)}
+        <td className={`px-1.5 py-2 text-center text-xs tabular-nums ${Z.dias.tdTot} text-gray-500`}>{totales.sinDia || ''}</td>
       </tr>
       {abierto && filas.map((r) => (
         <FilaEspecialidad
           key={`${sigla}-${perfil}-${r.especialidad}`}
           row={r}
-          sigla={sigla}
           onOpenModal={(columna) => setModal({ sigla, perfil, especialidad: r.especialidad, columna })}
         />
       ))}
@@ -280,7 +302,7 @@ function BloquePerfilSigla({
 }
 
 // ── Bloque por sigla ──────────────────────────────────────────────────────────
-function BloqueSigla({ sigla, filas }: { sigla: string; filas: ComparacionPouRow[] }) {
+function BloqueSigla({ sigla, nombre, filas }: { sigla: string; nombre: string; filas: ComparacionPouRow[] }) {
   const [abierto, setAbierto] = useState(true)
 
   const porPerfil = useMemo(() => {
@@ -297,27 +319,33 @@ function BloqueSigla({ sigla, filas }: { sigla: string; filas: ComparacionPouRow
   }, [filas])
 
   const totalDif = filas.reduce((s, r) => s + r.diferencia, 0)
+  const dotacion = filas.reduce((s, r) => s + r.pouDotacion, 0)
+  const cargos = filas.reduce((s, r) => s + r.sistemaTotal, 0)
 
   return (
     <>
+      {/* Separación visual entre hospitales */}
+      <tr aria-hidden><td colSpan={COLUMNAS} className="h-3 bg-white" /></tr>
       {/* Cabecera de sigla */}
       <tr
-        className="cursor-pointer select-none bg-primary-50 border-b-2 border-primary-200 hover:bg-primary-100"
+        className="cursor-pointer select-none bg-slate-700 hover:bg-slate-800 text-white"
         onClick={() => setAbierto((v) => !v)}
       >
-        <td className="px-3 py-2.5 font-bold text-primary-800" colSpan={19}>
-          <div className="flex items-center gap-2">
+        <td className="px-3 py-2.5" colSpan={COLUMNAS}>
+          <div className="flex items-center gap-2 flex-wrap">
             {abierto
               ? <ChevronDownIcon className="w-4 h-4" />
               : <ChevronRightIcon className="w-4 h-4" />}
-            <span className="font-mono text-sm">{sigla}</span>
-            {totalDif !== 0 && (
-              <span className={`ml-2 text-xs font-semibold px-2 py-0.5 rounded ${totalDif > 0 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}`}>
+            <span className="font-mono text-sm font-bold">{sigla}</span>
+            {nombre !== sigla && <span className="text-sm text-slate-200">{nombre}</span>}
+            <span className="ml-2 text-xs px-2 py-0.5 rounded bg-sky-200 text-sky-900">Norma {dotacion}</span>
+            <span className="text-xs px-2 py-0.5 rounded bg-emerald-200 text-emerald-900">Sistema {cargos}</span>
+            {totalDif === 0 ? (
+              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-green-200 text-green-900">OK</span>
+            ) : (
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded ${totalDif > 0 ? 'bg-red-200 text-red-900' : 'bg-orange-200 text-orange-900'}`}>
                 {totalDif > 0 ? `Faltan ${totalDif} cargos` : `Exceso de ${Math.abs(totalDif)} cargos`}
               </span>
-            )}
-            {totalDif === 0 && (
-              <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded bg-green-100 text-green-700">OK</span>
             )}
           </div>
         </td>
@@ -351,7 +379,14 @@ export function PouTriangulacionPage() {
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, 'es'))
   }, [data])
 
-  const totalDif = data.reduce((s, r) => s + r.diferencia, 0)
+  const resumen = useMemo(() => ({
+    dotacion: data.reduce((s, r) => s + r.pouDotacion, 0),
+    activos:  data.reduce((s, r) => s + r.pouActivos, 0),
+    cargos:   data.reduce((s, r) => s + r.sistemaTotal, 0),
+    ocupados: data.reduce((s, r) => s + r.sistemaOcupado, 0),
+    sinNorma: data.filter((r) => !r.enNorma).reduce((s, r) => s + r.sistemaTotal, 0),
+    dif:      data.reduce((s, r) => s + r.diferencia, 0),
+  }), [data])
 
   function toggleSigla(s: string) {
     setSiglasFiltro((prev) =>
@@ -359,21 +394,41 @@ export function PouTriangulacionPage() {
     )
   }
 
+  const thSub = 'px-2 py-1.5 text-center text-[11px] font-semibold border-b border-gray-200'
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* ── Cabecera ── */}
       <div className="flex-shrink-0 px-4 pt-4 pb-3 border-b border-gray-200 bg-white space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-lg">🔗</span>
-          <h1 className="text-lg font-bold text-gray-900">Triangulación POU vs Sistema</h1>
-          {!isLoading && (
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded ${
-              totalDif === 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-            }`}>
-              {totalDif === 0 ? 'Sin diferencias' : `Diferencia total: ${totalDif > 0 ? '-' : '+'}${Math.abs(totalDif)} cargos`}
-            </span>
-          )}
+          <h1 className="text-lg font-bold text-gray-900">Triangulación POU vs sistema</h1>
+          <span className="text-xs text-gray-500">Norma POU declarada semanalmente contra los cargos de guardia (CPH-G y CPH-J-POU)</span>
         </div>
+
+        {!isLoading && (
+          <div className="flex flex-wrap gap-2">
+            <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5">
+              <p className="text-[10px] uppercase tracking-wide text-sky-700">Norma POU</p>
+              <p className="text-sm font-bold text-sky-900 tabular-nums">{resumen.dotacion} <span className="text-xs font-normal">dotación · {resumen.activos} activos</span></p>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5">
+              <p className="text-[10px] uppercase tracking-wide text-emerald-700">Sistema</p>
+              <p className="text-sm font-bold text-emerald-900 tabular-nums">{resumen.cargos} <span className="text-xs font-normal">cargos · {resumen.ocupados} ocupados</span></p>
+            </div>
+            {resumen.sinNorma > 0 && (
+              <div className="rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5">
+                <p className="text-[10px] uppercase tracking-wide text-purple-700">Sin norma</p>
+                <p className="text-sm font-bold text-purple-900 tabular-nums">{resumen.sinNorma} <span className="text-xs font-normal">cargos</span></p>
+              </div>
+            )}
+            <div className={`rounded-lg border px-3 py-1.5 ${resumen.dif === 0 ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
+              <p className={`text-[10px] uppercase tracking-wide ${resumen.dif === 0 ? 'text-green-700' : 'text-red-700'}`}>Diferencia</p>
+              <p className={`text-sm font-bold tabular-nums ${resumen.dif === 0 ? 'text-green-900' : 'text-red-900'}`}>
+                {resumen.dif === 0 ? 'Sin diferencias' : `${resumen.dif > 0 ? '-' : '+'}${Math.abs(resumen.dif)} cargos`}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Selector de siglas */}
         <div className="flex flex-wrap gap-1.5 items-center">
@@ -403,54 +458,55 @@ export function PouTriangulacionPage() {
             </button>
           ))}
         </div>
+
+        {/* Referencias */}
+        <div className="flex flex-wrap gap-3 text-[11px] text-gray-500">
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-green-400" />Coincide con la norma</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-400" />Faltan cargos</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-orange-400" />Exceso de cargos</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-purple-400" />Sin fila en la norma</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-300" />Día con menos ocupados que la dotación diaria</span>
+        </div>
       </div>
 
       {/* ── Tabla ── */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 overflow-auto px-4 pb-4">
         {isLoading ? (
           <p className="text-center py-10 text-gray-400">Cargando...</p>
         ) : data.length === 0 ? (
           <p className="text-center py-10 text-gray-400">Sin datos POU para los hospitales seleccionados</p>
         ) : (
-          <table className="w-full text-sm border-collapse">
-            <thead className="bg-gray-50 sticky top-0 z-10">
+          <table className="w-full text-sm border-separate border-spacing-0">
+            <thead className="sticky top-0 z-10">
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-semibold text-gray-600 border-b border-gray-200 w-64">Puesto / Especialidad</th>
-                {/* POU documento */}
-                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 border-b border-gray-200 bg-blue-50" colSpan={4}>
-                  📄 Documento POU
-                </th>
-                {/* Sistema */}
-                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 border-b border-gray-200 bg-green-50" colSpan={5}>
-                  💻 Sistema
-                </th>
-                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-600 border-b border-gray-200">Dif.</th>
-                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 border-b border-gray-200 bg-amber-50" colSpan={8}
+                <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200 bg-white min-w-[16rem]">Puesto / especialidad</th>
+                <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold ${Z.doc.th} ${Z.doc.borde} rounded-tl-md`}>📄 Documento POU (norma)</th>
+                <th colSpan={5} className={`px-3 py-2 text-center text-xs font-bold ${Z.sis.th} ${Z.sis.borde}`}>💻 Sistema (cargos)</th>
+                <th rowSpan={2} className={`px-3 py-2 text-center text-xs font-bold ${Z.dif.th} ${Z.dif.borde} border-b border-gray-200`}>Dif.</th>
+                <th colSpan={8} className={`px-3 py-2 text-center text-xs font-bold ${Z.dias.th} ${Z.dias.borde} rounded-tr-md`}
                   title="Ocupados según el día del POU que el padrón le asigna a cada uno. En rojo, los días con menos ocupados que la dotación diaria.">
                   📅 Ocupados por día (padrón)
                 </th>
               </tr>
-              <tr className="bg-gray-50">
-                <th className="px-3 py-1.5 border-b border-gray-200" />
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Diaria</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Dotación</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Activos</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Vacantes</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Total</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Ocupado</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Vacante</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Concurso</th>
-                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Validación</th>
-                <th className="px-3 py-1.5 border-b border-gray-200" />
+              <tr>
+                <th className={`${thSub} ${Z.doc.sub} ${Z.doc.borde}`}>Diaria</th>
+                <th className={`${thSub} ${Z.doc.sub}`}>Dotación</th>
+                <th className={`${thSub} ${Z.doc.sub}`}>Activos</th>
+                <th className={`${thSub} ${Z.doc.sub}`}>Vacantes</th>
+                <th className={`${thSub} ${Z.sis.sub} ${Z.sis.borde}`}>Total</th>
+                <th className={`${thSub} ${Z.sis.sub}`}>Ocupado</th>
+                <th className={`${thSub} ${Z.sis.sub}`}>Vacante</th>
+                <th className={`${thSub} ${Z.sis.sub}`}>Concurso</th>
+                <th className={`${thSub} ${Z.sis.sub}`}>Validación</th>
                 {DIAS.map((d, i) => (
-                  <th key={d} title={DIAS_LARGO[i]} className="px-1.5 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-amber-50">{d}</th>
+                  <th key={d} title={DIAS_LARGO[i]} className={`${thSub} ${Z.dias.sub} ${i === 0 ? Z.dias.borde : ''}`}>{d}</th>
                 ))}
-                <th title="Ocupados sin día del POU en el padrón" className="px-1.5 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-amber-50">s/d</th>
+                <th title="Ocupados sin día del POU en el padrón" className={`${thSub} ${Z.dias.sub}`}>s/d</th>
               </tr>
             </thead>
             <tbody>
               {porSigla.map(([sigla, filas]) => (
-                <BloqueSigla key={sigla} sigla={sigla} filas={filas} />
+                <BloqueSigla key={sigla} sigla={sigla} nombre={nombreHospital(sigla)} filas={filas} />
               ))}
             </tbody>
           </table>
