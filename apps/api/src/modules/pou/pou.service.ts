@@ -70,6 +70,8 @@ export interface ComparacionPouRow {
   // Sistema (cargos CPH-G* vigentes + validacion_vacante)
   sistemaTotal: number
   sistemaOcupado: number
+  /** Ocupados por alguien en retención de cargo (padrón): no cubren la guardia. */
+  sistemaRetenido: number
   sistemaVacante: number
   sistemaConcurso: number
   sistemaValidacion: number
@@ -149,6 +151,11 @@ export interface ComparacionDetalleCargo {
   dia: string | null
   escritorio: string | null
   pouDesde: Date | null
+  /** Situación de revista del ocupante en el padrón; si retiene, el puesto que ejerce. */
+  situacionRevista: string | null
+  retieneParaPuesto: string | null
+  retieneParaRep: string | null
+  retieneParaDia: string | null
 }
 
 // Cargos POU (CPH-G y jefaturas de guardia CPH-J-POU) en dim, con su fila de la norma (dim_cargos.pou_id, ver vincularCargosPou.ts).
@@ -158,6 +165,8 @@ const SQL_CARGOS_POU_DIM = `
   SELECT c.codigo_cargo AS codigo, c.efector AS sigla, c.pou_id,
          CASE c.estado WHEN 'En validación' THEN 'validacion_vacante' ELSE 'vigente' END AS estado,
          CASE
+           -- Ocupado por alguien que retiene el cargo (ejerce otro puesto): no cubre la guardia.
+           WHEN c.sub_estado = 'Ocupado' AND pu.situacion_revista ILIKE 'retenci%' THEN 'retenido'
            WHEN c.sub_estado = 'Ocupado' THEN 'ocupado'
            WHEN EXISTS (SELECT 1 FROM dim_concurso k WHERE k.codigo_cargo = c.codigo_cargo
                         AND k.estado IN ('no_iniciado','autorizado','activo')) THEN 'concurso'
@@ -177,7 +186,7 @@ const SQL_CARGOS_POU_DIM = `
            WHEN 'LUNES' THEN 1 WHEN 'MARTES' THEN 2 WHEN 'MIERCOLES' THEN 3 WHEN 'JUEVES' THEN 4
            WHEN 'VIERNES' THEN 5 WHEN 'SABADO' THEN 6 WHEN 'DOMINGO' THEN 7
          END AS dia_num,
-         pu.dia, pu.escritorio, pu.pou_desde, a.cuil, a.id_sial_rol
+         pu.dia, pu.escritorio, pu.pou_desde, pu.situacion_revista, a.cuil, a.id_sial_rol
   FROM dim_cargos c
   LEFT JOIN dim_pou_ocupacion p ON p.id = c.pou_id
   LEFT JOIN dim_actividad_hechos a ON a.codigo_cargo = c.codigo_cargo AND a.fecha_hasta IS NULL
@@ -198,9 +207,18 @@ export async function detalleCargosComparacionService(
     `
     SELECT g.codigo, g.estado, g.sub_estado, g.especialidad_cargo,
            pe.apellido_nombre AS ocupante_nombre, g.cuil AS ocupante_cuil, g.id_sial_rol AS ocupante_id_sial,
-           g.dia, g.escritorio, g.pou_desde
+           g.dia, g.escritorio, g.pou_desde, g.situacion_revista,
+           ot.literal_puesto AS retiene_para_puesto, ot.desc_rep AS retiene_para_rep, ot.dia AS retiene_para_dia
     FROM (${SQL_CARGOS_POU_DIM}) g
     LEFT JOIN dim_personas pe ON pe.cuil = g.cuil
+    -- Si retiene el cargo de guardia: el otro puesto activo que ejerce la persona (padrón).
+    LEFT JOIN LATERAL (
+      SELECT p2.literal_puesto, p2.desc_rep, p2.dia
+      FROM dim_actividad_hechos a2 JOIN dim_puestos p2 ON p2.id_sial_rol = a2.id_sial_rol
+      WHERE g.situacion_revista ILIKE 'retenci%' AND a2.cuil = g.cuil AND a2.fecha_hasta IS NULL
+        AND a2.id_sial_rol <> g.id_sial_rol
+      ORDER BY a2.fecha_desde DESC LIMIT 1
+    ) ot ON true
     WHERE g.sigla = $1 AND g.perfil = $2 AND g.especialidad = $3
     ORDER BY g.dia_num NULLS LAST, NULLIF(regexp_replace(COALESCE(g.escritorio, ''), '\\D', '', 'g'), '')::int NULLS LAST, g.codigo
   `,
@@ -220,6 +238,10 @@ export async function detalleCargosComparacionService(
     dia: r.dia as string | null,
     escritorio: r.escritorio as string | null,
     pouDesde: r.pou_desde as Date | null,
+    situacionRevista: r.situacion_revista as string | null,
+    retieneParaPuesto: r.retiene_para_puesto as string | null,
+    retieneParaRep: r.retiene_para_rep as string | null,
+    retieneParaDia: r.retiene_para_dia as string | null,
   }))
 }
 
@@ -232,6 +254,7 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
       SELECT pou_id, sigla, perfil, especialidad,
              COUNT(*)::int AS total,
              COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int AS ocupado,
+             COUNT(*) FILTER (WHERE sub_estado = 'retenido')::int AS retenido,
              COUNT(*) FILTER (WHERE sub_estado = 'vacante' AND estado = 'vigente')::int AS vacante,
              COUNT(*) FILTER (WHERE sub_estado = 'concurso')::int AS concurso,
              COUNT(*) FILTER (WHERE estado = 'validacion_vacante')::int AS validacion,
@@ -247,7 +270,7 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     SELECT p.sigla, p.perfil, p.especialidad,
            COALESCE(p.dotacion_total,0) AS pou_dotacion, COALESCE(p.activos,0) AS pou_activos,
            COALESCE(p.vacantes,0) AS pou_vacantes, COALESCE(s.total,0) AS sistema_total,
-           COALESCE(s.ocupado,0) AS sistema_ocupado, COALESCE(s.vacante,0) AS sistema_vacante,
+           COALESCE(s.ocupado,0) AS sistema_ocupado, COALESCE(s.retenido,0) AS sistema_retenido, COALESCE(s.vacante,0) AS sistema_vacante,
            COALESCE(s.concurso,0) AS sistema_concurso, COALESCE(s.validacion,0) AS sistema_validacion,
            COALESCE(p.dotacion_total,0) - COALESCE(s.total,0) AS diferencia, true AS en_norma,
            p.dotacion_diaria AS pou_diaria, p.dotacion_sem AS pou_sem,
@@ -258,7 +281,7 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     LEFT JOIN sistema s ON s.pou_id = p.id
     ${conFiltro ? 'WHERE p.sigla = ANY($1)' : ''}
     UNION ALL
-    SELECT s.sigla, s.perfil, s.especialidad, 0, 0, 0, s.total, s.ocupado, s.vacante, s.concurso, s.validacion,
+    SELECT s.sigla, s.perfil, s.especialidad, 0, 0, 0, s.total, s.ocupado, s.retenido, s.vacante, s.concurso, s.validacion,
            0 - s.total, false, NULL::int, NULL::int, ARRAY[s.d1, s.d2, s.d3, s.d4, s.d5, s.d6, s.d7], s.sin_dia
     FROM sistema s
     WHERE s.pou_id IS NULL
@@ -276,6 +299,7 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     pouVacantes: Number(r.pou_vacantes),
     sistemaTotal: Number(r.sistema_total),
     sistemaOcupado: Number(r.sistema_ocupado),
+    sistemaRetenido: Number(r.sistema_retenido),
     sistemaVacante: Number(r.sistema_vacante),
     sistemaConcurso: Number(r.sistema_concurso),
     sistemaValidacion: Number(r.sistema_validacion),

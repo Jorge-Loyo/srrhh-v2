@@ -77,6 +77,7 @@ export interface ComparacionPouRow {
   pouVacantes: number
   sistemaTotal: number
   sistemaOcupado: number
+  sistemaRetenido: number
   sistemaVacante: number
   sistemaConcurso: number
   sistemaValidacion: number
@@ -100,6 +101,10 @@ export interface ComparacionDetalleCargo {
   dia: string | null
   escritorio: string | null
   pouDesde: string | null
+  situacionRevista: string | null
+  retieneParaPuesto: string | null
+  retieneParaRep: string | null
+  retieneParaDia: string | null
 }
 
 export function useDetalleCargosComparacion(params: { sigla: string; perfil: string; especialidad: string } | null) {

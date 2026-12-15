@@ -41,7 +41,7 @@ const Z = {
   dif:  { th: 'bg-gray-100 text-gray-800',       sub: 'bg-gray-50 text-gray-700',       td: 'bg-white',         tdTot: 'bg-gray-100',       borde: 'border-l-2 border-l-gray-300' },
   dias: { th: 'bg-amber-100 text-amber-900',     sub: 'bg-amber-50 text-amber-800',     td: 'bg-amber-50/60',   tdTot: 'bg-amber-100/70',   borde: 'border-l-2 border-l-amber-300' },
 }
-const COLUMNAS = 19 // 1 + documento 4 + sistema 5 + dif 1 + días 8
+const COLUMNAS = 20 // 1 + documento 4 + sistema 6 + dif 1 + días 8
 
 // Ocupados de un día contra la dotación diaria de la norma: rojo si faltan.
 function CeldaDia({ n, diaria, total, primera }: { n: number; diaria: number | null; total?: boolean; primera?: boolean }) {
@@ -61,7 +61,7 @@ function badgeDif(dif: number) {
 }
 
 const LABEL_ESTADO: Record<string, string> = { vigente: 'Vigente', validacion_vacante: 'En validación' }
-const LABEL_SUB: Record<string, string> = { ocupado: 'Ocupado', vacante: 'Vacante', concurso: 'En concurso' }
+const LABEL_SUB: Record<string, string> = { retenido: 'Retenido', ocupado: 'Ocupado', vacante: 'Vacante', concurso: 'En concurso' }
 
 // ── Modal detalle de cargos ──────────────────────────────────────────────────
 function ModalDetalleCargos({
@@ -75,6 +75,7 @@ function ModalDetalleCargos({
   const filtrados = useMemo(() => {
     if (columna === 'sistemaTotal')    return data
     if (columna === 'sistemaOcupado')  return data.filter((c) => c.subEstado === 'ocupado')
+    if (columna === 'sistemaRetenido') return data.filter((c) => c.subEstado === 'retenido')
     if (columna === 'sistemaVacante')  return data.filter((c) => c.subEstado === 'vacante' && c.estado === 'vigente')
     if (columna === 'sistemaConcurso') return data.filter((c) => c.subEstado === 'concurso')
     if (columna === 'sistemaValidacion') return data.filter((c) => c.estado === 'validacion_vacante')
@@ -82,7 +83,7 @@ function ModalDetalleCargos({
   }, [data, columna])
 
   const LABEL_COL: Record<string, string> = {
-    sistemaTotal: 'Total sistema', sistemaOcupado: 'Ocupados',
+    sistemaTotal: 'Total sistema', sistemaOcupado: 'Ocupados activos', sistemaRetenido: 'Retenidos',
     sistemaVacante: 'Vacantes', sistemaConcurso: 'En concurso', sistemaValidacion: 'En validación',
   }
 
@@ -134,7 +135,12 @@ function ModalDetalleCargos({
                       }`}>{LABEL_ESTADO[c.estado] ?? capitalizar(c.estado)}</span>
                     </td>
                     <td className="px-3 py-1.5">
-                      {c.subEstado && (
+                      {c.situacionRevista?.toLowerCase().startsWith('retenci') ? (
+                        <span
+                          className="px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800"
+                          title={c.retieneParaPuesto ? `Ejerce: ${capitalizar(c.retieneParaPuesto)}${c.retieneParaRep ? ` · ${c.retieneParaRep}` : ''}` : 'Retiene el cargo'}
+                        >Retenido</span>
+                      ) : c.subEstado && (
                         <span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                           c.subEstado === 'ocupado' ? 'bg-blue-100 text-blue-700'
                           : c.subEstado === 'vacante' ? 'bg-orange-100 text-orange-700'
@@ -142,7 +148,14 @@ function ModalDetalleCargos({
                         }`}>{LABEL_SUB[c.subEstado] ?? capitalizar(c.subEstado)}</span>
                       )}
                     </td>
-                    <td className="px-3 py-1.5 text-gray-800 bg-amber-50/40">{c.dia ? capitalizar(c.dia.toLocaleLowerCase('es')) : <span className="text-gray-300">—</span>}</td>
+                    <td className="px-3 py-1.5 text-gray-800 bg-amber-50/40">
+                      {c.dia ? capitalizar(c.dia.toLocaleLowerCase('es'))
+                        : c.retieneParaPuesto ? (
+                          <span className="text-[11px] text-amber-800" title={c.retieneParaRep ?? undefined}>
+                            Ejerce {capitalizar(c.retieneParaPuesto)}{c.retieneParaDia ? ` (${capitalizar(c.retieneParaDia.toLocaleLowerCase('es'))})` : ''}
+                          </span>
+                        ) : <span className="text-gray-300">—</span>}
+                    </td>
                     <td className="px-3 py-1.5 font-mono text-gray-700 bg-amber-50/40">{c.escritorio ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-1.5 text-gray-800">{c.ocupanteNombre ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-1.5 font-mono text-gray-500">{c.ocupanteCuil ?? '—'}</td>
@@ -206,6 +219,9 @@ function FilaEspecialidad({ row, onOpenModal }: {
         <NumCell value={row.sistemaTotal} onClick={() => onOpenModal('sistemaTotal')} className="text-emerald-900" />
       </td>
       <td className={`${td} ${Z.sis.td}`}>
+        <NumCell value={row.sistemaRetenido} onClick={() => onOpenModal('sistemaRetenido')} className="text-amber-700" />
+      </td>
+      <td className={`${td} ${Z.sis.td}`}>
         <NumCell value={row.sistemaOcupado} onClick={() => onOpenModal('sistemaOcupado')} className="text-emerald-700" />
       </td>
       <td className={`${td} ${Z.sis.td}`}>
@@ -244,6 +260,7 @@ function BloquePerfilSigla({
       pouVacantes:       acc.pouVacantes + r.pouVacantes,
       sistemaTotal:      acc.sistemaTotal + r.sistemaTotal,
       sistemaOcupado:    acc.sistemaOcupado + r.sistemaOcupado,
+      sistemaRetenido:   acc.sistemaRetenido + r.sistemaRetenido,
       sistemaVacante:    acc.sistemaVacante + r.sistemaVacante,
       sistemaConcurso:   acc.sistemaConcurso + r.sistemaConcurso,
       sistemaValidacion: acc.sistemaValidacion + r.sistemaValidacion,
@@ -252,7 +269,7 @@ function BloquePerfilSigla({
       porDia:            acc.porDia.map((n, i) => n + (r.ocupadosPorDia[i] ?? 0)),
       sinDia:            acc.sinDia + r.ocupadosSinDia,
     }),
-    { pouDiaria:0, porDia:[0,0,0,0,0,0,0], sinDia:0, pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
+    { pouDiaria:0, porDia:[0,0,0,0,0,0,0], sinDia:0, pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaRetenido:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
   ), [filas])
 
   const enNorma = filas.some((f) => f.enNorma)
@@ -281,6 +298,7 @@ function BloquePerfilSigla({
         <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouActivos}</td>
         <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouVacantes}</td>
         <td className={`${td} ${Z.sis.tdTot} ${Z.sis.borde} text-emerald-900`}>{totales.sistemaTotal}</td>
+        <td className={`${td} ${Z.sis.tdTot} text-amber-700`}>{totales.sistemaRetenido || '—'}</td>
         <td className={`${td} ${Z.sis.tdTot} text-emerald-700`}>{totales.sistemaOcupado}</td>
         <td className={`${td} ${Z.sis.tdTot} text-orange-700`}>{totales.sistemaVacante}</td>
         <td className={`${td} ${Z.sis.tdTot} text-indigo-700`}>{totales.sistemaConcurso || '—'}</td>
@@ -384,6 +402,7 @@ export function PouTriangulacionPage() {
     activos:  data.reduce((s, r) => s + r.pouActivos, 0),
     cargos:   data.reduce((s, r) => s + r.sistemaTotal, 0),
     ocupados: data.reduce((s, r) => s + r.sistemaOcupado, 0),
+    retenidos: data.reduce((s, r) => s + r.sistemaRetenido, 0),
     sinNorma: data.filter((r) => !r.enNorma).reduce((s, r) => s + r.sistemaTotal, 0),
     dif:      data.reduce((s, r) => s + r.diferencia, 0),
   }), [data])
@@ -413,7 +432,7 @@ export function PouTriangulacionPage() {
             </div>
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5">
               <p className="text-[10px] uppercase tracking-wide text-emerald-700">Sistema</p>
-              <p className="text-sm font-bold text-emerald-900 tabular-nums">{resumen.cargos} <span className="text-xs font-normal">cargos · {resumen.ocupados} ocupados</span></p>
+              <p className="text-sm font-bold text-emerald-900 tabular-nums">{resumen.cargos} <span className="text-xs font-normal">cargos · {resumen.ocupados} ocupados activos · {resumen.retenidos} retenidos</span></p>
             </div>
             {resumen.sinNorma > 0 && (
               <div className="rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5">
@@ -481,7 +500,7 @@ export function PouTriangulacionPage() {
               <tr>
                 <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200 bg-white min-w-[16rem]">Puesto / especialidad</th>
                 <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold ${Z.doc.th} ${Z.doc.borde} rounded-tl-md`}>📄 Documento POU (norma)</th>
-                <th colSpan={5} className={`px-3 py-2 text-center text-xs font-bold ${Z.sis.th} ${Z.sis.borde}`}>💻 Sistema (cargos)</th>
+                <th colSpan={6} className={`px-3 py-2 text-center text-xs font-bold ${Z.sis.th} ${Z.sis.borde}`}>💻 Sistema (cargos)</th>
                 <th rowSpan={2} className={`px-3 py-2 text-center text-xs font-bold ${Z.dif.th} ${Z.dif.borde} border-b border-gray-200`}>Dif.</th>
                 <th colSpan={8} className={`px-3 py-2 text-center text-xs font-bold ${Z.dias.th} ${Z.dias.borde} rounded-tr-md`}
                   title="Ocupados según el día del POU que el padrón le asigna a cada uno. En rojo, los días con menos ocupados que la dotación diaria.">
@@ -494,7 +513,8 @@ export function PouTriangulacionPage() {
                 <th className={`${thSub} ${Z.doc.sub}`}>Activos</th>
                 <th className={`${thSub} ${Z.doc.sub}`}>Vacantes</th>
                 <th className={`${thSub} ${Z.sis.sub} ${Z.sis.borde}`}>Total</th>
-                <th className={`${thSub} ${Z.sis.sub}`}>Ocupado</th>
+                <th className={`${thSub} ${Z.sis.sub}`} title="Ocupados por alguien en retención de cargo: ejerce otro puesto y no cubre la guardia">Retenidos</th>
+                <th className={`${thSub} ${Z.sis.sub}`} title="Ocupados que cubren la guardia">Ocupado</th>
                 <th className={`${thSub} ${Z.sis.sub}`}>Vacante</th>
                 <th className={`${thSub} ${Z.sis.sub}`}>Concurso</th>
                 <th className={`${thSub} ${Z.sis.sub}`}>Validación</th>
