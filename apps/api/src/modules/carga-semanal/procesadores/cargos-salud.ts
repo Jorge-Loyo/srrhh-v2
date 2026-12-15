@@ -754,6 +754,11 @@ export async function aplicarCambiosCargosSalud(
     const j = await alinearJefaturas(sesionId)
     console.log(`[cargos-salud] jefaturas: ${j.tomas} tomadas, ${j.jefaturasCreadas} jefaturas y ${j.basesCreadas} bases creadas, ${j.dejas} dejadas, ${j.liberadas} liberadas`)
   }
+  // Cargos POU (CPH-G): vínculo con su fila de la norma POU (efector + perfil + especialidad).
+  {
+    const { vincularCargosPou } = await import('../../pou/vincularCargosPou.js')
+    console.log(`[cargos-salud] cargos POU revinculados a la norma: ${await vincularCargosPou()}`)
+  }
   // El padrón es ley: situación de revista de las actividades abiertas. Un reemplazo (R-/TTR) existe solo si alguien
   // lo ocupa o si tiene concurso de retención (Jorge, 15/12/2026): la carga ya no los crea y borra los vacantes sueltos.
   {

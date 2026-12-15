@@ -136,6 +136,7 @@ model DimPouOcupacion {
   vacantes         Int?
   efector          DimEfectores @relation(fields: [sigla], references: [sigla])
   puestos          DimPouOcupacionPuesto[]
+  cargos           DimCargos[]
 
   @@unique([sigla, perfil, especialidad])
   @@index([sigla])
@@ -1544,6 +1545,9 @@ model DimCargos {
   docRenovacion       String?        @map("doc_renovacion") @db.VarChar(500)
   /// Suplente de guardia (SG-*): el cargo de guardia CPH-G del que es suplente (uno por cargo de guardia).
   cargoGuardiaCodigo  String?        @map("cargo_guardia_codigo") @db.VarChar(30)
+  /// Cargo POU (CPH-G): fila de la norma POU declarada semanalmente. Lo recalcula vincularCargosPou().
+  pouId               String?        @map("pou_id") @db.Uuid
+  pou                 DimPouOcupacion? @relation(fields: [pouId], references: [id], onDelete: SetNull)
 
   // Relaciones
   dimCarrera        DimCarreras?       @relation(fields: [codigoRegistro], references: [codigoRegistro])
@@ -1561,6 +1565,7 @@ model DimCargos {
   @@index([subEstado])
   @@index([cargoRetenidoCodigo])
   @@index([cargoBaseCodigo])
+  @@index([pouId])
   @@map("dim_cargos")
 }
 

@@ -141,6 +141,33 @@ export interface ComparacionDetalleCargo {
   ocupanteIdSial: string | null
 }
 
+// Cargos POU (CPH-G) en dim, con su fila de la norma (dim_cargos.pou_id, ver vincularCargosPou.ts).
+// Estados normalizados a los valores que usa la UI: vigente | validacion_vacante; ocupado | vacante | concurso.
+// Los cargos sin fila en la norma se agrupan por su perfil/especialidad derivados del tipo de cargo.
+const SQL_CARGOS_POU_DIM = `
+  SELECT c.codigo_cargo AS codigo, c.efector AS sigla, c.pou_id,
+         CASE c.estado WHEN 'En validación' THEN 'validacion_vacante' ELSE 'vigente' END AS estado,
+         CASE
+           WHEN c.sub_estado = 'Ocupado' THEN 'ocupado'
+           WHEN EXISTS (SELECT 1 FROM dim_concurso k WHERE k.codigo_cargo = c.codigo_cargo
+                        AND k.estado IN ('no_iniciado','autorizado','activo')) THEN 'concurso'
+           ELSE 'vacante'
+         END AS sub_estado,
+         COALESCE(p.perfil, CASE t.nombre
+           WHEN 'especialista en la guardia medico' THEN 'especialista en la guardia medico'
+           WHEN 'profesional guardia medico' THEN 'profesional de la guardia medico'
+           ELSE 'profesional de la salud' END) AS perfil,
+         COALESCE(p.especialidad, CASE t.nombre
+           WHEN 'especialista en la guardia medico' THEN COALESCE(e.nombre, 'sin especialidad cargada')
+           WHEN 'profesional guardia medico' THEN 'sin especialidad'
+           ELSE COALESCE(e.nombre, t.nombre) END) AS especialidad,
+         e.nombre AS especialidad_cargo
+  FROM dim_cargos c
+  LEFT JOIN dim_pou_ocupacion p ON p.id = c.pou_id
+  LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
+  LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
+  WHERE c.codigo_cargo LIKE 'CPH-G-%' AND c.estado <> 'No vigente'`
+
 export async function detalleCargosComparacionService(
   sigla: string,
   perfil: string,
@@ -148,22 +175,13 @@ export async function detalleCargosComparacionService(
 ): Promise<ComparacionDetalleCargo[]> {
   const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
     `
-    SELECT c.codigo, c.estado::text, c.sub_estado::text AS sub_estado,
-           c.especialidad_legacy,
-           p.apellido_nombre AS ocupante_nombre,
-           o.cuil AS ocupante_cuil,
-           o.id_sial_rol AS ocupante_id_sial
-    FROM cargos c
-    JOIN hospitales h ON h.id = c.hospital_id
-    LEFT JOIN ocupaciones o ON o.cargo_id = c.id AND o.hasta IS NULL
-    LEFT JOIN personas p ON p.id = o.persona_id
-    WHERE h.sigla = $1
-      AND ${COND_POU_GUARDIA}
-      AND c.estado IN ('vigente','validacion_vacante')
-      AND c.deleted_at IS NULL
-      AND ${CASE_PERFIL} = $2
-      AND ${CASE_ESPECIALIDAD} = $3
-    ORDER BY c.codigo
+    SELECT g.codigo, g.estado, g.sub_estado, g.especialidad_cargo,
+           pe.apellido_nombre AS ocupante_nombre, a.cuil AS ocupante_cuil, a.id_sial_rol AS ocupante_id_sial
+    FROM (${SQL_CARGOS_POU_DIM}) g
+    LEFT JOIN dim_actividad_hechos a ON a.codigo_cargo = g.codigo AND a.fecha_hasta IS NULL
+    LEFT JOIN dim_personas pe ON pe.cuil = a.cuil
+    WHERE g.sigla = $1 AND g.perfil = $2 AND g.especialidad = $3
+    ORDER BY g.codigo
   `,
     sigla,
     perfil,
@@ -174,7 +192,7 @@ export async function detalleCargosComparacionService(
     codigo: r.codigo as string,
     estado: r.estado as string,
     subEstado: r.sub_estado as string | null,
-    especialidadLegacy: r.especialidad_legacy as string | null,
+    especialidadLegacy: r.especialidad_cargo as string | null,
     ocupanteNombre: r.ocupante_nombre as string | null,
     ocupanteCuil: r.ocupante_cuil as string | null,
     ocupanteIdSial: r.ocupante_id_sial as string | null,
@@ -183,80 +201,35 @@ export async function detalleCargosComparacionService(
 
 export async function comparacionPouService(siglas?: string[]): Promise<ComparacionPouRow[]> {
   const conFiltro = siglas && siglas.length > 0
-
-  // $queryRawUnsafe porque la query mezcla SQL estático (CASE) con parámetros
-  // dinámicos (siglas). Los CASE son constantes del módulo — sin input de usuario.
-  // Las siglas vienen del route ya validadas (split+trim+toUpperCase+Set).
-  const filtroSiglaCC = conFiltro
-    ? `AND h.sigla = ANY(ARRAY[${siglas!.map((_, i) => `$${i + 1}`).join(',')}])`
-    : ''
-  const filtroPou = conFiltro
-    ? `WHERE p.sigla = ANY(ARRAY[${siglas!.map((_, i) => `$${i + 1}`).join(',')}])`
-    : ''
-  const params: string[] = conFiltro ? siglas! : []
-
+  const params: string[][] = conFiltro ? [siglas!] : []
   const sql = `
-    WITH cargos_clasificados AS (
-      SELECT h.sigla,
-             ${CASE_PERFIL}       AS pou_perfil,
-             ${CASE_ESPECIALIDAD} AS pou_especialidad,
-             c.sub_estado, c.estado
-      FROM cargos c
-      JOIN hospitales h ON h.id = c.hospital_id
-      WHERE ${COND_POU_GUARDIA}
-        AND c.estado IN ('vigente','validacion_vacante')
-        AND c.deleted_at IS NULL
-        ${filtroSiglaCC}
-    ),
-    cargos_sistema AS (
-      SELECT sigla, pou_perfil, pou_especialidad,
+    WITH g AS (${SQL_CARGOS_POU_DIM}),
+    sistema AS (
+      SELECT pou_id, sigla, perfil, especialidad,
              COUNT(*)::int AS total,
-             COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int    AS ocupado,
-             COUNT(*) FILTER (WHERE sub_estado = 'vacante')::int    AS vacante,
-             COUNT(*) FILTER (WHERE sub_estado = 'concurso')::int   AS concurso,
+             COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int AS ocupado,
+             COUNT(*) FILTER (WHERE sub_estado = 'vacante' AND estado = 'vigente')::int AS vacante,
+             COUNT(*) FILTER (WHERE sub_estado = 'concurso')::int AS concurso,
              COUNT(*) FILTER (WHERE estado = 'validacion_vacante')::int AS validacion
-      FROM cargos_clasificados
-      WHERE pou_perfil IS NOT NULL
-      GROUP BY sigla, pou_perfil, pou_especialidad
-    ),
-    cargos_pou AS (
-      SELECT h.sigla, p.perfil AS pou_perfil, p.especialidad AS pou_especialidad,
-             p.dotacion_total AS pou_dotacion, p.activos AS pou_activos, p.vacantes AS pou_vacantes
-      FROM dim_pou_ocupacion p
-      JOIN hospitales h ON h.sigla = p.sigla
-      ${filtroPou}
-    ),
-    -- Cargos en sistema que no matchearon ninguna fila POU (pou_perfil IS NULL)
-    cargos_sin_norma AS (
-      SELECT sigla, pou_especialidad,
-             COUNT(*)::int AS total,
-             COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int    AS ocupado,
-             COUNT(*) FILTER (WHERE sub_estado = 'vacante')::int    AS vacante,
-             COUNT(*) FILTER (WHERE sub_estado = 'concurso')::int   AS concurso,
-             COUNT(*) FILTER (WHERE estado = 'validacion_vacante')::int AS validacion
-      FROM cargos_clasificados
-      WHERE pou_perfil IS NULL AND pou_especialidad IS NOT NULL
-      GROUP BY sigla, pou_especialidad
+      FROM g
+      ${conFiltro ? 'WHERE sigla = ANY($1)' : ''}
+      GROUP BY pou_id, sigla, perfil, especialidad
     )
-    SELECT cp.sigla, cp.pou_perfil AS perfil, cp.pou_especialidad AS especialidad,
-           COALESCE(cp.pou_dotacion,0) AS pou_dotacion, COALESCE(cp.pou_activos,0) AS pou_activos,
-           COALESCE(cp.pou_vacantes,0) AS pou_vacantes, COALESCE(cs.total,0) AS sistema_total,
-           COALESCE(cs.ocupado,0) AS sistema_ocupado, COALESCE(cs.vacante,0) AS sistema_vacante,
-           COALESCE(cs.concurso,0) AS sistema_concurso, COALESCE(cs.validacion,0) AS sistema_validacion,
-           COALESCE(cp.pou_dotacion,0) - COALESCE(cs.total,0) AS diferencia,
-           true AS en_norma
-    FROM cargos_pou cp
-    LEFT JOIN cargos_sistema cs
-      ON cs.sigla = cp.sigla AND cs.pou_perfil = cp.pou_perfil AND cs.pou_especialidad = cp.pou_especialidad
+    SELECT p.sigla, p.perfil, p.especialidad,
+           COALESCE(p.dotacion_total,0) AS pou_dotacion, COALESCE(p.activos,0) AS pou_activos,
+           COALESCE(p.vacantes,0) AS pou_vacantes, COALESCE(s.total,0) AS sistema_total,
+           COALESCE(s.ocupado,0) AS sistema_ocupado, COALESCE(s.vacante,0) AS sistema_vacante,
+           COALESCE(s.concurso,0) AS sistema_concurso, COALESCE(s.validacion,0) AS sistema_validacion,
+           COALESCE(p.dotacion_total,0) - COALESCE(s.total,0) AS diferencia, true AS en_norma
+    FROM dim_pou_ocupacion p
+    LEFT JOIN sistema s ON s.pou_id = p.id
+    ${conFiltro ? 'WHERE p.sigla = ANY($1)' : ''}
     UNION ALL
-    SELECT csn.sigla, 'especialista en la guardia medico' AS perfil, csn.pou_especialidad AS especialidad,
-           0 AS pou_dotacion, 0 AS pou_activos, 0 AS pou_vacantes,
-           csn.total AS sistema_total, csn.ocupado AS sistema_ocupado, csn.vacante AS sistema_vacante,
-           csn.concurso AS sistema_concurso, csn.validacion AS sistema_validacion,
-           0 - csn.total AS diferencia,
-           false AS en_norma
-    FROM cargos_sin_norma csn
-    ORDER BY sigla, perfil, especialidad
+    SELECT s.sigla, s.perfil, s.especialidad, 0, 0, 0, s.total, s.ocupado, s.vacante, s.concurso, s.validacion,
+           0 - s.total, false
+    FROM sistema s
+    WHERE s.pou_id IS NULL
+    ORDER BY 1, 2, 3
   `
 
   const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql, ...params)
