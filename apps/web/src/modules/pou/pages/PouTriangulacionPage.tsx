@@ -23,6 +23,20 @@ const LABEL_PERFIL: Record<string, string> = {
   'tecnico/a de la salud':             'Técnico/a de la Salud',
 }
 
+// Días del POU (lunes a domingo), como vienen ordenados en ocupadosPorDia.
+const DIAS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']
+const DIAS_LARGO = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+// Ocupados de un día contra la dotación diaria de la norma: rojo si faltan.
+function CeldaDia({ n, diaria }: { n: number; diaria: number | null }) {
+  const falta = diaria != null && diaria > 0 && n < diaria
+  return (
+    <td className={`px-1.5 py-2 text-center text-xs ${falta ? 'bg-red-100 text-red-700 font-bold' : n === 0 ? 'text-gray-300' : 'text-gray-700'}`}>
+      {n}
+    </td>
+  )
+}
+
 function badgeDif(dif: number) {
   if (dif === 0) return <span className="text-green-700 font-bold">0</span>
   if (dif > 0)   return <span className="text-red-700 font-bold">-{dif}</span>   // faltan cargos
@@ -54,7 +68,7 @@ function ModalDetalleCargos({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-5xl max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
           <div>
             <span className="font-bold text-gray-900">{sigla}</span>
@@ -80,9 +94,12 @@ function ModalDetalleCargos({
                   <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Código</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Estado</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Sub-estado</th>
+                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Día</th>
+                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Escritorio</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">Ocupante</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">CUIL</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">ID SIAL</th>
+                  <th className="px-3 py-2 text-left font-semibold text-gray-600 border-b">En POU desde</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,9 +120,12 @@ function ModalDetalleCargos({
                         }`}>{c.subEstado}</span>
                       )}
                     </td>
+                    <td className="px-3 py-1.5 text-gray-800">{c.dia ?? <span className="text-gray-300">—</span>}</td>
+                    <td className="px-3 py-1.5 font-mono text-gray-700">{c.escritorio ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-1.5 text-gray-800">{c.ocupanteNombre ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-1.5 font-mono text-gray-500">{c.ocupanteCuil ?? '—'}</td>
                     <td className="px-3 py-1.5 font-mono text-gray-500">{c.ocupanteIdSial ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-gray-500">{c.pouDesde ? new Date(c.pouDesde).toLocaleDateString('es-AR', { timeZone: 'UTC' }) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -157,6 +177,7 @@ function FilaEspecialidad({ row, sigla, onOpenModal }: {
         )}
       </td>
       {/* POU documento */}
+      <td className="px-3 py-2 text-center text-gray-400" title={row.pouSemanal != null ? `Semanal: ${row.pouSemanal}` : undefined}>{sinNorma ? '—' : row.pouDiaria ?? '—'}</td>
       <td className="px-3 py-2 text-center font-semibold text-gray-400">{sinNorma ? '—' : row.pouDotacion}</td>
       <td className="px-3 py-2 text-center text-gray-400">{sinNorma ? '—' : row.pouActivos}</td>
       <td className="px-3 py-2 text-center text-gray-400">{sinNorma ? '—' : row.pouVacantes}</td>
@@ -182,6 +203,9 @@ function FilaEspecialidad({ row, sigla, onOpenModal }: {
       </td>
       {/* Diferencia */}
       <td className="px-3 py-2 text-center">{badgeDif(row.diferencia)}</td>
+      {/* Ocupados por día del POU (padrón) */}
+      {row.ocupadosPorDia.map((n, i) => <CeldaDia key={i} n={n} diaria={sinNorma ? null : row.pouDiaria} />)}
+      <td className="px-1.5 py-2 text-center text-xs text-gray-400" title="Ocupados sin día del POU en el padrón">{row.ocupadosSinDia || ''}</td>
     </tr>
   )
 }
@@ -204,8 +228,11 @@ function BloquePerfilSigla({
       sistemaConcurso:   acc.sistemaConcurso + r.sistemaConcurso,
       sistemaValidacion: acc.sistemaValidacion + r.sistemaValidacion,
       diferencia:        acc.diferencia + r.diferencia,
+      pouDiaria:         acc.pouDiaria + (r.enNorma ? r.pouDiaria ?? 0 : 0),
+      porDia:            acc.porDia.map((n, i) => n + (r.ocupadosPorDia[i] ?? 0)),
+      sinDia:            acc.sinDia + r.ocupadosSinDia,
     }),
-    { pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
+    { pouDiaria:0, porDia:[0,0,0,0,0,0,0], sinDia:0, pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
   ), [filas])
 
   const hayDif = totales.diferencia !== 0
@@ -226,6 +253,7 @@ function BloquePerfilSigla({
             <span className="ml-1 text-xs text-gray-400 font-normal">({filas.length} esp.)</span>
           </div>
         </td>
+        <td className="px-3 py-2 text-center text-xs text-gray-700">{totales.pouDiaria}</td>
         <td className="px-3 py-2 text-center text-xs font-bold text-gray-700">{totales.pouDotacion}</td>
         <td className="px-3 py-2 text-center text-xs text-green-700">{totales.pouActivos}</td>
         <td className="px-3 py-2 text-center text-xs text-orange-700">{totales.pouVacantes}</td>
@@ -235,6 +263,8 @@ function BloquePerfilSigla({
         <td className="px-3 py-2 text-center text-xs">{totales.sistemaConcurso || '—'}</td>
         <td className="px-3 py-2 text-center text-xs">{totales.sistemaValidacion || '—'}</td>
         <td className="px-3 py-2 text-center text-xs">{badgeDif(totales.diferencia)}</td>
+        {totales.porDia.map((n, i) => <CeldaDia key={i} n={n} diaria={totales.pouDiaria} />)}
+        <td className="px-1.5 py-2 text-center text-xs text-gray-400">{totales.sinDia || ''}</td>
       </tr>
       {abierto && filas.map((r) => (
         <FilaEspecialidad
@@ -275,7 +305,7 @@ function BloqueSigla({ sigla, filas }: { sigla: string; filas: ComparacionPouRow
         className="cursor-pointer select-none bg-primary-50 border-b-2 border-primary-200 hover:bg-primary-100"
         onClick={() => setAbierto((v) => !v)}
       >
-        <td className="px-3 py-2.5 font-bold text-primary-800" colSpan={10}>
+        <td className="px-3 py-2.5 font-bold text-primary-800" colSpan={19}>
           <div className="flex items-center gap-2">
             {abierto
               ? <ChevronDownIcon className="w-4 h-4" />
@@ -387,7 +417,7 @@ export function PouTriangulacionPage() {
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-gray-600 border-b border-gray-200 w-64">Puesto / Especialidad</th>
                 {/* POU documento */}
-                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 border-b border-gray-200 bg-blue-50" colSpan={3}>
+                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 border-b border-gray-200 bg-blue-50" colSpan={4}>
                   📄 Documento POU
                 </th>
                 {/* Sistema */}
@@ -395,9 +425,14 @@ export function PouTriangulacionPage() {
                   💻 Sistema
                 </th>
                 <th className="px-3 py-2 text-center text-xs font-semibold text-gray-600 border-b border-gray-200">Dif.</th>
+                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 border-b border-gray-200 bg-amber-50" colSpan={8}
+                  title="Ocupados según el día del POU que el padrón le asigna a cada uno. En rojo, los días con menos ocupados que la dotación diaria.">
+                  📅 Ocupados por día (padrón)
+                </th>
               </tr>
               <tr className="bg-gray-50">
                 <th className="px-3 py-1.5 border-b border-gray-200" />
+                <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Diaria</th>
                 <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Dotación</th>
                 <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Activos</th>
                 <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-blue-50">Vacantes</th>
@@ -407,6 +442,10 @@ export function PouTriangulacionPage() {
                 <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Concurso</th>
                 <th className="px-3 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-green-50">Validación</th>
                 <th className="px-3 py-1.5 border-b border-gray-200" />
+                {DIAS.map((d, i) => (
+                  <th key={d} title={DIAS_LARGO[i]} className="px-1.5 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-amber-50">{d}</th>
+                ))}
+                <th title="Ocupados sin día del POU en el padrón" className="px-1.5 py-1.5 text-center text-xs text-gray-500 border-b border-gray-200 bg-amber-50">s/d</th>
               </tr>
             </thead>
             <tbody>

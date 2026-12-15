@@ -77,6 +77,12 @@ export interface ComparacionPouRow {
   diferencia: number
   // true = fila viene del documento POU; false = cargos en sistema sin fila POU
   enNorma: boolean
+  // Norma del POU: dotación diaria y semanal declaradas
+  pouDiaria: number | null
+  pouSemanal: number | null
+  // Cargos ocupados por día del POU del ocupante (padrón), de lunes a domingo, y ocupados sin día cargado
+  ocupadosPorDia: number[]
+  ocupadosSinDia: number
 }
 
 // Criterio POU Guardia: cargos CPH-G identificados por literal_puesto.
@@ -139,6 +145,10 @@ export interface ComparacionDetalleCargo {
   ocupanteNombre: string | null
   ocupanteCuil: string | null
   ocupanteIdSial: string | null
+  /** Día del POU y escritorio del ocupante, según el padrón. */
+  dia: string | null
+  escritorio: string | null
+  pouDesde: Date | null
 }
 
 // Cargos POU (CPH-G y jefaturas de guardia CPH-J-POU) en dim, con su fila de la norma (dim_cargos.pou_id, ver vincularCargosPou.ts).
@@ -161,9 +171,17 @@ const SQL_CARGOS_POU_DIM = `
            WHEN 'especialista en la guardia medico' THEN COALESCE(e.nombre, 'sin especialidad cargada')
            WHEN 'profesional guardia medico' THEN 'sin especialidad'
            ELSE COALESCE(e.nombre, t.nombre) END) AS especialidad,
-         e.nombre AS especialidad_cargo
+         e.nombre AS especialidad_cargo,
+         -- Día y escritorio del POU en que trabaja el ocupante, según el padrón.
+         CASE upper(unaccent(pu.dia))
+           WHEN 'LUNES' THEN 1 WHEN 'MARTES' THEN 2 WHEN 'MIERCOLES' THEN 3 WHEN 'JUEVES' THEN 4
+           WHEN 'VIERNES' THEN 5 WHEN 'SABADO' THEN 6 WHEN 'DOMINGO' THEN 7
+         END AS dia_num,
+         pu.dia, pu.escritorio, pu.pou_desde, a.cuil, a.id_sial_rol
   FROM dim_cargos c
   LEFT JOIN dim_pou_ocupacion p ON p.id = c.pou_id
+  LEFT JOIN dim_actividad_hechos a ON a.codigo_cargo = c.codigo_cargo AND a.fecha_hasta IS NULL
+  LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
   LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
   LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
   WHERE (c.codigo_cargo LIKE 'CPH-G-%' OR c.codigo_cargo LIKE 'CPH-J-POU-%') AND c.estado <> 'No vigente'`
@@ -176,12 +194,12 @@ export async function detalleCargosComparacionService(
   const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
     `
     SELECT g.codigo, g.estado, g.sub_estado, g.especialidad_cargo,
-           pe.apellido_nombre AS ocupante_nombre, a.cuil AS ocupante_cuil, a.id_sial_rol AS ocupante_id_sial
+           pe.apellido_nombre AS ocupante_nombre, g.cuil AS ocupante_cuil, g.id_sial_rol AS ocupante_id_sial,
+           g.dia, g.escritorio, g.pou_desde
     FROM (${SQL_CARGOS_POU_DIM}) g
-    LEFT JOIN dim_actividad_hechos a ON a.codigo_cargo = g.codigo AND a.fecha_hasta IS NULL
-    LEFT JOIN dim_personas pe ON pe.cuil = a.cuil
+    LEFT JOIN dim_personas pe ON pe.cuil = g.cuil
     WHERE g.sigla = $1 AND g.perfil = $2 AND g.especialidad = $3
-    ORDER BY g.codigo
+    ORDER BY g.dia_num NULLS LAST, NULLIF(regexp_replace(COALESCE(g.escritorio, ''), '\\D', '', 'g'), '')::int NULLS LAST, g.codigo
   `,
     sigla,
     perfil,
@@ -196,6 +214,9 @@ export async function detalleCargosComparacionService(
     ocupanteNombre: r.ocupante_nombre as string | null,
     ocupanteCuil: r.ocupante_cuil as string | null,
     ocupanteIdSial: r.ocupante_id_sial as string | null,
+    dia: r.dia as string | null,
+    escritorio: r.escritorio as string | null,
+    pouDesde: r.pou_desde as Date | null,
   }))
 }
 
@@ -210,7 +231,12 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
              COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int AS ocupado,
              COUNT(*) FILTER (WHERE sub_estado = 'vacante' AND estado = 'vigente')::int AS vacante,
              COUNT(*) FILTER (WHERE sub_estado = 'concurso')::int AS concurso,
-             COUNT(*) FILTER (WHERE estado = 'validacion_vacante')::int AS validacion
+             COUNT(*) FILTER (WHERE estado = 'validacion_vacante')::int AS validacion,
+             COUNT(*) FILTER (WHERE dia_num = 1)::int AS d1, COUNT(*) FILTER (WHERE dia_num = 2)::int AS d2,
+             COUNT(*) FILTER (WHERE dia_num = 3)::int AS d3, COUNT(*) FILTER (WHERE dia_num = 4)::int AS d4,
+             COUNT(*) FILTER (WHERE dia_num = 5)::int AS d5, COUNT(*) FILTER (WHERE dia_num = 6)::int AS d6,
+             COUNT(*) FILTER (WHERE dia_num = 7)::int AS d7,
+             COUNT(*) FILTER (WHERE sub_estado = 'ocupado' AND dia_num IS NULL)::int AS sin_dia
       FROM g
       ${conFiltro ? 'WHERE sigla = ANY($1)' : ''}
       GROUP BY pou_id, sigla, perfil, especialidad
@@ -220,13 +246,17 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
            COALESCE(p.vacantes,0) AS pou_vacantes, COALESCE(s.total,0) AS sistema_total,
            COALESCE(s.ocupado,0) AS sistema_ocupado, COALESCE(s.vacante,0) AS sistema_vacante,
            COALESCE(s.concurso,0) AS sistema_concurso, COALESCE(s.validacion,0) AS sistema_validacion,
-           COALESCE(p.dotacion_total,0) - COALESCE(s.total,0) AS diferencia, true AS en_norma
+           COALESCE(p.dotacion_total,0) - COALESCE(s.total,0) AS diferencia, true AS en_norma,
+           p.dotacion_diaria AS pou_diaria, p.dotacion_sem AS pou_sem,
+           ARRAY[COALESCE(s.d1,0), COALESCE(s.d2,0), COALESCE(s.d3,0), COALESCE(s.d4,0),
+                 COALESCE(s.d5,0), COALESCE(s.d6,0), COALESCE(s.d7,0)] AS por_dia,
+           COALESCE(s.sin_dia,0) AS sin_dia
     FROM dim_pou_ocupacion p
     LEFT JOIN sistema s ON s.pou_id = p.id
     ${conFiltro ? 'WHERE p.sigla = ANY($1)' : ''}
     UNION ALL
     SELECT s.sigla, s.perfil, s.especialidad, 0, 0, 0, s.total, s.ocupado, s.vacante, s.concurso, s.validacion,
-           0 - s.total, false
+           0 - s.total, false, NULL::int, NULL::int, ARRAY[s.d1, s.d2, s.d3, s.d4, s.d5, s.d6, s.d7], s.sin_dia
     FROM sistema s
     WHERE s.pou_id IS NULL
     ORDER BY 1, 2, 3
@@ -248,6 +278,10 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     sistemaValidacion: Number(r.sistema_validacion),
     diferencia: Number(r.diferencia),
     enNorma: Boolean(r.en_norma),
+    pouDiaria: r.pou_diaria == null ? null : Number(r.pou_diaria),
+    pouSemanal: r.pou_sem == null ? null : Number(r.pou_sem),
+    ocupadosPorDia: (r.por_dia as unknown[]).map(Number),
+    ocupadosSinDia: Number(r.sin_dia),
   }))
 }
 

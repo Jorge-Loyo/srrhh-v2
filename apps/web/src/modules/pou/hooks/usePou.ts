@@ -82,6 +82,11 @@ export interface ComparacionPouRow {
   sistemaValidacion: number
   diferencia: number
   enNorma: boolean
+  pouDiaria: number | null
+  pouSemanal: number | null
+  /** Ocupados por día del POU (padrón), lunes a domingo. */
+  ocupadosPorDia: number[]
+  ocupadosSinDia: number
 }
 
 export interface ComparacionDetalleCargo {
@@ -92,6 +97,9 @@ export interface ComparacionDetalleCargo {
   ocupanteNombre: string | null
   ocupanteCuil: string | null
   ocupanteIdSial: string | null
+  dia: string | null
+  escritorio: string | null
+  pouDesde: string | null
 }
 
 export function useDetalleCargosComparacion(params: { sigla: string; perfil: string; especialidad: string } | null) {
