@@ -196,7 +196,7 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                       ? ['Retención', 'border-amber-200 bg-amber-50']
                       : sup
                         ? ['Suplente de guardia', 'border-blue-200 bg-blue-50']
-                        : [o.situacionRevista === 'Comision' ? 'Comisión' : 'Vigente', 'border-green-200 bg-green-50']
+                        : [sinAcentos(o.situacionRevista).startsWith('comision') ? 'Comisión' : 'Activo', 'border-green-200 bg-green-50']
                 const badge = baja || o.hasta ? 'bg-gray-100 text-gray-600' : ret ? 'bg-amber-100 text-amber-800' : sup ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
                 return (
                   <li key={o.id} className={`rounded-lg border p-3 ${color}`}>
@@ -229,10 +229,21 @@ function Contenido({ p, bajasSial, onClose, onAbrirCargo }: { p: PersonaDetail; 
                       </span>
                       <span>ID SIAL rol: <span className="font-mono">{o.idSialRol ?? '—'}</span></span>
                       <span>Carrera: {o.cargo.codigoRegistro ? `CR ${o.cargo.codigoRegistro.codigo}` : '—'}</span>
-                      <span>Situación: {baja ? 'Baja' : capitalizar(o.situacionRevista) || '—'}</span>
+                      <span>
+                        Situación de revista:{' '}
+                        <span className={`font-semibold ${baja || o.hasta ? 'text-gray-600' : ret ? 'text-amber-800' : 'text-green-700'}`}>
+                          {baja ? 'Baja' : capitalizar(o.situacionRevista) || '—'}
+                        </span>
+                        {o.documentacionDelRol && !baja && !o.hasta && <span className="font-mono text-[11px] text-gray-500"> · {o.documentacionDelRol}</span>}
+                      </span>
                       <span>En el padrón desde: {fecha(o.cargoDesdeFecha) ?? '—'}</span>
                       {!baja && o.cargoHastaFecha && <span>Hasta: {fecha(o.cargoHastaFecha)}</span>}
                     </div>
+                    {!baja && !o.hasta && o.bloqMotivo && (
+                      <p className="mt-1.5 inline-flex rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
+                        Bloqueado: {capitalizar(o.bloqMotivo)}{o.fechaBloqueo ? ` desde ${fecha(o.fechaBloqueo)}` : ''}
+                      </p>
+                    )}
                     {baja && (
                       <p className="mt-1 text-xs text-gray-600">
                         Baja {fecha(baja.cargo_hasta) ?? ''}{baja.mot_baja ? ` · ${capitalizar(baja.mot_baja)}` : ''}{baja.doc_resp_baja ? ` · ${baja.doc_resp_baja}` : ''}

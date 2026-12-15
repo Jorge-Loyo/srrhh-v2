@@ -270,6 +270,9 @@ interface ActividadRow {
   escalafon: string | null
   codRep: string | null
   descRep: string | null
+  bloqDesde: Date | null
+  blMotivo: string | null
+  srDocRespald: string | null
   efector: string | null
   efectorNombre: string | null
   // null cuando el codigo_cargo de la actividad NO existe en dim_cargos.
@@ -373,6 +376,9 @@ export async function getPersonaByIdService(id: string) {
         ${ESCALAFON_CARRERA} AS "escalafon",
         pu.cod_rep AS "codRep",
         pu.desc_rep AS "descRep",
+        pu.bloq_desde AS "bloqDesde",
+        pu.bl_motivo AS "blMotivo",
+        pu.sr_doc_respald AS "srDocRespald",
         pu.efector,
         ef.nombre AS "efectorNombre",
         c.codigo_cargo AS "codigoCargo",
@@ -472,13 +478,14 @@ export async function getPersonaByIdService(id: string) {
       comision: null,
       repaComision: null,
       codSituacion: null,
-      documentacionDelRol: null,
+      // Documento que respalda la situación de revista (retención, comisión).
+      documentacionDelRol: r.srDocRespald,
       documentacionBaja: null,
       cargoDesdeFecha: r.fechaDesde,
       cargoHastaFecha: r.fechaHasta,
-      fechaBloqueo: null,
+      fechaBloqueo: r.bloqDesde,
       bloqueoComentario: null,
-      bloqMotivo: null,
+      bloqMotivo: r.blMotivo,
       snapshotId: null,
       cargo: {
         id: r.cargoIdSistema ?? r.codigoCargo ?? '',
