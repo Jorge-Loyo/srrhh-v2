@@ -184,7 +184,9 @@ const SQL_CARGOS_POU_DIM = `
   LEFT JOIN dim_puestos pu ON pu.id_sial_rol = a.id_sial_rol
   LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
   LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
-  WHERE (c.codigo_cargo LIKE 'CPH-G-%' OR c.codigo_cargo LIKE 'CPH-J-POU-%') AND c.estado <> 'No vigente'`
+  WHERE (c.codigo_cargo LIKE 'CPH-G-%' OR c.codigo_cargo LIKE 'CPH-J-POU-%') AND c.estado <> 'No vigente'
+    -- El SAME (efectores de tipo SAME: SSSAME, DGESAME) tiene otro esquema de guardia: no entra en la norma POU.
+    AND NOT EXISTS (SELECT 1 FROM dim_efectores ef WHERE ef.sigla = c.efector AND ef.tipo = 'SAME')`
 
 export async function detalleCargosComparacionService(
   sigla: string,

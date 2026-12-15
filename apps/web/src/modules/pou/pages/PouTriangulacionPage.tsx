@@ -402,7 +402,7 @@ export function PouTriangulacionPage() {
       <div className="flex-shrink-0 px-4 pt-4 pb-3 border-b border-gray-200 bg-white space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="text-lg font-bold text-gray-900">Triangulación POU vs sistema</h1>
-          <span className="text-xs text-gray-500">Norma POU declarada semanalmente contra los cargos de guardia (CPH-G y CPH-J-POU)</span>
+          <span className="text-xs text-gray-500">Norma POU declarada semanalmente contra los cargos de guardia (CPH-G y CPH-J-POU). El SAME no entra: tiene otro esquema.</span>
         </div>
 
         {!isLoading && (
