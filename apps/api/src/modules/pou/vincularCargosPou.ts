@@ -4,11 +4,11 @@ import { prisma } from '../../shared/prisma.js'
 // Vínculo de cada cargo POU (CPH-G y jefaturas de guardia CPH-J-POU) con su fila de la norma POU que se declara semanalmente
 // (dim_pou_ocupacion: efector + perfil + especialidad). Se guarda en dim_cargos.pou_id.
 //
-// Prioridad para elegir la fila (el padrón es ley):
-//   0. Cargo ocupado cuyo puesto del padrón ya está vinculado a una fila POU del mismo efector
-//      (dim_pou_ocupacion_puestos, que arma la carga semanal del POU).
+// Prioridad para elegir la fila (el padrón es ley; el cargo ya toma puesto y especialidad del padrón):
 //   1. Fila POU del efector con el perfil y la especialidad que corresponden al tipo de cargo.
 //   2. Fila POU con una especialidad equivalente (pou_especialidad_mapeo).
+//   3. Si no hay ninguna, la fila a la que la carga del POU vinculó el puesto del ocupante
+//      (dim_pou_ocupacion_puestos). Va última porque ese vínculo no se borra y puede quedar viejo.
 // Si hay más de una candidata del mismo nivel se prefiere la que tiene dotación declarada.
 // Los cargos No vigentes y los que no tienen fila en la norma de su efector quedan sin vínculo.
 
@@ -52,7 +52,7 @@ export const SQL_VINCULAR_CARGOS_POU = `
     WHERE c.codigo_cargo LIKE 'CPH-G-%' OR c.codigo_cargo LIKE 'CPH-J-POU-%'
   ),
   candidatas AS (
-    SELECT b.codigo_cargo, op.pou_id, 0 AS nivel
+    SELECT b.codigo_cargo, op.pou_id, 3 AS nivel
     FROM base b
     JOIN dim_actividad_hechos a ON a.codigo_cargo = b.codigo_cargo AND a.fecha_hasta IS NULL
     JOIN dim_pou_ocupacion_puestos op ON op.id_sial_rol = a.id_sial_rol
