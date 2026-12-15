@@ -60,6 +60,11 @@ export async function detalleCargoDimService(codigoCargo: string) {
     }),
   ])
   const actual = actividades.find((a) => a.fecha_hasta === null) ?? actividades[0] ?? null
+  // Vacante: manda la repartición asignada (reglas.md §5); si no hay, la del último puesto.
+  const asignada = actual?.fecha_hasta === null ? null : (await prisma.$queryRaw<{ cod: string; nombre: string | null }[]>(Prisma.sql`
+    SELECT r.codigo_reparticion AS cod, og.desc_rep AS nombre FROM dim_cargos_reparticion r
+    LEFT JOIN dim_organigrama og ON og.codigo_reparticion = r.codigo_reparticion
+    WHERE r.codigo_cargo = ${codigoCargo} LIMIT 1`))[0] ?? null
   return {
     codigoCargo: cargo.codigoCargo,
     estado: cargo.estado,
@@ -70,7 +75,8 @@ export async function detalleCargoDimService(codigoCargo: string) {
     carrera: cargo.dimCarrera?.litCodReg ?? null,
     puesto: cargo.dimTipoCargo?.nombre ?? cargo.literalPuestoLegacy ?? null,
     especialidad: cargo.dimEspecialidad?.nombre ?? cargo.especialidadLegacy ?? null,
-    reparticion: actual?.desc_rep ? { codigo: actual.cod_rep, nombre: actual.desc_rep } : null,
+    reparticion: asignada ? { codigo: asignada.cod, nombre: asignada.nombre ?? asignada.cod }
+      : actual?.desc_rep ? { codigo: actual.cod_rep, nombre: actual.desc_rep } : null,
     cargoBaseCodigo: cargo.cargoBaseCodigo,
     cargoRetenidoCodigo: cargo.cargoRetenidoCodigo,
     periodoDesde: cargo.periodoDesde,

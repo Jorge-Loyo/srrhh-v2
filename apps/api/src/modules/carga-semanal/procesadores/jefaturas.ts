@@ -24,10 +24,16 @@ export interface DejaJefatura { actividadId: number; codigoJefatura: string; cod
 export async function planificarTomasDeJefatura(db: Db = prisma): Promise<TomaJefatura[]> {
   const filas = await db.$queryRaw<{ actividad_id: number; id_sial_rol: string; codigo_base: string; codigo_jefatura: string }[]>(Prisma.sql`
     WITH jef AS (
-      SELECT DISTINCT ON (a.codigo_cargo) a.codigo_cargo, p.cod_rep
-      FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
-      WHERE a.codigo_cargo ~ ${JEFATURA_RE} AND p.cod_rep IS NOT NULL
-      ORDER BY a.codigo_cargo, a.fecha_hasta DESC NULLS FIRST, a.fecha_desde DESC, a.id DESC
+      -- Repartición de cada jefatura: la asignada (dim_cargos_reparticion) o la de su última actividad.
+      SELECT c.codigo_cargo, COALESCE(r.codigo_reparticion, u.cod_rep) AS cod_rep
+      FROM dim_cargos c
+      LEFT JOIN dim_cargos_reparticion r ON r.codigo_cargo = c.codigo_cargo
+      LEFT JOIN LATERAL (
+        SELECT p.cod_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+        WHERE a.codigo_cargo = c.codigo_cargo AND p.cod_rep IS NOT NULL
+        ORDER BY a.fecha_hasta DESC NULLS FIRST, a.fecha_desde DESC, a.id DESC LIMIT 1
+      ) u ON true
+      WHERE c.codigo_cargo ~ ${JEFATURA_RE} AND COALESCE(r.codigo_reparticion, u.cod_rep) IS NOT NULL
     ), libres AS (
       SELECT j.* FROM jef j JOIN dim_cargos c ON c.codigo_cargo = j.codigo_cargo
       WHERE c.estado IS DISTINCT FROM 'No vigente'
@@ -67,6 +73,10 @@ export async function planificarJefaturasACrear(db: Db = prisma): Promise<CargoA
       FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
       JOIN dim_cargos c ON c.codigo_cargo = a.codigo_cargo
       WHERE a.codigo_cargo ~ ${JEFATURA_RE} AND p.cod_rep IS NOT NULL AND c.estado IS DISTINCT FROM 'No vigente'
+      UNION
+      SELECT r.codigo_cargo, r.codigo_reparticion FROM dim_cargos_reparticion r
+      JOIN dim_cargos c ON c.codigo_cargo = r.codigo_cargo
+      WHERE r.codigo_cargo ~ ${JEFATURA_RE} AND c.estado IS DISTINCT FROM 'No vigente'
     )
     SELECT a.id AS actividad_id, a.id_sial_rol, a.codigo_cargo AS codigo_origen
     FROM dim_actividad_hechos a

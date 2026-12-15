@@ -5,7 +5,12 @@ import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { SECCION_UNIVERSOS, type OrganigramaQuery } from './organigrama.schema.js'
 import { rangoConduccion } from './organigrama.rango.js'
-import { listarConductoresDim, cuilsConPuestoActivo, invalidarCacheConductores, type ConductorDim } from './conduccion.dim.js'
+import {
+  listarConductoresDim,
+  cuilsConPuestoActivo,
+  invalidarCacheConductores,
+  type ConductorDim,
+} from './conduccion.dim.js'
 
 // xlsx es CJS — mismo patrón que bajas-sial.service.ts (createRequire porque
 // este proyecto es ESM).
@@ -296,9 +301,14 @@ export async function getOrganigramaService(query: OrganigramaQuery): Promise<{
   // en otro cargo. Si el nodo ya tiene titular, va a `otrosTitulares`.
   const titularesRetencionMap = new Map<string, TitularSecundario>()
   const enRetencion = ordenados.filter((c) => situacion(c).startsWith('retencion'))
-  const conOtroCargoActivo = await cuilsConPuestoActivo([...new Set(enRetencion.map((c) => c.cuil))])
+  const conOtroCargoActivo = await cuilsConPuestoActivo([
+    ...new Set(enRetencion.map((c) => c.cuil)),
+  ])
   for (const c of enRetencion) {
-    const sec = { ...secundario(c, c.situacionRevista), tieneOtroCargoActivo: conOtroCargoActivo.has(c.cuil) }
+    const sec = {
+      ...secundario(c, c.situacionRevista),
+      tieneOtroCargoActivo: conOtroCargoActivo.has(c.cuil),
+    }
     if (personasMap.has(c.codRep)) {
       if (cuilTitular.get(c.codRep) !== c.cuil) agregarOtro(c.codRep, sec)
     } else if (!titularesRetencionMap.has(c.codRep)) {
@@ -1013,7 +1023,10 @@ export async function reemplazarOrganigramaService(
     async (tx) => {
       // X-6: se conservan los nodos manuales (G-J3, origen = 'manual') cuyo código el archivo todavía no trae.
       const codsArchivo = new Set(filas.map((f) => f.codigoReparticion))
-      const manuales = await tx.dimOrganigrama.findMany({ where: { origen: 'manual' }, select: { codigoReparticion: true } })
+      const manuales = await tx.dimOrganigrama.findMany({
+        where: { origen: 'manual' },
+        select: { codigoReparticion: true },
+      })
       const conservar = manuales.map((m) => m.codigoReparticion).filter((c) => !codsArchivo.has(c))
       await tx.dimOrganigrama.deleteMany({ where: { codigoReparticion: { notIn: conservar } } })
       for (let i = 0; i < filas.length; i += LOTE_UPLOAD) {
@@ -1055,14 +1068,14 @@ export async function listSiglasOrganigramaService(): Promise<
   const nombrePorSigla = new Map(hospitales.map((h) => [h.sigla, h.nombre]))
 
   const secciones = [
-    { sigla: 'nivel-central',     nombre: 'Nivel Central',      esSeccion: true },
-    { sigla: 'atencion-primaria', nombre: 'Atención Primaria',  esSeccion: true },
+    { sigla: 'nivel-central', nombre: 'Nivel Central', esSeccion: true },
+    { sigla: 'atencion-primaria', nombre: 'Atención Primaria', esSeccion: true },
   ]
   const hospitalesList = siglas
     .filter((r) => r.sigla !== 'nivel-central' && r.sigla !== 'atencion-primaria')
     .map((r) => ({
-      sigla:     r.sigla,
-      nombre:    nombrePorSigla.get(r.sigla) ?? r.sigla,
+      sigla: r.sigla,
+      nombre: nombrePorSigla.get(r.sigla) ?? r.sigla,
       esSeccion: false,
     }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
@@ -1114,7 +1127,8 @@ interface VacanteConduccion {
 // muestra el árbol). Es la fuente coherente con lo que ve el usuario.
 function nivelDeTipoNodo(tipo: string): string {
   if (tipo.startsWith('SSEC') || tipo === 'AS') return 'Autoridad Superior'
-  if (tipo === 'DG' || tipo.startsWith('F/N DG') || tipo.startsWith('UAI')) return 'Dirección General'
+  if (tipo === 'DG' || tipo.startsWith('F/N DG') || tipo.startsWith('UAI'))
+    return 'Dirección General'
   if (tipo === 'GO' || tipo === 'SGO') return 'Gerencia'
   if (tipo === 'DHOS' || tipo.startsWith('F/N DEJE')) return 'Dirección'
   if (tipo === 'SDHOS') return 'Subdirección'
@@ -1164,11 +1178,15 @@ export function invalidarCacheVacantes() {
 // Cargos de conducción vacantes de dim_cargos y la repartición donde estuvo su última actividad. Un mismo
 // cargo sin actividad no tiene repartición conocida y no se ubica en el árbol.
 const SQL_CARGOS_CONDUCCION_VACANTES = Prisma.sql`
+  -- Repartición de un cargo vacante (reglas.md §5): la asignada en dim_cargos_reparticion o la de su último puesto.
   SELECT c.codigo_cargo, c.codigo_registro, c.estado,
-    (SELECT p.cod_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
-      WHERE a.codigo_cargo = c.codigo_cargo ORDER BY a.fecha_hasta DESC NULLS FIRST, a.id DESC LIMIT 1) AS cod_rep,
-    (SELECT p.desc_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
-      WHERE a.codigo_cargo = c.codigo_cargo ORDER BY a.fecha_hasta DESC NULLS FIRST, a.id DESC LIMIT 1) AS desc_rep,
+    COALESCE((SELECT r.codigo_reparticion FROM dim_cargos_reparticion r WHERE r.codigo_cargo = c.codigo_cargo),
+      (SELECT p.cod_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+        WHERE a.codigo_cargo = c.codigo_cargo ORDER BY a.fecha_hasta DESC NULLS FIRST, a.id DESC LIMIT 1)) AS cod_rep,
+    COALESCE((SELECT og.desc_rep FROM dim_cargos_reparticion r JOIN dim_organigrama og ON og.codigo_reparticion = r.codigo_reparticion
+        WHERE r.codigo_cargo = c.codigo_cargo LIMIT 1),
+      (SELECT p.desc_rep FROM dim_actividad_hechos a JOIN dim_puestos p ON p.id_sial_rol = a.id_sial_rol
+        WHERE a.codigo_cargo = c.codigo_cargo ORDER BY a.fecha_hasta DESC NULLS FIRST, a.id DESC LIMIT 1)) AS desc_rep,
     CASE
       WHEN c.codigo_cargo ~ '^(R-)?AS-' THEN 0
       WHEN c.codigo_cargo ~ '^(R-)?(RG-CG|GER)-' THEN 1
@@ -1182,14 +1200,20 @@ const SQL_CARGOS_CONDUCCION_VACANTES = Prisma.sql`
     AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = c.codigo_cargo AND o.fecha_hasta IS NULL)`
 
 /** Por repartición, el cargo de conducción vacante de mayor rango (dim_cargos), con el escalafón de su carrera. */
-async function vacantesConduccionPorRepa(): Promise<Map<string, { codigoCargo: string; escalafon: string | null }>> {
-  const filas = await prisma.$queryRaw<{ cod_rep: string; codigo_cargo: string; escalafon: string | null }[]>(Prisma.sql`
+async function vacantesConduccionPorRepa(): Promise<
+  Map<string, { codigoCargo: string; escalafon: string | null }>
+> {
+  const filas = await prisma.$queryRaw<
+    { cod_rep: string; codigo_cargo: string; escalafon: string | null }[]
+  >(Prisma.sql`
     SELECT DISTINCT ON (v.cod_rep) v.cod_rep, v.codigo_cargo, COALESCE(dc.escalafon, dc.lit_cod_reg) AS escalafon
     FROM (${SQL_CARGOS_CONDUCCION_VACANTES}) v
     LEFT JOIN dim_carreras dc ON dc.codigo_registro = v.codigo_registro
     WHERE v.cod_rep IS NOT NULL
     ORDER BY v.cod_rep, v.rango, v.codigo_cargo`)
-  return new Map(filas.map((f) => [f.cod_rep, { codigoCargo: f.codigo_cargo, escalafon: f.escalafon }]))
+  return new Map(
+    filas.map((f) => [f.cod_rep, { codigoCargo: f.codigo_cargo, escalafon: f.escalafon }]),
+  )
 }
 
 async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
@@ -1200,8 +1224,23 @@ async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
     (c) => (c.situacionRevista ?? '').trim().toLowerCase() === 'activo',
   )
   const nodosOcupados = new Set(activos.map((c) => c.codRep))
+  // Nodo cuyo titular no está activo (retención, comisión): su cargo es el del titular, no uno vacante.
+  const cargoDelTitular = new Map<string, { codigoCargo: string; escalafon: string | null }>()
+  for (const c of await listarConductoresDim()) {
+    if (c.codigoCargo && !nodosOcupados.has(c.codRep) && !cargoDelTitular.has(c.codRep))
+      cargoDelTitular.set(c.codRep, { codigoCargo: c.codigoCargo, escalafon: c.escalafon })
+  }
   const [nodos, vacantes] = await Promise.all([
-    prisma.$queryRaw<{ codigo_repa: string; desc_rep: string | null; tipo: string; regimen_empleo: string | null; sigla: string; hospital_nombre: string | null }[]>(Prisma.sql`
+    prisma.$queryRaw<
+      {
+        codigo_repa: string
+        desc_rep: string | null
+        tipo: string
+        regimen_empleo: string | null
+        sigla: string
+        hospital_nombre: string | null
+      }[]
+    >(Prisma.sql`
       SELECT og.codigo_reparticion AS codigo_repa, og.desc_rep, og.tipo, og.regimen_empleo, og.sigla, h.nombre AS hospital_nombre
       FROM dim_organigrama og
       LEFT JOIN dim_efectores h ON h.sigla = og.sigla
@@ -1212,8 +1251,14 @@ async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
   const rows: VacanteRow[] = nodos
     .filter((n) => !nodosOcupados.has(n.codigo_repa))
     .map((n) => {
-      const v = vacantes.get(n.codigo_repa)
-      return { ...n, cargo_id: v?.codigoCargo ?? null, cargo_codigo: v?.codigoCargo ?? null, escalafon_nombre: v?.escalafon ?? null, es_frio: !v }
+      const v = vacantes.get(n.codigo_repa) ?? cargoDelTitular.get(n.codigo_repa)
+      return {
+        ...n,
+        cargo_id: v?.codigoCargo ?? null,
+        cargo_codigo: v?.codigoCargo ?? null,
+        escalafon_nombre: v?.escalafon ?? null,
+        es_frio: !v,
+      }
     })
 
   const listaCompleta: VacanteConduccion[] = rows.map((r) => ({
@@ -1237,7 +1282,9 @@ async function computarUniversoVacantes(): Promise<VacanteConduccion[]> {
   return listaCompleta
 }
 
-export async function getVacantesConduccionService(opts: { sigla?: string; escalafon?: string } = {}) {
+export async function getVacantesConduccionService(
+  opts: { sigla?: string; escalafon?: string } = {},
+) {
   const listaCompleta = await computarUniversoVacantes()
 
   // Filtro por efector (sigla), si se pidió — acota el universo antes de todo.
@@ -1250,14 +1297,19 @@ export async function getVacantesConduccionService(opts: { sigla?: string; escal
   // (acotado por sigla si aplica); el resto de los indicadores siguen por
   // régimen/nivel. El filtro `escalafon` acota el listado y los indicadores.
   const porEscalafonMap = new Map<string, number>()
-  for (const v of universo) porEscalafonMap.set(v.escalafon, (porEscalafonMap.get(v.escalafon) ?? 0) + 1)
+  for (const v of universo)
+    porEscalafonMap.set(v.escalafon, (porEscalafonMap.get(v.escalafon) ?? 0) + 1)
 
   const lista = opts.escalafon ? universo.filter((v) => v.escalafon === opts.escalafon) : universo
 
   const porHospital = new Map<string, { sigla: string; nombre: string; total: number }>()
   const porNivel = new Map<string, number>()
   for (const v of lista) {
-    const h = porHospital.get(v.hospitalSigla) ?? { sigla: v.hospitalSigla, nombre: v.hospitalNombre, total: 0 }
+    const h = porHospital.get(v.hospitalSigla) ?? {
+      sigla: v.hospitalSigla,
+      nombre: v.hospitalNombre,
+      total: 0,
+    }
     h.total++
     porHospital.set(v.hospitalSigla, h)
     porNivel.set(v.nivel, (porNivel.get(v.nivel) ?? 0) + 1)
@@ -1268,8 +1320,12 @@ export async function getVacantesConduccionService(opts: { sigla?: string; escal
     conCodigo: lista.filter((v) => v.codigo).length, // nodo con cargo real detrás
     frias: lista.filter((v) => v.frio).length, // nodo sin cargo todavía
     porHospital: [...porHospital.values()].sort((a, b) => b.total - a.total),
-    porNivel: [...porNivel.entries()].map(([nivel, total]) => ({ nivel, total })).sort((a, b) => b.total - a.total),
-    porEscalafon: [...porEscalafonMap.entries()].map(([escalafon, total]) => ({ escalafon, total })).sort((a, b) => b.total - a.total),
+    porNivel: [...porNivel.entries()]
+      .map(([nivel, total]) => ({ nivel, total }))
+      .sort((a, b) => b.total - a.total),
+    porEscalafon: [...porEscalafonMap.entries()]
+      .map(([escalafon, total]) => ({ escalafon, total }))
+      .sort((a, b) => b.total - a.total),
     escalafonFiltrado: opts.escalafon ?? null,
     vacantes: lista,
   }
@@ -1304,19 +1360,28 @@ const XLSXw = require('xlsx') as {
 // Niveles jerárquicos reales del organigrama de hospitales (1-5):
 // 1=Hospital (DHOS/SDHOS), 2=Departamento, 3=División, 4=Unidad, 5=Sección
 const NIVEL_EXCEL: Record<string, number> = {
-  DHOS: 1, 'F/N DEJE': 1,
+  DHOS: 1,
+  'F/N DEJE': 1,
   SDHOS: 1,
-  DEPT: 2, 'DEPT CA': 2,
-  DIV: 3, 'DIV CA': 3,
+  DEPT: 2,
+  'DEPT CA': 2,
+  DIV: 3,
+  'DIV CA': 3,
   UNID: 4,
-  SECCION: 5, SECC: 5, 'SECCION CA': 5,
+  SECCION: 5,
+  SECC: 5,
+  'SECCION CA': 5,
 }
 
 interface ExcelFila {
   codigoRepa: string
   tipo: string
   nivelNum: number
-  n1: string; n2: string; n3: string; n4: string; n5: string
+  n1: string
+  n2: string
+  n3: string
+  n4: string
+  n5: string
   estado: string
   persona: string
   cuil: string
@@ -1345,17 +1410,17 @@ function aplanarParaExcel(
   // Limpiar niveles inferiores al actual (al bajar de rama)
   for (let i = nivelNum; i < 5; i++) path[i] = ''
 
-  const estado = nodo.persona
-    ? 'Ocupado'
-    : nodo.cargoVacante
-      ? 'Vacante'
-      : 'Sin cargo'
+  const estado = nodo.persona ? 'Ocupado' : nodo.cargoVacante ? 'Vacante' : 'Sin cargo'
 
   filas.push({
     codigoRepa: nodo.id,
     tipo: nodo.tipo,
     nivelNum,
-    n1: path[0] ?? '', n2: path[1] ?? '', n3: path[2] ?? '', n4: path[3] ?? '', n5: path[4] ?? '',
+    n1: path[0] ?? '',
+    n2: path[1] ?? '',
+    n3: path[2] ?? '',
+    n4: path[3] ?? '',
+    n5: path[4] ?? '',
     estado,
     persona: nodo.persona?.nombre ?? '',
     cuil: nodo.persona?.cuil ?? '',
@@ -1374,19 +1439,45 @@ export async function exportOrganigramaExcelService(sigla: string): Promise<Buff
   const filas = aplanarParaExcel(raiz)
 
   const HEADERS = [
-    'Nro. Repartición', 'Tipo', 'Nivel',
-    'N1 - Dirección', 'N2 - Departamento', 'N3 - División', 'N4 - Unidad', 'N5 - Sección',
-    'Estado', 'Persona', 'CUIL', 'Cargo', 'Escalafón', 'Especialidad', 'Código Cargo',
+    'Nro. Repartición',
+    'Tipo',
+    'Nivel',
+    'N1 - Dirección',
+    'N2 - Departamento',
+    'N3 - División',
+    'N4 - Unidad',
+    'N5 - Sección',
+    'Estado',
+    'Persona',
+    'CUIL',
+    'Cargo',
+    'Escalafón',
+    'Especialidad',
+    'Código Cargo',
   ]
   const rows = filas.map((f) => [
-    f.codigoRepa, f.tipo, f.nivelNum,
-    f.n1, f.n2, f.n3, f.n4, f.n5,
-    f.estado, f.persona, f.cuil, f.cargo, f.escalafon, f.especialidad, f.codigoCargo,
+    f.codigoRepa,
+    f.tipo,
+    f.nivelNum,
+    f.n1,
+    f.n2,
+    f.n3,
+    f.n4,
+    f.n5,
+    f.estado,
+    f.persona,
+    f.cuil,
+    f.cargo,
+    f.escalafon,
+    f.especialidad,
+    f.codigoCargo,
   ])
 
   const wb = XLSXw.utils.book_new()
   const ws = XLSXw.utils.aoa_to_sheet([HEADERS, ...rows])
-  ;(ws as any)['!cols'] = [14, 12, 7, 35, 35, 35, 35, 35, 10, 40, 16, 50, 35, 35, 20].map((w) => ({ wch: w }))
+  ;(ws as any)['!cols'] = [14, 12, 7, 35, 35, 35, 35, 35, 10, 40, 16, 50, 35, 35, 20].map((w) => ({
+    wch: w,
+  }))
   XLSXw.utils.book_append_sheet(wb, ws, sigla)
   return XLSXw.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
 }
@@ -1396,14 +1487,16 @@ export async function exportOrganigramaExcelService(sigla: string): Promise<Buff
  * pueden ubicar en el organigrama y RRHH decide si darlos de baja o si el nodo vuelve.
  */
 export async function getCargosConduccionHuerfanosService() {
-  const huerfanos = await prisma.$queryRaw<Array<{
-    codigo_cargo: string
-    cod_rep: string
-    desc_rep: string | null
-    estado: string
-    efector: string | null
-    efector_nombre: string | null
-  }>>(Prisma.sql`
+  const huerfanos = await prisma.$queryRaw<
+    Array<{
+      codigo_cargo: string
+      cod_rep: string
+      desc_rep: string | null
+      estado: string
+      efector: string | null
+      efector_nombre: string | null
+    }>
+  >(Prisma.sql`
     SELECT v.codigo_cargo, v.cod_rep, v.desc_rep, v.estado, c.efector, ef.nombre AS efector_nombre
     FROM (${SQL_CARGOS_CONDUCCION_VACANTES}) v
     JOIN dim_cargos c ON c.codigo_cargo = v.codigo_cargo
