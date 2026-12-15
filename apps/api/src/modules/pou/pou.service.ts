@@ -141,7 +141,7 @@ export interface ComparacionDetalleCargo {
   ocupanteIdSial: string | null
 }
 
-// Cargos POU (CPH-G) en dim, con su fila de la norma (dim_cargos.pou_id, ver vincularCargosPou.ts).
+// Cargos POU (CPH-G y jefaturas de guardia CPH-J-POU) en dim, con su fila de la norma (dim_cargos.pou_id, ver vincularCargosPou.ts).
 // Estados normalizados a los valores que usa la UI: vigente | validacion_vacante; ocupado | vacante | concurso.
 // Los cargos sin fila en la norma se agrupan por su perfil/especialidad derivados del tipo de cargo.
 const SQL_CARGOS_POU_DIM = `
@@ -156,7 +156,7 @@ const SQL_CARGOS_POU_DIM = `
          COALESCE(p.perfil, CASE t.nombre
            WHEN 'especialista en la guardia medico' THEN 'especialista en la guardia medico'
            WHEN 'profesional guardia medico' THEN 'profesional de la guardia medico'
-           ELSE 'profesional de la salud' END) AS perfil,
+           ELSE CASE WHEN c.codigo_cargo LIKE 'CPH-J-POU-%' THEN COALESCE(t.nombre, 'jefatura') ELSE 'profesional de la salud' END END) AS perfil,
          COALESCE(p.especialidad, CASE t.nombre
            WHEN 'especialista en la guardia medico' THEN COALESCE(e.nombre, 'sin especialidad cargada')
            WHEN 'profesional guardia medico' THEN 'sin especialidad'
@@ -166,7 +166,7 @@ const SQL_CARGOS_POU_DIM = `
   LEFT JOIN dim_pou_ocupacion p ON p.id = c.pou_id
   LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
   LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
-  WHERE c.codigo_cargo LIKE 'CPH-G-%' AND c.estado <> 'No vigente'`
+  WHERE (c.codigo_cargo LIKE 'CPH-G-%' OR c.codigo_cargo LIKE 'CPH-J-POU-%') AND c.estado <> 'No vigente'`
 
 export async function detalleCargosComparacionService(
   sigla: string,

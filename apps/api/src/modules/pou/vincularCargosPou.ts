@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 
-// Vínculo de cada cargo POU (CPH-G) con su fila de la norma POU que se declara semanalmente
+// Vínculo de cada cargo POU (CPH-G y jefaturas de guardia CPH-J-POU) con su fila de la norma POU que se declara semanalmente
 // (dim_pou_ocupacion: efector + perfil + especialidad). Se guarda en dim_cargos.pou_id.
 //
 // Prioridad para elegir la fila (el padrón es ley):
@@ -13,10 +13,12 @@ import { prisma } from '../../shared/prisma.js'
 // Los cargos No vigentes y los que no tienen fila en la norma de su efector quedan sin vínculo.
 
 const PERFIL_POU = `
-  CASE t.nombre
-    WHEN 'especialista en la guardia medico' THEN 'especialista en la guardia medico'
-    WHEN 'profesional guardia medico'        THEN 'profesional de la guardia medico'
-    ELSE 'profesional de la salud'
+  CASE
+    WHEN t.nombre = 'especialista en la guardia medico' THEN 'especialista en la guardia medico'
+    WHEN t.nombre = 'profesional guardia medico'        THEN 'profesional de la guardia medico'
+    WHEN c.codigo_cargo LIKE 'CPH-G-%'                  THEN 'profesional de la salud'
+    WHEN t.nombre LIKE 'jefe unidad%' OR t.nombre LIKE 'jefatura unid%'   THEN 'jefe de unidad'
+    WHEN t.nombre LIKE 'jefe seccion%' OR t.nombre LIKE 'jefatura secc%' THEN 'jefe de seccion'
   END`
 
 const ESPECIALIDAD_POU = `
@@ -34,6 +36,10 @@ const ESPECIALIDAD_POU = `
     WHEN 'bacteriologo de guardia'           THEN 'bacteriologo/a'
     WHEN 'fonoaudiologo de guardia'          THEN 'fonoaudiologia'
     WHEN 'terapista ocupacional de guardia'  THEN 'terapia ocupacional'
+    ELSE CASE
+      WHEN t.nombre LIKE 'jefe unidad%' OR t.nombre LIKE 'jefatura unid%'   THEN 'jefe de unidad'
+      WHEN t.nombre LIKE 'jefe seccion%' OR t.nombre LIKE 'jefatura secc%' THEN 'jefe de seccion'
+    END
   END`
 
 export const SQL_VINCULAR_CARGOS_POU = `
@@ -43,7 +49,7 @@ export const SQL_VINCULAR_CARGOS_POU = `
     FROM dim_cargos c
     LEFT JOIN dim_tipos_cargos t ON t.id = c.tipo_cargo_id
     LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
-    WHERE c.codigo_cargo LIKE 'CPH-G-%'
+    WHERE c.codigo_cargo LIKE 'CPH-G-%' OR c.codigo_cargo LIKE 'CPH-J-POU-%'
   ),
   candidatas AS (
     SELECT b.codigo_cargo, op.pou_id, 0 AS nivel
@@ -76,7 +82,7 @@ export const SQL_VINCULAR_CARGOS_POU = `
   FROM destino d
   WHERE c.codigo_cargo = d.codigo_cargo AND c.pou_id IS DISTINCT FROM d.pou_id`
 
-/** Recalcula dim_cargos.pou_id de todos los CPH-G. Devuelve cuántos cargos cambiaron de vínculo. */
+/** Recalcula dim_cargos.pou_id de todos los CPH-G y CPH-J-POU. Devuelve cuántos cargos cambiaron de vínculo. */
 export async function vincularCargosPou(): Promise<number> {
   return prisma.$executeRaw(Prisma.raw(SQL_VINCULAR_CARGOS_POU))
 }
