@@ -30,7 +30,15 @@ describe('el designado ocupa el cargo del concurso', () => {
     expect(sqls[0]).toContain('UPDATE dim_actividad_hechos')
     expect(sqls[1]).toContain("sub_estado = 'Ocupado'")
     expect(sqls[2]).toContain("estado = 'finalizado'")
-    expect(sqls[3]).toContain("estado = 'resuelta'")
+    expect(sqls[4]).toContain("estado = 'resuelta'")
+  })
+  it('CEETPS: al finalizar deja el sub-estado en i-designado, como la designación manual', async () => {
+    const d = db([])
+    await aplicarDesignadosOcupanCargo([{ concursoId: 'c4', codigoCargo: 'ENF-1', actividadId: 4, idSialRol: 'R4' }], d as never)
+    const sqls = d.$executeRaw.mock.calls.map((c) => c[0].strings.join('?'))
+    const sub = sqls.find((s) => s.includes('UPDATE dim_concurso_ceetps'))
+    expect(sub).toContain("sub_estado = 'i-designado'")
+    expect(sub).toContain('concurso_id =')
   })
   it('si la actividad ya no está libre, no toca nada más', async () => {
     const d = db([], 0)

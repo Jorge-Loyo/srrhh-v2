@@ -63,6 +63,8 @@ export async function aplicarDesignadosOcupanCargo(plan: AsignacionDesignado[], 
       UPDATE dim_concurso SET estado = 'finalizado', updated_at = now(),
         observaciones = concat_ws(E'\n', NULLIF(observaciones, ''), ${`Finalizado: el designado (${a.idSialRol}) ya ocupa el cargo en el padrón`})
       WHERE id = ${a.concursoId}::uuid AND estado::text <> 'finalizado'`)
+    // CEETPS: mismo sub-estado que deja la designación manual; en CPH no hay fila en esta tabla y no cambia nada.
+    await db.$executeRaw(Prisma.sql`UPDATE dim_concurso_ceetps SET sub_estado = 'i-designado', updated_at = now() WHERE concurso_id = ${a.concursoId}::uuid`)
     await db.$executeRaw(Prisma.sql`
       UPDATE dim_incidencias SET estado = 'resuelta', codigo_cargo = ${a.codigoCargo},
         resolucion = ${`El designado del concurso ocupa el cargo ${a.codigoCargo}`}, updated_at = now()
