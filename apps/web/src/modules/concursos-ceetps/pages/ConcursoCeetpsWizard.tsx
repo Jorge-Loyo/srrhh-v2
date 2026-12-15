@@ -31,7 +31,7 @@ import {
 import { aplanarFechasCeetps, errorEnCadenaFechas, esEscalafonCph } from '@srrhh/types'
 import type { ConcursoCeetps } from '@srrhh/types'
 import { CEETPS_WIZARD_KEY } from '../hooks/useCeetpsWizard'
-import { ceetpsComoCph, cphPatchACeetps } from '../lib/ceetpsComoCph'
+import { ceetpsComoCph, cphPatchACeetps, indiceEnCursoCeetps, SUB_ESTADOS_CEETPS } from '../lib/ceetpsComoCph'
 import { camposDesignacion, designacionCompleta, desigFormDesde } from '../lib/designacionCampos'
 import { DesignacionCeetps } from '../components/DesignacionCeetps'
 import { pasoActual } from '../lib/pasosVista'
@@ -71,7 +71,6 @@ import {
   type EstadoEtapa,
   type Etapa,
   ESTADO_ETAPA_CONFIG,
-  SUB_ESTADOS,
 } from '@/modules/concursos-cph/lib/wizard.constants'
 import { PanelSubEstados } from '@/modules/concursos-cph/components/PanelSubEstados'
 import { siguienteVisible, anteriorVisible } from '@/modules/concursos-cph/lib/etapasVisibles'
@@ -1078,14 +1077,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   //  - VACANTE (idx 0): aún no se completó nada → el actual es Vacante mismo.
   //  - Último sub-estado (O-ALTA SIAL): el proceso terminó → no hay "siguiente".
   //  - Q-DESIERTO no está en la lista lineal → se deja tal cual.
-  const currentIdxDinamico = (() => {
-    const sub = (concurso?.subEstado ?? 'vacante').toLowerCase()
-    const idx = SUB_ESTADOS.findIndex((s) => s.key === sub)
-    if (idx < 0) return 0 // sub-estado fuera de la lista (ej. q-desierto)
-    if (idx === 0) return 0 // Vacante: nada completado todavía
-    if (idx >= SUB_ESTADOS.length - 1) return idx // último: proceso completo
-    return idx + 1 // amarillo = primer pendiente
-  })()
+  const currentIdxDinamico = indiceEnCursoCeetps(concurso?.subEstado)
+  // Finalizado: el módulo es de solo lectura (la API ya responde 409 a cualquier escritura). Desierto sigue editable.
+  const concursoFinalizado = cphData?.ceetps.estado === 'finalizado'
 
   if (isLoading) return <div className="p-8 text-sm text-gray-400">Cargando concurso...</div>
   if (!concurso) return <div className="p-8 text-sm text-danger">No se encontró el concurso.</div>
@@ -2451,7 +2445,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           {cphData && (
             <div className="flex flex-wrap items-center gap-2 self-start">
               <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                {SUB_ESTADOS.find((s) => s.key === c.subEstado)?.label ?? c.subEstado}
+                {c.subEstado === 'finalizado' ? 'Finalizado' : (SUB_ESTADOS_CEETPS.find((s) => s.key === c.subEstado)?.label ?? c.subEstado)}
               </span>
               {c.subEstado3 && (
                 <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600">
@@ -2580,8 +2574,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           </div>
         )}
 
-        {/* Banner campos faltantes */}
+        {/* Banner campos faltantes (no aplica a un concurso ya terminado: puede haber cerrado sin esos datos) */}
         {cphData &&
+          cphData.estado !== 'finalizado' &&
           (() => {
             const sub = (cphData.subEstado ?? '').toLowerCase()
             const SUB_IDX: Record<string, number> = {
@@ -2767,7 +2762,12 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               </div>
             </div>
 
-            <div className="p-6 space-y-6">
+            <fieldset disabled={concursoFinalizado} className="p-6 space-y-6 min-w-0 m-0 border-0">
+              {concursoFinalizado && (
+                <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                  <span className="font-semibold">Concurso finalizado.</span> Solo se puede consultar: ya no admite cambios.
+                </div>
+              )}
               {/* Banner: esta etapa espera que se complete la etapa anterior */}
               {etapa.estado === 'pendiente' &&
                 (() => {
@@ -4103,7 +4103,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   placeholder="Notas internas sobre esta etapa..."
                 />
               </div>
-            </div>
+            </fieldset>
 
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
               <div className="flex gap-2">
@@ -4152,7 +4152,8 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     La nueva sigla/carrera se aplicarán cuando se apruebe.
                   </div>
                 )}
-                {etapa.estado !== 'pendiente' &&
+                {!concursoFinalizado &&
+                  etapa.estado !== 'pendiente' &&
                   etapa.estado !== 'bloqueada' &&
                   etapa.estado !== 'completada' && (
                     <>
@@ -4195,6 +4196,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
         {/* Columna derecha — panel de estado sticky */}
         <PanelSubEstados
           currentIdx={currentIdxDinamico}
+          estados={SUB_ESTADOS_CEETPS}
           pendienteAutorizacion={pendienteAutorizacion}
         />
       </div>

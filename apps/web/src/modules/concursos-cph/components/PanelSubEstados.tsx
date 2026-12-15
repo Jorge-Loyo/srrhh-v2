@@ -6,9 +6,11 @@ interface PanelSubEstadosProps {
   /** Índice del sub-estado "en curso" (amarillo). Los menores quedan verdes. */
   currentIdx: number
   pendienteAutorizacion: boolean
+  /** Lista de pasos a mostrar; por defecto los de CPH (CEETPS pasa la suya). */
+  estados?: { key: string; label: string }[]
 }
 
-export function PanelSubEstados({ currentIdx, pendienteAutorizacion }: PanelSubEstadosProps) {
+export function PanelSubEstados({ currentIdx, pendienteAutorizacion, estados = SUB_ESTADOS }: PanelSubEstadosProps) {
   return (
     <div className="w-52 shrink-0 sticky top-[var(--header-offset,160px)]">
       <div className="bg-white rounded-lg shadow-sm p-4">
@@ -29,7 +31,7 @@ export function PanelSubEstados({ currentIdx, pendienteAutorizacion }: PanelSubE
           </div>
         )}
         <div className="space-y-1.5">
-          {SUB_ESTADOS.map((s, idx) => {
+          {estados.map((s, idx) => {
             const isCurrent = idx === currentIdx
             const isPast = idx < currentIdx
             return (
@@ -47,7 +49,7 @@ export function PanelSubEstados({ currentIdx, pendienteAutorizacion }: PanelSubE
                             : 'bg-gray-200',
                     ].join(' ')}
                   />
-                  {idx < SUB_ESTADOS.length - 1 && (
+                  {idx < estados.length - 1 && (
                     <span
                       className={`w-px flex-1 mt-0.5 ${isPast ? 'bg-green-300' : 'bg-gray-200'}`}
                     />
