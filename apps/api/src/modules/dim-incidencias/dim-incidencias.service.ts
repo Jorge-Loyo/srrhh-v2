@@ -1249,6 +1249,35 @@ export async function guardarBorradorDimService(body: BorradorAltaPorBajaBody, i
   })
 }
 
+/** Crea el suplente SG de un cargo de guardia CPH-G (mismo efector, puesto y especialidad en la carrera 23). */
+export async function crearSuplenteGuardiaTx(tx: Prisma.TransactionClient, codigoGuardia: string, motivo: string): Promise<string> {
+  if (motivo !== 'cobertura_dotacion') throw AppError.badRequest('El suplente de guardia se crea solo en una cobertura de dotación')
+  if (!codigoGuardia.startsWith('CPH-G-')) throw AppError.badRequest('Elegí un cargo de guardia (CPH-G) para crear su suplente')
+  const guardia = await tx.dimCargos.findUnique({
+    where: { codigoCargo: codigoGuardia },
+    include: { dimTipoCargo: { select: { nombre: true } }, dimEspecialidad: { select: { nombre: true } } },
+  })
+  if (!guardia || guardia.estado === DIM_CARGO_ESTADO.NO_VIGENTE) throw AppError.notFound(`Cargo de guardia ${codigoGuardia} no encontrado`)
+  const ya = await tx.dimCargos.findFirst({ where: { cargoGuardiaCodigo: codigoGuardia }, select: { codigoCargo: true } })
+  if (ya) throw AppError.conflict(`${codigoGuardia} ya tiene su suplente de guardia (${ya.codigoCargo})`)
+  // Puesto y especialidad equivalentes en la carrera 23.
+  const tipo = guardia.dimTipoCargo?.nombre
+    ? await tx.dimTiposCargos.findFirst({ where: { codigoRegistro: '23', nombre: { equals: guardia.dimTipoCargo.nombre, mode: 'insensitive' } }, select: { id: true } })
+    : null
+  if (!tipo) throw AppError.badRequest(`No hay un puesto "${guardia.dimTipoCargo?.nombre ?? '—'}" en la carrera 23 (suplentes de guardia)`)
+  const esp = guardia.dimEspecialidad?.nombre
+    ? await tx.dimEspecialidades.findFirst({ where: { tipoCargoid: tipo.id, nombre: { equals: guardia.dimEspecialidad.nombre, mode: 'insensitive' } }, select: { id: true } })
+    : null
+  const codigo = await siguienteCodigoCargoDim('SG', tx)
+  await tx.dimCargos.create({
+    data: {
+      codigoCargo: codigo, codigoRegistro: '23', tipoCargoid: tipo.id, especialidadId: esp?.id ?? null,
+      efector: guardia.efector, estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: 'Vacante', cargoGuardiaCodigo: codigoGuardia,
+    },
+  })
+  return codigo
+}
+
 export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: string | null = null) {
   return prisma.$transaction(async (tx) => {
     const observaciones = [body.motivo, body.observaciones].filter(Boolean).join(' — ') || undefined
@@ -1262,6 +1291,9 @@ export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: strin
     // B-16: retención de cargo. Se crea el remplazante R- (cadena + actividad retenida) y el concurso
     // va sobre ese cargo nuevo; el cargo retenido no cambia de código.
     let codigoCargo = body.codigoCargo
+    // Suplente de guardia (carrera 23): la única carrera en la que la cobertura crea el cargo. Se elige el cargo de
+    // guardia CPH-G y se crea su suplente SG (uno por cargo de guardia); el concurso va sobre el SG.
+    if (body.crearSuplenteGuardia) codigoCargo = await crearSuplenteGuardiaTx(tx, body.codigoCargo, body.motivoConcurso)
     // Las jefaturas ENF-J / TEC-J / SGAII-J / EG-J y los cargos EG no se concursan: se concursa el cargo base del jefe.
     if (body.motivoConcurso !== 'retencion_de_cargo' && esCargoNoConcursable(codigoCargo)) {
       const base = await tx.dimActividadHechos.findFirst({
@@ -1455,6 +1487,10 @@ export async function construirWhereDimCargos(q: Omit<DimCargosQuery, 'page' | '
   if (q.personaSearch)    and.push({ codigoCargo: { in: await conBases(await codigosPorPersona(q.personaSearch, f)) } })
   if (q.situacionRevista) and.push({ codigoCargo: { in: await conBases(await codigosPorSituacion(q.situacionRevista, f)) } })
   if (q.paraConcurso) and.push({ NOT: { OR: NO_CONCURSABLES.map((p) => ({ codigoCargo: { startsWith: p } })) } })
+  if (q.paraSuplenteGuardia) {
+    const conSuplente = await prisma.$queryRaw<{ c: string }[]>(Prisma.sql`SELECT cargo_guardia_codigo AS c FROM dim_cargos WHERE cargo_guardia_codigo IS NOT NULL`)
+    and.push({ codigoCargo: { startsWith: 'CPH-G-' } }, { codigoCargo: { notIn: conSuplente.map((x) => x.c) } })
+  }
   return and.length ? { AND: and } : {}
 }
 

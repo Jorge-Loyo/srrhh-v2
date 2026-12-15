@@ -754,13 +754,14 @@ export async function aplicarCambiosCargosSalud(
     const j = await alinearJefaturas(sesionId)
     console.log(`[cargos-salud] jefaturas: ${j.tomas} tomadas, ${j.jefaturasCreadas} jefaturas y ${j.basesCreadas} bases creadas, ${j.dejas} dejadas, ${j.liberadas} liberadas`)
   }
-  // El padrón es ley: situación de revista de las actividades abiertas y reemplazo (R-/TTR) de cada retención.
+  // El padrón es ley: situación de revista de las actividades abiertas. Un reemplazo (R-/TTR) existe solo si alguien
+  // lo ocupa o si tiene concurso de retención (Jorge, 15/12/2026): la carga ya no los crea y borra los vacantes sueltos.
   {
-    const { alinearRevistaConPadron, asegurarReemplazosDeRetenciones } = await import('./revista-padron.js')
+    const { alinearRevistaConPadron, limpiarReemplazosVacantes } = await import('./revista-padron.js')
     const revista = filasAplicar.map((f) => ({ idSialRol: f.idSialRol, sitRev: f.sitRev }))
     const cambiadas = await alinearRevistaConPadron(revista)
-    const reemplazos = await asegurarReemplazosDeRetenciones(revista)
-    console.log(`[cargos-salud] revista alineada al padrón: ${cambiadas}; reemplazos de retención creados: ${reemplazos.length}`)
+    const borrados = await limpiarReemplazosVacantes()
+    console.log(`[cargos-salud] revista alineada al padrón: ${cambiadas}; reemplazos vacantes sin concurso borrados: ${borrados}`)
   }
   // Actividades abiertas sin cargo de carreras no gestionadas: cargo automático.
   {

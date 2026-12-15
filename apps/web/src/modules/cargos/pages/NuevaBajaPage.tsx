@@ -139,9 +139,10 @@ function ModalBuscarCargo({
           ? {
               limit: 40,
               estado: 'vigente',
-              soloVacantes: true,
-              paraConcurso: true,
-              codigoRegistro: codigoCobertura,
+              // Carrera 23: se elige el cargo de guardia (CPH-G, ocupado o no) y se crea su suplente SG.
+              ...(codigoCobertura === '23'
+                ? { paraSuplenteGuardia: true, codigoRegistro: '37' }
+                : { soloVacantes: true, paraConcurso: true, codigoRegistro: codigoCobertura }),
               ...(hospitalId && { efector: hospitalId }),
               ...(puestoCob && { puesto: puestoCob }),
               ...(especialidadCob && { especialidad: especialidadCob }),
@@ -169,9 +170,11 @@ function ModalBuscarCargo({
           <div>
             <h2 className="font-primary text-base font-bold text-gray-900">Buscar cargo</h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              {esCobertura
-                ? 'Cargos vacantes POU (CPH 37 o 23) — filtrá por carrera, sigla, puesto y especialidad'
-                : 'Filtrá por sigla, código, puesto, especialidad o persona'}
+              {esCobertura && codigoCobertura === '23'
+                ? 'Suplente de guardia: elegí el cargo de guardia (CPH-G) del que será suplente; el sistema crea el cargo SG'
+                : esCobertura
+                  ? 'Cargos vacantes POU (CPH 37) — filtrá por carrera, sigla, puesto y especialidad'
+                  : 'Filtrá por sigla, código, puesto, especialidad o persona'}
             </p>
           </div>
           {puedeIncluirActivos && (
@@ -304,7 +307,7 @@ function ModalBuscarCargo({
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filas.map((c) => (
-                  <tr key={c.key} onClick={() => onSeleccionarDim(c.dim!)} className="cursor-pointer hover:bg-blue-50 transition-colors">
+                  <tr key={c.key} onClick={() => onSeleccionarDim(esCobertura && codigoCobertura === '23' ? { ...c.dim!, suplenteDeGuardia: true } : c.dim!)} className="cursor-pointer hover:bg-blue-50 transition-colors">
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-700 whitespace-nowrap">{c.codigo || '—'}</td>
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-600 whitespace-nowrap">{c.idSial ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-2.5 text-xs text-gray-600 whitespace-nowrap">{c.sigla || '—'}</td>
@@ -542,6 +545,7 @@ export function NuevaBajaPage() {
     mutationFn: () =>
       crearAltaPorBajaDim({
         codigoCargo: cargoDim!.codigoCargo,
+        ...(origen === 'Cobertura Dotación' && cargoDim!.suplenteDeGuardia && { crearSuplenteGuardia: true }),
         motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | 'retencion_de_cargo' | undefined) ?? 'alta_por_baja',
         ...(esRetencion && { periodoDesde: periodoDesde || undefined, periodoHasta: periodoHasta || undefined }),
         fechaBaja,
@@ -943,6 +947,7 @@ export function NuevaBajaPage() {
               </div>
               <div className="bg-gray-50 rounded-lg p-4 space-y-2">
                 <Row label="Origen"           value={origen} />
+                {cargoDim?.suplenteDeGuardia && <Row label="Suplente de guardia" value={`Se crea un cargo SG (carrera 23) como suplente de ${cargoDim.codigoCargo}`} />}
                 <Row label="EX Baja"          value={exBaja} />
                 <Row label="Partida presup."  value={partida} />
                 <Row label="Agente"           value={nombreApellido} />

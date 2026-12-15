@@ -123,6 +123,8 @@ export const dimCargosQuerySchema = z.object({
   universo:         z.enum(['pou', 'estructura']).optional(),
   /** Buscador para concursar (alta por baja): sin jefaturas no concursables; en su lugar, su cargo base. */
   paraConcurso:     z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  /** Cobertura con carrera 23: cargos de guardia CPH-G que todavía no tienen suplente SG. */
+  paraSuplenteGuardia: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 })
 export type DimCargosQuery = z.infer<typeof dimCargosQuerySchema>
 
@@ -159,6 +161,8 @@ export const altaPorBajaBodySchema = z.object({
   observaciones:     z.string().trim().max(2000).optional(),
   periodoDesde:      fechaIso.optional(),
   periodoHasta:      fechaIso.optional(),
+  /** Cobertura de dotación con carrera 23: codigoCargo es el cargo de guardia (CPH-G) y se crea su suplente SG. */
+  crearSuplenteGuardia: z.boolean().optional(),
 })
 export type AltaPorBajaBody = z.infer<typeof altaPorBajaBodySchema>
 

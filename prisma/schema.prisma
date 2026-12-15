@@ -1542,6 +1542,8 @@ model DimCargos {
   periodoRenovado     Boolean        @default(false) @map("periodo_renovado")
   fechaRenovacion     DateTime?      @map("fecha_renovacion") @db.Timestamptz(6)
   docRenovacion       String?        @map("doc_renovacion") @db.VarChar(500)
+  /// Suplente de guardia (SG-*): el cargo de guardia CPH-G del que es suplente (uno por cargo de guardia).
+  cargoGuardiaCodigo  String?        @map("cargo_guardia_codigo") @db.VarChar(30)
 
   // Relaciones
   dimCarrera        DimCarreras?       @relation(fields: [codigoRegistro], references: [codigoRegistro])

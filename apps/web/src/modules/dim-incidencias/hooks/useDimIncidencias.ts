@@ -490,6 +490,8 @@ export interface CargoDim {
   } | null
   /** Cargo de reemplazo de una retención (R-… o …-TTR), con su ocupante actual si lo tiene. */
   reemplazo?: { codigoCargo: string; subEstado: string | null; ocupante: string | null } | null
+  /** Solo front: elegido en Cobertura (carrera 23) para crearle un suplente de guardia SG. */
+  suplenteDeGuardia?: boolean
 }
 
 export interface BuscarCargosDimParams {
@@ -506,11 +508,13 @@ export interface BuscarCargosDimParams {
   soloVacantes?: boolean
   /** Alta por baja: sin jefaturas no concursables (ENF-J/TEC-J/SGAII-J/EG); en su lugar, su cargo base. */
   paraConcurso?: boolean
+  /** Cobertura con carrera 23: cargos de guardia CPH-G sin suplente SG. */
+  paraSuplenteGuardia?: boolean
 }
 
 export async function buscarCargosDim(params: BuscarCargosDimParams): Promise<CargoDim[]> {
   const res = await apiClient.get<{ rows: CargoDim[] }>('/api/v1/dim-incidencias/cargos', {
-    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined, paraConcurso: params.paraConcurso ? 'true' : undefined },
+    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined, paraConcurso: params.paraConcurso ? 'true' : undefined, paraSuplenteGuardia: params.paraSuplenteGuardia ? 'true' : undefined },
   })
   return res.data.rows
 }
@@ -529,6 +533,8 @@ export interface AltaPorBajaBody {
   observaciones?: string
   periodoDesde?: string
   periodoHasta?: string
+  /** Cobertura con carrera 23: codigoCargo es el CPH-G y se crea su suplente SG. */
+  crearSuplenteGuardia?: boolean
 }
 
 export async function guardarBorradorDim(body: Omit<AltaPorBajaBody, 'fechaBaja'> & { fechaBaja?: string }, id?: string): Promise<{ id: string }> {
