@@ -121,3 +121,11 @@ En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el car
 4. **`SGAII-01774` (laboratorio):** el designado y la persona de la baja tienen el mismo CUIL (20309156138). Es dato, conviene confirmarlo.
 5. **Entorno de laboratorio:** `POST /api/v1/auth/refresh` responde 404 (recargar la página cierra la sesión); el detalle de un concurso tardó 6,9 s contra Neon y hubo un corte de conexión que dejó al pool de Prisma sin conexiones (límite 13, espera 10 s).
 6. **Pruebas ajenas rotas:** 5 de `scripts/sync-cargos-msgc/limpieza.test.ts` y, según una nota previa, `equivalencias.test.ts` desde su commit `099a9225` (sin reverificar hoy).
+
+### Respuesta de Jorge (15/12) y qué se hizo
+- Procesador del padrón (`i-designado` al finalizar): aprobado.
+- 99 finalizados con sub-estado raro: pasados a `i-designado` sin designado (hecho en laboratorio el 15/12). Jorge ya había borrado 113 concursos de la importación del 27/11.
+- Persona de la baja: se muestra solo si el concurso tiene rol de baja (hecho). SGAII-01773/01774: `i-designado` es correcto.
+- Encabezado "CPH": era un texto fijo del wizard; ahora muestra la carrera real (hecho).
+- Migraciones: ya aplicadas; producción usa la base de laboratorio. Dos APIs: se mantiene la división (etapa 1 y listado en `/dim-concursos-ceetps`; etapas 2 a 5 en `/concursos-ceetps`).
+- Sesiones: `auth/refresh` 404 es la deuda B-9 del sprint.

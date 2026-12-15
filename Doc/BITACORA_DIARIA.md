@@ -31,3 +31,16 @@
 - **Corrección de un número:** los casos de finalizados con sub-estado raro son **155**, no 159 (los 159 incluían 4 con `i-designado` y resolución, que están bien). Queda corregido en el documento; la entrada anterior de esta bitácora tiene el 159.
 - **Commits (rama `ceetps-revision-2026-12-15`, sin push):** `5453abe7` (procesador del padrón) y `0deee1b0` (wizard + bitácora).
 - **Pendiente:** commitear este cambio de documentación; decidir los 155; crear `Doc/TECNOLOGIAS.md`; avisar a Jorge.
+
+### Sesión larga en laboratorio (temporal, a pedido de Agustín)
+- **Qué cambió:** en `docker-compose.laboratorio.yml` (local, en `.gitignore`, no versionado) se agregó `JWT_ACCESS_EXPIRES: 365d` y se recreó el contenedor `srrhh_api` (`docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api`). Verificado con un login: el token dura 365 días.
+- **Por qué:** mientras Jorge responde, no cerrar la sesión por tiempo. Causa del cierre: el commit `e4f29f3d` (fix de producción) eliminó los refresh tokens; hoy solo existe el token de acceso de 15 min (`JWT_ACCESS_EXPIRES`) y no se renueva.
+- **Límite:** la sesión sigue perdiéndose al recargar la página, porque el token vive solo en memoria y ya no hay `/auth/refresh`.
+- **Cómo volver atrás:** borrar esas 2 líneas del archivo y repetir el comando de arriba (vuelve a 15m).
+- **No se tocó:** `docker-compose.yml`, `docker-compose.prod.yml` ni `render.yaml` (producción sigue en 15m).
+
+### Respuesta de Jorge: 99 finalizados, persona de la baja y encabezado "CPH"
+- **Qué cambió (base de laboratorio, que será la de producción):** los 93 CEETPS finalizados que no estaban en `i-designado` (41 `a-caratulado`, 35 `g-expediente desig`, 17 `no iniciado`) pasaron a `i-designado`, sin cargar designado (lo indicó Jorge). Resultado verificado: 99 de 99 finalizados en `i-designado`. Se hizo en una transacción que se revierte si no son exactamente 93 filas. Foto previa: `scratchpad\foto_previa_93_2026-12-15.csv`.
+- **Código:** `apps/api/src/modules/concursos-ceetps/dim/respuestaModulo.ts` — "persona de la baja" solo si sale del rol de la baja (`fuente === 'baja'`), no del último ocupante (caso SGAII-01774). `apps/web/.../ConcursoCeetpsWizard.tsx` — el encabezado ya no dice "CPH" fijo, muestra la carrera real (`ceetps.escalafon.nombre`). Prueba nueva en `concursos-ceetps-dim.unit.test.ts` (falló antes, pasa después). API CEETPS: 139 pruebas OK; front: 57 OK; `tsc` sin errores.
+- **Decisiones de Jorge:** procesador del padrón aprobado; migraciones ya aplicadas (producción usa la base de laboratorio); `/dim-concursos-ceetps` para etapa 1 y listado, `/concursos-ceetps` para etapas 2 a 5 (la etapa 1 no debe escribir jurado ni inscriptos); `auth/refresh` 404 es la deuda B-9 conocida; `limpieza.test.ts` salteado a propósito.
+- **Pendiente:** commit de esto, `git push` (necesita OK), revertir sesión larga, `Doc/TECNOLOGIAS.md`, validar en pantalla el encabezado.

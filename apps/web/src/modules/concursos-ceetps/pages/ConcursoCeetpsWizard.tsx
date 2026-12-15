@@ -223,7 +223,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
         (c?.cargo as any)?.especialidadLegacy ??
         c?.cargo?.especialidad ??
         '—',
-      escalafon: 'CPH',
+      escalafon: (cphData.ceetps as { escalafon?: { nombre?: string } }).escalafon?.nombre ?? '',
       // Fallback a baja.persona: los concursos importados no tienen
       // concurso.persona, pero la persona que se fue está en la baja.
       personaBaja: c?.persona?.apellidoNombre ?? baja?.persona?.apellidoNombre ?? '—',

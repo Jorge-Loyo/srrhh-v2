@@ -67,6 +67,20 @@ describe('GET /concursos-ceetps/:id — forma del Sprint 27 desde dim', () => {
     })
   })
 
+  it('persona de la baja: solo si viene del rol de la baja, no del último ocupante del cargo', async () => {
+    concurso = concursoDim({})
+    detalle.mockResolvedValue({
+      eeConcurso: 'EX-2026-1', puesto: { nombre: 'ENFERMERO' }, cargo: null, especialidadConcurso: null, carrera: { litCodReg: 'CEETPS' },
+      baja: { persona: { cuil: '20111111112', apellidoNombre: 'PEREZ, ANA', fuente: 'ocupante' } },
+    })
+    expect((await getConcursoCeetpsByIdService('ce1')).concurso.persona).toBeNull()
+    detalle.mockResolvedValue({
+      eeConcurso: 'EX-2026-1', puesto: { nombre: 'ENFERMERO' }, cargo: null, especialidadConcurso: null, carrera: { litCodReg: 'CEETPS' },
+      baja: { persona: { cuil: '20111111112', apellidoNombre: 'PEREZ, ANA', fuente: 'baja' } },
+    })
+    expect((await getConcursoCeetpsByIdService('ce1')).concurso.persona).toMatchObject({ cuil: '20111111112' })
+  })
+
   it('D5: la autorización es de la etapa 1, el módulo no la gestiona (sin pendiente ni rechazo)', async () => {
     concurso = concursoDim({ motivoOrigen: 'nuevo_cargo' })
     const r = await getConcursoCeetpsByIdService('ce1')
