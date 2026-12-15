@@ -25,3 +25,9 @@
 - **Verificación:** `tsc` sin errores; front completo 39 archivos / 319 pruebas OK; revisado en el navegador con `SGAII-01774` (con designado) y `SGAII-00978` (sin designado).
 - **Aclaración sobre mi hallazgo 2:** CEETPS sí tiene apto médico y resolución a la firma; lo incorrecto era exigirlos a un concurso ya terminado.
 - **Pendiente / límites:** el mensaje "A la espera del padrón" de la etapa 5 no se cambió (no se puede saber desde el wizard si el cargo ya está ocupado); el encabezado muestra "📋 CPH" (sin verificar si es dato real); etapa 5 sigue con la insignia "En curso" en finalizados.
+
+### Documento del módulo al día y commits (Agustín con Claude)
+- **Qué cambió:** `Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md`: la sección del enganche con el padrón pasa a "hecho", se agrega el avance de la revisión del 15/12 y la lista "Para avisar a Jorge" (6 puntos).
+- **Corrección de un número:** los casos de finalizados con sub-estado raro son **155**, no 159 (los 159 incluían 4 con `i-designado` y resolución, que están bien). Queda corregido en el documento; la entrada anterior de esta bitácora tiene el 159.
+- **Commits (rama `ceetps-revision-2026-12-15`, sin push):** `5453abe7` (procesador del padrón) y `0deee1b0` (wizard + bitácora).
+- **Pendiente:** commitear este cambio de documentación; decidir los 155; crear `Doc/TECNOLOGIAS.md`; avisar a Jorge.

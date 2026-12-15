@@ -83,8 +83,8 @@ Estado: escrita y validada contra el esquema de Prisma. **Aplicar en laboratorio
 ### Pantallas de autorización y correcciones (revisado el 11/12: no requieren cambios)
 - `autorizacionPendiente`, `ultimaAutorizacionRechazada` y `correccionesTipo` vienen vacíos, y el wizard dibuja esos bloques solo cuando hay una autorización pendiente o rechazada, algo que existe solo en la etapa 1. Con el módulo desde la etapa 2, no se ve nada vacío. Queda una consulta de lectura a `/autorizaciones` sin efecto.
 
-### Enganche con el padrón (a coordinar con Jorge)
-En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el cargo pasaba a ocupado. En `dim` eso corresponde a la carga semanal (Jorge), que ya lo hace para CPH en la etapa 5. Hay que extenderlo a CEETPS: **pendiente, avisar a Jorge**.
+### Enganche con el padrón (hecho)
+En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el cargo pasaba a ocupado. En `dim` eso lo hace la carga semanal: `carga-semanal/procesadores/designadoOcupaCargo.ts` (Jorge y Agustín, 14/12) cubre CPH y CEETPS, y lo llama `cargos-salud.ts`. Al finalizar el concurso por esta vía, desde el 15/12 también deja `dim_concurso_ceetps.sub_estado = 'i-designado'` (antes quedaba el valor anterior; commit `5453abe7`).
 
 ## 5. Coordinación con Jorge
 
@@ -108,4 +108,16 @@ En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el car
   - `SGAII-01773` (etapa 5): "No apto" del designado que venía de la carga: guarda el historial, limpia la etapa 5, vuelve a la etapa 4 (`e-ifacs`) y muestra "Candidatos anteriores que no fueron aptos (1)".
   - Solo se escribió en `dim_concurso_ceetps`, `dim_miembro_jurado_ceetps`, `dim_inscripto_ceetps` y `dim_designacion_historial_ceetps`.
   - Detalle menor (igual que en el Sprint 27, no es del pase a `dim`): el aviso "Falta para avanzar a la etapa 3" queda en pantalla después de completar lo que faltaba, porque se calcula al tocar "Guardar y continuar" y ese botón desaparece cuando la etapa se completa. Se va al recargar o cambiar de etapa.
-- [ ] Aviso a Jorge.
+- [x] Revisión del 15/12 (con Claude). Pruebas del módulo: API 138 y web 55 (filtro "ceetps"), front completo 319. Enganche con el padrón verificado en el código. Revisión en el navegador contra laboratorio, solo lectura.
+  - **Arreglado en el wizard** (commit `0deee1b0`): un concurso finalizado se ve de solo lectura con el aviso "Concurso finalizado" (la API ya respondía 409 a las escrituras); sin el cartel "Completar documentación" en finalizados; panel de sub-estados de CEETPS sin "Sorteo de jurado" ni "ITE"; finalizado sin designado se ve "Finalizado" y no "N — Designado".
+  - **Datos en laboratorio:** `SGAII-01773` y `SGAII-01774` pasaron de `h-dispo designacion` a `i-designado` (15/12, con OK, `UPDATE` acotado a 2 ids; foto previa guardada).
+  - **Límites conocidos, sin resolver:** el mensaje "A la espera del padrón" de la etapa 5 se ve aunque el cargo ya esté ocupado (el wizard no lo puede saber); el encabezado muestra "📋 CPH" en concursos CEETPS (sin verificar si es dato real); las insignias de etapa dicen "En curso" aunque el concurso esté finalizado.
+- [ ] Aviso a Jorge (ver punto siguiente).
+
+### Para avisar a Jorge
+1. **Migraciones en producción:** `20261227000000_dim_ceetps_modulo_sprint27` y `20261228000000_dim_ceetps_designado_fecha_desde` están aplicadas solo en laboratorio. Falta producción cuando él lo confirme.
+2. **Dos APIs sobre las mismas tablas:** `/api/v1/concursos-ceetps` (este módulo) y `/api/v1/dim-concursos-ceetps` (suya) escriben jurado e inscriptos con lógicas distintas. Hay que acordar que no se usen las dos para el mismo concurso.
+3. **155 concursos CEETPS finalizados por scripts** (en laboratorio) con el sub-estado anterior a la finalización: 62 `vacante a validar`, 41 `a-caratulado`, 35 `g-expediente desig`, 17 `no iniciado` (de 161 finalizados: 4 con `i-designado` y resolución están bien, y 2 se corrigieron el 15/12). Son concursos cuyo cargo ya estaba ocupado y no tienen designado ni resolución. La bandeja los muestra como "Finalizado" con paso "A — Caratulado". Hay que decidir qué sub-estado corresponde (decisión de negocio) y no se corrigió.
+4. **`SGAII-01774` (laboratorio):** el designado y la persona de la baja tienen el mismo CUIL (20309156138). Es dato, conviene confirmarlo.
+5. **Entorno de laboratorio:** `POST /api/v1/auth/refresh` responde 404 (recargar la página cierra la sesión); el detalle de un concurso tardó 6,9 s contra Neon y hubo un corte de conexión que dejó al pool de Prisma sin conexiones (límite 13, espera 10 s).
+6. **Pruebas ajenas rotas:** 5 de `scripts/sync-cargos-msgc/limpieza.test.ts` y, según una nota previa, `equivalencias.test.ts` desde su commit `099a9225` (sin reverificar hoy).
