@@ -41,6 +41,37 @@ export function puestoParaDocumento(puesto: string | null | undefined, repartici
   const rep = reparticion?.trim()
   return rep ? `${nombre} - ${rep.charAt(0).toUpperCase()}${rep.slice(1)}` : nombre
 }
+/** Fecha de calendario AAAA-MM-DD (sin hora, para que no la corra la zona horaria). */
+function aDia(d: Date | string | null): string | null {
+  if (!d) return null
+  return (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10)
+}
+
+/**
+ * Fecha que va en los documentos de inicio (Jorge, 15/12/2026): siempre la del padrón o Bajas SIAL, nunca otra.
+ *  - Baja: el fin del puesto de la baja (dim_puestos.puesto_hasta, que carga Cargos Salud o Bajas Salud).
+ *  - Retención: el día en que la persona empezó el cargo por el que retiene: el otro puesto suyo con el mismo
+ *    documento de respaldo de la situación de revista (o, si no hay, el último que empezó).
+ *  - Cobertura y ampliación no tienen fecha en el padrón: null (se usa la del documento de origen).
+ */
+export async function fechaBajaDelPadron(motivoOrigen: string | null, idSialRol: string | null): Promise<string | null> {
+  if (!idSialRol) return null
+  const m = (motivoOrigen ?? '').toLowerCase()
+  const puesto = await prisma.dimPuestos.findUnique({ where: { idSialRol }, select: { puestoHasta: true, situacionRevista: true, srDocRespald: true } })
+  if (!puesto) return null
+  // Retención: por el motivo, o porque el rol sigue en el padrón en retención (sin fecha de fin).
+  const esRetencion = m.startsWith('retencion') || (!puesto.puestoHasta && (puesto.situacionRevista ?? '').toLowerCase().startsWith('retencion'))
+  if (!esRetencion) return m.startsWith('cobertura') || m === 'ampliacion' ? null : aDia(puesto.puestoHasta)
+  const filas = await prisma.$queryRaw<{ desde: Date | null }[]>(Prisma.sql`
+    SELECT p2.puesto_desde AS desde
+    FROM dim_actividad_hechos a
+    JOIN dim_actividad_hechos o ON o.cuil = a.cuil AND o.id_sial_rol <> a.id_sial_rol AND o.fecha_hasta IS NULL
+    JOIN dim_puestos p2 ON p2.id_sial_rol = o.id_sial_rol
+    WHERE a.id_sial_rol = ${idSialRol} AND a.cuil IS NOT NULL AND p2.puesto_desde IS NOT NULL
+    ORDER BY (p2.sr_doc_respald = ${puesto.srDocRespald ?? ''} OR p2.doc_respald_alta = ${puesto.srDocRespald ?? ''}) DESC, p2.puesto_desde DESC
+    LIMIT 1`)
+  return aDia(filas[0]?.desde ?? null)
+}
 export function esJefaturaPuesto(puesto: string | null | undefined): boolean {
   return /^jef[ea]\b/.test(normalizar(puesto))
 }
@@ -368,7 +399,8 @@ export async function armarDocumentosDeConcurso(
     especialidadSolicitada: c.cph?.especialidadSolicitada ?? null,
     persona,
     eeBaja: c.eeBaja,
-    fechaBaja: detalle?.fechaBaja ?? null,
+    // La fecha del padrón / Bajas SIAL manda sobre la cargada a mano (ver fechaBajaDelPadron).
+    fechaBaja: (await fechaBajaDelPadron(c.motivoOrigen, c.idSialRolBaja ?? rolBaja ?? null)) ?? aDia(detalle?.fechaBaja ?? null),
     tipoBaja: c.tipoBaja,
     partidaPresupuestaria: c.partidaPresupuestaria,
     eeConcurso: c.eeConcurso ?? c.ceetps?.expedienteConcurso ?? null,

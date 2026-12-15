@@ -64,8 +64,12 @@ function vDoc(label: string, x: unknown): string {
   return /^nombre y apellido$/i.test(label.trim()) ? nombrePersona(s) : capitalizar(s.trim())
 }
 
+// Fecha de calendario (sin hora): se toma el AAAA-MM-DD tal cual. Convertirla a Date la corría un día por la zona
+// horaria (06/10 salía 5/10).
 function vFecha(x: string | null | undefined): string {
   if (!x) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x))
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`
   try {
     return new Date(x).toLocaleDateString('es-AR')
   } catch {
