@@ -173,6 +173,12 @@ export function EditorDocumentoModal({ documento, gestion, cargar, guardar, borr
               {seccion.camposVerde && (
                 <TablaCampos titulo="AUTORIZACIÓN" color="bg-[#38761D]" campos={seccion.camposVerde} onChange={(camposVerde) => cambiar({ camposVerde })} />
               )}
+              {seccion.pie !== undefined && (
+                <div>
+                  <label className="label">Texto al pie</label>
+                  <textarea className="input text-sm" rows={3} value={seccion.pie} onChange={(e) => cambiar({ pie: e.target.value })} />
+                </div>
+              )}
             </>
           )}
         </div>

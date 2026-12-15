@@ -66,6 +66,7 @@ export interface SeccionDocumento {
   campos: CampoDocumento[]
   cierre: string
   camposVerde?: CampoDocumento[]
+  pie?: string
 }
 export interface DocumentoEditado {
   contenido: SeccionDocumento
@@ -99,6 +100,8 @@ export interface GestionDocumentosDto {
   cantidadCargos: number | null
   esSuplente: boolean
   esJefatura: boolean
+  /** ENF 35 hs dividido en dos cargos de 18 hs: los expedientes de concurso de cada uno. */
+  expedientesDivision?: { codigoCargo: string | null; eeConcurso: string | null }[]
   tieneAutorizacion: boolean
 }
 

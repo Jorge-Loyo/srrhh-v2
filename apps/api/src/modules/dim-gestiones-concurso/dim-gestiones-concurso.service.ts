@@ -308,6 +308,17 @@ export async function armarDocumentosDeConcurso(
     : null)
   if (rolBaja) reparticion = (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { descRep: true } }))?.descRep ?? null
 
+  // ENF 35 hs dividido en dos cargos de 18 hs: el principal y sus hermanos (concurso_principal_id), con su expediente.
+  const principalId = c.concursoPrincipalId ?? c.id
+  const grupo = await prisma.dimConcurso.findMany({
+    where: { OR: [{ id: principalId }, { concursoPrincipalId: principalId }] },
+    orderBy: [{ codigoCargo: 'asc' }],
+    select: { id: true, codigoCargo: true, eeConcurso: true, ceetps: { select: { expedienteConcurso: true } } },
+  })
+  const expedientesDivision = grupo.length >= 2
+    ? grupo.map((x) => ({ codigoCargo: x.codigoCargo, eeConcurso: x.eeConcurso ?? x.ceetps?.expedienteConcurso ?? null }))
+    : []
+
   const detalle = c.cph ?? c.ceetps
   const puesto = g?.puesto ?? c.tipoCargo?.nombre ?? null
   const especialidad = g?.especialidad ?? c.especialidad?.nombre ?? null
@@ -346,6 +357,7 @@ export async function armarDocumentosDeConcurso(
     cantidadCargos: c.ceetps?.cantidadCargos ?? g?.cantidad ?? 1,
     esSuplente: esSuplenteDeGuardia(puesto),
     esJefatura: esJefaturaPuesto(puesto),
+    expedientesDivision,
     tieneAutorizacion: fechaAutorizacion !== null,
   }
 }

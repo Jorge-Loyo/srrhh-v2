@@ -83,6 +83,8 @@ interface Seccion {
   campos: Campo[]
   cierre: string
   camposVerde?: Campo[]
+  /** Texto al pie, debajo de todo (p. ej. los expedientes de la división de un ENF 35 hs). */
+  pie?: string
 }
 
 export interface Caso {
@@ -560,7 +562,16 @@ function renderCasoPdf(seccion: Seccion, tipo: 'validacion' | 'autorizacion', fi
       doc.addPage()
       y = 20
     }
-    pdfSeccion(doc, y, 'AUTORIZACIÓN', GREEN, seccion.camposVerde)
+    y = pdfSeccion(doc, y, 'AUTORIZACIÓN', GREEN, seccion.camposVerde)
+  }
+
+  if (seccion.pie) {
+    y += 8
+    if (doc.internal.pageSize.getHeight() - y < 30) {
+      doc.addPage()
+      y = 20
+    }
+    pdfParrafo(doc, y, seccion.pie)
   }
 
   doc.save(filename)
@@ -642,6 +653,7 @@ function aSeccionDocumento(s: Seccion): SeccionDocumento {
     campos: plano(s.campos),
     cierre: s.cierre,
     ...(s.camposVerde ? { camposVerde: plano(s.camposVerde) } : {}),
+    ...(s.pie ? { pie: s.pie } : {}),
   }
 }
 
@@ -653,7 +665,15 @@ export function seccionGeneradaGestion(
 ): SeccionDocumento | null {
   const caso = dto.concursoTipo === 'ceetps' ? getCasoCeetps(dimDocAConcursoCeetps(dto, g)) : getCasoCph(dimDocAConcursoCph(dto, g))
   const s = caso[tipo]
-  return s ? aSeccionDocumento(adaptarSeccionAMotivo(s, motivoDocumento(dto, g))) : null
+  if (!s) return null
+  return aSeccionDocumento({ ...adaptarSeccionAMotivo(s, motivoDocumento(dto, g)), ...(pieDivision(dto) && { pie: pieDivision(dto)! }) })
+}
+/** ENF 35 hs dividido en dos cargos de 18 hs: la nota con los expedientes de concurso, para DGALH. */
+export function pieDivision(dto: Pick<GestionDocumentosDto, 'expedientesDivision'>): string | null {
+  const exps = (dto.expedientesDivision ?? []).filter((e) => e.eeConcurso)
+  if (exps.length < 2) return null
+  const lista = exps.map((e) => `${e.eeConcurso}${e.codigoCargo ? ` (cargo ${e.codigoCargo})` : ''}`)
+  return `Se informa a la DGALH que la vacante de 35 horas se cubre con dos cargos de 18 horas, con los siguientes expedientes de concurso: ${lista.join(' y ')}.`
 }
 
 /** Documento que se descarga: la versión editada si el usuario la guardó; si no, la generada. */

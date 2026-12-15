@@ -141,3 +141,19 @@ describe('documentos de inicio: motivo, mayúsculas, carga horaria y edición', 
     expect(seccionGestion(d, 'autorizacion', g)?.intro).toBe('La presente procesa el registro de la baja de:')
   })
 })
+
+import { pieDivision } from '@/shared/lib/exportConcursoDocs'
+describe('pie de la división ENF 35 hs', () => {
+  it('lista los dos expedientes de concurso para DGALH', () => {
+    const pie = pieDivision({ expedientesDivision: [
+      { codigoCargo: 'ENF-ATP-00789', eeConcurso: 'EX-2026-51494952- -GCABA-DGAYDRH' },
+      { codigoCargo: 'ENF-ATP-00790', eeConcurso: 'EX-2026-51494244- -GCABA-DGAYDRH' },
+    ] })
+    expect(pie).toContain('DGALH')
+    expect(pie).toContain('EX-2026-51494952- -GCABA-DGAYDRH (cargo ENF-ATP-00789) y EX-2026-51494244- -GCABA-DGAYDRH (cargo ENF-ATP-00790)')
+  })
+  it('sin división no agrega nada', () => {
+    expect(pieDivision({ expedientesDivision: [] })).toBeNull()
+    expect(pieDivision({})).toBeNull()
+  })
+})
