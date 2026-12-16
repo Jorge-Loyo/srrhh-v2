@@ -134,3 +134,8 @@
 - **Otro episodio del 500 del pool** al abrir la pantalla tras más de 1 h sin tráfico (`autorizaciones`, `notificaciones`, `tareas` y el detalle): se recuperó solo. Más evidencia de que es la inactividad de Neon y no el módulo.
 - **Otra persona escribía en el laboratorio** al empezar la ronda (3 concursos, 3 autorizaciones y 11 notificaciones nuevos que no son míos); durante la ronda no hubo cambios ajenos.
 - **Reversión:** 2 inscriptos + 2 miembros borrados, 2 filas del concurso restauradas. Foto de 111 tablas: **0 diferencias**; mis filas idénticas. Token borrado.
+
+### Sesión larga del laboratorio vuelta a lo normal
+- **Qué cambió:** se borraron las 2 líneas TEMPORAL (`JWT_ACCESS_EXPIRES: 365d` y su comentario) de `docker-compose.laboratorio.yml` (archivo local, fuera de git). Se recreó el contenedor `srrhh_api` con `docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api` (WSL), se regeneró el cliente de Prisma y se reinició.
+- **Verificación:** `JWT_ACCESS_EXPIRES` dentro del contenedor = `15m`; la API responde 200 en `/health`, el login funciona, y el token emitido dura 15 minutos. Producción nunca se tocó.
+- **Consecuencia:** la sesión se vuelve a cerrar a los 15 min (no hay `/auth/refresh`, deuda B-9 de Jorge); hay que volver a entrar con `admin`.
