@@ -1077,9 +1077,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   //  - VACANTE (idx 0): aún no se completó nada → el actual es Vacante mismo.
   //  - Último sub-estado (O-ALTA SIAL): el proceso terminó → no hay "siguiente".
   //  - Q-DESIERTO no está en la lista lineal → se deja tal cual.
-  const currentIdxDinamico = indiceEnCursoCeetps(concurso?.subEstado)
   // Finalizado: el módulo es de solo lectura (la API ya responde 409 a cualquier escritura). Desierto sigue editable.
   const concursoFinalizado = cphData?.ceetps.estado === 'finalizado'
+  const currentIdxDinamico = indiceEnCursoCeetps(concurso?.subEstado, concursoFinalizado)
 
   if (isLoading) return <div className="p-8 text-sm text-gray-400">Cargando concurso...</div>
   if (!concurso) return <div className="p-8 text-sm text-danger">No se encontró el concurso.</div>
@@ -2743,8 +2743,8 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     etapa1Completa={etapa1CompletaParaAutorizar(cphData)}
                   />
                 )}
-                <span className={`${ESTADO_ETAPA_CONFIG[etapa.estado].badge} text-xs`}>
-                  {ESTADO_ETAPA_CONFIG[etapa.estado].label}
+                <span className={`${concursoFinalizado && etapa.estado === 'activa' ? 'badge-success' : ESTADO_ETAPA_CONFIG[etapa.estado].badge} text-xs`}>
+                  {concursoFinalizado && etapa.estado === 'activa' ? 'Finalizado' : ESTADO_ETAPA_CONFIG[etapa.estado].label}
                 </span>
                 {pendienteAutorizacion &&
                   (etapaActiva === 'baja' || !puedeVerEtapa(desdeEtapa, 'baja')) && (
@@ -3752,7 +3752,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                               )}
                             </p>
                             <p className="text-xs text-blue-600 mt-0.5">
-                              {cphData.personaDesignadaId
+                              {concursoFinalizado
+                                ? 'Concurso finalizado: el cargo ya está ocupado.'
+                                : cphData.personaDesignadaId
                                 ? 'Vinculado a una persona de la base. El cargo se ocupa cuando el padrón la confirme.'
                                 : 'A la espera del padrón. Cuando la persona aparezca con este CUIL, el cargo pasa a ocupado.'}
                             </p>

@@ -71,9 +71,9 @@ function subEstadoComoCph(estado: string, subEstado: string | null, conDesignado
 export const SUB_ESTADOS_CEETPS = SUB_ESTADOS.filter((s) => s.key !== 'b-sorteo jur' && s.key !== 'k-ite')
 
 /** Índice del paso "en curso" del panel (el siguiente al último completado). Finalizado sin designado: todo completo. */
-export function indiceEnCursoCeetps(subEstado: string | null | undefined): number {
+export function indiceEnCursoCeetps(subEstado: string | null | undefined, finalizado = false): number {
   const sub = (subEstado ?? 'vacante').toLowerCase()
-  if (sub === 'finalizado') return SUB_ESTADOS_CEETPS.length
+  if (sub === 'finalizado' || finalizado) return SUB_ESTADOS_CEETPS.length
   const idx = SUB_ESTADOS_CEETPS.findIndex((s) => s.key === sub)
   if (idx <= 0) return 0 // vacante o fuera de la lista (ej. q-desierto)
   if (idx >= SUB_ESTADOS_CEETPS.length - 1) return idx // último: proceso completo

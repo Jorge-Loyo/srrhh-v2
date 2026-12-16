@@ -44,3 +44,11 @@
 - **Código:** `apps/api/src/modules/concursos-ceetps/dim/respuestaModulo.ts` — "persona de la baja" solo si sale del rol de la baja (`fuente === 'baja'`), no del último ocupante (caso SGAII-01774). `apps/web/.../ConcursoCeetpsWizard.tsx` — el encabezado ya no dice "CPH" fijo, muestra la carrera real (`ceetps.escalafon.nombre`). Prueba nueva en `concursos-ceetps-dim.unit.test.ts` (falló antes, pasa después). API CEETPS: 139 pruebas OK; front: 57 OK; `tsc` sin errores.
 - **Decisiones de Jorge:** procesador del padrón aprobado; migraciones ya aplicadas (producción usa la base de laboratorio); `/dim-concursos-ceetps` para etapa 1 y listado, `/concursos-ceetps` para etapas 2 a 5 (la etapa 1 no debe escribir jurado ni inscriptos); `auth/refresh` 404 es la deuda B-9 conocida; `limpieza.test.ts` salteado a propósito.
 - **Pendiente:** commit de esto, `git push` (necesita OK), revertir sesión larga, `Doc/TECNOLOGIAS.md`, validar en pantalla el encabezado.
+
+## 2026-12-16
+
+### Wizard CEETPS: finalizados ya no parecen en curso
+- **Qué cambió:** (1) el panel de sub-estados queda todo verde en un concurso finalizado (antes marcaba "O — Alta SIAL" como paso actual si tenía designado); (2) la insignia de la etapa dice "Finalizado" en verde en vez de "En curso"; (3) el cuadro del designado dice "Concurso finalizado: el cargo ya está ocupado" en vez de "A la espera del padrón". Archivos: `ceetpsComoCph.ts` (+ prueba), `ConcursoCeetpsWizard.tsx`.
+- **Verificado:** pruebas web 57 OK, `tsc` sin errores, revisado en pantalla con SGAII-01774.
+- **Entorno:** el 500 en el detalle se debía a un cliente de Prisma viejo dentro del contenedor (se recreó para la sesión larga); se corrió `prisma generate` y se reinició `srrhh_api`.
+- **Pendiente:** lentitud del detalle (~7 s), etapas 2 a 4 con un concurso en curso, avisos menores del wizard, `TECNOLOGIAS.md`, revertir sesión larga.

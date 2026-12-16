@@ -34,6 +34,9 @@ describe('ceetpsComoCph', () => {
     expect(SUB_ESTADOS_CEETPS[indiceEnCursoCeetps('a-autzn')].key).toBe('c-dispo de llamado')
     // finalizado sin designado: todo el panel en verde
     expect(indiceEnCursoCeetps('finalizado')).toBe(SUB_ESTADOS_CEETPS.length)
+    // finalizado con designado ('n-designado'): también todo en verde, sin "Alta SIAL" como paso actual
+    expect(indiceEnCursoCeetps('n-designado', true)).toBe(SUB_ESTADOS_CEETPS.length)
+    expect(indiceEnCursoCeetps('n-designado')).toBeLessThan(SUB_ESTADOS_CEETPS.length)
   })
 
   it('lee los campos de la etapa 5 (antes quedaban siempre vacíos)', () => {
