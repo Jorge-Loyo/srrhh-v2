@@ -81,3 +81,8 @@
 - **Método:** foto previa de 111 tablas, respaldo de las filas del concurso. El detector mostró solo 4 tablas tocadas: `dim_concurso` y `dim_concurso_ceetps` (mi fila), `dim_inscripto_ceetps` (+2), `dim_miembro_jurado_ceetps` (+2).
 - **Reversión:** se borraron las 4 filas nuevas y se restauraron las 2 filas del concurso. Verificado: mis filas idénticas al respaldo y 0 diferencias globales contra la foto inicial.
 - **Pendiente:** confirmar o descartar la carrera del número de nota; finalización por padrón con un concurso real; `Doc/TECNOLOGIAS.md`; revertir sesión larga.
+
+### Arreglo: la etapa 5 ya no pierde lo escrito cuando termina otro guardado
+- **Causa:** al terminar cualquier guardado, la pantalla recarga los datos del servidor y reemplazaba TODO el formulario (`useEffect` en `DesignacionCeetps.tsx`). Si el usuario tenía un texto escrito sin guardar (por ejemplo el número de nota) y otro campo terminaba de guardarse antes, el texto se borraba. Cada guardado manda un solo campo, así que el servidor no era el problema.
+- **Arreglo:** nueva función `fusionarFormDesignacion` (`lib/designacionCampos.ts`): al recargar, los campos con cambios sin guardar conservan lo escrito. Prueba nueva (falló antes, pasa ahora). Web: 39 archivos / 321 pruebas OK, `tsc` sin errores.
+- **Pendiente:** verificar en pantalla (laboratorio, con reversión); hallazgos 2 (botón "Guardar y continuar" tardío) y 3 (pantalla lenta).

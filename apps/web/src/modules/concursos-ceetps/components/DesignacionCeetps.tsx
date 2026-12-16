@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { errorEnCadenaFechas, type FechasCadenaCeetps } from '@srrhh/types'
 import { useToast } from '@/shared/components/ui/useToast'
 import {
@@ -7,6 +7,7 @@ import {
   PASOS_DESIGNACION,
   bodyCampoDesignacion,
   desigFormDesde,
+  fusionarFormDesignacion,
   type DesigForm,
 } from '../lib/designacionCampos'
 import { useHistorialDesignacionCeetps, useNoAptoCeetps } from '../hooks/useCeetpsWizard'
@@ -64,11 +65,22 @@ export function DesignacionCeetps({
   const noApto = useNoAptoCeetps(concursoId)
   const historial = useHistorialDesignacionCeetps(concursoId)
 
-  useEffect(() => setForm(desigFormDesde(valores)), [valores])
+  // Campos que el usuario tocó y todavía no terminaron de guardarse: al recargar
+  // del servidor no se pisan (si no, un guardado ajeno borraba el texto en curso).
+  const pendientes = useRef(new Set<keyof DesigForm>())
+  const formActual = useRef(form)
+  formActual.current = form
+
+  useEffect(
+    () =>
+      setForm(fusionarFormDesignacion(desigFormDesde(valores), formActual.current, pendientes.current)),
+    [valores],
+  )
 
   const servidor = desigFormDesde(valores)
 
   async function guardarCampo(key: keyof DesigForm, valor: string | boolean) {
+    pendientes.current.add(key)
     setErrores((e) => ({ ...e, [key]: undefined }))
     const claveFecha = CLAVE_FECHA[key]
     if (claveFecha && typeof valor === 'string' && valor) {
@@ -81,9 +93,11 @@ export function DesignacionCeetps({
     }
     try {
       await guardar(bodyCampoDesignacion(key, valor))
+      if (formActual.current[key] === valor) pendientes.current.delete(key)
       setGuardado(key)
       setTimeout(() => setGuardado((g) => (g === key ? null : g)), 2000)
     } catch (e) {
+      pendientes.current.delete(key)
       setForm((f) => ({ ...f, [key]: servidor[key] }))
       toast.error(mensajeError(e, 'No se pudo guardar el dato.'))
     }
@@ -194,6 +208,7 @@ export function DesignacionCeetps({
                   disabled={bloqueada}
                   onChange={(e) => {
                     const valor = e.target.value
+                    pendientes.current.add(campo.key)
                     setForm((f) => ({ ...f, [campo.key]: valor }))
                     // La fecha se guarda al elegirla; el texto, al salir del campo.
                     if (campo.tipo === 'fecha' && valor !== servidor[campo.key])
