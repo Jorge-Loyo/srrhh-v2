@@ -201,7 +201,7 @@ export function JuradoAsignacionPanel({
                     {rol === 'titular' ? 'Titulares' : 'Suplentes'} ({miembros.length}/{cant})
                   </p>
                   {miembros.length === 0 ? (
-                    <p className="text-xs text-gray-400">Todavía no hay {rol}es asignados.</p>
+                    <p className="text-xs text-gray-400">Todavía no hay {rol === 'titular' ? 'titulares' : 'suplentes'} asignados.</p>
                   ) : (
                     <div className="space-y-1.5">
                       {miembros.map((m) => (

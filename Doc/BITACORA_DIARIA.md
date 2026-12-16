@@ -63,3 +63,13 @@
 - **Qué cambió:** se borraron `Link` (import), `escalafonCph`, `tieneAutorizacion` y el import `esEscalafonCph`, que nadie leía. Archivo: `ConcursoCeetpsWizard.tsx`. No cambia el comportamiento.
 - **Verificado:** `tsc --noEmit --noUnusedLocals` sin avisos en ese archivo; `tsc` sin errores; web 319 pruebas OK.
 - **Pendiente:** recorrer etapas 2 a 4 con un concurso en curso (necesita OK para escribir), `Doc/TECNOLOGIAS.md`, revertir sesión larga.
+
+### Prueba con escritura en laboratorio: etapas 2 y 3 del wizard CEETPS (con OK de Agustín)
+- **Concurso usado:** `2b19bff3-3732-45fc-b92d-5ea6ea1a7f69` (HOPL, autorizado, etapa 2, sin jurado ni inscriptos). Base `ep-crimson-band` (laboratorio = futura producción).
+- **Probado por pantalla y funcionó:** tipo de gestión; lugares del jurado (3 titulares, 2 suplentes) y asignación de 5 personas; fecha de autorización y disposición de llamado → etapa 2 ✓ y el concurso avanzó a "C — Inscripción de exámenes"; cronograma de la etapa 3 (y rechazo correcto de una fecha anterior a la autorización); 2 inscriptos de prueba (DNI 99000001/2), "todos entregaron documentación", admisibilidad (admitido / no admitido), puntaje mínimo 600 y nota 800 → "Aprobó". Solo llega al examen quien fue admitido.
+- **Sin probar todavía:** orden de mérito, entrevistas/análisis curricular, etapa 4 (IFACS/INSAL) y etapa 5 con un concurso en curso.
+- **Hallazgos:** (1) texto "suplentees" en el panel del jurado (arreglado en `JuradoAsignacionPanel.tsx`); (2) la pantalla tarda varios segundos en reflejar un cambio guardado (latencia a Neon, no hay actualización optimista). Sin verificar si en producción se nota.
+- **Método:** foto previa de 111 tablas (filas + hash del contenido), respaldo de las filas del concurso, detector tras la prueba: solo cambiaron `dim_concurso`, `dim_concurso_ceetps` (esa fila), `dim_inscripto_ceetps` (+2) y `dim_miembro_jurado_ceetps` (+5).
+- **Reversión:** se borraron las 7 filas nuevas y se restauraron las 2 filas del concurso desde el respaldo; verificado fila por fila: idéntico al original.
+- **Laboratorio compartido:** durante la prueba otra persona creó 2 concursos CEETPS nuevos (611e643d… y 5a79c94c…, 13:55 y 14:04 UTC) y 2 autorizaciones; por eso la comparación global de tablas no da 0 diferencias. No se tocó nada de eso.
+- **Archivos:** `apps/web/src/modules/concursos-ceetps/components/JuradoAsignacionPanel.tsx`. Respaldos y fotos en la carpeta scratchpad de la sesión (no versionados).
