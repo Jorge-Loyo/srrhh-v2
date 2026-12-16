@@ -58,3 +58,8 @@
 - **Cambio:** `apps/api/src/modules/dim-concursos-comun/etapa1.service.ts` (`getConcursoDimDetalle`): el cargo, la persona de la baja y la baja impactada se piden a la vez con el resto, en vez de una tras otra. Mismo resultado, menos viajes en cadena. Pruebas: 431 OK (40 archivos); `tsc` igual que antes (87 errores previos en archivos de prueba ajenos).
 - **Resultado:** mejora chica (de 2,5-6 s a 2,2-4,6 s en laboratorio local). El piso local queda cerca de 2 s por la latencia de Neon.
 - **Pendiente:** si se quiere bajar más: no cargar dos veces el concurso (`cargarCeetpsDim` y `cargarConcurso`) y reducir los `SELECT 1` del login; solo vale la pena si en producción se nota.
+
+### Limpieza del wizard CEETPS
+- **Qué cambió:** se borraron `Link` (import), `escalafonCph`, `tieneAutorizacion` y el import `esEscalafonCph`, que nadie leía. Archivo: `ConcursoCeetpsWizard.tsx`. No cambia el comportamiento.
+- **Verificado:** `tsc --noEmit --noUnusedLocals` sin avisos en ese archivo; `tsc` sin errores; web 319 pruebas OK.
+- **Pendiente:** recorrer etapas 2 a 4 con un concurso en curso (necesita OK para escribir), `Doc/TECNOLOGIAS.md`, revertir sesión larga.

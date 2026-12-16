@@ -12,7 +12,7 @@
 
 import { CLASE_MAYUSCULAS, alEscribirMayusculas } from '../lib/mayusculas'
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
 import {
@@ -28,7 +28,7 @@ import {
   exportCeetpsPdf,
   exportOrdenMeritoPdf,
 } from '@/shared/lib/exportConcursoDocs'
-import { aplanarFechasCeetps, errorEnCadenaFechas, esEscalafonCph } from '@srrhh/types'
+import { aplanarFechasCeetps, errorEnCadenaFechas } from '@srrhh/types'
 import type { ConcursoCeetps } from '@srrhh/types'
 import { CEETPS_WIZARD_KEY } from '../hooks/useCeetpsWizard'
 import { ceetpsComoCph, cphPatchACeetps, indiceEnCursoCeetps, SUB_ESTADOS_CEETPS } from '../lib/ceetpsComoCph'
@@ -181,10 +181,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
     })
     return ordenados[0].id
   }
-  // Escalafón CPH: funciona con la base actual (código 22, "Nueva Carrera Prof. Hosp") y con la nueva
-  // (código 37, "Nueva Carrera Profesional Hospitalaria"); ver esEscalafonCph en @srrhh/types.
-  const escalafonCph = escalafones.find((e) => esEscalafonCph(e))
-
   // Construir objeto concurso desde la API
   const concurso = useMemo(() => {
     if (!cphData) return null
@@ -310,9 +306,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
       juradoCompleto(juradoData) &&
       !!cphData?.disposicion &&
       !!cphData?.tipoGestion
-    // "Tiene autorización" (para habilitar la etapa como activa) = ya pasó la
-    // autorización de DGAYDRH; la completitud plena la define etapa2Completa.
-    const tieneAutorizacion = !!(cphData?.fechaAutorizacion || cphData?.disposicion)
     const tieneIfacs = !!cphData?.fechaIfacs
     // Etapa 3 completa = orden de mérito cargado a todos los finalistas. Si ya
     // hay IFACS, el concurso pasó por la etapa 3 (concursos previos al módulo).
