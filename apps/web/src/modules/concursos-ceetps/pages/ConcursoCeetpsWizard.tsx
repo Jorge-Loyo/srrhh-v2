@@ -4179,6 +4179,18 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     </>
                   )}
+                {/* Etapa completada: no hay nada que guardar, solo pasar a la siguiente. */}
+                {etapa.estado === 'completada' && siguienteVisible(etapasVisibles, etapa.numero) && (
+                  <button
+                    className="btn-primary"
+                    onClick={() => {
+                      const sig = siguienteVisible(etapasVisibles, etapa.numero)
+                      if (sig) setEtapaActiva(sig.id)
+                    }}
+                  >
+                    Continuar →
+                  </button>
+                )}
               </div>
             </div>
           </div>

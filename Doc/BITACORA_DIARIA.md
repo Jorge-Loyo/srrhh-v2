@@ -94,3 +94,9 @@
 - **Hallazgo 3 confirmado:** la pantalla tarda ~10 a 13 s en reflejar cambios guardados (latencia a Neon desde esta PC).
 - **Reversión:** 1 inscripto + 2 miembros borrados, 2 filas del concurso restauradas. Foto de 111 tablas: **0 diferencias**; mis filas idénticas al respaldo. Se borró el archivo temporal del token.
 - **Pendiente:** decidir si se agrega "Continuar →"; hallazgo 3; push; `Doc/TECNOLOGIAS.md`; revertir sesión larga; avisar a Jorge.
+
+### Botón "Continuar →" en las etapas completadas del wizard CEETPS
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx`: si la etapa está "Completada" y hay una etapa siguiente, se muestra "Continuar →", que pasa a la siguiente. Antes, en una etapa completada no había botón y había que ir a la lista de etapas.
+- **Por qué:** pedido de Agustín tras medir que ocultar "Guardar y continuar" en etapas completadas es el diseño, pero dejaba sin camino claro para avanzar.
+- **Verificación:** `tsc` sin errores, web 39 archivos / 321 pruebas OK. En pantalla (solo lectura, concurso finalizado SGAII-01774): aparece en la etapa 4, lleva a la 5 y en la 5 no aparece. No agregué prueba automática: es una línea de navegación y el wizard no tiene pruebas de pantalla.
+- **Pendiente:** push de los commits locales; hallazgo 3 (lentitud, no es del código); `Doc/TECNOLOGIAS.md`; revertir sesión larga; avisar a Jorge.
