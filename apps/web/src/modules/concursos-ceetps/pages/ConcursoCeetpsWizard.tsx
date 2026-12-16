@@ -33,6 +33,7 @@ import type { ConcursoCeetps } from '@srrhh/types'
 import { CEETPS_WIZARD_KEY } from '../hooks/useCeetpsWizard'
 import { ceetpsComoCph, cphPatchACeetps, indiceEnCursoCeetps, SUB_ESTADOS_CEETPS } from '../lib/ceetpsComoCph'
 import { camposDesignacion, designacionCompleta, desigFormDesde } from '../lib/designacionCampos'
+import { bodyCambiarCandidato } from '../lib/cambioCandidato'
 import { DesignacionCeetps } from '../components/DesignacionCeetps'
 import { pasoActual } from '../lib/pasosVista'
 import { etapaInicialPorDatos } from '../lib/etapaInicial'
@@ -3584,10 +3585,18 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                                 disabled={patchMutation.isPending}
                                 onClick={() =>
                                   patchMutation.mutate(
-                                    { inscriptoReservadoId: null, insalAceptado: null },
+                                    bodyCambiarCandidato(
+                                      inscriptoReservado.id,
+                                      cphData?.fechaInsal,
+                                      insalRechazados,
+                                    ),
                                     {
                                       onSuccess: () =>
-                                        toast.success('Reserva quitada — elegí otro candidato.'),
+                                        toast.success(
+                                          cphData?.fechaInsal
+                                            ? 'Candidato registrado como que no aceptó — elegí otro.'
+                                            : 'Reserva quitada — elegí otro candidato.',
+                                        ),
                                     },
                                   )
                                 }

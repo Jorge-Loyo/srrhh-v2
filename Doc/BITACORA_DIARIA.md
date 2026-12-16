@@ -120,3 +120,9 @@
 - **Qué:** se escribió la sección "Pendiente de decisión" en `Doc/Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md` con la situación, la referencia de CPH, la pregunta para Jorge y el plan si la respuesta es "igual que CPH".
 - **Por qué:** Agustín prefiere preguntarlo antes de construir; implicaba cambiar el estado del cargo y borrar datos del concurso. No se esconde ningún botón.
 - **Sin cambios de código.** **Pendiente:** respuesta de Jorge.
+
+### Arreglo: "Cambiar candidato" ahora registra que el candidato no aceptó (etapa 4, CEETPS)
+- **Causa:** el botón solo mandaba `{ inscriptoReservadoId: null, insalAceptado: null }`: quitaba la reserva y nada más. El candidato seguía elegible y la etapa 4 seguía "Completada" con la fecha INSAL del anterior. El código ya tenía el propósito (comentario "para poder marcarlo en insalRechazados si no acepta") pero nunca se conectó.
+- **Arreglo:** `lib/cambioCandidato.ts` (`bodyCambiarCandidato`) + botón en `ConcursoCeetpsWizard.tsx`. Si ya hay fecha INSAL: el candidato queda en `insalRechazados`, se limpia la fecha INSAL y la etapa vuelve a "En curso" (igual que "No apto"). Si todavía no hay fecha INSAL: solo se quita la reserva (corrección de una elección equivocada, sin excluirlo). Ambas reglas son decisión mía, a revisar.
+- **Verificación:** 3 pruebas nuevas (fallaron antes, pasan ahora); web 40 archivos / 324 pruebas OK; `tsc` sin errores. **Sin verificar en pantalla** (requiere una ronda con escritura en laboratorio). La API ya aceptaba `insalRechazados` y `fechaInsal: null`.
+- **Pendiente:** verificar en pantalla; probar "Cambio de especialidad"; push; volver la sesión a lo normal; mensaje para Jorge.
