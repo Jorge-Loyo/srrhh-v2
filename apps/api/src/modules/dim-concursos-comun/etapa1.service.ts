@@ -301,13 +301,17 @@ function propuestaDeBody(b: Etapa1Body): PropuestaEtapa1 {
 export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
   const c = await cargarConcurso(prisma, tipo, id)
   const hija = hijaDe(c)
-  const cargo = c.codigoCargo
-    ? await prisma.dimCargos.findUnique({
-        where: { codigoCargo: c.codigoCargo },
-        include: { dimTipoCargo: { select: { nombre: true } }, dimEspecialidad: { select: { nombre: true } } },
-      })
-    : null
-  const [carrera, gestionable, otro, ocupante, auts, vinculados] = await Promise.all([
+  // Todo se pide en paralelo: cada consulta es un viaje a la base (Neon), y en serie el detalle tardaba segundos.
+  const [cargo, persona, bajaSemanal, carrera, gestionable, otro, ocupante, auts, vinculados] = await Promise.all([
+    c.codigoCargo
+      ? prisma.dimCargos.findUnique({
+          where: { codigoCargo: c.codigoCargo },
+          include: { dimTipoCargo: { select: { nombre: true } }, dimEspecialidad: { select: { nombre: true } } },
+        })
+      : Promise.resolve(null),
+    personaDeLaBaja(c.motivoOrigen === 'ampliacion' ? null : c.idSialRolBaja, c.codigoCargo),
+    // Etapa 1: la baja tiene que haber impactado en las bajas semanales para pasar a la etapa 2.
+    bajaImpactadaEnSemanales(c),
     prisma.dimCarreras.findUnique({ where: { codigoRegistro: c.codigoRegistro } }),
     prisma.dimGestionables.findUnique({ where: { codigoRegistro: c.codigoRegistro } }),
     c.codigoCargo ? concursoAbiertoDeCargo(prisma, c.codigoCargo, c.id) : Promise.resolve(null),
@@ -325,9 +329,6 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
       select: { id: true, codigoCargo: true, eeConcurso: true, concursoPrincipalId: true },
     }),
   ])
-  const persona = await personaDeLaBaja(c.motivoOrigen === 'ampliacion' ? null : c.idSialRolBaja, c.codigoCargo)
-  // Etapa 1: la baja tiene que haber impactado en las bajas semanales para pasar a la etapa 2.
-  const bajaSemanal = await bajaImpactadaEnSemanales(c)
   const rolBaja = c.motivoOrigen !== 'ampliacion' && /^\d{6,}-\d+$/.test(c.idSialRolBaja ?? '') ? c.idSialRolBaja : (bajaSemanal.idSialRol ?? null)
   const puestoRolBaja = rolBaja ? (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { literalPuesto: true } }))?.literalPuesto ?? null : null
   const nombre = (u: { nombre: string | null; apellido: string | null; username: string } | null) =>

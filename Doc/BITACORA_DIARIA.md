@@ -52,3 +52,9 @@
 - **Verificado:** pruebas web 57 OK, `tsc` sin errores, revisado en pantalla con SGAII-01774.
 - **Entorno:** el 500 en el detalle se debía a un cliente de Prisma viejo dentro del contenedor (se recreó para la sesión larga); se corrió `prisma generate` y se reinició `srrhh_api`.
 - **Pendiente:** lentitud del detalle (~7 s), etapas 2 a 4 con un concurso en curso, avisos menores del wizard, `TECNOLOGIAS.md`, revertir sesión larga.
+
+### Detalle del concurso CEETPS lento (~2,5 a 6 s) — medido y mejorado un poco
+- **Hallazgo:** no hay consulta pesada (índices OK, cada consulta tarda menos de 1 ms en la base). Cada consulta a Neon cuesta ~170 ms desde esta PC (ida y vuelta por internet) y el detalle hace ~29. En producción (API y Neon en el mismo centro de datos) el viaje es de milisegundos: allí no debería notarse. Sin verificar en producción.
+- **Cambio:** `apps/api/src/modules/dim-concursos-comun/etapa1.service.ts` (`getConcursoDimDetalle`): el cargo, la persona de la baja y la baja impactada se piden a la vez con el resto, en vez de una tras otra. Mismo resultado, menos viajes en cadena. Pruebas: 431 OK (40 archivos); `tsc` igual que antes (87 errores previos en archivos de prueba ajenos).
+- **Resultado:** mejora chica (de 2,5-6 s a 2,2-4,6 s en laboratorio local). El piso local queda cerca de 2 s por la latencia de Neon.
+- **Pendiente:** si se quiere bajar más: no cargar dos veces el concurso (`cargarCeetpsDim` y `cargarConcurso`) y reducir los `SELECT 1` del login; solo vale la pena si en producción se nota.
