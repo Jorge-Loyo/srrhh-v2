@@ -129,3 +129,10 @@ En el Sprint 27, al aprobar el padrón se buscaba al designado por CUIL y el car
 - Encabezado "CPH": era un texto fijo del wizard; ahora muestra la carrera real (hecho).
 - Migraciones: ya aplicadas; producción usa la base de laboratorio. Dos APIs: se mantiene la división (etapa 1 y listado en `/dim-concursos-ceetps`; etapas 2 a 5 en `/concursos-ceetps`).
 - Sesiones: `auth/refresh` 404 es la deuda B-9 del sprint.
+
+## Pendiente de decisión: "Suspender" y "Declarar desierto" (16/12)
+- **Situación:** en el wizard de CEETPS, el menú Acciones ofrece "⏸ Suspender" y "🚫 Declarar desierto", pero no están conectados: al confirmar responden "Esta acción todavía no está disponible para concursos CEETPS" (`useAccionNoDisponible` en `hooks/useCeetpsWizard.ts`). La API de CEETPS no tiene rutas para ninguna de las dos y su PATCH rechaza `dispoDesierta`. La tabla `dim_concurso_ceetps` ya tiene las columnas `suspendido`, `dispo_desierta` y `fecha_dispo_desierta`, y existe el sub-estado `k-desierto`.
+- **Referencia:** CPH ya las tiene sobre `dim_*` (`dim-concursos-cph.service.ts`, `suspenderDimConcursoCphService` y `declararDesiertoDimCphService`). Allí, suspender marca el concurso `suspendido` y **pasa su cargo vacante a "No vigente"**; desierto **archiva la ronda en `dim_concurso_desierto`, borra los datos del proceso y devuelve el concurso a la etapa 1**.
+- **Pregunta a resolver (con Jorge / negocio):** en CEETPS, ¿las dos acciones deben hacer exactamente lo mismo que en CPH (incluido dejar el cargo "No vigente" y reiniciar el concurso)? ¿Se necesitan para el MVP del 18/12?
+- **Decisión de Agustín (16/12):** no esconder los botones y no construir nada hasta tener la respuesta. Mientras tanto siguen visibles con el aviso de "no disponible".
+- **Si la respuesta es "igual que CPH":** adaptar los dos servicios de CPH a `dim_concurso_ceetps` (rutas `suspender` y `declarar-desierto` en `/api/v1/concursos-ceetps`), conectar los hooks del front, y probar en laboratorio con reversión. Hay que decidir si el archivo de rondas reutiliza `dim_concurso_desierto` (hoy con columnas propias de CPH) o necesita una tabla de CEETPS.

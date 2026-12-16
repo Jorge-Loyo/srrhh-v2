@@ -115,3 +115,8 @@
 - **El motor respeta `connect_timeout`** (probado con una dirección que no responde: 2 s → 2,1 s; 8 s → 8,1 s; por defecto 5 s). Pero en la falla real el parámetro de 15 s NO evitó el corte a los 5 s: **no se probó que ese parámetro arregle el problema**. Neon lo recomienda en su documentación, pero aquí queda sin demostrar.
 - **Conclusión:** causa = Neon corta conexiones inactivas y, a veces, el cómputo tarda más de 5 s en volver; Prisma devuelve P1001 y las consultas que esperan terminan en timeout de pool (500). No lo causa la paralelización del detalle: fallaron endpoints ajenos y episodios previos al cambio. Pega más en laboratorio, con tráfico escaso; en producción, con tráfico constante y misma región, probablemente se note menos (sin verificar).
 - **Sin cambios en el repo ni en la base.** Opciones para decidir con Jorge (la configuración de conexión es suya): (a) reintentar una vez ante `P1001`/`P2024` en `apps/api/src/shared/prisma.ts` (código compartido); (b) ping periódico para mantener la base despierta; (c) ajustar parámetros de la URL, sin garantía según la prueba.
+
+### Documentado: pendiente de decisión sobre "Suspender" y "Declarar desierto" en CEETPS
+- **Qué:** se escribió la sección "Pendiente de decisión" en `Doc/Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md` con la situación, la referencia de CPH, la pregunta para Jorge y el plan si la respuesta es "igual que CPH".
+- **Por qué:** Agustín prefiere preguntarlo antes de construir; implicaba cambiar el estado del cargo y borrar datos del concurso. No se esconde ningún botón.
+- **Sin cambios de código.** **Pendiente:** respuesta de Jorge.
