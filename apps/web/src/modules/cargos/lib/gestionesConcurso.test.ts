@@ -157,3 +157,33 @@ describe('pie de la división ENF 35 hs', () => {
     expect(pieDivision({})).toBeNull()
   })
 })
+
+describe('ENF 35 hs abierto en dos cargos de 18 hs', () => {
+  const g = { id: 'g9', tipo: 'alta_por_baja' as const }
+  const division = [
+    { codigoCargo: 'ENF-ATP-00816', eeConcurso: 'EX-2026-56058402- -GCABA-DGAYDRH' },
+    { codigoCargo: 'ENF-ATP-00817', eeConcurso: 'EX-2026-56062473- -GCABA-DGAYDRH' },
+  ]
+  const base = { concursoTipo: 'ceetps' as const, codigoRegistro: '87', expedientesDivision: division, eeConcurso: division[0]!.eeConcurso }
+
+  it('la autorización lleva los dos expedientes, 2 cargos y 18 hs', () => {
+    const caso = getCasoCeetps(dimDocAConcursoCeetps(dto(base), g))
+    expect(caso.caso).toBe('CEETPS_ENF_APERTURA')
+    const verde = caso.autorizacion!.camposVerde!
+    expect(verde).toContainEqual(['Expediente(s) de Concurso', 'EX-2026-56058402- -GCABA-DGAYDRH / EX-2026-56062473- -GCABA-DGAYDRH'])
+    expect(verde).toContainEqual(['Cantidad de Cargos', '2'])
+    expect(verde).toContainEqual(['Carga Horaria', '18hs'])
+    expect(caso.autorizacion!.cierre).not.toContain('[N° de informe]')
+  })
+
+  it('la baja conserva las 35 hs y el documento no repite la nota en el pie', () => {
+    const sec = seccionGeneradaGestion(dto(base), 'autorizacion', g)!
+    expect(sec.campos).toContainEqual(['Carga Horaria', '35 horas (Enfermero ATC)'])
+    expect(sec.pie).toBeUndefined()
+  })
+
+  it('sin división sigue siendo el caso estándar con un solo expediente', () => {
+    const caso = getCasoCeetps(dimDocAConcursoCeetps(dto({ concursoTipo: 'ceetps', codigoRegistro: '87', eeConcurso: 'EX-1' }), g))
+    expect(caso.caso).toBe('CEETPS_ENF_ESTANDAR')
+  })
+})

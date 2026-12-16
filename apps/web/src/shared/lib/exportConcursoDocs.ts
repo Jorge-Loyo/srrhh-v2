@@ -332,7 +332,8 @@ export function getCasoCeetps(data: ConcursoCeetps): Caso {
 
     // Apertura 2x18hs: 1 cargo de 35hs se abre en 2 de 18hs.
     if (data.apertura2x18) {
-      const nota = `Cabe destacar que, según el informe N° ${data.informeApertura || '[N° de informe]'}, se solicitó cubrir dos (2) cargos de Enfermería ATP de 18hs, los cuales tramitan mediante ${data.expedienteConcurso || '[Expediente 1]'} y ${data.expedienteConcurso2 || '[Expediente 2]'}.`
+      const segun = data.informeApertura ? `, según el informe N° ${data.informeApertura},` : ''
+      const nota = `Cabe destacar que${segun} se solicitó cubrir dos (2) cargos de Enfermería ATP de 18hs, los cuales tramitan mediante ${data.expedienteConcurso || '[Expediente 1]'} y ${data.expedienteConcurso2 || '[Expediente 2]'}.`
       return {
         caso: 'CEETPS_ENF_APERTURA',
         validacion: {
@@ -352,7 +353,7 @@ export function getCasoCeetps(data: ConcursoCeetps): Caso {
               [data.expedienteConcurso, data.expedienteConcurso2].filter(Boolean).join(' / '),
             ],
             ['Cantidad de Cargos', '2'],
-            ['Puesto', 'Enfermería'],
+            ['Puesto', 'Enfermería Profesional'],
             ['Especialidad', '-'],
             ['Efector', efector],
             ['Carga Horaria', '18hs'],
@@ -670,7 +671,9 @@ export function seccionGeneradaGestion(
   const caso = dto.concursoTipo === 'ceetps' ? getCasoCeetps(dimDocAConcursoCeetps(dto, g)) : getCasoCph(dimDocAConcursoCph(dto, g))
   const s = caso[tipo]
   if (!s) return null
-  return aSeccionDocumento({ ...adaptarSeccionAMotivo(s, motivoDocumento(dto, g)), ...(pieDivision(dto) && { pie: pieDivision(dto)! }) })
+  // En la apertura 2x18 la nota con los dos expedientes ya está en el cierre: el pie para DGALH sería repetirla.
+  const pie = caso.caso === 'CEETPS_ENF_APERTURA' ? null : pieDivision(dto)
+  return aSeccionDocumento({ ...adaptarSeccionAMotivo(s, motivoDocumento(dto, g)), ...(pie && { pie }) })
 }
 /** ENF 35 hs dividido en dos cargos de 18 hs: la nota con los expedientes de concurso, para DGALH. */
 export function pieDivision(dto: Pick<GestionDocumentosDto, 'expedientesDivision'>): string | null {
