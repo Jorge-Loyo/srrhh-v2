@@ -139,3 +139,8 @@
 - **Qué cambió:** se borraron las 2 líneas TEMPORAL (`JWT_ACCESS_EXPIRES: 365d` y su comentario) de `docker-compose.laboratorio.yml` (archivo local, fuera de git). Se recreó el contenedor `srrhh_api` con `docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api` (WSL), se regeneró el cliente de Prisma y se reinició.
 - **Verificación:** `JWT_ACCESS_EXPIRES` dentro del contenedor = `15m`; la API responde 200 en `/health`, el login funciona, y el token emitido dura 15 minutos. Producción nunca se tocó.
 - **Consecuencia:** la sesión se vuelve a cerrar a los 15 min (no hay `/auth/refresh`, deuda B-9 de Jorge); hay que volver a entrar con `admin`.
+
+### Sesión larga del laboratorio vuelta a activar (pedido de Agustín)
+- **Qué cambió:** se volvió a agregar `JWT_ACCESS_EXPIRES: 365d` (con comentario TEMPORAL del 16/12) a `docker-compose.laboratorio.yml` (local, fuera de git), se recreó `srrhh_api`, se regeneró Prisma y se reinició. Verificado: `JWT_ACCESS_EXPIRES=365d` en el contenedor, `/health` 200, el token emitido dura 365 días. Producción no se toca.
+- **Importante:** el cambio anterior (volver a 15 min) solo tocó ese archivo local; no retrajo ningún cambio del módulo (commits y código intactos, árbol limpio).
+- **Pendiente:** volver a 15m cuando termine el trabajo en el laboratorio.
