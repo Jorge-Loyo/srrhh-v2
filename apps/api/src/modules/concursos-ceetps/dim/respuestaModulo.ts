@@ -58,7 +58,9 @@ export async function respuestaModulo(id: string) {
     ? await prisma.persona.findUnique({ where: { id: h.personaDesignadaId } })
     : null
   const motivoConcurso = motivoDelModulo(c.motivoOrigen)
-  const personaBaja = d.baja.persona ? { apellidoNombre: d.baja.persona.apellidoNombre, cuil: d.baja.persona.cuil } : null
+  // Solo la persona que viene del rol de la baja; el "último ocupante del cargo" no es la persona de la baja
+  // (si el concurso no tiene rol de baja, termina siendo el propio designado).
+  const personaBaja = d.baja.persona?.fuente === 'baja' ? { apellidoNombre: d.baja.persona.apellidoNombre, cuil: d.baja.persona.cuil } : null
   const hospital = { id: c.efector, sigla: c.efector, nombre: efector?.nombre ?? c.efector }
   return {
     ...camposDelModulo(c, datos),

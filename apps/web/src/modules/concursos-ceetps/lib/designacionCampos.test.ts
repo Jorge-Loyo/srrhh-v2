@@ -4,6 +4,7 @@ import {
   bodyCampoDesignacion,
   designacionCompleta,
   desigFormDesde,
+  fusionarFormDesignacion,
 } from './designacionCampos'
 
 const keys = () => PASOS_DESIGNACION.flatMap((p) => p.campos.map((c) => c.key))
@@ -100,5 +101,21 @@ describe('bodyCampoDesignacion / designacionCompleta', () => {
     expect(designacionCompleta(desigFormDesde(lleno))).toBe(true)
     expect(designacionCompleta(desigFormDesde({ ...lleno, estadoApto: 'NO APTO' }))).toBe(false)
     expect(designacionCompleta(desigFormDesde({ ...lleno, cargoSial: '' }))).toBe(false)
+  })
+})
+
+describe('fusionarFormDesignacion', () => {
+  it('al recargar del servidor no pisa lo que el usuario escribió y todavía no se guardó', () => {
+    const actual = desigFormDesde({ numeroAptoMedico: 'NO-0001', estadoApto: 'APTO' })
+    const servidor = desigFormDesde({ estadoApto: 'APTO' }) // la nota aún no llegó al servidor
+    const r = fusionarFormDesignacion(servidor, actual, new Set(['numeroAptoMedico']))
+    expect(r.numeroAptoMedico).toBe('NO-0001')
+    expect(r.estadoApto).toBe('APTO')
+  })
+
+  it('un campo sin cambios pendientes toma el valor del servidor', () => {
+    const actual = desigFormDesde({ numeroAptoMedico: 'viejo' })
+    const servidor = desigFormDesde({ numeroAptoMedico: 'nuevo' })
+    expect(fusionarFormDesignacion(servidor, actual, new Set()).numeroAptoMedico).toBe('nuevo')
   })
 })

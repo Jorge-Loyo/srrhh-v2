@@ -1,0 +1,175 @@
+# Bitácora diaria
+
+## 2026-12-15
+
+### Revisión del módulo CEETPS (Agustín con Claude)
+- **Revisado (sin cambios):** pruebas del módulo con filtro "ceetps": API 138 y web 55, todas pasan. Enganche del designado con el padrón: ya existe en `apps/api/src/modules/carga-semanal/procesadores/designadoOcupaCargo.ts` (el doc `CEETPS_MODULO_SOBRE_DIM.md` lo daba por pendiente: está desactualizado).
+- **Hallazgo (laboratorio, solo lectura):** los concursos CEETPS que el padrón finaliza quedaban con `dim_concurso_ceetps.sub_estado` viejo (2 casos en `h-dispo designacion`), porque el procesador solo cambiaba `dim_concurso.estado`. La designación manual sí deja `i-designado`.
+- **Cambio:** `designadoOcupaCargo.ts` ahora también pone `sub_estado = 'i-designado'` en `dim_concurso_ceetps` al finalizar. Prueba nueva en `apps/api/src/__tests__/designado-ocupa-cargo.unit.test.ts` (falló antes del cambio, pasa después). Corridas: `designado-ocupa-cargo`, `ceetps`, `carga-semanal` = 192 pruebas OK.
+- **Pendiente:** corregir los 2 registros ya existentes en laboratorio (requiere OK, foto previa y reversión); decidir qué hacer con los otros 159 CEETPS finalizados por scripts puntuales (62 `vacante a validar`, 41 `a-caratulado`, 35 `g-expediente desig`, 17 `no iniciado`), cuyo sub-estado no refleja la designación; actualizar `CEETPS_MODULO_SOBRE_DIM.md`; aviso a Jorge.
+
+### Corrección de 2 registros en laboratorio (con OK de Agustín)
+- **Qué cambió:** en laboratorio (`ep-crimson-band`), `dim_concurso_ceetps.sub_estado` de `h-dispo designacion` a `i-designado` en los concursos de `SGAII-01773` (id `c3581a84-ec2e-45f2-9f23-855415ed7a0d`) y `SGAII-01774` (id `2b4e007b-5438-404a-b03c-e83cf5a41027`). `UPDATE` acotado a esos 2 ids, en transacción; devolvió 2 filas.
+- **Por qué:** estaban finalizados (a mano el 14/12, "ya ocupa el cargo en el padrón") y con designado cargado, pero con el sub-estado anterior. Aclaración: no los dejó el procesador, sino un script puntual; el procesador ya corregido evita que el caso se repita.
+- **Verificación:** antes `i-designado` = 4 y huella `9cef609f…`; después `i-designado` = 6 y las 907 filas intactas salvo esas 2. Foto previa en el scratchpad de la sesión (`foto_previa_ceetps_2026-12-15.txt`). Producción no se tocó.
+- **Pendiente:** los 159 finalizados por scripts (decisión de negocio) y el resto de la revisión del módulo.
+
+### Wizard CEETPS: cómo se muestra un concurso finalizado (Agustín con Claude)
+- **Qué cambió (solo front, sin tocar bases):**
+  1. Concurso finalizado = solo lectura: aviso "Concurso finalizado", formulario deshabilitado (`<fieldset disabled>`) y sin botón "Guardar y continuar". Desierto sigue editable.
+  2. El aviso "Completar documentación" (copiado de CPH) ya no se muestra en concursos finalizados.
+  3. El panel "Sub-estado actual" usa una lista de CEETPS (`SUB_ESTADOS_CEETPS`): sin "Sorteo de jurado" ni "ITE". `PanelSubEstados` recibe la lista como prop opcional (CPH no cambia).
+  4. Finalizado sin designado ya no se muestra como "N — Designado": se ve "Finalizado" y el panel queda todo en verde.
+- **Por qué:** revisión en el navegador del 15/12 (laboratorio, solo lectura) mostró un finalizado editable, con campos "faltantes" y pasos de CPH.
+- **Archivos:** `apps/web/src/modules/concursos-ceetps/lib/ceetpsComoCph.ts` (+ `.test.ts`, 2 pruebas nuevas), `apps/web/src/modules/concursos-ceetps/pages/ConcursoCeetpsWizard.tsx`, `apps/web/src/modules/concursos-cph/components/PanelSubEstados.tsx`.
+- **Verificación:** `tsc` sin errores; front completo 39 archivos / 319 pruebas OK; revisado en el navegador con `SGAII-01774` (con designado) y `SGAII-00978` (sin designado).
+- **Aclaración sobre mi hallazgo 2:** CEETPS sí tiene apto médico y resolución a la firma; lo incorrecto era exigirlos a un concurso ya terminado.
+- **Pendiente / límites:** el mensaje "A la espera del padrón" de la etapa 5 no se cambió (no se puede saber desde el wizard si el cargo ya está ocupado); el encabezado muestra "📋 CPH" (sin verificar si es dato real); etapa 5 sigue con la insignia "En curso" en finalizados.
+
+### Documento del módulo al día y commits (Agustín con Claude)
+- **Qué cambió:** `Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md`: la sección del enganche con el padrón pasa a "hecho", se agrega el avance de la revisión del 15/12 y la lista "Para avisar a Jorge" (6 puntos).
+- **Corrección de un número:** los casos de finalizados con sub-estado raro son **155**, no 159 (los 159 incluían 4 con `i-designado` y resolución, que están bien). Queda corregido en el documento; la entrada anterior de esta bitácora tiene el 159.
+- **Commits (rama `ceetps-revision-2026-12-15`, sin push):** `5453abe7` (procesador del padrón) y `0deee1b0` (wizard + bitácora).
+- **Pendiente:** commitear este cambio de documentación; decidir los 155; crear `Doc/TECNOLOGIAS.md`; avisar a Jorge.
+
+### Sesión larga en laboratorio (temporal, a pedido de Agustín)
+- **Qué cambió:** en `docker-compose.laboratorio.yml` (local, en `.gitignore`, no versionado) se agregó `JWT_ACCESS_EXPIRES: 365d` y se recreó el contenedor `srrhh_api` (`docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api`). Verificado con un login: el token dura 365 días.
+- **Por qué:** mientras Jorge responde, no cerrar la sesión por tiempo. Causa del cierre: el commit `e4f29f3d` (fix de producción) eliminó los refresh tokens; hoy solo existe el token de acceso de 15 min (`JWT_ACCESS_EXPIRES`) y no se renueva.
+- **Límite:** la sesión sigue perdiéndose al recargar la página, porque el token vive solo en memoria y ya no hay `/auth/refresh`.
+- **Cómo volver atrás:** borrar esas 2 líneas del archivo y repetir el comando de arriba (vuelve a 15m).
+- **No se tocó:** `docker-compose.yml`, `docker-compose.prod.yml` ni `render.yaml` (producción sigue en 15m).
+
+### Respuesta de Jorge: 99 finalizados, persona de la baja y encabezado "CPH"
+- **Qué cambió (base de laboratorio, que será la de producción):** los 93 CEETPS finalizados que no estaban en `i-designado` (41 `a-caratulado`, 35 `g-expediente desig`, 17 `no iniciado`) pasaron a `i-designado`, sin cargar designado (lo indicó Jorge). Resultado verificado: 99 de 99 finalizados en `i-designado`. Se hizo en una transacción que se revierte si no son exactamente 93 filas. Foto previa: `scratchpad\foto_previa_93_2026-12-15.csv`.
+- **Código:** `apps/api/src/modules/concursos-ceetps/dim/respuestaModulo.ts` — "persona de la baja" solo si sale del rol de la baja (`fuente === 'baja'`), no del último ocupante (caso SGAII-01774). `apps/web/.../ConcursoCeetpsWizard.tsx` — el encabezado ya no dice "CPH" fijo, muestra la carrera real (`ceetps.escalafon.nombre`). Prueba nueva en `concursos-ceetps-dim.unit.test.ts` (falló antes, pasa después). API CEETPS: 139 pruebas OK; front: 57 OK; `tsc` sin errores.
+- **Decisiones de Jorge:** procesador del padrón aprobado; migraciones ya aplicadas (producción usa la base de laboratorio); `/dim-concursos-ceetps` para etapa 1 y listado, `/concursos-ceetps` para etapas 2 a 5 (la etapa 1 no debe escribir jurado ni inscriptos); `auth/refresh` 404 es la deuda B-9 conocida; `limpieza.test.ts` salteado a propósito.
+- **Pendiente:** commit de esto, `git push` (necesita OK), revertir sesión larga, `Doc/TECNOLOGIAS.md`, validar en pantalla el encabezado.
+
+## 2026-12-16
+
+### Wizard CEETPS: finalizados ya no parecen en curso
+- **Qué cambió:** (1) el panel de sub-estados queda todo verde en un concurso finalizado (antes marcaba "O — Alta SIAL" como paso actual si tenía designado); (2) la insignia de la etapa dice "Finalizado" en verde en vez de "En curso"; (3) el cuadro del designado dice "Concurso finalizado: el cargo ya está ocupado" en vez de "A la espera del padrón". Archivos: `ceetpsComoCph.ts` (+ prueba), `ConcursoCeetpsWizard.tsx`.
+- **Verificado:** pruebas web 57 OK, `tsc` sin errores, revisado en pantalla con SGAII-01774.
+- **Entorno:** el 500 en el detalle se debía a un cliente de Prisma viejo dentro del contenedor (se recreó para la sesión larga); se corrió `prisma generate` y se reinició `srrhh_api`.
+- **Pendiente:** lentitud del detalle (~7 s), etapas 2 a 4 con un concurso en curso, avisos menores del wizard, `TECNOLOGIAS.md`, revertir sesión larga.
+
+### Detalle del concurso CEETPS lento (~2,5 a 6 s) — medido y mejorado un poco
+- **Hallazgo:** no hay consulta pesada (índices OK, cada consulta tarda menos de 1 ms en la base). Cada consulta a Neon cuesta ~170 ms desde esta PC (ida y vuelta por internet) y el detalle hace ~29. En producción (API y Neon en el mismo centro de datos) el viaje es de milisegundos: allí no debería notarse. Sin verificar en producción.
+- **Cambio:** `apps/api/src/modules/dim-concursos-comun/etapa1.service.ts` (`getConcursoDimDetalle`): el cargo, la persona de la baja y la baja impactada se piden a la vez con el resto, en vez de una tras otra. Mismo resultado, menos viajes en cadena. Pruebas: 431 OK (40 archivos); `tsc` igual que antes (87 errores previos en archivos de prueba ajenos).
+- **Resultado:** mejora chica (de 2,5-6 s a 2,2-4,6 s en laboratorio local). El piso local queda cerca de 2 s por la latencia de Neon.
+- **Pendiente:** si se quiere bajar más: no cargar dos veces el concurso (`cargarCeetpsDim` y `cargarConcurso`) y reducir los `SELECT 1` del login; solo vale la pena si en producción se nota.
+
+### Limpieza del wizard CEETPS
+- **Qué cambió:** se borraron `Link` (import), `escalafonCph`, `tieneAutorizacion` y el import `esEscalafonCph`, que nadie leía. Archivo: `ConcursoCeetpsWizard.tsx`. No cambia el comportamiento.
+- **Verificado:** `tsc --noEmit --noUnusedLocals` sin avisos en ese archivo; `tsc` sin errores; web 319 pruebas OK.
+- **Pendiente:** recorrer etapas 2 a 4 con un concurso en curso (necesita OK para escribir), `Doc/TECNOLOGIAS.md`, revertir sesión larga.
+
+### Prueba con escritura en laboratorio: etapas 2 y 3 del wizard CEETPS (con OK de Agustín)
+- **Concurso usado:** `2b19bff3-3732-45fc-b92d-5ea6ea1a7f69` (HOPL, autorizado, etapa 2, sin jurado ni inscriptos). Base `ep-crimson-band` (laboratorio = futura producción).
+- **Probado por pantalla y funcionó:** tipo de gestión; lugares del jurado (3 titulares, 2 suplentes) y asignación de 5 personas; fecha de autorización y disposición de llamado → etapa 2 ✓ y el concurso avanzó a "C — Inscripción de exámenes"; cronograma de la etapa 3 (y rechazo correcto de una fecha anterior a la autorización); 2 inscriptos de prueba (DNI 99000001/2), "todos entregaron documentación", admisibilidad (admitido / no admitido), puntaje mínimo 600 y nota 800 → "Aprobó". Solo llega al examen quien fue admitido.
+- **Sin probar todavía:** orden de mérito, entrevistas/análisis curricular, etapa 4 (IFACS/INSAL) y etapa 5 con un concurso en curso.
+- **Hallazgos:** (1) texto "suplentees" en el panel del jurado (arreglado en `JuradoAsignacionPanel.tsx`); (2) la pantalla tarda varios segundos en reflejar un cambio guardado (latencia a Neon, no hay actualización optimista). Sin verificar si en producción se nota.
+- **Método:** foto previa de 111 tablas (filas + hash del contenido), respaldo de las filas del concurso, detector tras la prueba: solo cambiaron `dim_concurso`, `dim_concurso_ceetps` (esa fila), `dim_inscripto_ceetps` (+2) y `dim_miembro_jurado_ceetps` (+5).
+- **Reversión:** se borraron las 7 filas nuevas y se restauraron las 2 filas del concurso desde el respaldo; verificado fila por fila: idéntico al original.
+- **Laboratorio compartido:** durante la prueba otra persona creó 2 concursos CEETPS nuevos (611e643d… y 5a79c94c…, 13:55 y 14:04 UTC) y 2 autorizaciones; por eso la comparación global de tablas no da 0 diferencias. No se tocó nada de eso.
+- **Archivos:** `apps/web/src/modules/concursos-ceetps/components/JuradoAsignacionPanel.tsx`. Respaldos y fotos en la carpeta scratchpad de la sesión (no versionados).
+
+### Segunda ronda con escritura en laboratorio: etapas 2 a 5 del wizard CEETPS (con OK de Agustín)
+- **Concurso usado:** `5b959d05-8665-4b14-a59f-4fbb3a0e4ee2` (HGAT, autorizado, etapa 2). Gestión **descentralizada** (la ronda 1 fue centralizada).
+- **Probado por pantalla y funcionó:** etapa 2 (jurado 1 titular + 1 suplente, fecha y disposición) → avanza sola; etapa 3 completa: 2 inscriptos, documentación, ambos admitidos, examen con mínimo 600 (TRES 800 aprueba, CUATRO 400 "No aprobó" y se habilita el reclamo), análisis curricular (700) y entrevista (900) solo para quien aprobó, orden de mérito calculado solo (TRES = posición 1); etapa 4: IFACS, elegir candidato del orden de mérito, INSAL (el mensaje "Falta para avanzar…" se actualiza bien); etapa 5: designar por referencia (CUIL de prueba 20990000116, verificado sin uso), EE de designación, apto médico, disposición. Sub-estado final alcanzado: "h-dispo designacion". No se usó "Cargo SIAL (alta)" ni la finalización por padrón (esa parte está cubierta por pruebas automáticas).
+- **Hallazgos:** (1) al cargar el "Número de nota" del apto médico y cambiar el "Resultado" en milisegundos, la nota no se guardó; al hacerlo a ritmo humano se guarda ("✓ Guardado"). Posible carrera entre dos guardados rápidos; riesgo bajo, sin confirmar. (2) El botón "Guardar y continuar" tarda unos segundos en reaparecer al completar una etapa. (3) La pantalla tarda en reflejar lo guardado (latencia a Neon).
+- **Método:** foto previa de 111 tablas, respaldo de las filas del concurso. El detector mostró solo 4 tablas tocadas: `dim_concurso` y `dim_concurso_ceetps` (mi fila), `dim_inscripto_ceetps` (+2), `dim_miembro_jurado_ceetps` (+2).
+- **Reversión:** se borraron las 4 filas nuevas y se restauraron las 2 filas del concurso. Verificado: mis filas idénticas al respaldo y 0 diferencias globales contra la foto inicial.
+- **Pendiente:** confirmar o descartar la carrera del número de nota; finalización por padrón con un concurso real; `Doc/TECNOLOGIAS.md`; revertir sesión larga.
+
+### Arreglo: la etapa 5 ya no pierde lo escrito cuando termina otro guardado
+- **Causa:** al terminar cualquier guardado, la pantalla recarga los datos del servidor y reemplazaba TODO el formulario (`useEffect` en `DesignacionCeetps.tsx`). Si el usuario tenía un texto escrito sin guardar (por ejemplo el número de nota) y otro campo terminaba de guardarse antes, el texto se borraba. Cada guardado manda un solo campo, así que el servidor no era el problema.
+- **Arreglo:** nueva función `fusionarFormDesignacion` (`lib/designacionCampos.ts`): al recargar, los campos con cambios sin guardar conservan lo escrito. Prueba nueva (falló antes, pasa ahora). Web: 39 archivos / 321 pruebas OK, `tsc` sin errores.
+- **Pendiente:** verificar en pantalla (laboratorio, con reversión); hallazgos 2 (botón "Guardar y continuar" tardío) y 3 (pantalla lenta).
+
+### Tercera ronda con escritura en laboratorio: verificación del arreglo de la etapa 5 y medición del botón (con OK de Agustín)
+- **Concurso usado:** `5b959d05-8665-4b14-a59f-4fbb3a0e4ee2` (HGAT), el mismo de la ronda 2. Preparación de etapas 2 y 3 por la API (jurado 1T/1S, fecha de autorización, disposición, tipo de gestión, 1 inscripto "PRUEBA CINCO" con recorrido completo); etapas 4 y 5 por pantalla.
+- **Hallazgo 1 (nota perdida) — verificado arreglado.** Prueba B: se cargó la fecha de apto médico (empieza a guardar) y, con el cursor aún en "Número de nota", se esperó la recarga: la nota siguió en el campo (antes se borraba). Prueba A: cambio de "Resultado" a Apto con la nota sin guardar: la pantalla conservó la nota; al salir del campo apareció "✓ Guardado" y la base quedó con `NO-2026-0001`.
+- **Hallazgo 2 (botón "Guardar y continuar") — no es un error.** Medido con un observador: al guardar el INSAL la etapa 4 pasa a "Completada" y el botón se oculta en un solo paso (sin parpadeo ni reaparición). Es el diseño actual (`ConcursoCeetpsWizard.tsx:4150-4153`). Queda como mejora opcional un botón "Continuar →" en etapas ya completadas.
+- **Hallazgo 3 confirmado:** la pantalla tarda ~10 a 13 s en reflejar cambios guardados (latencia a Neon desde esta PC).
+- **Reversión:** 1 inscripto + 2 miembros borrados, 2 filas del concurso restauradas. Foto de 111 tablas: **0 diferencias**; mis filas idénticas al respaldo. Se borró el archivo temporal del token.
+- **Pendiente:** decidir si se agrega "Continuar →"; hallazgo 3; push; `Doc/TECNOLOGIAS.md`; revertir sesión larga; avisar a Jorge.
+
+### Botón "Continuar →" en las etapas completadas del wizard CEETPS
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx`: si la etapa está "Completada" y hay una etapa siguiente, se muestra "Continuar →", que pasa a la siguiente. Antes, en una etapa completada no había botón y había que ir a la lista de etapas.
+- **Por qué:** pedido de Agustín tras medir que ocultar "Guardar y continuar" en etapas completadas es el diseño, pero dejaba sin camino claro para avanzar.
+- **Verificación:** `tsc` sin errores, web 39 archivos / 321 pruebas OK. En pantalla (solo lectura, concurso finalizado SGAII-01774): aparece en la etapa 4, lleva a la 5 y en la 5 no aparece. No agregué prueba automática: es una línea de navegación y el wizard no tiene pruebas de pantalla.
+- **Pendiente:** push de los commits locales; hallazgo 3 (lentitud, no es del código); `Doc/TECNOLOGIAS.md`; revertir sesión larga; avisar a Jorge.
+
+### Cuarta ronda con escritura en laboratorio: reclamos, cambio de candidato, No apto, finalización y acciones del menú (con OK de Agustín)
+- **Concurso usado:** `5b959d05-8665-4b14-a59f-4fbb3a0e4ee2` (HGAT). Preparación por API (jurado, 2 inscriptos), el resto por pantalla y API.
+- **Funciona:** reclamo de admisibilidad con resultado (un inadmitido pasa a admitido); reclamo de examen (500 con mínimo 600 queda fuera del orden de mérito; al corregirlo a 700 entra en la posición 2); el selector de candidato muestra el orden de mérito actualizado; candidato propuesto + INSAL; designado por referencia; flujo **No apto** (pantalla de confirmación, vuelve a la etapa 4 con fecha INSAL y reserva limpias, el candidato queda en `insal_rechazados`, el historial guarda nombre, CUIL y nota); con "Cargo SIAL" cargado el No apto se rechaza con 409 y mensaje claro; `designar` finaliza el concurso y después TODA escritura devuelve 409 "No se puede modificar un concurso finalizado"; en un finalizado la pantalla muestra "Solo se puede consultar", no ofrece el menú Acciones y deja "Cambiar candidato" dentro de un bloque deshabilitado.
+- **No está conectado (diseño actual, no error nuevo):** "Suspender" y "Declarar desierto" aparecen en el menú Acciones pero responden "Esta acción todavía no está disponible para concursos CEETPS." (`useAccionNoDisponible`); la API tampoco acepta `dispoDesierta`. "Suspender" probado en pantalla; "Declarar desierto" solo por lectura del código.
+- **Observaciones:** (1) "Cambiar candidato" (antes del No apto) quita la reserva pero NO registra al candidato como rechazado: sigue en la lista y la etapa 4 sigue "Completada" con la fecha INSAL del anterior; el No apto sí lo hace bien. (2) La API acepta `presentoExamen: true` en un inscripto no admitido; el cálculo igual lo excluye del orden de mérito. (3) **Un 500 transitorio** de la API: `Timed out fetching a new connection from the connection pool` (límite 13, espera 10 s), precedido por 8 conexiones cortadas por Neon (`Connection reset by peer`). La pantalla se recuperó sola. Causa sin confirmar; Jorge ya había visto el pool colgarse. No se descartó que la paralelización del detalle (`etapa1.service.ts`) pese en esto.
+- **No probado:** finalización por padrón con la carga semanal real (solo pruebas unitarias; tocaría tablas del padrón); otros roles.
+- **Reversión:** 1 notificación + 1 historial + 2 inscriptos + 2 miembros borrados, 2 filas del concurso restauradas. Foto de 111 tablas: **0 diferencias**; mis filas idénticas al respaldo. Archivos temporales con token borrados.
+
+### Investigación del 500 "Timed out fetching a new connection from the connection pool" (solo lectura, sin cambios de código)
+- **Evidencia del registro de la API (horas UTC):** Neon corta las conexiones inactivas en ráfagas de ~9 a la vez, separadas por ~5 minutos (16:05:11, 16:10:13, 16:15:02, 16:17:12). Los errores de pool/conexión aparecieron en 4 episodios del día (13:22–13:29, 13:46, 14:18–14:22 y 16:15) y en endpoints que mi cambio NO toca: `notificaciones.count`, `tareas` (`roleJerarquia.findMany`) y `autorizaciones.count`. Los primeros episodios son de las 10:22 a las 10:29 hora local, antes del commit de la paralelización (10:44).
+- **Pruebas aisladas (solo `SELECT 1`, 13 consultas en paralelo, dentro del contenedor):** pool frío (13 conexiones nuevas) ≈ 2,9 s; pool caliente ≈ 0,18 s. Tras 5,5 min de inactividad: la 1.ª vez las 13 fallaron con `P1001` a los 5,0 s exactos (con la configuración actual Y con `connect_timeout=15&pool_timeout=15`); la 2.ª vez, 4 variantes (actual, `connect_timeout=30`, con `pgbouncer=true`, sin `channel_binding`) reconectaron bien en 1,4–2,1 s. Es **intermitente**: depende de si el cómputo de Neon estaba dormido.
+- **El motor respeta `connect_timeout`** (probado con una dirección que no responde: 2 s → 2,1 s; 8 s → 8,1 s; por defecto 5 s). Pero en la falla real el parámetro de 15 s NO evitó el corte a los 5 s: **no se probó que ese parámetro arregle el problema**. Neon lo recomienda en su documentación, pero aquí queda sin demostrar.
+- **Conclusión:** causa = Neon corta conexiones inactivas y, a veces, el cómputo tarda más de 5 s en volver; Prisma devuelve P1001 y las consultas que esperan terminan en timeout de pool (500). No lo causa la paralelización del detalle: fallaron endpoints ajenos y episodios previos al cambio. Pega más en laboratorio, con tráfico escaso; en producción, con tráfico constante y misma región, probablemente se note menos (sin verificar).
+- **Sin cambios en el repo ni en la base.** Opciones para decidir con Jorge (la configuración de conexión es suya): (a) reintentar una vez ante `P1001`/`P2024` en `apps/api/src/shared/prisma.ts` (código compartido); (b) ping periódico para mantener la base despierta; (c) ajustar parámetros de la URL, sin garantía según la prueba.
+
+### Documentado: pendiente de decisión sobre "Suspender" y "Declarar desierto" en CEETPS
+- **Qué:** se escribió la sección "Pendiente de decisión" en `Doc/Planificacion/Sprints/CEETPS_MODULO_SOBRE_DIM.md` con la situación, la referencia de CPH, la pregunta para Jorge y el plan si la respuesta es "igual que CPH".
+- **Por qué:** Agustín prefiere preguntarlo antes de construir; implicaba cambiar el estado del cargo y borrar datos del concurso. No se esconde ningún botón.
+- **Sin cambios de código.** **Pendiente:** respuesta de Jorge.
+
+### Arreglo: "Cambiar candidato" ahora registra que el candidato no aceptó (etapa 4, CEETPS)
+- **Causa:** el botón solo mandaba `{ inscriptoReservadoId: null, insalAceptado: null }`: quitaba la reserva y nada más. El candidato seguía elegible y la etapa 4 seguía "Completada" con la fecha INSAL del anterior. El código ya tenía el propósito (comentario "para poder marcarlo en insalRechazados si no acepta") pero nunca se conectó.
+- **Arreglo:** `lib/cambioCandidato.ts` (`bodyCambiarCandidato`) + botón en `ConcursoCeetpsWizard.tsx`. Si ya hay fecha INSAL: el candidato queda en `insalRechazados`, se limpia la fecha INSAL y la etapa vuelve a "En curso" (igual que "No apto"). Si todavía no hay fecha INSAL: solo se quita la reserva (corrección de una elección equivocada, sin excluirlo). Ambas reglas son decisión mía, a revisar.
+- **Verificación:** 3 pruebas nuevas (fallaron antes, pasan ahora); web 40 archivos / 324 pruebas OK; `tsc` sin errores. **Sin verificar en pantalla** (requiere una ronda con escritura en laboratorio). La API ya aceptaba `insalRechazados` y `fechaInsal: null`.
+- **Pendiente:** verificar en pantalla; probar "Cambio de especialidad"; push; volver la sesión a lo normal; mensaje para Jorge.
+
+### Quinta ronda con escritura en laboratorio: verificación de "Cambiar candidato" y prueba de "Cambio de especialidad" (con OK de Agustín)
+- **Concurso usado:** `5b959d05-8665-4b14-a59f-4fbb3a0e4ee2` (HGAT). Preparación por API; botones por pantalla.
+- **"Cambiar candidato" verificado en pantalla y en la base:** (A) sin fecha INSAL → "Reserva quitada", el candidato NO queda excluido (`insal_rechazados` vacío); (B) con fecha INSAL → "Candidato registrado como que no aceptó", el candidato queda en `insal_rechazados`, la fecha INSAL se limpia, la etapa 4 vuelve a "En curso" y el selector solo ofrece al otro candidato.
+- **"Cambio de especialidad" NO funciona en CEETPS:** muestra "No se guardaron (todavía no existen en CEETPS): especialidadSolicitada, motivoCambioEspecialidad", "Los datos de la etapa 1 (cambioEspecialidad) se modifican desde Gestión de Cargos" y "No se pudo registrar el cambio de especialidad". No escribe nada. Anotado junto a suspender y desierto en `CEETPS_MODULO_SOBRE_DIM.md` para consultar a Jorge.
+- **Otro episodio del 500 del pool** al abrir la pantalla tras más de 1 h sin tráfico (`autorizaciones`, `notificaciones`, `tareas` y el detalle): se recuperó solo. Más evidencia de que es la inactividad de Neon y no el módulo.
+- **Otra persona escribía en el laboratorio** al empezar la ronda (3 concursos, 3 autorizaciones y 11 notificaciones nuevos que no son míos); durante la ronda no hubo cambios ajenos.
+- **Reversión:** 2 inscriptos + 2 miembros borrados, 2 filas del concurso restauradas. Foto de 111 tablas: **0 diferencias**; mis filas idénticas. Token borrado.
+
+### Sesión larga del laboratorio vuelta a lo normal
+- **Qué cambió:** se borraron las 2 líneas TEMPORAL (`JWT_ACCESS_EXPIRES: 365d` y su comentario) de `docker-compose.laboratorio.yml` (archivo local, fuera de git). Se recreó el contenedor `srrhh_api` con `docker compose -f docker-compose.yml -f docker-compose.laboratorio.yml up -d api` (WSL), se regeneró el cliente de Prisma y se reinició.
+- **Verificación:** `JWT_ACCESS_EXPIRES` dentro del contenedor = `15m`; la API responde 200 en `/health`, el login funciona, y el token emitido dura 15 minutos. Producción nunca se tocó.
+- **Consecuencia:** la sesión se vuelve a cerrar a los 15 min (no hay `/auth/refresh`, deuda B-9 de Jorge); hay que volver a entrar con `admin`.
+
+### Sesión larga del laboratorio vuelta a activar (pedido de Agustín)
+- **Qué cambió:** se volvió a agregar `JWT_ACCESS_EXPIRES: 365d` (con comentario TEMPORAL del 16/12) a `docker-compose.laboratorio.yml` (local, fuera de git), se recreó `srrhh_api`, se regeneró Prisma y se reinició. Verificado: `JWT_ACCESS_EXPIRES=365d` en el contenedor, `/health` 200, el token emitido dura 365 días. Producción no se toca.
+- **Importante:** el cambio anterior (volver a 15 min) solo tocó ese archivo local; no retrajo ningún cambio del módulo (commits y código intactos, árbol limpio).
+- **Pendiente:** volver a 15m cuando termine el trabajo en el laboratorio.
+
+## 2026-12-17
+### Respuestas de Jorge: ocultar Suspender/Desierto y reintento de conexión
+- **Qué cambió:** (1) `ConcursoCeetpsWizard.tsx`: "⏸ Suspender" y "🚫 Declarar desierto" ocultos del menú Acciones con la constante `MOSTRAR_SUSPENDER_Y_DESIERTO = false` (no son del MVP, pedido de Jorge). (2) Nuevo `apps/api/src/shared/reintentoConexion.ts` + conexión en `prisma.ts`: reintenta consultas ante P1001/P2024 (máx. 2, ~1 s y ~3 s con azar, tope 5 simultáneos, nunca en transacciones, log por reintento). (3) Prueba nueva `reintentoConexion.unit.test.ts` (7 pruebas). (4) Documento `CEETPS_MODULO_SOBRE_DIM.md` actualizado con las decisiones de Jorge.
+- **Por qué:** Jorge respondió las 5 preguntas; "Cambio de especialidad" es a propósito y no se conecta.
+- **Verificación:** web `tsc` OK y 62 pruebas de CEETPS OK; API `tsc` mantiene los 87 errores previos (ninguno nuevo) y `vitest run` completo 176 archivos / 2184 pruebas OK.
+- **Pendiente:** probar el reintento en el laboratorio (recrear el contenedor de la API); finalización por padrón (con backup y OK); probar roles; volver la sesión larga a 15m cuando termine; push (con OK).
+
+### Ronda 6: roles y simulación de finalización por padrón (solo laboratorio, revertida)
+- **Qué se hizo:** (1) Simulación de solo lectura de `planificarDesignadosOcupanCargo`: 231 concursos con designado sin ocupante, **0 se finalizarían hoy** (hace falta una Carga Semanal nueva; no ejecutada). (2) Roles: se crearon 2 usuarios temporales (`concursales_ceetps` y `viewer`, 2 filas en `dim_usuarios`) y se borraron al terminar; foto de 111 tablas antes/después: **0 diferencias**. (3) Revisión de restos de pruebas anteriores: 0.
+- **Resultado API:** `concursales_ceetps` lee todo y pasa los permisos de escritura (400 de validación, 409 de regla de negocio, sin escribir); `viewer` lee todo y recibe 403 en PATCH, inscriptos, designar y no-apto. El rol `goceetteps` no existe con ese nombre en el laboratorio.
+- **Hallazgo (front):** con `viewer`, el wizard muestra "Guardar", "Guardar lugares" y "Guardar y continuar →" y campos editables; la API igual lo rechaza (403). `ConcursoCeetpsDetail.tsx` sí usa `can(user,'concursos-ceetps','editar')`; el wizard no. Sin corregir todavía.
+- **Pendiente:** decidir si el wizard debe ocultar/deshabilitar la escritura para `viewer`; probar finalización por padrón con la Carga Semanal (backup antes); push.
+
+### Wizard CEETPS respeta el permiso de edición (hallazgo de la ronda 6)
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx`: nuevo `puedeEditar = can(user,'concursos-ceetps','editar')`. Sin ese permiso: el `fieldset` principal queda deshabilitado (campos y botones "Guardar", "Guardar lugares", "Guardar IFACS/INSAL"), se oculta el pie "Guardar y continuar" y se oculta el menú ⚙ Acciones. "Continuar →" y la navegación entre etapas siguen disponibles (lectura).
+- **Por qué:** con rol `viewer` el wizard mostraba botones de escritura aunque la API respondía 403. La API exige `concursos-ceetps/editar` en todas las escrituras, así que ahora la pantalla es coherente con ella.
+- **Permisos en el laboratorio (solo lectura):** editan `admin`, `concursales_ceetps`, `goceetteps_f5e556a` (GOCEETTEPS = Gerencia Operativa CEETPS) y `sgrasv_5ac494e`; `viewer` solo ve. `supervision_de_concursos_4ff21d6` y `dgocdcps_cd75a0c` no tienen `ver` ni `editar` de concursos-ceetps (se ajusta en Configuración → Permisos).
+- **Verificación:** web `tsc` OK y 62 pruebas de CEETPS OK. **Falta** verla en pantalla con un usuario `viewer` (requiere recrear usuarios temporales en el laboratorio; el permiso fue denegado y queda a decisión de Agustín).
+
+### Verificación en pantalla del permiso de edición (ronda 7, revertida)
+- **Qué se hizo:** 2 usuarios temporales (`viewer` y `concursales_ceetps`) en `dim_usuarios`, probados en el wizard del concurso HGAT y borrados. Foto de 111 tablas antes/después: **0 diferencias**.
+- **Resultado:** `viewer` → 0 campos editables, sin botones de guardar, sin menú Acciones (navegación de etapas y "Ver detalle" disponibles). `concursales_ceetps` → 6 campos editables, "Guardar" y "Guardar y continuar →" visibles.
+- **Dato para Jorge:** `concursales_ceetps` recibe 403 en `GET /autorizaciones?tipo=concurso_ceetps` (el wizard lo pide para el aviso de autorización pendiente); la pantalla funciona igual. `viewer` sí lo recibe 200. Sin tocar.
+
+### Merge de origin/main en la rama CEETPS
+- **Qué cambió:** se trajo `origin/main` (2fb36b11, 20 commits de Jorge: POU, documentos, actualizador, 2 migraciones `20270102…` y `20270103…`) a `ceetps-revision-2026-12-15`. Sin conflictos ni archivos en común. `origin/main` y `jorge-loyo/main` ya eran el mismo commit.
+- **Verificación:** web `tsc` OK y 331 pruebas OK. API: tras `prisma generate` local, `tsc` sin errores fuera de archivos de prueba y 2189 pruebas OK; **3 fallan** en `dim-cargos-selector-operaciones.unit.test.ts` (`prisma.$queryRaw is not a function`: el test no simula `$queryRaw` y el servicio de cargos de Jorge, commit POU, lo usa). Vienen de `main`; no toqué esos archivos.
+- **Pendiente:** avisar a Jorge de las 3 pruebas; llevar la rama a `main` (dispara deploy) con confirmación.

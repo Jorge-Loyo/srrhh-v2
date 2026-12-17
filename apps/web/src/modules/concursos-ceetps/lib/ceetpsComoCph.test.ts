@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ConcursoCeetps } from '@srrhh/types'
-import { ceetpsComoCph, cphPatchACeetps } from './ceetpsComoCph'
+import { ceetpsComoCph, cphPatchACeetps, SUB_ESTADOS_CEETPS, indiceEnCursoCeetps } from './ceetpsComoCph'
 
 const base = {
   id: 'x',
@@ -16,6 +16,27 @@ const base = {
 describe('ceetpsComoCph', () => {
   it('autorizado (etapa 2): autorización completada, el panel queda en sorteo de jurado', () => {
     expect(ceetpsComoCph(base).subEstado).toBe('a-autzn')
+  })
+
+  it('finalizado con designado: "N — Designado"; sin designado (cargo ya ocupado) no inventa uno', () => {
+    const fin = { ...base, estado: 'finalizado', subEstado: 'EXP_CARATULADO' } as ConcursoCeetps
+    expect(ceetpsComoCph({ ...fin, designadoRefCuil: '20309156138' } as ConcursoCeetps).subEstado).toBe('n-designado')
+    expect(ceetpsComoCph({ ...fin, personaDesignadaId: 'p1' } as ConcursoCeetps).subEstado).toBe('n-designado')
+    expect(ceetpsComoCph(fin).subEstado).toBe('finalizado')
+  })
+
+  it('el panel de sub-estados de CEETPS no trae pasos de CPH (sorteo de jurado, ITE)', () => {
+    const claves = SUB_ESTADOS_CEETPS.map((s) => s.key)
+    expect(claves).not.toContain('b-sorteo jur')
+    expect(claves).not.toContain('k-ite')
+    expect(claves).toContain('c-dispo de llamado')
+    // autorizado: el paso en curso es el siguiente, la dispo de llamado
+    expect(SUB_ESTADOS_CEETPS[indiceEnCursoCeetps('a-autzn')].key).toBe('c-dispo de llamado')
+    // finalizado sin designado: todo el panel en verde
+    expect(indiceEnCursoCeetps('finalizado')).toBe(SUB_ESTADOS_CEETPS.length)
+    // finalizado con designado ('n-designado'): también todo en verde, sin "Alta SIAL" como paso actual
+    expect(indiceEnCursoCeetps('n-designado', true)).toBe(SUB_ESTADOS_CEETPS.length)
+    expect(indiceEnCursoCeetps('n-designado')).toBeLessThan(SUB_ESTADOS_CEETPS.length)
   })
 
   it('lee los campos de la etapa 5 (antes quedaban siempre vacíos)', () => {

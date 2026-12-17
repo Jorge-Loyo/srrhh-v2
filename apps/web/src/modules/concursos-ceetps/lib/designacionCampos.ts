@@ -91,6 +91,18 @@ export function desigFormDesde(datos: Record<string, unknown> | null | undefined
   return form as unknown as DesigForm
 }
 
+// Al recargar del servidor, los campos con cambios sin guardar conservan lo que
+// escribió el usuario; el resto toma el valor del servidor.
+export function fusionarFormDesignacion(
+  servidor: DesigForm,
+  actual: DesigForm,
+  pendientes: ReadonlySet<keyof DesigForm>,
+): DesigForm {
+  const r = { ...servidor } as Record<keyof DesigForm, string | boolean>
+  for (const k of pendientes) r[k] = actual[k]
+  return r as unknown as DesigForm
+}
+
 // Body del PATCH al guardar un campo: cadena vacía como null.
 export function bodyCampoDesignacion(
   key: keyof DesigForm,

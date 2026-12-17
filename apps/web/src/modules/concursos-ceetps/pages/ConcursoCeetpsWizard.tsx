@@ -12,7 +12,7 @@
 
 import { CLASE_MAYUSCULAS, alEscribirMayusculas } from '../lib/mayusculas'
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/shared/lib/api-client'
 import {
@@ -28,11 +28,12 @@ import {
   exportCeetpsPdf,
   exportOrdenMeritoPdf,
 } from '@/shared/lib/exportConcursoDocs'
-import { aplanarFechasCeetps, errorEnCadenaFechas, esEscalafonCph } from '@srrhh/types'
+import { aplanarFechasCeetps, errorEnCadenaFechas } from '@srrhh/types'
 import type { ConcursoCeetps } from '@srrhh/types'
 import { CEETPS_WIZARD_KEY } from '../hooks/useCeetpsWizard'
-import { ceetpsComoCph, cphPatchACeetps } from '../lib/ceetpsComoCph'
+import { ceetpsComoCph, cphPatchACeetps, indiceEnCursoCeetps, SUB_ESTADOS_CEETPS } from '../lib/ceetpsComoCph'
 import { camposDesignacion, designacionCompleta, desigFormDesde } from '../lib/designacionCampos'
+import { bodyCambiarCandidato } from '../lib/cambioCandidato'
 import { DesignacionCeetps } from '../components/DesignacionCeetps'
 import { pasoActual } from '../lib/pasosVista'
 import { etapaInicialPorDatos } from '../lib/etapaInicial'
@@ -71,7 +72,6 @@ import {
   type EstadoEtapa,
   type Etapa,
   ESTADO_ETAPA_CONFIG,
-  SUB_ESTADOS,
 } from '@/modules/concursos-cph/lib/wizard.constants'
 import { PanelSubEstados } from '@/modules/concursos-cph/components/PanelSubEstados'
 import { siguienteVisible, anteriorVisible } from '@/modules/concursos-cph/lib/etapasVisibles'
@@ -94,6 +94,12 @@ import {
 import { HistorialCambios } from '@/modules/concursos-cph/components/HistorialCambios'
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { aplicarSaltoOm } from '@/modules/concursos-cph/lib/saltoOm'
+
+// ponytail: "Suspender" y "Declarar desierto" no están conectados en CEETPS (Jorge, 17/12: no son del
+// MVP, desarrollo posterior; van a hacer lo mismo que en CPH). Se ocultan del menú Acciones hasta
+// entonces. Para mostrarlos otra vez: poner en true y conectar useSuspenderConcursoCph y
+// useDeclararDesiertoCph en hooks/useCeetpsWizard.ts (hoy son useAccionNoDisponible).
+const MOSTRAR_SUSPENDER_Y_DESIERTO = false
 
 export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number } = {}) {
   const { id } = useParams<{ id: string }>()
@@ -147,8 +153,8 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   // Quien puede resolver como SGRASV (permiso autorizaciones/resolver_sgrasv, o
   // admin que los tiene todos) puede corregir la Etapa 1 mientras hay una
   // autorización pendiente; el PATCH sigue exigiendo concursos-cph/editar.
-  const puedeCorregirEtapa1 =
-    can(user, 'autorizaciones', 'resolver_sgrasv') && can(user, 'concursos-ceetps', 'editar')
+  const puedeEditar = can(user, 'concursos-ceetps', 'editar')
+  const puedeCorregirEtapa1 = can(user, 'autorizaciones', 'resolver_sgrasv') && puedeEditar
 
   const { data: escalafones = [] } = useEscalafones()
   const { data: hospitales = [] } = useHospitales()
@@ -182,10 +188,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
     })
     return ordenados[0].id
   }
-  // Escalafón CPH: funciona con la base actual (código 22, "Nueva Carrera Prof. Hosp") y con la nueva
-  // (código 37, "Nueva Carrera Profesional Hospitalaria"); ver esEscalafonCph en @srrhh/types.
-  const escalafonCph = escalafones.find((e) => esEscalafonCph(e))
-
   // Construir objeto concurso desde la API
   const concurso = useMemo(() => {
     if (!cphData) return null
@@ -224,7 +226,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
         (c?.cargo as any)?.especialidadLegacy ??
         c?.cargo?.especialidad ??
         '—',
-      escalafon: 'CPH',
+      escalafon: (cphData.ceetps as { escalafon?: { nombre?: string } }).escalafon?.nombre ?? '',
       // Fallback a baja.persona: los concursos importados no tienen
       // concurso.persona, pero la persona que se fue está en la baja.
       personaBaja: c?.persona?.apellidoNombre ?? baja?.persona?.apellidoNombre ?? '—',
@@ -311,9 +313,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
       juradoCompleto(juradoData) &&
       !!cphData?.disposicion &&
       !!cphData?.tipoGestion
-    // "Tiene autorización" (para habilitar la etapa como activa) = ya pasó la
-    // autorización de DGAYDRH; la completitud plena la define etapa2Completa.
-    const tieneAutorizacion = !!(cphData?.fechaAutorizacion || cphData?.disposicion)
     const tieneIfacs = !!cphData?.fechaIfacs
     // Etapa 3 completa = orden de mérito cargado a todos los finalistas. Si ya
     // hay IFACS, el concurso pasó por la etapa 3 (concursos previos al módulo).
@@ -1078,14 +1077,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   //  - VACANTE (idx 0): aún no se completó nada → el actual es Vacante mismo.
   //  - Último sub-estado (O-ALTA SIAL): el proceso terminó → no hay "siguiente".
   //  - Q-DESIERTO no está en la lista lineal → se deja tal cual.
-  const currentIdxDinamico = (() => {
-    const sub = (concurso?.subEstado ?? 'vacante').toLowerCase()
-    const idx = SUB_ESTADOS.findIndex((s) => s.key === sub)
-    if (idx < 0) return 0 // sub-estado fuera de la lista (ej. q-desierto)
-    if (idx === 0) return 0 // Vacante: nada completado todavía
-    if (idx >= SUB_ESTADOS.length - 1) return idx // último: proceso completo
-    return idx + 1 // amarillo = primer pendiente
-  })()
+  // Finalizado: el módulo es de solo lectura (la API ya responde 409 a cualquier escritura). Desierto sigue editable.
+  const concursoFinalizado = cphData?.ceetps.estado === 'finalizado'
+  const currentIdxDinamico = indiceEnCursoCeetps(concurso?.subEstado, concursoFinalizado)
 
   if (isLoading) return <div className="p-8 text-sm text-gray-400">Cargando concurso...</div>
   if (!concurso) return <div className="p-8 text-sm text-danger">No se encontró el concurso.</div>
@@ -2451,7 +2445,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           {cphData && (
             <div className="flex flex-wrap items-center gap-2 self-start">
               <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                {SUB_ESTADOS.find((s) => s.key === c.subEstado)?.label ?? c.subEstado}
+                {c.subEstado === 'finalizado' ? 'Finalizado' : (SUB_ESTADOS_CEETPS.find((s) => s.key === c.subEstado)?.label ?? c.subEstado)}
               </span>
               {c.subEstado3 && (
                 <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600">
@@ -2470,7 +2464,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               )}
 
               {/* Menú "Acciones" */}
-              <div className="relative" ref={menuAccionesRef}>
+              <div className={puedeEditar ? 'relative' : 'hidden'} ref={menuAccionesRef}>
                 <button
                   onClick={() => setMenuAcciones((v) => !v)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm transition-colors hover:bg-gray-50"
@@ -2504,6 +2498,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     </button>
                     {/* El designado se asigna desde la Etapa 5 (quien firmó el INSAL). */}
                     {/* Suspender / Activar */}
+                    {MOSTRAR_SUSPENDER_Y_DESIERTO && (
                     <button
                       disabled={suspenderMutation.isPending}
                       onClick={async () => {
@@ -2539,6 +2534,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     >
                       {cphData.suspendido ? '▶ Activar' : '⏸ Suspender'}
                     </button>
+                    )}
                     {/* Cambio de especialidad */}
                     {cphData.estado !== 'finalizado' && (
                       <button
@@ -2552,7 +2548,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     )}
                     {/* Declarar desierto */}
-                    {cphData.estado !== 'finalizado' && (
+                    {MOSTRAR_SUSPENDER_Y_DESIERTO && cphData.estado !== 'finalizado' && (
                       <button
                         onClick={() => {
                           setModalDesierto(true)
@@ -2580,8 +2576,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
           </div>
         )}
 
-        {/* Banner campos faltantes */}
+        {/* Banner campos faltantes (no aplica a un concurso ya terminado: puede haber cerrado sin esos datos) */}
         {cphData &&
+          cphData.estado !== 'finalizado' &&
           (() => {
             const sub = (cphData.subEstado ?? '').toLowerCase()
             const SUB_IDX: Record<string, number> = {
@@ -2748,8 +2745,8 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     etapa1Completa={etapa1CompletaParaAutorizar(cphData)}
                   />
                 )}
-                <span className={`${ESTADO_ETAPA_CONFIG[etapa.estado].badge} text-xs`}>
-                  {ESTADO_ETAPA_CONFIG[etapa.estado].label}
+                <span className={`${concursoFinalizado && etapa.estado === 'activa' ? 'badge-success' : ESTADO_ETAPA_CONFIG[etapa.estado].badge} text-xs`}>
+                  {concursoFinalizado && etapa.estado === 'activa' ? 'Finalizado' : ESTADO_ETAPA_CONFIG[etapa.estado].label}
                 </span>
                 {pendienteAutorizacion &&
                   (etapaActiva === 'baja' || !puedeVerEtapa(desdeEtapa, 'baja')) && (
@@ -2767,7 +2764,12 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               </div>
             </div>
 
-            <div className="p-6 space-y-6">
+            <fieldset disabled={concursoFinalizado || !puedeEditar} className="p-6 space-y-6 min-w-0 m-0 border-0">
+              {concursoFinalizado && (
+                <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                  <span className="font-semibold">Concurso finalizado.</span> Solo se puede consultar: ya no admite cambios.
+                </div>
+              )}
               {/* Banner: esta etapa espera que se complete la etapa anterior */}
               {etapa.estado === 'pendiente' &&
                 (() => {
@@ -3591,10 +3593,18 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                                 disabled={patchMutation.isPending}
                                 onClick={() =>
                                   patchMutation.mutate(
-                                    { inscriptoReservadoId: null, insalAceptado: null },
+                                    bodyCambiarCandidato(
+                                      inscriptoReservado.id,
+                                      cphData?.fechaInsal,
+                                      insalRechazados,
+                                    ),
                                     {
                                       onSuccess: () =>
-                                        toast.success('Reserva quitada — elegí otro candidato.'),
+                                        toast.success(
+                                          cphData?.fechaInsal
+                                            ? 'Candidato registrado como que no aceptó — elegí otro.'
+                                            : 'Reserva quitada — elegí otro candidato.',
+                                        ),
                                     },
                                   )
                                 }
@@ -3752,7 +3762,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                               )}
                             </p>
                             <p className="text-xs text-blue-600 mt-0.5">
-                              {cphData.personaDesignadaId
+                              {concursoFinalizado
+                                ? 'Concurso finalizado: el cargo ya está ocupado.'
+                                : cphData.personaDesignadaId
                                 ? 'Vinculado a una persona de la base. El cargo se ocupa cuando el padrón la confirme.'
                                 : 'A la espera del padrón. Cuando la persona aparezca con este CUIL, el cargo pasa a ocupado.'}
                             </p>
@@ -4103,7 +4115,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   placeholder="Notas internas sobre esta etapa..."
                 />
               </div>
-            </div>
+            </fieldset>
 
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
               <div className="flex gap-2">
@@ -4152,7 +4164,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     La nueva sigla/carrera se aplicarán cuando se apruebe.
                   </div>
                 )}
-                {etapa.estado !== 'pendiente' &&
+                {!concursoFinalizado &&
+                  puedeEditar &&
+                  etapa.estado !== 'pendiente' &&
                   etapa.estado !== 'bloqueada' &&
                   etapa.estado !== 'completada' && (
                     <>
@@ -4183,6 +4197,18 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     </>
                   )}
+                {/* Etapa completada: no hay nada que guardar, solo pasar a la siguiente. */}
+                {etapa.estado === 'completada' && siguienteVisible(etapasVisibles, etapa.numero) && (
+                  <button
+                    className="btn-primary"
+                    onClick={() => {
+                      const sig = siguienteVisible(etapasVisibles, etapa.numero)
+                      if (sig) setEtapaActiva(sig.id)
+                    }}
+                  >
+                    Continuar →
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -4195,6 +4221,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
         {/* Columna derecha — panel de estado sticky */}
         <PanelSubEstados
           currentIdx={currentIdxDinamico}
+          estados={SUB_ESTADOS_CEETPS}
           pendienteAutorizacion={pendienteAutorizacion}
         />
       </div>

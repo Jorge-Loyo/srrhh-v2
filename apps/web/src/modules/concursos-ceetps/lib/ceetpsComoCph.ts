@@ -1,4 +1,5 @@
 import type { ConcursoCeetps, ConcursoCph } from '@srrhh/types'
+import { SUB_ESTADOS } from '@/modules/concursos-cph/lib/wizard.constants'
 
 // Adaptador para el wizard CEETPS (réplica del wizard CPH). El wizard trabaja
 // sobre la forma ConcursoCph; acá se traduce el concurso CEETPS a esa forma al
@@ -46,8 +47,9 @@ export const CAMPOS_CPH_A_CEETPS: Record<string, string> = {
 // sub-estado es el ÚLTIMO paso completado (el panel marca en curso el
 // siguiente): autorizado = "A — Autorización" completada → en curso el sorteo
 // de jurados, que es la etapa 2 de CEETPS.
-function subEstadoComoCph(estado: string, subEstado: string | null): string {
-  if (estado === 'finalizado') return 'n-designado'
+function subEstadoComoCph(estado: string, subEstado: string | null, conDesignado: boolean): string {
+  // Finalizado sin designado = el cargo ya estaba ocupado en el padrón: no se inventa un "Designado".
+  if (estado === 'finalizado') return conDesignado ? 'n-designado' : 'finalizado'
   if (estado === 'desierto') return 'q-desierto'
   switch (subEstado) {
     case 'DISPO_DESIGNACION':
@@ -65,6 +67,19 @@ function subEstadoComoCph(estado: string, subEstado: string | null): string {
   return subEstado ? 'a-caratulado' : 'vacante'
 }
 
+// Panel de sub-estados de CEETPS: la lista de CPH sin los pasos que CEETPS no tiene (no sortea jurado, no hay ITE).
+export const SUB_ESTADOS_CEETPS = SUB_ESTADOS.filter((s) => s.key !== 'b-sorteo jur' && s.key !== 'k-ite')
+
+/** Índice del paso "en curso" del panel (el siguiente al último completado). Finalizado sin designado: todo completo. */
+export function indiceEnCursoCeetps(subEstado: string | null | undefined, finalizado = false): number {
+  const sub = (subEstado ?? 'vacante').toLowerCase()
+  if (sub === 'finalizado' || finalizado) return SUB_ESTADOS_CEETPS.length
+  const idx = SUB_ESTADOS_CEETPS.findIndex((s) => s.key === sub)
+  if (idx <= 0) return 0 // vacante o fuera de la lista (ej. q-desierto)
+  if (idx >= SUB_ESTADOS_CEETPS.length - 1) return idx // último: proceso completo
+  return idx + 1
+}
+
 function estadoComoCph(estado: string): ConcursoCph['estado'] {
   if (estado === 'finalizado' || estado === 'desierto') return 'finalizado' as ConcursoCph['estado']
   if (estado === 'sin_autorizar') return 'no_iniciado' as ConcursoCph['estado']
@@ -80,7 +95,7 @@ export function ceetpsComoCph(c: ConcursoCeetps): ConcursoCphDesdeCeetps {
     cargoId: c.cargoId,
     hospitalId: c.hospitalId,
     estado: estadoComoCph(c.estado),
-    subEstado: subEstadoComoCph(c.estado, c.subEstado),
+    subEstado: subEstadoComoCph(c.estado, c.subEstado, !!(c.personaDesignadaId || c.designadoRefCuil)),
     subEstado3: null,
     especialidadSolicitada: null,
     puestoSolicitado: c.puestoSolicitado,
