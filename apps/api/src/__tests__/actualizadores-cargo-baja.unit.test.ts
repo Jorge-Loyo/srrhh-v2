@@ -6,7 +6,7 @@ const ROL = '001704821-2'
 function fila(extra: Partial<FilaConcursoNormalizada> = {}): FilaConcursoNormalizada {
   return {
     origen: 'cph', hoja: 'h', filaOrigen: 2, sigla: 'HGA', motivoOrigen: 'baja', origenCrudo: 'Baja', origenDesconocido: false,
-    eeBaja: '2025-10', idSialRolBaja: ROL, eeConcurso: null, eeBajaCompleto: null, eeConcursoCompleto: null, estado: 'activo',
+    eeBaja: '2026-10', idSialRolBaja: ROL, eeConcurso: null, eeBajaCompleto: null, eeConcursoCompleto: null, estado: 'activo',
     sinEstado: false, noProspera: false, subEstado: null, fechaBaja: null, escalafon: 'POF', puestoSolicitado: 'Médico de planta',
     puestoBaja: null, especialidadSolicitada: null, especialidadBaja: null, cambioEspecialidad: null, codigoSeguimiento: null,
     etapa: 1, tipificadorObraServicio: null, tipificadores: [], tipoCargoId: 5, especialidadId: 7, ...extra,
@@ -138,6 +138,27 @@ describe('concursos nuevos: decisiones previas a la subida', () => {
   it('una baja confirmada sin cargo pero suspendida también se descarta', () => {
     const c = ctx({ rolesConBajaConfirmada: new Set([ROL]) })
     expect(resolverCargoBaja(fila({ estado: 'suspendido' }), c)).toMatchObject({ tipo: 'propuesta', descartada: true })
+  })
+  it('sin expediente de baja ni de concurso no se propone cargo: se descarta solo', () => {
+    const r = resolverCargoBaja(guardia({ eeBaja: null, eeConcurso: null }), conLibres(['CPH-G-07289']))
+    expect(r).toMatchObject({ tipo: 'propuesta', descartada: true })
+    expect((r as any).detalle).toContain('Sin expediente')
+    // y no consume la vacante libre
+    expect(resolverCargoBaja(guardia(), conLibres(['CPH-G-07289']))).toMatchObject({ tipo: 'vinculado', codigoCargo: 'CPH-G-07289' })
+  })
+  it('"CARGO POU" no es un expediente: sin otro respaldo se descarta', () => {
+    expect(resolverCargoBaja(fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, eeBaja: 'CARGO POU', eeConcurso: null }), ctx()))
+      .toMatchObject({ tipo: 'propuesta', descartada: true })
+  })
+  it('un expediente de concurso solo alcanza como respaldo', () => {
+    const r = resolverCargoBaja(fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, eeBaja: null, eeConcurso: '2026-34426133' }), ctx())
+    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja' })
+    expect((r as any).descartada).toBeUndefined()
+  })
+  it('concurso anterior a 2026 se descarta; el año es el del expediente más reciente', () => {
+    expect(resolverCargoBaja(guardia({ eeBaja: '2022-32630932', eeConcurso: '2022-34426133' }), ctx())).toMatchObject({ descartada: true })
+    const mixto = resolverCargoBaja(fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, eeBaja: '2025-1234567', eeConcurso: '2026-7654321' }), ctx())
+    expect((mixto as any).descartada).toBeUndefined()
   })
   it('ampliación de guardia con vacante libre en el mismo puesto: se vincula, no se propone un cargo', () => {
     const c = conLibres(['CPH-G-07289', 'CPH-G-07290'])

@@ -55,6 +55,29 @@ export function prefijoPropuesta(cr: string, literalPuesto: string | null, espec
   return prefijo
 }
 
+/** Año desde el que se cargan cargos nuevos desde la subida: lo anterior es historia, no se propone. */
+export const ANIO_MINIMO_CARGO_NUEVO = 2026
+const anioDe = (ee: string | null | undefined): number | null => {
+  const m = /^(\d{4})-/.exec(String(ee ?? '').trim())
+  return m ? Number(m[1]) : null
+}
+const esExpedienteReal = (ee: string | null | undefined): boolean => /\d{3,}/.test(ee ?? '')
+/**
+ * Por qué un concurso no justifica proponer un cargo nuevo (se descarta solo y no se muestra):
+ * suspendido; sin expediente de baja ni de concurso que lo respalde; o de antes de 2026.
+ * El año es el del expediente más reciente (concurso o baja/ampliación).
+ */
+export function motivoDescarteCargoNuevo(fila: FilaConcursoNormalizada): string | null {
+  if (fila.estado === 'suspendido') return 'Concurso suspendido en el Excel: no se crea cargo (el cargo de un concurso suspendido queda No vigente)'
+  if (!esExpedienteReal(fila.eeBaja) && !esExpedienteReal(fila.eeConcurso)) {
+    return 'Sin expediente de baja ni de concurso que lo respalde: no se crea cargo ni se carga el concurso'
+  }
+  const anios = [anioDe(fila.eeBaja), anioDe(fila.eeConcurso)].filter((a): a is number => a !== null)
+  if (anios.length && Math.max(...anios) < ANIO_MINIMO_CARGO_NUEVO) {
+    return `Concurso anterior a ${ANIO_MINIMO_CARGO_NUEVO} (expediente de ${Math.max(...anios)}): no se crea cargo ni se carga el concurso`
+  }
+  return null
+}
 function proponer(
   fila: FilaConcursoNormalizada,
   ctx: ContextoCargoBaja,
@@ -84,13 +107,9 @@ function proponer(
     ocupante: extra.ocupante ?? null,
   }
   const prefijo = prefijoPropuesta(cr, literalPuesto ?? null, especialidad ?? null)
-  // Concurso suspendido: su cargo es No vigente, no se crea uno nuevo ni se carga el concurso.
-  if (fila.estado === 'suspendido') {
-    return {
-      tipo: 'propuesta', motivo, prefijo, datos, descartada: true,
-      detalle: 'Concurso suspendido en el Excel: no se crea cargo (el cargo de un concurso suspendido queda No vigente)',
-    }
-  }
+  // Suspendido, sin respaldo o anterior a 2026: no se crea cargo ni se carga el concurso.
+  const descarte = motivoDescarteCargoNuevo(fila)
+  if (descarte) return { tipo: 'propuesta', motivo, prefijo, datos, descartada: true, detalle: descarte }
   if (!prefijo) {
     return { tipo: 'propuesta', motivo: 'sin_regla', detalle: `Sin regla de código de cargo para la carrera ${cr}`, prefijo: null, datos }
   }
