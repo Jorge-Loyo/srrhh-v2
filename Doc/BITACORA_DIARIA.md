@@ -163,3 +163,8 @@
 - **Por qué:** con rol `viewer` el wizard mostraba botones de escritura aunque la API respondía 403. La API exige `concursos-ceetps/editar` en todas las escrituras, así que ahora la pantalla es coherente con ella.
 - **Permisos en el laboratorio (solo lectura):** editan `admin`, `concursales_ceetps`, `goceetteps_f5e556a` (GOCEETTEPS = Gerencia Operativa CEETPS) y `sgrasv_5ac494e`; `viewer` solo ve. `supervision_de_concursos_4ff21d6` y `dgocdcps_cd75a0c` no tienen `ver` ni `editar` de concursos-ceetps (se ajusta en Configuración → Permisos).
 - **Verificación:** web `tsc` OK y 62 pruebas de CEETPS OK. **Falta** verla en pantalla con un usuario `viewer` (requiere recrear usuarios temporales en el laboratorio; el permiso fue denegado y queda a decisión de Agustín).
+
+### Verificación en pantalla del permiso de edición (ronda 7, revertida)
+- **Qué se hizo:** 2 usuarios temporales (`viewer` y `concursales_ceetps`) en `dim_usuarios`, probados en el wizard del concurso HGAT y borrados. Foto de 111 tablas antes/después: **0 diferencias**.
+- **Resultado:** `viewer` → 0 campos editables, sin botones de guardar, sin menú Acciones (navegación de etapas y "Ver detalle" disponibles). `concursales_ceetps` → 6 campos editables, "Guardar" y "Guardar y continuar →" visibles.
+- **Dato para Jorge:** `concursales_ceetps` recibe 403 en `GET /autorizaciones?tipo=concurso_ceetps` (el wizard lo pide para el aviso de autorización pendiente); la pantalla funciona igual. `viewer` sí lo recibe 200. Sin tocar.
