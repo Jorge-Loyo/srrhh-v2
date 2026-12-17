@@ -157,3 +157,9 @@
 - **Resultado API:** `concursales_ceetps` lee todo y pasa los permisos de escritura (400 de validación, 409 de regla de negocio, sin escribir); `viewer` lee todo y recibe 403 en PATCH, inscriptos, designar y no-apto. El rol `goceetteps` no existe con ese nombre en el laboratorio.
 - **Hallazgo (front):** con `viewer`, el wizard muestra "Guardar", "Guardar lugares" y "Guardar y continuar →" y campos editables; la API igual lo rechaza (403). `ConcursoCeetpsDetail.tsx` sí usa `can(user,'concursos-ceetps','editar')`; el wizard no. Sin corregir todavía.
 - **Pendiente:** decidir si el wizard debe ocultar/deshabilitar la escritura para `viewer`; probar finalización por padrón con la Carga Semanal (backup antes); push.
+
+### Wizard CEETPS respeta el permiso de edición (hallazgo de la ronda 6)
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx`: nuevo `puedeEditar = can(user,'concursos-ceetps','editar')`. Sin ese permiso: el `fieldset` principal queda deshabilitado (campos y botones "Guardar", "Guardar lugares", "Guardar IFACS/INSAL"), se oculta el pie "Guardar y continuar" y se oculta el menú ⚙ Acciones. "Continuar →" y la navegación entre etapas siguen disponibles (lectura).
+- **Por qué:** con rol `viewer` el wizard mostraba botones de escritura aunque la API respondía 403. La API exige `concursos-ceetps/editar` en todas las escrituras, así que ahora la pantalla es coherente con ella.
+- **Permisos en el laboratorio (solo lectura):** editan `admin`, `concursales_ceetps`, `goceetteps_f5e556a` (GOCEETTEPS = Gerencia Operativa CEETPS) y `sgrasv_5ac494e`; `viewer` solo ve. `supervision_de_concursos_4ff21d6` y `dgocdcps_cd75a0c` no tienen `ver` ni `editar` de concursos-ceetps (se ajusta en Configuración → Permisos).
+- **Verificación:** web `tsc` OK y 62 pruebas de CEETPS OK. **Falta** verla en pantalla con un usuario `viewer` (requiere recrear usuarios temporales en el laboratorio; el permiso fue denegado y queda a decisión de Agustín).

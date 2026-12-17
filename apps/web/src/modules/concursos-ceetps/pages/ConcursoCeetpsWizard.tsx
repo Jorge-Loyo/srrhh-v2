@@ -153,8 +153,8 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   // Quien puede resolver como SGRASV (permiso autorizaciones/resolver_sgrasv, o
   // admin que los tiene todos) puede corregir la Etapa 1 mientras hay una
   // autorización pendiente; el PATCH sigue exigiendo concursos-cph/editar.
-  const puedeCorregirEtapa1 =
-    can(user, 'autorizaciones', 'resolver_sgrasv') && can(user, 'concursos-ceetps', 'editar')
+  const puedeEditar = can(user, 'concursos-ceetps', 'editar')
+  const puedeCorregirEtapa1 = can(user, 'autorizaciones', 'resolver_sgrasv') && puedeEditar
 
   const { data: escalafones = [] } = useEscalafones()
   const { data: hospitales = [] } = useHospitales()
@@ -2464,7 +2464,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               )}
 
               {/* Menú "Acciones" */}
-              <div className="relative" ref={menuAccionesRef}>
+              <div className={puedeEditar ? 'relative' : 'hidden'} ref={menuAccionesRef}>
                 <button
                   onClick={() => setMenuAcciones((v) => !v)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm transition-colors hover:bg-gray-50"
@@ -2764,7 +2764,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               </div>
             </div>
 
-            <fieldset disabled={concursoFinalizado} className="p-6 space-y-6 min-w-0 m-0 border-0">
+            <fieldset disabled={concursoFinalizado || !puedeEditar} className="p-6 space-y-6 min-w-0 m-0 border-0">
               {concursoFinalizado && (
                 <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                   <span className="font-semibold">Concurso finalizado.</span> Solo se puede consultar: ya no admite cambios.
@@ -4165,6 +4165,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   </div>
                 )}
                 {!concursoFinalizado &&
+                  puedeEditar &&
                   etapa.estado !== 'pendiente' &&
                   etapa.estado !== 'bloqueada' &&
                   etapa.estado !== 'completada' && (
