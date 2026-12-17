@@ -13,7 +13,7 @@ import type {
 } from './concursos/tipos.js'
 import { codigoRegistroDe, crearCatalogos } from './catalogos.js'
 import { guardarBuffer, leerBuffers, limpiarBuffers } from './buffers.js'
-import { resolverCargoBaja, codigoReemplazo, type ContextoCargoBaja, type PuestoPrevio, type OcupanteCargo } from './concursos/cargoBaja.js'
+import { resolverCargoBaja, codigoReemplazo, claveVacante, type ContextoCargoBaja, type PuestoPrevio, type OcupanteCargo } from './concursos/cargoBaja.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
 import { tipoOrigenReemplazo } from '../../shared/codigoReemplazo.js'
 import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
@@ -236,6 +236,21 @@ export async function generarPreview(sesionId: string): Promise<void> {
 
     const ctxCargo = await cargarContextoCargoBaja(idsSial, { puestoPorRol, mapeoPorId, actividadPorId, catalogos })
     ctxCargo.rolesConBajaConfirmada = rolesConBajaConfirmada
+    // Cargos vacantes sin concurso abierto: un concurso de guardia sin persona de baja toma uno antes de proponer un cargo nuevo.
+    // Quedan afuera los reemplazos (R-, -TTR): existen solo con ocupante o concurso.
+    const libres = await prisma.$queryRaw<{ codigo_cargo: string; efector: string | null; tipo_cargo_id: number | null; especialidad_id: number | null }[]>(Prisma.sql`
+      SELECT c.codigo_cargo, c.efector, c.tipo_cargo_id, c.especialidad_id FROM dim_cargos c
+      WHERE c.estado <> 'No vigente' AND c.sub_estado = 'Vacante'
+        AND c.codigo_cargo LIKE 'CPH-G-%' AND c.codigo_cargo NOT LIKE 'R-%' AND c.codigo_cargo NOT LIKE '%-TTR'
+        AND NOT EXISTS (SELECT 1 FROM dim_concurso k WHERE k.codigo_cargo = c.codigo_cargo AND k.estado IN ('borrador','no_iniciado','autorizado','activo'))
+      ORDER BY c.codigo_cargo`)
+    const vacantesLibres = new Map<string, string[]>()
+    for (const l of Array.isArray(libres) ? libres : []) {
+      if (!l?.codigo_cargo) continue
+      const k = claveVacante(l.efector, l.tipo_cargo_id, l.especialidad_id)
+      vacantesLibres.set(k, [...(vacantesLibres.get(k) ?? []), l.codigo_cargo])
+    }
+    ctxCargo.vacantesLibres = vacantesLibres
 
     // Completa los campos que resuelve el service (el parseo no conoce la BD).
     for (const f of todas) {
@@ -268,7 +283,8 @@ export async function generarPreview(sesionId: string): Promise<void> {
         const cl = clasificarFila(fila, match, existente, { efectores, bajasPorIdSialRol })
         conteo[cl.categoria]++
         const res = cl.categoria === 'nuevo' ? fila.resolucionCargo : undefined
-        const esAutomatica = res?.tipo === 'propuesta' && !!res.automatica
+        const esDescartada = res?.tipo === 'propuesta' && !!res.descartada
+        const esAutomatica = res?.tipo === 'propuesta' && !!res.automatica && !esDescartada
         const esPropuesta = res?.tipo === 'propuesta' && !esAutomatica
         // Una propuesta de cargo nuevo no se aplica hasta que el usuario la acepte (salvo las automáticas: baja confirmada en SIAL).
         const aplicar = (cl.categoria === 'nuevo' && !esPropuesta) || cl.categoria === 'modificado'
@@ -279,10 +295,11 @@ export async function generarPreview(sesionId: string): Promise<void> {
             informe.cargos.retenciones++
             if (!informe.cargos.rACrear.includes(res.codigoCargo)) informe.cargos.rACrear.push(res.codigoCargo)
           } else {
-            informe.cargos.propuestas++
+            if (esDescartada) informe.cargos.descartadas = (informe.cargos.descartadas ?? 0) + 1
+            else informe.cargos.propuestas++
             propuestas.push({
               sesionId, itemId, motivo: res.motivo, detalle: res.detalle, prefijo: res.prefijo, datos: aJson(res.datos),
-              ...(res.automatica ? { estado: 'aceptada', resueltoAt: new Date() } : {}),
+              ...(esDescartada ? { estado: 'rechazada', resueltoAt: new Date() } : res.automatica ? { estado: 'aceptada', resueltoAt: new Date() } : {}),
             })
           }
         }
@@ -294,7 +311,7 @@ export async function generarPreview(sesionId: string): Promise<void> {
           clave: cortar(match.clave, 200),
           concursoId: match.concursoId,
           filaOrigen: fila.filaOrigen,
-          motivo: cortar(esPropuesta ? `Cargo nuevo propuesto: ${(res as any).detalle}` : esAutomatica ? `Cargo nuevo automático: ${(res as any).detalle}` : cl.motivo, 200),
+          motivo: cortar(esDescartada ? `Cargo no creado: ${(res as any).detalle}` : esPropuesta ? `Cargo nuevo propuesto: ${(res as any).detalle}` : esAutomatica ? `Cargo nuevo automático: ${(res as any).detalle}` : cl.motivo, 200),
           payload: aJson({
             ...fila,
             codigoRegistro: codigoRegistroDe(fila.origen, fila.escalafon),
