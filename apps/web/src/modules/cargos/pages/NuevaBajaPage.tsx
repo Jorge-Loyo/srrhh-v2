@@ -8,7 +8,7 @@ import { fechaCorta } from '@/shared/lib/utils'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { buscarCargosDim, crearAltaPorBajaDim, guardarBorradorDim, type CargoDim } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 import {
-  OPCIONES_ORIGEN, OPCIONES_MOTIVO_BAJA,
+  OPCIONES_ORIGEN, motivosBajaPara,
   CEETPS_CODIGOS, origenToMotivoConcurso,
   getPuestoOptions, getEspecialidadOptions,
 } from '../lib/bajasHelpers'
@@ -522,6 +522,8 @@ export function NuevaBajaPage() {
 
   function handleOrigenChange(v: string) {
     setOrigen(v)
+    // El motivo elegido puede no existir en el nuevo origen (ej. Reubicación en Alta por Baja).
+    if (motivo && !motivosBajaPara(v).includes(motivo) && !['Cobertura Dotación', 'Retención de Cargo'].includes(v)) setMotivo('')
     if (v === 'Cobertura Dotación') {
       setNombreApellido('')
       setCuil('')
@@ -870,7 +872,7 @@ export function NuevaBajaPage() {
                       className="input h-10 w-full disabled:bg-gray-100 disabled:text-gray-600 disabled:cursor-not-allowed"
                     >
                       <option value="">Seleccioná...</option>
-                      {OPCIONES_MOTIVO_BAJA.map((m) => <option key={m} value={m}>{m}</option>)}
+                      {motivosBajaPara(origen).map((m) => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </Field>
                   {origen !== 'Cobertura Dotación' && (
