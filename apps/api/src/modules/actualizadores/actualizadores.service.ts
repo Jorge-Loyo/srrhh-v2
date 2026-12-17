@@ -648,6 +648,19 @@ async function aplicarArchivo(archivoId: string, origen: OrigenArchivo): Promise
             if (!r.ok) { omitir(r.motivo); continue }
             if (r.creado) rCreados.push(res.codigoCargo)
           }
+          // Vacante de guardia tomada para la baja de una persona que no tenía cargo: el rol queda mapeado a ese cargo.
+          if (res?.tipo === 'vinculado' && res.mapearRol && codigoCargo) {
+            const ya = await tx.dimMapeoCargo.findFirst({ where: { idSialRol: res.mapearRol, codigoCargo }, select: { id: true } })
+            if (!ya) {
+              await tx.dimMapeoCargo.create({
+                data: { codigoCargo, idSialRol: res.mapearRol, expediente: cortar(p.eeBajaCompleto ?? p.eeBaja, 150) ?? null, fuente: 'actualizador_baja' },
+              })
+            }
+            await tx.dimActividadHechos.updateMany({
+              where: { idSialRol: res.mapearRol, codigoCargo: null, fechaHasta: { not: null } },
+              data: { codigoCargo },
+            })
+          }
         }
         if (propuesta) {
           const d = propuesta.datos as DatosPropuestaCargo

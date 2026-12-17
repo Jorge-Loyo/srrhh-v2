@@ -143,11 +143,11 @@ describe('concursos nuevos: decisiones previas a la subida', () => {
     const c = conLibres(['CPH-G-07289', 'CPH-G-07290'])
     expect(resolverCargoBaja(guardia(), c)).toEqual({ tipo: 'vinculado', codigoCargo: 'CPH-G-07289', fuente: 'vacante' })
     expect(resolverCargoBaja(guardia(), c)).toEqual({ tipo: 'vinculado', codigoCargo: 'CPH-G-07290', fuente: 'vacante' })
-    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja' })
+    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja', descartada: true })
   })
   it('una vacante libre de otro hospital o especialidad no se usa', () => {
     const c = ctx({ vacantesLibres: new Map([[claveVacante('HGAT', 134, 77), ['CPH-G-1']], [claveVacante('HGACA', 134, 99), ['CPH-G-2']]]) })
-    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta' })
+    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta', descartada: true })
   })
   it('fuera de la guardia no se vincula sola: queda propuesta con la pista de las vacantes libres', () => {
     const f = fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, sigla: 'HGACD', tipoCargoId: 5, especialidadId: 7 })
@@ -155,10 +155,25 @@ describe('concursos nuevos: decisiones previas a la subida', () => {
     expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja', prefijo: 'CPH-P' })
     expect((r as any).detalle).toContain('CPH-P-10398')
   })
-  it('baja confirmada sin cargo de guardia sigue creando su cargo (lleva el rol): no usa vacantes libres', () => {
+  it('baja confirmada sin cargo de guardia: toma una vacante libre y mapea el rol (no crea cargo)', () => {
     const c = ctx({ rolesConBajaConfirmada: new Set([ROL]), vacantesLibres: new Map([[claveVacante('HGACA', 134, 77), ['CPH-G-07289']]]) })
     const r = resolverCargoBaja(guardia({ motivoOrigen: 'baja', idSialRolBaja: ROL }), c)
-    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_cargo', automatica: true })
+    expect(r).toEqual({ tipo: 'vinculado', codigoCargo: 'CPH-G-07289', fuente: 'vacante', mapearRol: ROL })
+  })
+  it('guardia sin vacante libre: no se crea el cargo, el concurso no se carga (se descarta solo)', () => {
+    const r = resolverCargoBaja(guardia(), ctx())
+    expect(r).toMatchObject({ tipo: 'propuesta', descartada: true, prefijo: 'CPH-G' })
+    expect((r as any).detalle).toContain('norma POU')
+    const conBaja = resolverCargoBaja(guardia({ motivoOrigen: 'baja', idSialRolBaja: ROL }), ctx({ rolesConBajaConfirmada: new Set([ROL]) }))
+    expect(conBaja).toMatchObject({ tipo: 'propuesta', descartada: true })
+    expect((conBaja as any).automatica).toBeUndefined()
+  })
+  it('la guardia con el cargo de la baja ocupado por otra persona tampoco crea cargo', () => {
+    const r = resolverCargoBaja(guardia({ motivoOrigen: 'baja', idSialRolBaja: ROL }), ctx({
+      cargoPorActividad: new Map([[ROL, 'CPH-G-00001']]),
+      ocupantesPorCargo: new Map([['CPH-G-00001', [{ idSialRol: '009999999-9', cuil: '20222222223' }]]]),
+    }))
+    expect(r).toMatchObject({ tipo: 'propuesta', descartada: true })
   })
   it('la especialidad del padrón vacía no pisa la del Excel', () => {
     const catalogos = { resolverTipoCargoId: () => 134, resolverEspecialidadId: (_t: number | null, n: string | null | undefined) => (n === 'PSIQUIATRIA' ? 48 : null) }

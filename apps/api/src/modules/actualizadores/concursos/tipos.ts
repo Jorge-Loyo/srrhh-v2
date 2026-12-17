@@ -114,12 +114,16 @@ export interface DatosPropuestaCargo {
  * - propuesta: no hay cargo que vincular; se propone crear uno (lo acepta o rechaza el usuario).
  */
 export type ResolucionCargo =
-  | { tipo: 'vinculado'; codigoCargo: string; fuente: 'actividad' | 'mapeo' | 'vacante' }
+  | {
+    tipo: 'vinculado'; codigoCargo: string; fuente: 'actividad' | 'mapeo' | 'vacante'
+    /** Vacante tomada para la baja de una persona que no tenía cargo: al cargar el concurso se mapea ese rol al cargo. */
+    mapearRol?: string
+  }
   | { tipo: 'retencion'; codigoCargo: string; cargoRetenido: string; fuente: 'actividad' | 'mapeo' }
   | {
     tipo: 'propuesta'; motivo: MotivoPropuestaCargo; detalle: string; prefijo: string | null; datos: DatosPropuestaCargo
     /** La baja está confirmada (Bajas SIAL o bajas semanales) y la persona no tenía cargo: se crea sin pedir aceptación. */
     automatica?: boolean
-    /** Se rechaza sola: el concurso está suspendido en el Excel, así que no se crea cargo ni se carga el concurso. */
+    /** Se rechaza sola: no se crea el cargo ni se carga el concurso (concurso suspendido, o guardia sin vacante libre). */
     descartada?: boolean
   }
