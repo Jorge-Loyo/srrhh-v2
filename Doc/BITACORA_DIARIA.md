@@ -168,3 +168,8 @@
 - **Qué se hizo:** 2 usuarios temporales (`viewer` y `concursales_ceetps`) en `dim_usuarios`, probados en el wizard del concurso HGAT y borrados. Foto de 111 tablas antes/después: **0 diferencias**.
 - **Resultado:** `viewer` → 0 campos editables, sin botones de guardar, sin menú Acciones (navegación de etapas y "Ver detalle" disponibles). `concursales_ceetps` → 6 campos editables, "Guardar" y "Guardar y continuar →" visibles.
 - **Dato para Jorge:** `concursales_ceetps` recibe 403 en `GET /autorizaciones?tipo=concurso_ceetps` (el wizard lo pide para el aviso de autorización pendiente); la pantalla funciona igual. `viewer` sí lo recibe 200. Sin tocar.
+
+### Merge de origin/main en la rama CEETPS
+- **Qué cambió:** se trajo `origin/main` (2fb36b11, 20 commits de Jorge: POU, documentos, actualizador, 2 migraciones `20270102…` y `20270103…`) a `ceetps-revision-2026-12-15`. Sin conflictos ni archivos en común. `origin/main` y `jorge-loyo/main` ya eran el mismo commit.
+- **Verificación:** web `tsc` OK y 331 pruebas OK. API: tras `prisma generate` local, `tsc` sin errores fuera de archivos de prueba y 2189 pruebas OK; **3 fallan** en `dim-cargos-selector-operaciones.unit.test.ts` (`prisma.$queryRaw is not a function`: el test no simula `$queryRaw` y el servicio de cargos de Jorge, commit POU, lo usa). Vienen de `main`; no toqué esos archivos.
+- **Pendiente:** avisar a Jorge de las 3 pruebas; llevar la rama a `main` (dispara deploy) con confirmación.
