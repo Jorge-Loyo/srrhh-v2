@@ -75,7 +75,11 @@ export function pasoConcurso({ tipo, subEstado, etapa }: EntradaPaso): PasoConcu
     const n = /^(\d+)\s*-/.exec(s)
     if (n && PASO_CEETPS_NUMERADO[Number(n[1])] !== undefined) return { paso: PASO_CEETPS_NUMERADO[Number(n[1])]! }
     const letra = PASO_CEETPS_LETRA[s]
-    if (letra !== undefined) return { paso: letra }
+    // 'a-caratulado' es el valor por defecto de casi todos los concursos CEETPS (también los de etapa 2 a 5): no dice
+    // en qué paso están. Con etapa 2 o más manda la etapa real (la fija el wizard); con etapa 1 o sin etapa, paso 1.
+    const esDefecto = s === 'a-caratulado' && etapa != null && etapa >= 2
+    if (letra !== undefined && !esDefecto) return { paso: letra }
+    if (esDefecto) return { paso: Math.min(etapa!, 5) }
   } else if (s) {
     const e = etapaActual(s)
     if (e > 1 || ['vacante', 'no iniciado', 'a-caratulado'].includes(s)) return { paso: e }

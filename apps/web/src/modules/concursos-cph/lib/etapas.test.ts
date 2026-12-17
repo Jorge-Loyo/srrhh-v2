@@ -69,6 +69,16 @@ describe('pasoConcurso: CEETPS (sub-estado numerado)', () => {
     expect(ce(null, 2)).toEqual({ paso: null, minimo: 2 })
     expect(ce('activo', 4)).toEqual({ paso: 4 })
   })
+  it("'a-caratulado' es el valor por defecto: con etapa 2 o más manda la etapa real", () => {
+    expect(ce('a-caratulado', 2)).toEqual({ paso: 2 })
+    expect(ce('a-caratulado', 3)).toEqual({ paso: 3 })
+    expect(ce('a-caratulado', 5)).toEqual({ paso: 5 })
+    expect(ce('A-Caratulado', 4)).toEqual({ paso: 4 })
+  })
+  it("'a-caratulado' en etapa 1 o sin etapa sigue siendo el paso 1", () => {
+    expect(ce('a-caratulado', 1)).toEqual({ paso: 1 })
+    expect(ce('a-caratulado', null)).toEqual({ paso: 1 })
+  })
 })
 
 describe('formato único del sub-estado', () => {
