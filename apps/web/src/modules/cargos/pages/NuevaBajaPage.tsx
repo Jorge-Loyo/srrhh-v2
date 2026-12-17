@@ -487,6 +487,8 @@ export function NuevaBajaPage() {
   const codigoNum = Number(codigoRegistro)
   const esCeetps = CEETPS_CODIGOS.includes(codigoNum)
   const esRetencion = origen === 'Retención de Cargo'
+  // Cobertura de dotación: no hay baja ni persona; es un cargo vacante que se va a ocupar.
+  const esCoberturaDotacion = origen === 'Cobertura Dotación'
   const cargoSel = cargoDim
     ? {
         codigo: cargoDim.codigoCargo,
@@ -665,12 +667,12 @@ export function NuevaBajaPage() {
             ← Gestión de Cargos
           </Link>
           <span className="text-gray-300">/</span>
-          <span className="text-gray-500">Nueva Baja</span>
+          <span className="text-gray-500">{esCoberturaDotacion ? 'Cobertura de dotación' : 'Nueva Baja'}</span>
         </div>
 
         {/* stepper */}
         <div className="flex items-center">
-          {(['Datos de la baja', 'Confirmación']).map((label, i, arr) => {
+          {([esCoberturaDotacion ? 'Datos del cargo a ocupar' : 'Datos de la baja', 'Confirmación']).map((label, i, arr) => {
             const pasoReal: Paso = ([1, 3] as Paso[])[i]
             const activo = paso === pasoReal
             const completo = paso > pasoReal
@@ -695,7 +697,7 @@ export function NuevaBajaPage() {
         {paso === 1 && (
           <div className="bg-white rounded-lg shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100">
-              <h1 className="font-primary text-lg font-bold text-gray-900">Datos de la baja</h1>
+              <h1 className="font-primary text-lg font-bold text-gray-900">{esCoberturaDotacion ? 'Datos del cargo a ocupar' : 'Datos de la baja'}</h1>
               <p className="text-sm text-gray-500 mt-0.5">Completá todos los campos del formulario</p>
             </div>
 
@@ -714,7 +716,7 @@ export function NuevaBajaPage() {
                       {OPCIONES_ORIGEN.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
                   </Field>
-                  <Field label="EX Baja">
+                  <Field label={esCoberturaDotacion ? 'EX de cobertura' : 'EX Baja'}>
                     <input
                       type="text"
                       value={exBaja}
@@ -742,7 +744,7 @@ export function NuevaBajaPage() {
                         {cargoSel.especialidad ? ` · ${cargoSel.especialidad}` : ''}
                       </span>
                       {(() => {
-                        const p = cargoSel.persona
+                        const p = esCoberturaDotacion ? null : cargoSel.persona
                         return p ? (
                           <p className="text-xs text-gray-400 mt-1">
                             {cargoSel.enValidacion && (
@@ -767,7 +769,7 @@ export function NuevaBajaPage() {
                     onClick={() => setModalAbierto(true)}
                     className="w-full h-10 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-400 hover:border-secondary hover:text-secondary transition-colors"
                   >
-                    + Asignar cargo de baja
+                    {esCoberturaDotacion ? '+ Asignar cargo a ocupar' : '+ Asignar cargo de baja'}
                   </button>
                 )}
               </Section>
@@ -775,26 +777,30 @@ export function NuevaBajaPage() {
               {/* Datos funcionales */}
               <Section title="Datos funcionales">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <Field label="CUIL">
-                    <input
-                      type="text"
-                      value={cuil}
-                      readOnly
-                      placeholder="Se completa al seleccionar cargo"
-                      className="input h-10 w-full bg-gray-50 text-gray-600"
-                    />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Apellido y Nombre">
-                      <input
-                        type="text"
-                        value={nombreApellido}
-                        readOnly
-                        placeholder="Se completa al seleccionar cargo"
-                        className="input h-10 w-full bg-gray-50 text-gray-600"
-                      />
-                    </Field>
-                  </div>
+                  {!esCoberturaDotacion && (
+                    <>
+                      <Field label="CUIL">
+                        <input
+                          type="text"
+                          value={cuil}
+                          readOnly
+                          placeholder="Se completa al seleccionar cargo"
+                          className="input h-10 w-full bg-gray-50 text-gray-600"
+                        />
+                      </Field>
+                      <div className="sm:col-span-2">
+                        <Field label="Apellido y Nombre">
+                          <input
+                            type="text"
+                            value={nombreApellido}
+                            readOnly
+                            placeholder="Se completa al seleccionar cargo"
+                            className="input h-10 w-full bg-gray-50 text-gray-600"
+                          />
+                        </Field>
+                      </div>
+                    </>
+                  )}
                   <Field label="Código de registro">
                     <ReadonlyInput value={codigoRegistro} />
                   </Field>
@@ -837,7 +843,7 @@ export function NuevaBajaPage() {
               {/* Fechas */}
               <Section title="Fechas y expediente">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <Field label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} required>
+                  <Field label={esRetencion ? 'Fecha de retención' : esCoberturaDotacion ? 'Fecha de cobertura' : 'Fecha de baja'} required>
                     <input
                       type="date"
                       value={fechaBaja}
@@ -872,7 +878,7 @@ export function NuevaBajaPage() {
                       className="input h-10 w-full disabled:bg-gray-100 disabled:text-gray-600 disabled:cursor-not-allowed"
                     >
                       <option value="">Seleccioná...</option>
-                      {motivosBajaPara(origen).map((m) => <option key={m} value={m}>{m}</option>)}
+                      {[...motivosBajaPara(origen), ...(motivo && !motivosBajaPara(origen).includes(motivo) ? [motivo] : [])].map((m) => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </Field>
                   {origen !== 'Cobertura Dotación' && (
@@ -950,15 +956,15 @@ export function NuevaBajaPage() {
               <div className="bg-gray-50 rounded-lg p-4 space-y-2">
                 <Row label="Origen"           value={origen} />
                 {cargoDim?.suplenteDeGuardia && <Row label="Suplente de guardia" value={`Se crea un cargo SG (carrera 23) como suplente de ${cargoDim.codigoCargo}`} />}
-                <Row label="EX Baja"          value={exBaja} />
+                <Row label={esCoberturaDotacion ? 'EX de cobertura' : 'EX Baja'} value={exBaja} />
                 <Row label="Partida presup."  value={partida} />
-                <Row label="Agente"           value={nombreApellido} />
-                <Row label="CUIL"             value={cuil} />
+                {!esCoberturaDotacion && <Row label="Agente"           value={nombreApellido} />}
+                {!esCoberturaDotacion && <Row label="CUIL"             value={cuil} />}
                 <Row label="Código registro"  value={codigoRegistro} />
                 <Row label="Carrera"          value={escalafon} />
                 <Row label="Puesto"           value={puesto} />
                 <Row label="Especialidad"     value={especialidad} />
-                <Row label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} value={fechaCorta(fechaBaja)} />
+                <Row label={esRetencion ? 'Fecha de retención' : esCoberturaDotacion ? 'Fecha de cobertura' : 'Fecha de baja'} value={fechaCorta(fechaBaja)} />
                 <Row label="Carga horaria"    value={cargaHoraria ? `${cargaHoraria} hs` : ''} />
                 <Row label="Motivo"           value={motivo} />
                 {docRespaldatoria && <Row label="Doc. respaldatoria" value={docRespaldatoria} />}
