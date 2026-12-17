@@ -95,6 +95,12 @@ import { HistorialCambios } from '@/modules/concursos-cph/components/HistorialCa
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { aplicarSaltoOm } from '@/modules/concursos-cph/lib/saltoOm'
 
+// ponytail: "Suspender" y "Declarar desierto" no están conectados en CEETPS (Jorge, 17/12: no son del
+// MVP, desarrollo posterior; van a hacer lo mismo que en CPH). Se ocultan del menú Acciones hasta
+// entonces. Para mostrarlos otra vez: poner en true y conectar useSuspenderConcursoCph y
+// useDeclararDesiertoCph en hooks/useCeetpsWizard.ts (hoy son useAccionNoDisponible).
+const MOSTRAR_SUSPENDER_Y_DESIERTO = false
+
 export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number } = {}) {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -2492,6 +2498,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     </button>
                     {/* El designado se asigna desde la Etapa 5 (quien firmó el INSAL). */}
                     {/* Suspender / Activar */}
+                    {MOSTRAR_SUSPENDER_Y_DESIERTO && (
                     <button
                       disabled={suspenderMutation.isPending}
                       onClick={async () => {
@@ -2527,6 +2534,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     >
                       {cphData.suspendido ? '▶ Activar' : '⏸ Suspender'}
                     </button>
+                    )}
                     {/* Cambio de especialidad */}
                     {cphData.estado !== 'finalizado' && (
                       <button
@@ -2540,7 +2548,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     )}
                     {/* Declarar desierto */}
-                    {cphData.estado !== 'finalizado' && (
+                    {MOSTRAR_SUSPENDER_Y_DESIERTO && cphData.estado !== 'finalizado' && (
                       <button
                         onClick={() => {
                           setModalDesierto(true)

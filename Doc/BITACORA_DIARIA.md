@@ -144,3 +144,10 @@
 - **Qué cambió:** se volvió a agregar `JWT_ACCESS_EXPIRES: 365d` (con comentario TEMPORAL del 16/12) a `docker-compose.laboratorio.yml` (local, fuera de git), se recreó `srrhh_api`, se regeneró Prisma y se reinició. Verificado: `JWT_ACCESS_EXPIRES=365d` en el contenedor, `/health` 200, el token emitido dura 365 días. Producción no se toca.
 - **Importante:** el cambio anterior (volver a 15 min) solo tocó ese archivo local; no retrajo ningún cambio del módulo (commits y código intactos, árbol limpio).
 - **Pendiente:** volver a 15m cuando termine el trabajo en el laboratorio.
+
+## 2026-12-17
+### Respuestas de Jorge: ocultar Suspender/Desierto y reintento de conexión
+- **Qué cambió:** (1) `ConcursoCeetpsWizard.tsx`: "⏸ Suspender" y "🚫 Declarar desierto" ocultos del menú Acciones con la constante `MOSTRAR_SUSPENDER_Y_DESIERTO = false` (no son del MVP, pedido de Jorge). (2) Nuevo `apps/api/src/shared/reintentoConexion.ts` + conexión en `prisma.ts`: reintenta consultas ante P1001/P2024 (máx. 2, ~1 s y ~3 s con azar, tope 5 simultáneos, nunca en transacciones, log por reintento). (3) Prueba nueva `reintentoConexion.unit.test.ts` (7 pruebas). (4) Documento `CEETPS_MODULO_SOBRE_DIM.md` actualizado con las decisiones de Jorge.
+- **Por qué:** Jorge respondió las 5 preguntas; "Cambio de especialidad" es a propósito y no se conecta.
+- **Verificación:** web `tsc` OK y 62 pruebas de CEETPS OK; API `tsc` mantiene los 87 errores previos (ninguno nuevo) y `vitest run` completo 176 archivos / 2184 pruebas OK.
+- **Pendiente:** probar el reintento en el laboratorio (recrear el contenedor de la API); finalización por padrón (con backup y OK); probar roles; volver la sesión larga a 15m cuando termine; push (con OK).
