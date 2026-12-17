@@ -151,3 +151,9 @@
 - **Por qué:** Jorge respondió las 5 preguntas; "Cambio de especialidad" es a propósito y no se conecta.
 - **Verificación:** web `tsc` OK y 62 pruebas de CEETPS OK; API `tsc` mantiene los 87 errores previos (ninguno nuevo) y `vitest run` completo 176 archivos / 2184 pruebas OK.
 - **Pendiente:** probar el reintento en el laboratorio (recrear el contenedor de la API); finalización por padrón (con backup y OK); probar roles; volver la sesión larga a 15m cuando termine; push (con OK).
+
+### Ronda 6: roles y simulación de finalización por padrón (solo laboratorio, revertida)
+- **Qué se hizo:** (1) Simulación de solo lectura de `planificarDesignadosOcupanCargo`: 231 concursos con designado sin ocupante, **0 se finalizarían hoy** (hace falta una Carga Semanal nueva; no ejecutada). (2) Roles: se crearon 2 usuarios temporales (`concursales_ceetps` y `viewer`, 2 filas en `dim_usuarios`) y se borraron al terminar; foto de 111 tablas antes/después: **0 diferencias**. (3) Revisión de restos de pruebas anteriores: 0.
+- **Resultado API:** `concursales_ceetps` lee todo y pasa los permisos de escritura (400 de validación, 409 de regla de negocio, sin escribir); `viewer` lee todo y recibe 403 en PATCH, inscriptos, designar y no-apto. El rol `goceetteps` no existe con ese nombre en el laboratorio.
+- **Hallazgo (front):** con `viewer`, el wizard muestra "Guardar", "Guardar lugares" y "Guardar y continuar →" y campos editables; la API igual lo rechaza (403). `ConcursoCeetpsDetail.tsx` sí usa `can(user,'concursos-ceetps','editar')`; el wizard no. Sin corregir todavía.
+- **Pendiente:** decidir si el wizard debe ocultar/deshabilitar la escritura para `viewer`; probar finalización por padrón con la Carga Semanal (backup antes); push.
