@@ -93,8 +93,12 @@ function PanelPropuestas({ sesionId, editable }: { sesionId: string; editable: b
   const aceptarTodas = useAceptarTodasPropuestas()
   const [error, setError] = useState('')
   const [confirmarTodas, setConfirmarTodas] = useState(false)
-  const propuestas = data?.data ?? []
-  if (isLoading || isError || propuestas.length === 0) return null
+  const [verRechazadas, setVerRechazadas] = useState(false)
+  const todas = data?.data ?? []
+  // Las rechazadas (a mano o solas, por concurso suspendido) no entran en la decisión: se ocultan salvo que se pidan.
+  const rechazadas = todas.filter((x) => x.estado === 'rechazada').length
+  const propuestas = verRechazadas ? todas : todas.filter((x) => x.estado !== 'rechazada')
+  if (isLoading || isError || todas.length === 0) return null
   const pendientes = propuestas.filter((x) => x.estado === 'pendiente' && x.prefijo).length
   const ocupado = resolver.isPending || aceptarTodas.isPending
 
@@ -121,6 +125,11 @@ function PanelPropuestas({ sesionId, editable }: { sesionId: string; editable: b
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-sm font-semibold text-gray-800">Cargos nuevos propuestos ({propuestas.length})</h2>
+          {rechazadas > 0 && (
+            <button type="button" className="text-[11px] text-gray-400 hover:text-gray-600 underline" onClick={() => setVerRechazadas((v) => !v)}>
+              {verRechazadas ? 'Ocultar' : 'Mostrar'} {rechazadas} rechazada{rechazadas !== 1 ? 's' : ''} (el concurso no se carga)
+            </button>
+          )}
           <p className="text-xs text-gray-500 mt-0.5">
             Estos concursos no tienen un cargo existente al que vincularse. El cargo no se crea solo: si lo aceptás se crea
             al confirmar la sesión (Vigente, Vacante) y el concurso queda en él; si lo rechazás, el concurso no se carga.

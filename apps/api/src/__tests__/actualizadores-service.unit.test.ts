@@ -297,7 +297,7 @@ describe('confirmarSesion', () => {
 describe('generarPreview: cargo de la baja', () => {
   const ROL = '001704821-2'
   const baja = (n: number, extra: Record<string, unknown> = {}) =>
-    fila('cph', n, { motivoOrigen: 'baja', idSialRolBaja: ROL, eeBaja: '2025-10', fechaBaja: new Date('2025-03-01'), puestoSolicitado: 'Médico', ...extra })
+    fila('cph', n, { motivoOrigen: 'baja', idSialRolBaja: ROL, eeBaja: '2026-10', eeConcurso: `2026-${n}`, fechaBaja: new Date('2025-03-01'), puestoSolicitado: 'Médico', ...extra })
   const itemsGuardados = () => dimActualizadorItem.createMany.mock.calls.flatMap((c: any[]) => c[0].data)
   beforeEach(() => {
     dimPuestos.findMany.mockResolvedValue([{

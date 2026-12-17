@@ -6,7 +6,7 @@ const ROL = '001704821-2'
 function fila(extra: Partial<FilaConcursoNormalizada> = {}): FilaConcursoNormalizada {
   return {
     origen: 'cph', hoja: 'h', filaOrigen: 2, sigla: 'HGA', motivoOrigen: 'baja', origenCrudo: 'Baja', origenDesconocido: false,
-    eeBaja: '2025-10', idSialRolBaja: ROL, eeConcurso: null, eeBajaCompleto: null, eeConcursoCompleto: null, estado: 'activo',
+    eeBaja: '2026-10', idSialRolBaja: ROL, eeConcurso: null, eeBajaCompleto: null, eeConcursoCompleto: null, estado: 'activo',
     sinEstado: false, noProspera: false, subEstado: null, fechaBaja: null, escalafon: 'POF', puestoSolicitado: 'Médico de planta',
     puestoBaja: null, especialidadSolicitada: null, especialidadBaja: null, cambioEspecialidad: null, codigoSeguimiento: null,
     etapa: 1, tipificadorObraServicio: null, tipificadores: [], tipoCargoId: 5, especialidadId: 7, ...extra,
@@ -139,15 +139,36 @@ describe('concursos nuevos: decisiones previas a la subida', () => {
     const c = ctx({ rolesConBajaConfirmada: new Set([ROL]) })
     expect(resolverCargoBaja(fila({ estado: 'suspendido' }), c)).toMatchObject({ tipo: 'propuesta', descartada: true })
   })
+  it('sin expediente de baja ni de concurso no se propone cargo: se descarta solo', () => {
+    const r = resolverCargoBaja(guardia({ eeBaja: null, eeConcurso: null }), conLibres(['CPH-G-07289']))
+    expect(r).toMatchObject({ tipo: 'propuesta', descartada: true })
+    expect((r as any).detalle).toContain('Sin expediente')
+    // y no consume la vacante libre
+    expect(resolverCargoBaja(guardia(), conLibres(['CPH-G-07289']))).toMatchObject({ tipo: 'vinculado', codigoCargo: 'CPH-G-07289' })
+  })
+  it('"CARGO POU" no es un expediente: sin otro respaldo se descarta', () => {
+    expect(resolverCargoBaja(fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, eeBaja: 'CARGO POU', eeConcurso: null }), ctx()))
+      .toMatchObject({ tipo: 'propuesta', descartada: true })
+  })
+  it('un expediente de concurso solo alcanza como respaldo', () => {
+    const r = resolverCargoBaja(fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, eeBaja: null, eeConcurso: '2026-34426133' }), ctx())
+    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja' })
+    expect((r as any).descartada).toBeUndefined()
+  })
+  it('concurso anterior a 2026 se descarta; el año es el del expediente más reciente', () => {
+    expect(resolverCargoBaja(guardia({ eeBaja: '2022-32630932', eeConcurso: '2022-34426133' }), ctx())).toMatchObject({ descartada: true })
+    const mixto = resolverCargoBaja(fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, eeBaja: '2025-1234567', eeConcurso: '2026-7654321' }), ctx())
+    expect((mixto as any).descartada).toBeUndefined()
+  })
   it('ampliación de guardia con vacante libre en el mismo puesto: se vincula, no se propone un cargo', () => {
     const c = conLibres(['CPH-G-07289', 'CPH-G-07290'])
     expect(resolverCargoBaja(guardia(), c)).toEqual({ tipo: 'vinculado', codigoCargo: 'CPH-G-07289', fuente: 'vacante' })
     expect(resolverCargoBaja(guardia(), c)).toEqual({ tipo: 'vinculado', codigoCargo: 'CPH-G-07290', fuente: 'vacante' })
-    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja' })
+    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja', descartada: true })
   })
   it('una vacante libre de otro hospital o especialidad no se usa', () => {
     const c = ctx({ vacantesLibres: new Map([[claveVacante('HGAT', 134, 77), ['CPH-G-1']], [claveVacante('HGACA', 134, 99), ['CPH-G-2']]]) })
-    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta' })
+    expect(resolverCargoBaja(guardia(), c)).toMatchObject({ tipo: 'propuesta', descartada: true })
   })
   it('fuera de la guardia no se vincula sola: queda propuesta con la pista de las vacantes libres', () => {
     const f = fila({ motivoOrigen: 'ampliacion', idSialRolBaja: null, sigla: 'HGACD', tipoCargoId: 5, especialidadId: 7 })
@@ -155,10 +176,25 @@ describe('concursos nuevos: decisiones previas a la subida', () => {
     expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_baja', prefijo: 'CPH-P' })
     expect((r as any).detalle).toContain('CPH-P-10398')
   })
-  it('baja confirmada sin cargo de guardia sigue creando su cargo (lleva el rol): no usa vacantes libres', () => {
+  it('baja confirmada sin cargo de guardia: toma una vacante libre y mapea el rol (no crea cargo)', () => {
     const c = ctx({ rolesConBajaConfirmada: new Set([ROL]), vacantesLibres: new Map([[claveVacante('HGACA', 134, 77), ['CPH-G-07289']]]) })
     const r = resolverCargoBaja(guardia({ motivoOrigen: 'baja', idSialRolBaja: ROL }), c)
-    expect(r).toMatchObject({ tipo: 'propuesta', motivo: 'sin_cargo', automatica: true })
+    expect(r).toEqual({ tipo: 'vinculado', codigoCargo: 'CPH-G-07289', fuente: 'vacante', mapearRol: ROL })
+  })
+  it('guardia sin vacante libre: no se crea el cargo, el concurso no se carga (se descarta solo)', () => {
+    const r = resolverCargoBaja(guardia(), ctx())
+    expect(r).toMatchObject({ tipo: 'propuesta', descartada: true, prefijo: 'CPH-G' })
+    expect((r as any).detalle).toContain('norma POU')
+    const conBaja = resolverCargoBaja(guardia({ motivoOrigen: 'baja', idSialRolBaja: ROL }), ctx({ rolesConBajaConfirmada: new Set([ROL]) }))
+    expect(conBaja).toMatchObject({ tipo: 'propuesta', descartada: true })
+    expect((conBaja as any).automatica).toBeUndefined()
+  })
+  it('la guardia con el cargo de la baja ocupado por otra persona tampoco crea cargo', () => {
+    const r = resolverCargoBaja(guardia({ motivoOrigen: 'baja', idSialRolBaja: ROL }), ctx({
+      cargoPorActividad: new Map([[ROL, 'CPH-G-00001']]),
+      ocupantesPorCargo: new Map([['CPH-G-00001', [{ idSialRol: '009999999-9', cuil: '20222222223' }]]]),
+    }))
+    expect(r).toMatchObject({ tipo: 'propuesta', descartada: true })
   })
   it('la especialidad del padrón vacía no pisa la del Excel', () => {
     const catalogos = { resolverTipoCargoId: () => 134, resolverEspecialidadId: (_t: number | null, n: string | null | undefined) => (n === 'PSIQUIATRIA' ? 48 : null) }

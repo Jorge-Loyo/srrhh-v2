@@ -55,6 +55,29 @@ export function prefijoPropuesta(cr: string, literalPuesto: string | null, espec
   return prefijo
 }
 
+/** Año desde el que se cargan cargos nuevos desde la subida: lo anterior es historia, no se propone. */
+export const ANIO_MINIMO_CARGO_NUEVO = 2026
+const anioDe = (ee: string | null | undefined): number | null => {
+  const m = /^(\d{4})-/.exec(String(ee ?? '').trim())
+  return m ? Number(m[1]) : null
+}
+const esExpedienteReal = (ee: string | null | undefined): boolean => /\d{3,}/.test(ee ?? '')
+/**
+ * Por qué un concurso no justifica proponer un cargo nuevo (se descarta solo y no se muestra):
+ * suspendido; sin expediente de baja ni de concurso que lo respalde; o de antes de 2026.
+ * El año es el del expediente más reciente (concurso o baja/ampliación).
+ */
+export function motivoDescarteCargoNuevo(fila: FilaConcursoNormalizada): string | null {
+  if (fila.estado === 'suspendido') return 'Concurso suspendido en el Excel: no se crea cargo (el cargo de un concurso suspendido queda No vigente)'
+  if (!esExpedienteReal(fila.eeBaja) && !esExpedienteReal(fila.eeConcurso)) {
+    return 'Sin expediente de baja ni de concurso que lo respalde: no se crea cargo ni se carga el concurso'
+  }
+  const anios = [anioDe(fila.eeBaja), anioDe(fila.eeConcurso)].filter((a): a is number => a !== null)
+  if (anios.length && Math.max(...anios) < ANIO_MINIMO_CARGO_NUEVO) {
+    return `Concurso anterior a ${ANIO_MINIMO_CARGO_NUEVO} (expediente de ${Math.max(...anios)}): no se crea cargo ni se carga el concurso`
+  }
+  return null
+}
 function proponer(
   fila: FilaConcursoNormalizada,
   ctx: ContextoCargoBaja,
@@ -84,20 +107,26 @@ function proponer(
     ocupante: extra.ocupante ?? null,
   }
   const prefijo = prefijoPropuesta(cr, literalPuesto ?? null, especialidad ?? null)
-  // Concurso suspendido: su cargo es No vigente, no se crea uno nuevo ni se carga el concurso.
-  if (fila.estado === 'suspendido') {
-    return {
-      tipo: 'propuesta', motivo, prefijo, datos, descartada: true,
-      detalle: 'Concurso suspendido en el Excel: no se crea cargo (el cargo de un concurso suspendido queda No vigente)',
-    }
-  }
+  // Suspendido, sin respaldo o anterior a 2026: no se crea cargo ni se carga el concurso.
+  const descarte = motivoDescarteCargoNuevo(fila)
+  if (descarte) return { tipo: 'propuesta', motivo, prefijo, datos, descartada: true, detalle: descarte }
   if (!prefijo) {
     return { tipo: 'propuesta', motivo: 'sin_regla', detalle: `Sin regla de código de cargo para la carrera ${cr}`, prefijo: null, datos }
   }
   const libres = ctx.vacantesLibres?.get(claveVacante(datos.efector, tipoCargoId, especialidadId)) ?? []
-  // Guardia sin persona de baja (ampliación): la norma POU fija los cargos, se usa una vacante libre si la hay.
-  if (prefijo === 'CPH-G' && motivo === 'sin_baja' && libres.length) {
-    return { tipo: 'vinculado', codigoCargo: libres.shift()!, fuente: 'vacante' }
+  // Guardia (CPH-G): los cargos los fija la norma POU y no se crean desde la subida (Jorge, 17/12/2026). El concurso
+  // va a una vacante libre del mismo hospital, puesto y especialidad; si no hay, no se crea el cargo ni se carga el concurso.
+  if (prefijo === 'CPH-G') {
+    if (libres.length) {
+      return {
+        tipo: 'vinculado', codigoCargo: libres.shift()!, fuente: 'vacante',
+        ...(motivo === 'sin_cargo' && fila.idSialRolBaja ? { mapearRol: fila.idSialRolBaja } : {}),
+      }
+    }
+    return {
+      tipo: 'propuesta', motivo, prefijo, datos, descartada: true,
+      detalle: 'Guardia (CPH-G): los cargos de guardia los fija la norma POU y no se crean desde la subida; no hay una vacante libre del mismo puesto y especialidad en el hospital',
+    }
   }
   const pista = libres.length ? ` · Hay vacantes libres del mismo puesto: ${libres.slice(0, 5).join(', ')}` : ''
   return { tipo: 'propuesta', motivo, detalle: detalle + pista, prefijo, datos }
@@ -122,7 +151,7 @@ export function resolverCargoBaja(fila: FilaConcursoNormalizada, ctx: ContextoCa
     // Baja confirmada y la persona no tenía cargo: el cargo se crea solo (evita aceptar a mano). Decisión de Jorge 12/2026.
     if (ctx.rolesConBajaConfirmada?.has(rol)) {
       const res = proponer(fila, ctx, 'sin_cargo', `Baja confirmada en SIAL sin cargo previo (${rol}): se crea el cargo automáticamente`)
-      return res.tipo === 'propuesta' && res.prefijo ? { ...res, automatica: true } : res
+      return res.tipo === 'propuesta' && res.prefijo && !res.descartada ? { ...res, automatica: true } : res
     }
     return proponer(fila, ctx, 'sin_cargo', `No se encontró el cargo de la persona de la baja (${rol})`)
   }
