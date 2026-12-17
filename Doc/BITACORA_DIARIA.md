@@ -173,3 +173,9 @@
 - **Qué cambió:** se trajo `origin/main` (2fb36b11, 20 commits de Jorge: POU, documentos, actualizador, 2 migraciones `20270102…` y `20270103…`) a `ceetps-revision-2026-12-15`. Sin conflictos ni archivos en común. `origin/main` y `jorge-loyo/main` ya eran el mismo commit.
 - **Verificación:** web `tsc` OK y 331 pruebas OK. API: tras `prisma generate` local, `tsc` sin errores fuera de archivos de prueba y 2189 pruebas OK; **3 fallan** en `dim-cargos-selector-operaciones.unit.test.ts` (`prisma.$queryRaw is not a function`: el test no simula `$queryRaw` y el servicio de cargos de Jorge, commit POU, lo usa). Vienen de `main`; no toqué esos archivos.
 - **Pendiente:** avisar a Jorge de las 3 pruebas; llevar la rama a `main` (dispara deploy) con confirmación.
+
+### Lista CEETPS: el paso mostrado ya no cae en 1 por el sub-estado por defecto
+- **Qué cambió:** `apps/web/src/modules/concursos-cph/lib/etapas.ts` (`pasoConcurso`, rama CEETPS): si el sub-estado es `a-caratulado` (valor por defecto de casi todos los concursos) y `dim_concurso.etapa` es 2 o más, el paso es la etapa real (máx. 5). Con etapa 1 o sin etapa sigue siendo 1. CPH no cambia. Pruebas nuevas en `etapas.test.ts`.
+- **Por qué:** la lista del módulo (`etapaDesde: 2`) mostraba en el paso 1 concursos que están en etapa 2 a 5, porque el sub-estado `a-caratulado` se leía antes que la etapa (unos 547 concursos CEETPS con ese valor y etapa 2 a 5).
+- **Verificación:** web `tsc` OK y 333 pruebas OK (la prueba nueva falló antes del arreglo). En pantalla con `admin`: las 25 primeras filas de /concursos/ceetps resaltan el paso 2.
+- **Pendiente:** push (el archivo es compartido con CPH y la bandeja de Gestión: probar esas vistas).
