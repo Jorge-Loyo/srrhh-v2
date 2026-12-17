@@ -25,6 +25,25 @@ export async function alinearRevistaConPadron(filas: { idSialRol: string; sitRev
 }
 
 /** Crea el cargo de reemplazo (R-/TTR, Vigente/Vacante) de cada cargo retenido según el padrón que no lo tenga. */
+/**
+ * Un reemplazo R-/TTR solo existe si alguien lo ocupa o si tiene un concurso (Jorge, 15/12/2026). Se borran los
+ * vacantes que nunca tuvieron ocupante, sin concurso y sin otra referencia (mapeo, repartición, etiquetas,
+ * incidencias, gestiones). Devuelve cuántos borró.
+ */
+export async function limpiarReemplazosVacantes(db: Db = prisma): Promise<number> {
+  return db.$executeRaw(Prisma.sql`
+    DELETE FROM dim_cargos c
+    WHERE (c.codigo_cargo LIKE 'R-%' OR c.codigo_cargo LIKE '%-TTR' OR c.codigo_cargo LIKE 'TTR-%')
+      AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos a WHERE a.codigo_cargo = c.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_concurso co WHERE co.codigo_cargo = c.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_mapeo_cargo m WHERE m.codigo_cargo = c.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_cargos_reparticion r WHERE r.codigo_cargo = c.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_etiquetas_cargo e WHERE e.codigo_cargo = c.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_incidencias i WHERE i.codigo_cargo = c.codigo_cargo)
+      AND NOT EXISTS (SELECT 1 FROM dim_gestiones_concurso g WHERE g.codigo_cargo = c.codigo_cargo)`)
+}
+
+/** @deprecated La carga ya no crea reemplazos (ver limpiarReemplazosVacantes); se conserva para la retención manual. */
 export async function asegurarReemplazosDeRetenciones(filas: { idSialRol: string; sitRev: string | null }[], db: Db = prisma): Promise<string[]> {
   const roles = filas.filter((f) => esSituacionRetencion(f.sitRev)).map((f) => f.idSialRol)
   const creados: string[] = []

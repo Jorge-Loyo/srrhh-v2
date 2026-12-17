@@ -221,7 +221,9 @@ describe('listDimCargosService (B-17)', () => {
       codigoCargo: 'CPH-00010', carrera: 'Profesionales', puesto: 'Médico', especialidad: 'Cardiología',
       ocupante: { idSial: '99', vigente: true, cuil: '20111111112', apellidoNombre: 'PEREZ JUAN', situacionRevista: 'Activo' },
     })
-    expect(dim.$queryRaw).not.toHaveBeenCalled()
+    // Sin búsqueda de texto: la única consulta SQL es la del reemplazo de cada cargo (retención).
+    expect(dim.$queryRaw).toHaveBeenCalledTimes(1)
+    expect((dim.$queryRaw.mock.calls[0]![0] as { strings: string[] }).strings.join('?')).toContain('cargo_retenido_codigo')
   })
 
   it('codigoCargo exacto (preselección desde una baja) no filtra por estado', async () => {

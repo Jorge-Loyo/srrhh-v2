@@ -33,6 +33,7 @@ import {
   getBloqueadosService,
   getRetencionesService,
   getPuestosSinCargoService,
+  asignarPuestoAConcursoService,
   getBajasSinConcursoService,
   bajasANoVigenteService,
   previewCargoDeBajaService,
@@ -219,6 +220,17 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const query = paginadoQuerySchema.parse(request.query)
       return reply.send({ data: await getPuestosSinCargoService(query) })
+    },
+  )
+  // Puesto nuevo → cargo del concurso sugerido (el designado ya está en el padrón).
+  app.post(
+    '/analisis/puestos-sin-cargo/:idSialRol/asignar',
+    { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
+    async (request, reply) => {
+      const { idSialRol } = request.params as { idSialRol: string }
+      const { concursoId } = (request.body ?? {}) as { concursoId?: string }
+      if (!concursoId || !/^[0-9a-f-]{36}$/i.test(concursoId)) throw AppError.badRequest('concursoId requerido')
+      return reply.send({ data: await asignarPuestoAConcursoService(idSialRol, concursoId) })
     },
   )
   // ── Bajas sin concurso (con cargo / sin cargo) ─────────────────────────

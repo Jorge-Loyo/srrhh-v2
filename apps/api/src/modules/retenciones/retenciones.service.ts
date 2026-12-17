@@ -105,11 +105,15 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
   const cargoBaseCodigo = cargo.cargoBaseCodigo ?? cargo.codigoCargo
 
   // Revalidar dentro de la transacción para achicar la ventana de carrera entre dos POST simultáneos.
+  // Un remplazante vigente y OCUPADO impide retener de nuevo. Si está vacante (p. ej. lo creó la Carga Semanal al ver
+  // la retención en el padrón) se reusa: la retención se registra y el concurso va sobre ese mismo cargo.
   const remplazanteExistente = await tx.dimCargos.findFirst({
     where: { cargoRetenidoCodigo: cargo.codigoCargo, estado: DIM_CARGO_ESTADO.VIGENTE },
+    select: { codigoCargo: true },
   })
   if (remplazanteExistente) {
-    throw AppError.conflict('El cargo ya tiene un remplazante vigente — no se puede retener dos veces')
+    const ocupado = await tx.dimActividadHechos.findFirst({ where: { codigoCargo: remplazanteExistente.codigoCargo, fechaHasta: null }, select: { id: true } })
+    if (ocupado) throw AppError.conflict(`El cargo ya tiene un remplazante ocupado (${remplazanteExistente.codigoCargo}) — no se puede retener dos veces`)
   }
 
   // R-01: no se retiene ejecución si la persona ya tiene otra ejecución activa (corresponde una baja).
@@ -140,7 +144,7 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
 
   // El remplazante lleva el mismo código del cargo retenido con R- adelante (CPH-P-04500 -> R-CPH-P-04500),
   // decisión de Jorge del 10/12/2026. Si ese R- ya existe de una retención anterior y quedó sin ocupante, se reusa.
-  const codigoCargo = codigoRemplazante(cargo.codigoCargo, conduccion)
+  const codigoCargo = remplazanteExistente?.codigoCargo ?? codigoRemplazante(cargo.codigoCargo, conduccion)
   const datosRemplazante = {
       codigoRegistro: cargo.codigoRegistro,
       tipoCargoid: cargo.tipoCargoid,
@@ -163,8 +167,9 @@ export async function registrarRetencionTx(tx: TxClient, body: RegistrarRetencio
   }
   const previo = await tx.dimCargos.findUnique({ where: { codigoCargo } })
   if (previo) {
+    // En uso = tiene ocupante o es el remplazante de OTRO cargo. Vacante y del mismo cargo retenido, se reusa.
     const ocupado = await tx.dimActividadHechos.findFirst({ where: { codigoCargo, fechaHasta: null }, select: { id: true } })
-    if (ocupado || previo.estado === DIM_CARGO_ESTADO.VIGENTE) {
+    if (ocupado || (previo.cargoRetenidoCodigo && previo.cargoRetenidoCodigo !== cargo.codigoCargo)) {
       throw AppError.conflict(`Ya existe el cargo de remplazo ${codigoCargo} y está en uso`)
     }
   }

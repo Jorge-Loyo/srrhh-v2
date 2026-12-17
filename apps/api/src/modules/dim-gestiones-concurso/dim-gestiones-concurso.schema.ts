@@ -15,6 +15,8 @@ export const gestionesConcursoQuerySchema = z.object({
   codigoRegistro: z.string().trim().min(1).optional(),
   estado:         z.enum(ESTADOS_GESTION).optional(),
   tipo:           z.enum(TIPOS_GESTION).optional(),
+  /** CUIL de la persona de la baja, expediente (origen, baja o concurso) o código de cargo. */
+  search:         z.string().trim().min(3).max(100).optional(),
 })
 export type GestionesConcursoQuery = z.infer<typeof gestionesConcursoQuerySchema>
 

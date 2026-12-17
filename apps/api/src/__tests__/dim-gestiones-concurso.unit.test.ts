@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // Gestiones de concurso: el mock expone SOLO modelos dim*; cualquier acceso a un modelo legacy lanza.
 const dim = {
   dimGestionConcurso: { count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
-  dimConcurso: { findUnique: vi.fn() },
+  dimConcurso: { findUnique: vi.fn(), findMany: vi.fn(async () => []) },
+  dimPuestos: { findUnique: vi.fn(async () => null) },
+  dimCargos: { findUnique: vi.fn(async () => null) },
   dimActividadHechos: { findFirst: vi.fn() },
   dimPersonas: { findUnique: vi.fn() },
   dimConcursoDocumento: { findMany: vi.fn() },
@@ -144,6 +146,16 @@ describe('getGestionDocumentosService', () => {
     expect(dto).toMatchObject({ persona: null, tieneAutorizacion: false, esSuplente: true, esJefatura: false })
     dim.dimGestionConcurso.findUnique.mockResolvedValue(gestion({ puesto: 'Jefe de Departamento' }))
     expect(await getGestionDocumentosService(ID)).toMatchObject({ esSuplente: false, esJefatura: true })
+  })
+
+  it('retención: la persona es el ocupante del cargo retenido que apunta el reemplazante R-', async () => {
+    dim.dimGestionConcurso.findUnique.mockResolvedValue(gestion())
+    dim.dimConcurso.findUnique.mockResolvedValue({ ...concurso, codigoCargo: 'R-CPH-P-02721', idSialRolBaja: null })
+    dim.dimCargos.findUnique.mockResolvedValue({ cargoRetenidoCodigo: 'CPH-P-02721' })
+    dim.dimActividadHechos.findFirst.mockImplementation(async (q: { where: { codigoCargo?: string } }) => (q.where.codigoCargo === 'CPH-P-02721' ? { cuil: '23331035564' } : null))
+    dim.dimPersonas.findUnique.mockResolvedValue({ cuil: '23331035564', apellidoNombre: 'Pérez Ana' })
+    const dto = await getGestionDocumentosService(ID)
+    expect(dto.persona).toEqual({ cuil: '23331035564', apellidoNombre: 'Pérez Ana' })
   })
 
   it('404 si no existe y 409 si es ampliación', async () => {

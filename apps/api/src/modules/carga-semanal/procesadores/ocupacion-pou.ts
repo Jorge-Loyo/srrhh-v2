@@ -221,5 +221,8 @@ export async function aplicarCambiosOcupacionPou(
     })
   }
 
+  // Cargos POU (CPH-G): vínculo con su fila de la norma recién cargada.
+  const { vincularCargosPou } = await import('../../pou/vincularCargosPou.js')
+  await vincularCargosPou()
   // (aplicar no cambia estado — lo hace despacharConfirmar)
 }

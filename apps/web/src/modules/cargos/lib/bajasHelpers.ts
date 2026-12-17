@@ -36,6 +36,15 @@ export const OPCIONES_MOTIVO_BAJA = [
   'Jubilación Ordinaria', 'Exoneración', 'Reubicación', 'Cese', 'Retención de Cargo',
 ]
 
+/** Motivos que no corresponden a un alta por baja: la retención tiene su propio origen y la reubicación no genera concurso. */
+const MOTIVOS_FUERA_DE_ALTA_POR_BAJA = ['Retención de Cargo', 'Reubicación']
+
+/** Motivos de baja que se pueden elegir según el origen del formulario. */
+export function motivosBajaPara(origen: string): string[] {
+  return origen === 'Alta por Baja'
+    ? OPCIONES_MOTIVO_BAJA.filter((m) => !MOTIVOS_FUERA_DE_ALTA_POR_BAJA.includes(m))
+    : OPCIONES_MOTIVO_BAJA
+}
 export const OPCIONES_CODIGO_REGISTRO = ['37', '23', '87', '85', '83']
 export const OPCIONES_UNIFICADOR      = ['CPH de Guardia', 'CPH de Planta', 'Jefaturas']
 export const OPCIONES_ESCALAFON_BAJAS = ['Médico', 'No Médico']

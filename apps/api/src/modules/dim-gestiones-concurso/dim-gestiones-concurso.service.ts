@@ -30,16 +30,61 @@ const NOMBRE_CONDUCCION: [RegExp, string][] = [
   [/^sub-?director\b/, 'Subdirector'],
   [/^director\b/, 'Director'],
 ]
-export function puestoParaDocumento(puesto: string | null | undefined, reparticion: string | null | undefined): string | null {
+export function puestoParaDocumento(
+  puesto: string | null | undefined,
+  reparticion: string | null | undefined,
+): string | null {
   if (!puesto) return puesto ?? null
   if (!/\(\s*\d+\s*\)\s*$/.test(puesto)) return puesto
   const nivel = /\(\s*(\d+)\s*\)\s*$/.exec(puesto)![1]
   const sinNivel = puesto.replace(/\s*\(\s*\d+\s*\)\s*$/, '').trim()
   const n = normalizar(sinNivel)
-  const nombre = `${NOMBRE_CONDUCCION.find(([re]) => re.test(n))?.[1]
-    ?? sinNivel.charAt(0).toUpperCase() + sinNivel.slice(1).toLowerCase()} (${nivel})`
+  const nombre = `${
+    NOMBRE_CONDUCCION.find(([re]) => re.test(n))?.[1] ??
+    sinNivel.charAt(0).toUpperCase() + sinNivel.slice(1).toLowerCase()
+  } (${nivel})`
   const rep = reparticion?.trim()
   return rep ? `${nombre} - ${rep.charAt(0).toUpperCase()}${rep.slice(1)}` : nombre
+}
+/** Fecha de calendario AAAA-MM-DD (sin hora, para que no la corra la zona horaria). */
+function aDia(d: Date | string | null): string | null {
+  if (!d) return null
+  return (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10)
+}
+
+/**
+ * Fecha que va en los documentos de inicio (Jorge, 15/12/2026): siempre la del padrón o Bajas SIAL, nunca otra.
+ *  - Baja: el fin del puesto de la baja (dim_puestos.puesto_hasta, que carga Cargos Salud o Bajas Salud).
+ *  - Retención: el día en que la persona empezó el cargo por el que retiene: el otro puesto suyo con el mismo
+ *    documento de respaldo de la situación de revista (o, si no hay, el último que empezó).
+ *  - Cobertura y ampliación no tienen fecha en el padrón: null (se usa la del documento de origen).
+ */
+export async function fechaBajaDelPadron(
+  motivoOrigen: string | null,
+  idSialRol: string | null,
+): Promise<string | null> {
+  if (!idSialRol) return null
+  const m = (motivoOrigen ?? '').toLowerCase()
+  const puesto = await prisma.dimPuestos.findUnique({
+    where: { idSialRol },
+    select: { puestoHasta: true, situacionRevista: true, srDocRespald: true },
+  })
+  if (!puesto) return null
+  // Retención: por el motivo, o porque el rol sigue en el padrón en retención (sin fecha de fin).
+  const esRetencion =
+    m.startsWith('retencion') ||
+    (!puesto.puestoHasta && (puesto.situacionRevista ?? '').toLowerCase().startsWith('retencion'))
+  if (!esRetencion)
+    return m.startsWith('cobertura') || m === 'ampliacion' ? null : aDia(puesto.puestoHasta)
+  const filas = await prisma.$queryRaw<{ desde: Date | null }[]>(Prisma.sql`
+    SELECT p2.puesto_desde AS desde
+    FROM dim_actividad_hechos a
+    JOIN dim_actividad_hechos o ON o.cuil = a.cuil AND o.id_sial_rol <> a.id_sial_rol AND o.fecha_hasta IS NULL
+    JOIN dim_puestos p2 ON p2.id_sial_rol = o.id_sial_rol
+    WHERE a.id_sial_rol = ${idSialRol} AND a.cuil IS NOT NULL AND p2.puesto_desde IS NOT NULL
+    ORDER BY (p2.sr_doc_respald = ${puesto.srDocRespald ?? ''} OR p2.doc_respald_alta = ${puesto.srDocRespald ?? ''}) DESC, p2.puesto_desde DESC
+    LIMIT 1`)
+  return aDia(filas[0]?.desde ?? null)
 }
 export function esJefaturaPuesto(puesto: string | null | undefined): boolean {
   return /^jef[ea]\b/.test(normalizar(puesto))
@@ -157,8 +202,31 @@ function estadoDerivado(
 }
 
 export async function listGestionesConcursoService(query: GestionesConcursoQuery) {
-  const { page, limit, efector, codigoRegistro, estado, tipo } = query
+  const { page, limit, efector, codigoRegistro, estado, tipo, search } = query
+  // Buscador: CUIL de la persona de la baja, expediente (documento de origen, de baja o de concurso) o código de cargo.
+  let idsBusqueda: string[] | null = null
+  if (search) {
+    const like = `%${search}%`
+    const cuil = search.replace(/\D/g, '')
+    const filas = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT g.id::text AS id FROM dim_gestiones_concurso g
+      LEFT JOIN dim_concurso co ON co.id = g.concurso_id
+      LEFT JOIN dim_concurso_ceetps k ON k.concurso_id = co.id
+      WHERE g.documento_origen ILIKE ${like} OR g.codigo_cargo ILIKE ${like}
+        OR co.ee_concurso ILIKE ${like} OR co.ee_baja ILIKE ${like} OR k.expediente_concurso ILIKE ${like}
+        ${
+          cuil.length >= 6
+            ? Prisma.sql`OR EXISTS (
+          SELECT 1 FROM dim_actividad_hechos a
+          WHERE (a.id_sial_rol = co.id_sial_rol_baja OR a.codigo_cargo = g.codigo_cargo OR a.codigo_cargo_base = g.codigo_cargo)
+            AND a.cuil LIKE ${`%${cuil}%`})`
+            : Prisma.empty
+        }
+      LIMIT 500`)
+    idsBusqueda = filas.map((f) => f.id)
+  }
   const where: Prisma.DimGestionConcursoWhereInput = {
+    ...(idsBusqueda && { id: { in: idsBusqueda } }),
     ...(efector && { efector }),
     ...(codigoRegistro && { codigoRegistro }),
     ...(tipo && { tipo }),
@@ -293,6 +361,24 @@ export async function armarDocumentosDeConcurso(
     })
     cuil = act?.cuil ?? null
   }
+  // Retención de cargo: el concurso va sobre el reemplazante R-, que está vacante y no tiene actividad. La persona del
+  // documento es quien retiene: el ocupante del cargo retenido (el que el reemplazante apunta).
+  if (!cuil && c.codigoCargo) {
+    const retenido = (
+      await prisma.dimCargos.findUnique({
+        where: { codigoCargo: c.codigoCargo },
+        select: { cargoRetenidoCodigo: true },
+      })
+    )?.cargoRetenidoCodigo
+    if (retenido) {
+      const act = await prisma.dimActividadHechos.findFirst({
+        where: { codigoCargo: retenido, cuil: { not: null } },
+        orderBy: [{ fechaHasta: { sort: 'desc', nulls: 'first' } }, { fechaDesde: 'desc' }],
+        select: { cuil: true },
+      })
+      cuil = act?.cuil ?? null
+    }
+  }
   if (cuil) {
     const p = await prisma.dimPersonas.findUnique({
       where: { cuil },
@@ -303,17 +389,60 @@ export async function armarDocumentosDeConcurso(
 
   // Repartición de la baja (o de la última actividad del cargo): los puestos de conducción se escriben con ella.
   let reparticion: string | null = null
-  const rolBaja = c.idSialRolBaja ?? (c.codigoCargo
-    ? (await prisma.dimActividadHechos.findFirst({ where: { codigoCargo: c.codigoCargo }, orderBy: [{ fechaDesde: 'desc' }, { id: 'desc' }], select: { idSialRol: true } }))?.idSialRol
-    : null)
-  if (rolBaja) reparticion = (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { descRep: true } }))?.descRep ?? null
+  const rolBaja =
+    c.idSialRolBaja ??
+    (c.codigoCargo
+      ? (
+          await prisma.dimActividadHechos.findFirst({
+            where: { codigoCargo: c.codigoCargo },
+            orderBy: [{ fechaDesde: 'desc' }, { id: 'desc' }],
+            select: { idSialRol: true },
+          })
+        )?.idSialRol
+      : null)
+  if (rolBaja)
+    reparticion =
+      (
+        await prisma.dimPuestos.findUnique({
+          where: { idSialRol: rolBaja },
+          select: { descRep: true },
+        })
+      )?.descRep ?? null
+
+  // ENF 35 hs dividido en dos cargos de 18 hs: el principal y sus hermanos (concurso_principal_id), con su expediente.
+  const principalId = c.concursoPrincipalId ?? c.id
+  const grupo = await prisma.dimConcurso.findMany({
+    where: { OR: [{ id: principalId }, { concursoPrincipalId: principalId }] },
+    orderBy: [{ codigoCargo: 'asc' }],
+    select: {
+      id: true,
+      codigoCargo: true,
+      eeConcurso: true,
+      ceetps: { select: { expedienteConcurso: true } },
+    },
+  })
+  const expedientesDivision =
+    grupo.length >= 2
+      ? grupo.map((x) => ({
+          codigoCargo: x.codigoCargo,
+          eeConcurso: x.eeConcurso ?? x.ceetps?.expedienteConcurso ?? null,
+        }))
+      : []
 
   const detalle = c.cph ?? c.ceetps
   const puesto = g?.puesto ?? c.tipoCargo?.nombre ?? null
   const especialidad = g?.especialidad ?? c.especialidad?.nombre ?? null
   const fechaAutorizacion = detalle?.fechaAutorizacion ?? null
-  const carga = cargaHorariaEnfermeria({ codigoRegistro: c.codigoRegistro, codigoCargo: c.codigoCargo, puesto, especialidad })
-  const editados = await prisma.dimConcursoDocumento.findMany({ where: { concursoId }, select: { documento: true, contenido: true, updatedAt: true } })
+  const carga = cargaHorariaEnfermeria({
+    codigoRegistro: c.codigoRegistro,
+    codigoCargo: c.codigoCargo,
+    puesto,
+    especialidad,
+  })
+  const editados = await prisma.dimConcursoDocumento.findMany({
+    where: { concursoId },
+    select: { documento: true, contenido: true, updatedAt: true },
+  })
   const edicion = (d: DocumentoInicio) => {
     const e = editados.find((x) => x.documento === d)
     return e ? { contenido: e.contenido, updatedAt: e.updatedAt } : null
@@ -334,11 +463,16 @@ export async function armarDocumentosDeConcurso(
     codigoRegistro: c.codigoRegistro,
     puesto: puestoParaDocumento(puesto, reparticion),
     especialidad,
-    puestoSolicitado: detalle?.puestoSolicitado ? puestoParaDocumento(detalle.puestoSolicitado, reparticion) : null,
+    puestoSolicitado: detalle?.puestoSolicitado
+      ? puestoParaDocumento(detalle.puestoSolicitado, reparticion)
+      : null,
     especialidadSolicitada: c.cph?.especialidadSolicitada ?? null,
     persona,
     eeBaja: c.eeBaja,
-    fechaBaja: detalle?.fechaBaja ?? null,
+    // La fecha del padrón / Bajas SIAL manda sobre la cargada a mano (ver fechaBajaDelPadron).
+    fechaBaja:
+      (await fechaBajaDelPadron(c.motivoOrigen, c.idSialRolBaja ?? rolBaja ?? null)) ??
+      aDia(detalle?.fechaBaja ?? null),
     tipoBaja: c.tipoBaja,
     partidaPresupuestaria: c.partidaPresupuestaria,
     eeConcurso: c.eeConcurso ?? c.ceetps?.expedienteConcurso ?? null,
@@ -346,6 +480,7 @@ export async function armarDocumentosDeConcurso(
     cantidadCargos: c.ceetps?.cantidadCargos ?? g?.cantidad ?? 1,
     esSuplente: esSuplenteDeGuardia(puesto),
     esJefatura: esJefaturaPuesto(puesto),
+    expedientesDivision,
     tieneAutorizacion: fechaAutorizacion !== null,
   }
 }

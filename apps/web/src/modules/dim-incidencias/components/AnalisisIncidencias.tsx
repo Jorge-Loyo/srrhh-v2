@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { capitalizar, capitalizarEtiqueta, nombrePersona } from '@/shared/lib/utils'
 import { useDebounce } from '@/shared/hooks/useDebounce'
+import { Link } from 'react-router-dom'
+import { rutaWizard } from '@/modules/concursos-dim/lib/rutas'
 import {
   useDesaparicionSinBaja,
   useCamposCambiados,
@@ -12,6 +14,9 @@ import {
   type SesionesComparadas,
   type CambioCampo,
   type FilaBloqueado,
+  type FilaPuestoSinCargo,
+  type SugerenciaConcurso,
+  asignarPuestoAConcurso,
 } from '../hooks/useDimIncidencias'
 
 function fecha(d: string | null | undefined) {
@@ -279,6 +284,56 @@ export function TabBloqueados({ filtros, onPage }: PropsTab) {
   )
 }
 const TH = 'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-white whitespace-nowrap'
+const MOTIVO_SUGERENCIA: Record<string, string> = {
+  resolucion: 'Resolución de alta = designación',
+  designado: 'Es la persona designada',
+  perfil: 'Mismo efector, carrera y puesto',
+  especialidad: 'Misma especialidad',
+}
+/** Concursos a los que posiblemente fue designada la persona del puesto, con la acción de asignarle ese cargo. */
+function SugerenciasConcurso({ fila, onAsignado }: { fila: FilaPuestoSinCargo; onAsignado: () => void }) {
+  const [enviando, setEnviando] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const lista = fila.sugerencias ?? []
+  if (!lista.length) return <span className="text-xs text-gray-400">Sin sugerencia</span>
+  async function asignar(s: SugerenciaConcurso) {
+    if (!window.confirm(`¿Asignar ${fila.idSialRol} al cargo ${s.codigoCargo} y finalizar el concurso?`)) return
+    setError('')
+    setEnviando(s.concursoId)
+    try {
+      await asignarPuestoAConcurso(fila.idSialRol, s.concursoId)
+      onAsignado()
+    } catch (e) {
+      setError((e as { response?: { data?: { error?: { message?: string }; message?: string } } }).response?.data?.error?.message ?? 'No se pudo asignar.')
+    } finally {
+      setEnviando(null)
+    }
+  }
+  return (
+    <ul className="space-y-1.5">
+      {lista.map((s) => {
+        const fuerte = s.motivos.includes('resolucion') || s.motivos.includes('designado')
+        return (
+          <li key={s.concursoId} className={`rounded-lg border px-2 py-1.5 ${fuerte ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-white'}`}>
+            <div className="flex items-center justify-between gap-2">
+              <Link to={rutaWizard(s.tipo, s.concursoId, s.etapa)} className="font-mono text-xs font-semibold text-secondary hover:underline">
+                {s.codigoCargo} · {s.tipo.toUpperCase()}{s.etapa ? ` · etapa ${s.etapa}` : ''}
+              </Link>
+              {fila.motivo === 'sin_codigo' && (
+                <button type="button" disabled={!!enviando} onClick={() => asignar(s)}
+                  className="rounded bg-primary px-2 py-0.5 text-[11px] font-semibold text-gray-900 hover:bg-primary-dark disabled:opacity-50">
+                  {enviando === s.concursoId ? '…' : 'Asignar'}
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-gray-600">{s.motivos.map((m) => MOTIVO_SUGERENCIA[m] ?? m).join(' · ')}</p>
+          </li>
+        )
+      })}
+      {error && <li className="text-[11px] text-red-600">{error}</li>}
+    </ul>
+  )
+}
 /**
  * Puestos del último padrón de Cargos Salud, de carreras que gestionamos, que el sistema todavía no
  * vinculó a un cargo de dim_cargos. Los de carreras no gestionadas reciben cargo automático en la carga.
@@ -321,7 +376,7 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
             <table className="min-w-full text-sm">
               <thead className="bg-navy sticky top-0 z-10">
                 <tr>
-                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Puesto desde', 'Doc. de alta', 'Motivo'].map((h) => (
+                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Puesto desde', 'Doc. de alta', 'Motivo', 'Concurso sugerido'].map((h) => (
                     <th key={h} className={TH}>{h}</th>
                   ))}
                 </tr>
@@ -355,6 +410,9 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
                       <span className="inline-flex whitespace-nowrap rounded-full border border-primary-dark bg-primary/30 px-2.5 py-0.5 text-[11px] font-semibold text-gray-900">
                         Puesto sin Cargo
                       </span>
+                    </td>
+                    <td className="px-4 py-3 align-top min-w-[220px]">
+                      <SugerenciasConcurso fila={r} onAsignado={() => q.refetch()} />
                     </td>
                   </tr>
                 ))}

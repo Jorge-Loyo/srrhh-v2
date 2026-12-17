@@ -66,6 +66,7 @@ export interface SeccionDocumento {
   campos: CampoDocumento[]
   cierre: string
   camposVerde?: CampoDocumento[]
+  pie?: string
 }
 export interface DocumentoEditado {
   contenido: SeccionDocumento
@@ -99,6 +100,8 @@ export interface GestionDocumentosDto {
   cantidadCargos: number | null
   esSuplente: boolean
   esJefatura: boolean
+  /** ENF 35 hs dividido en dos cargos de 18 hs: los expedientes de concurso de cada uno. */
+  expedientesDivision?: { codigoCargo: string | null; eeConcurso: string | null }[]
   tieneAutorizacion: boolean
 }
 
@@ -147,15 +150,20 @@ export function dimDocAConcursoCph(dto: GestionDocumentosDto, g: GestionRef): Co
 
 /** Arma el ConcursoCeetps que espera getCasoCeetps a partir del DTO dim de la gestión. */
 export function dimDocAConcursoCeetps(dto: GestionDocumentosDto, g: GestionRef): ConcursoCeetps {
+  // ENF 35 hs abierto en dos cargos de 18 hs: el documento lleva los dos expedientes de concurso y la cantidad 2.
+  // La baja fue de 35 hs (Enfermero ATC); los dos cargos nuevos son de 18 hs.
+  const division = (dto.expedientesDivision ?? []).filter((e) => e.eeConcurso)
+  const abierto2x18 = dto.codigoRegistro === '87' && division.length >= 2
   return {
     id: g.id,
     puestoSolicitado: dto.puestoSolicitado,
-    expedienteConcurso: dto.eeConcurso,
+    expedienteConcurso: abierto2x18 ? division[0]!.eeConcurso : dto.eeConcurso,
+    expedienteConcurso2: abierto2x18 ? division[1]!.eeConcurso : undefined,
     fechaAutorizacion: dto.fechaAutorizacion,
-    cantidadCargos: dto.cantidadCargos ?? 1,
-    cargaHoraria: dto.cargaHoraria,
-    regimenEnfermeria: dto.regimenEnfermeria,
-    apertura2x18: false,
+    cantidadCargos: abierto2x18 ? division.length : dto.cantidadCargos ?? 1,
+    cargaHoraria: abierto2x18 ? 35 : dto.cargaHoraria,
+    regimenEnfermeria: abierto2x18 ? 'ATC' : dto.regimenEnfermeria,
+    apertura2x18: abierto2x18,
     hospital: { sigla: dto.efector.sigla, nombre: dto.efector.nombre },
     concurso: {
       origen: motivoDocumento(dto, g) === 'cobertura' ? 'Cobertura Dotación' : '',

@@ -8,7 +8,7 @@ import { fechaCorta } from '@/shared/lib/utils'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { buscarCargosDim, crearAltaPorBajaDim, guardarBorradorDim, type CargoDim } from '@/modules/dim-incidencias/hooks/useDimIncidencias'
 import {
-  OPCIONES_ORIGEN, OPCIONES_MOTIVO_BAJA,
+  OPCIONES_ORIGEN, motivosBajaPara,
   CEETPS_CODIGOS, origenToMotivoConcurso,
   getPuestoOptions, getEspecialidadOptions,
 } from '../lib/bajasHelpers'
@@ -139,9 +139,10 @@ function ModalBuscarCargo({
           ? {
               limit: 40,
               estado: 'vigente',
-              soloVacantes: true,
-              paraConcurso: true,
-              codigoRegistro: codigoCobertura,
+              // Carrera 23: se elige el cargo de guardia (CPH-G, ocupado o no) y se crea su suplente SG.
+              ...(codigoCobertura === '23'
+                ? { paraSuplenteGuardia: true, codigoRegistro: '37' }
+                : { soloVacantes: true, paraConcurso: true, codigoRegistro: codigoCobertura }),
               ...(hospitalId && { efector: hospitalId }),
               ...(puestoCob && { puesto: puestoCob }),
               ...(especialidadCob && { especialidad: especialidadCob }),
@@ -169,9 +170,11 @@ function ModalBuscarCargo({
           <div>
             <h2 className="font-primary text-base font-bold text-gray-900">Buscar cargo</h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              {esCobertura
-                ? 'Cargos vacantes POU (CPH 37 o 23) — filtrá por carrera, sigla, puesto y especialidad'
-                : 'Filtrá por sigla, código, puesto, especialidad o persona'}
+              {esCobertura && codigoCobertura === '23'
+                ? 'Suplente de guardia: elegí el cargo de guardia (CPH-G) del que será suplente; el sistema crea el cargo SG'
+                : esCobertura
+                  ? 'Cargos vacantes POU (CPH 37) — filtrá por carrera, sigla, puesto y especialidad'
+                  : 'Filtrá por sigla, código, puesto, especialidad o persona'}
             </p>
           </div>
           {puedeIncluirActivos && (
@@ -297,12 +300,14 @@ function ModalBuscarCargo({
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Puesto</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Especialidad</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Persona</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 whitespace-nowrap">Situación de revista</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Reemplazante</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500">Estado</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filas.map((c) => (
-                  <tr key={c.key} onClick={() => onSeleccionarDim(c.dim!)} className="cursor-pointer hover:bg-blue-50 transition-colors">
+                  <tr key={c.key} onClick={() => onSeleccionarDim(esCobertura && codigoCobertura === '23' ? { ...c.dim!, suplenteDeGuardia: true } : c.dim!)} className="cursor-pointer hover:bg-blue-50 transition-colors">
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-700 whitespace-nowrap">{c.codigo || '—'}</td>
                     <td className="px-3 py-2.5 font-mono text-xs text-gray-600 whitespace-nowrap">{c.idSial ?? <span className="text-gray-300">—</span>}</td>
                     <td className="px-3 py-2.5 text-xs text-gray-600 whitespace-nowrap">{c.sigla || '—'}</td>
@@ -316,6 +321,23 @@ function ModalBuscarCargo({
                       {c.persona
                         ? <>{c.persona}{c.personaDeBaja && <span className="text-gray-400"> (último ocupante)</span>}</>
                         : <span className="text-gray-300">—</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                      {(() => {
+                        const sr = c.dim.ocupante?.vigente ? (c.dim.ocupante.situacionRevista ?? '') : ''
+                        if (!sr) return <span className="text-gray-300">—</span>
+                        const n = sr.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+                        const cls = n.startsWith('retencion') ? 'bg-amber-100 text-amber-800' : n.startsWith('comision') ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
+                        return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{sr.charAt(0).toUpperCase() + sr.slice(1)}</span>
+                      })()}
+                    </td>
+                    <td className="px-3 py-2.5 text-xs max-w-[170px]">
+                      {c.dim.reemplazo ? (
+                        <>
+                          <span className="font-mono font-semibold text-gray-800">{c.dim.reemplazo.codigoCargo}</span>
+                          <p className="text-[11px] text-gray-500">{c.dim.reemplazo.ocupante ?? 'Sin ocupante'}</p>
+                        </>
+                      ) : <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {(() => {
@@ -465,6 +487,8 @@ export function NuevaBajaPage() {
   const codigoNum = Number(codigoRegistro)
   const esCeetps = CEETPS_CODIGOS.includes(codigoNum)
   const esRetencion = origen === 'Retención de Cargo'
+  // Cobertura de dotación: no hay baja ni persona; es un cargo vacante que se va a ocupar.
+  const esCoberturaDotacion = origen === 'Cobertura Dotación'
   const cargoSel = cargoDim
     ? {
         codigo: cargoDim.codigoCargo,
@@ -500,6 +524,8 @@ export function NuevaBajaPage() {
 
   function handleOrigenChange(v: string) {
     setOrigen(v)
+    // El motivo elegido puede no existir en el nuevo origen (ej. Reubicación en Alta por Baja).
+    if (motivo && !motivosBajaPara(v).includes(motivo) && !['Cobertura Dotación', 'Retención de Cargo'].includes(v)) setMotivo('')
     if (v === 'Cobertura Dotación') {
       setNombreApellido('')
       setCuil('')
@@ -523,6 +549,7 @@ export function NuevaBajaPage() {
     mutationFn: () =>
       crearAltaPorBajaDim({
         codigoCargo: cargoDim!.codigoCargo,
+        ...(origen === 'Cobertura Dotación' && cargoDim!.suplenteDeGuardia && { crearSuplenteGuardia: true }),
         motivoConcurso: (origenToMotivoConcurso(origen) as 'alta_por_baja' | 'cobertura_dotacion' | 'retencion_de_cargo' | undefined) ?? 'alta_por_baja',
         ...(esRetencion && { periodoDesde: periodoDesde || undefined, periodoHasta: periodoHasta || undefined }),
         fechaBaja,
@@ -640,12 +667,12 @@ export function NuevaBajaPage() {
             ← Gestión de Cargos
           </Link>
           <span className="text-gray-300">/</span>
-          <span className="text-gray-500">Nueva Baja</span>
+          <span className="text-gray-500">{esCoberturaDotacion ? 'Cobertura de dotación' : 'Nueva Baja'}</span>
         </div>
 
         {/* stepper */}
         <div className="flex items-center">
-          {(['Datos de la baja', 'Confirmación']).map((label, i, arr) => {
+          {([esCoberturaDotacion ? 'Datos del cargo a ocupar' : 'Datos de la baja', 'Confirmación']).map((label, i, arr) => {
             const pasoReal: Paso = ([1, 3] as Paso[])[i]
             const activo = paso === pasoReal
             const completo = paso > pasoReal
@@ -670,7 +697,7 @@ export function NuevaBajaPage() {
         {paso === 1 && (
           <div className="bg-white rounded-lg shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100">
-              <h1 className="font-primary text-lg font-bold text-gray-900">Datos de la baja</h1>
+              <h1 className="font-primary text-lg font-bold text-gray-900">{esCoberturaDotacion ? 'Datos del cargo a ocupar' : 'Datos de la baja'}</h1>
               <p className="text-sm text-gray-500 mt-0.5">Completá todos los campos del formulario</p>
             </div>
 
@@ -689,7 +716,7 @@ export function NuevaBajaPage() {
                       {OPCIONES_ORIGEN.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
                   </Field>
-                  <Field label="EX Baja">
+                  <Field label={esCoberturaDotacion ? 'EX de cobertura' : 'EX Baja'}>
                     <input
                       type="text"
                       value={exBaja}
@@ -717,7 +744,7 @@ export function NuevaBajaPage() {
                         {cargoSel.especialidad ? ` · ${cargoSel.especialidad}` : ''}
                       </span>
                       {(() => {
-                        const p = cargoSel.persona
+                        const p = esCoberturaDotacion ? null : cargoSel.persona
                         return p ? (
                           <p className="text-xs text-gray-400 mt-1">
                             {cargoSel.enValidacion && (
@@ -742,7 +769,7 @@ export function NuevaBajaPage() {
                     onClick={() => setModalAbierto(true)}
                     className="w-full h-10 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-400 hover:border-secondary hover:text-secondary transition-colors"
                   >
-                    + Asignar cargo de baja
+                    {esCoberturaDotacion ? '+ Asignar cargo a ocupar' : '+ Asignar cargo de baja'}
                   </button>
                 )}
               </Section>
@@ -750,26 +777,30 @@ export function NuevaBajaPage() {
               {/* Datos funcionales */}
               <Section title="Datos funcionales">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <Field label="CUIL">
-                    <input
-                      type="text"
-                      value={cuil}
-                      readOnly
-                      placeholder="Se completa al seleccionar cargo"
-                      className="input h-10 w-full bg-gray-50 text-gray-600"
-                    />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Apellido y Nombre">
-                      <input
-                        type="text"
-                        value={nombreApellido}
-                        readOnly
-                        placeholder="Se completa al seleccionar cargo"
-                        className="input h-10 w-full bg-gray-50 text-gray-600"
-                      />
-                    </Field>
-                  </div>
+                  {!esCoberturaDotacion && (
+                    <>
+                      <Field label="CUIL">
+                        <input
+                          type="text"
+                          value={cuil}
+                          readOnly
+                          placeholder="Se completa al seleccionar cargo"
+                          className="input h-10 w-full bg-gray-50 text-gray-600"
+                        />
+                      </Field>
+                      <div className="sm:col-span-2">
+                        <Field label="Apellido y Nombre">
+                          <input
+                            type="text"
+                            value={nombreApellido}
+                            readOnly
+                            placeholder="Se completa al seleccionar cargo"
+                            className="input h-10 w-full bg-gray-50 text-gray-600"
+                          />
+                        </Field>
+                      </div>
+                    </>
+                  )}
                   <Field label="Código de registro">
                     <ReadonlyInput value={codigoRegistro} />
                   </Field>
@@ -812,7 +843,7 @@ export function NuevaBajaPage() {
               {/* Fechas */}
               <Section title="Fechas y expediente">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <Field label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} required>
+                  <Field label={esRetencion ? 'Fecha de retención' : esCoberturaDotacion ? 'Fecha de cobertura' : 'Fecha de baja'} required>
                     <input
                       type="date"
                       value={fechaBaja}
@@ -847,7 +878,7 @@ export function NuevaBajaPage() {
                       className="input h-10 w-full disabled:bg-gray-100 disabled:text-gray-600 disabled:cursor-not-allowed"
                     >
                       <option value="">Seleccioná...</option>
-                      {OPCIONES_MOTIVO_BAJA.map((m) => <option key={m} value={m}>{m}</option>)}
+                      {[...motivosBajaPara(origen), ...(motivo && !motivosBajaPara(origen).includes(motivo) ? [motivo] : [])].map((m) => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </Field>
                   {origen !== 'Cobertura Dotación' && (
@@ -924,15 +955,16 @@ export function NuevaBajaPage() {
               </div>
               <div className="bg-gray-50 rounded-lg p-4 space-y-2">
                 <Row label="Origen"           value={origen} />
-                <Row label="EX Baja"          value={exBaja} />
+                {cargoDim?.suplenteDeGuardia && <Row label="Suplente de guardia" value={`Se crea un cargo SG (carrera 23) como suplente de ${cargoDim.codigoCargo}`} />}
+                <Row label={esCoberturaDotacion ? 'EX de cobertura' : 'EX Baja'} value={exBaja} />
                 <Row label="Partida presup."  value={partida} />
-                <Row label="Agente"           value={nombreApellido} />
-                <Row label="CUIL"             value={cuil} />
+                {!esCoberturaDotacion && <Row label="Agente"           value={nombreApellido} />}
+                {!esCoberturaDotacion && <Row label="CUIL"             value={cuil} />}
                 <Row label="Código registro"  value={codigoRegistro} />
                 <Row label="Carrera"          value={escalafon} />
                 <Row label="Puesto"           value={puesto} />
                 <Row label="Especialidad"     value={especialidad} />
-                <Row label={esRetencion ? 'Fecha de retención' : 'Fecha de baja'} value={fechaCorta(fechaBaja)} />
+                <Row label={esRetencion ? 'Fecha de retención' : esCoberturaDotacion ? 'Fecha de cobertura' : 'Fecha de baja'} value={fechaCorta(fechaBaja)} />
                 <Row label="Carga horaria"    value={cargaHoraria ? `${cargaHoraria} hs` : ''} />
                 <Row label="Motivo"           value={motivo} />
                 {docRespaldatoria && <Row label="Doc. respaldatoria" value={docRespaldatoria} />}

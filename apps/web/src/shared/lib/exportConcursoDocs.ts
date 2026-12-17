@@ -64,8 +64,12 @@ function vDoc(label: string, x: unknown): string {
   return /^nombre y apellido$/i.test(label.trim()) ? nombrePersona(s) : capitalizar(s.trim())
 }
 
+// Fecha de calendario (sin hora): se toma el AAAA-MM-DD tal cual. Convertirla a Date la corría un día por la zona
+// horaria (06/10 salía 5/10).
 function vFecha(x: string | null | undefined): string {
   if (!x) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x))
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`
   try {
     return new Date(x).toLocaleDateString('es-AR')
   } catch {
@@ -83,6 +87,8 @@ interface Seccion {
   campos: Campo[]
   cierre: string
   camposVerde?: Campo[]
+  /** Texto al pie, debajo de todo (p. ej. los expedientes de la división de un ENF 35 hs). */
+  pie?: string
 }
 
 export interface Caso {
@@ -326,7 +332,8 @@ export function getCasoCeetps(data: ConcursoCeetps): Caso {
 
     // Apertura 2x18hs: 1 cargo de 35hs se abre en 2 de 18hs.
     if (data.apertura2x18) {
-      const nota = `Cabe destacar que, según el informe N° ${data.informeApertura || '[N° de informe]'}, se solicitó cubrir dos (2) cargos de Enfermería ATP de 18hs, los cuales tramitan mediante ${data.expedienteConcurso || '[Expediente 1]'} y ${data.expedienteConcurso2 || '[Expediente 2]'}.`
+      const segun = data.informeApertura ? `, según el informe N° ${data.informeApertura},` : ''
+      const nota = `Cabe destacar que${segun} se solicitó cubrir dos (2) cargos de Enfermería ATP de 18hs, los cuales tramitan mediante ${data.expedienteConcurso || '[Expediente 1]'} y ${data.expedienteConcurso2 || '[Expediente 2]'}.`
       return {
         caso: 'CEETPS_ENF_APERTURA',
         validacion: {
@@ -346,7 +353,7 @@ export function getCasoCeetps(data: ConcursoCeetps): Caso {
               [data.expedienteConcurso, data.expedienteConcurso2].filter(Boolean).join(' / '),
             ],
             ['Cantidad de Cargos', '2'],
-            ['Puesto', 'Enfermería'],
+            ['Puesto', 'Enfermería Profesional'],
             ['Especialidad', '-'],
             ['Efector', efector],
             ['Carga Horaria', '18hs'],
@@ -560,7 +567,16 @@ function renderCasoPdf(seccion: Seccion, tipo: 'validacion' | 'autorizacion', fi
       doc.addPage()
       y = 20
     }
-    pdfSeccion(doc, y, 'AUTORIZACIÓN', GREEN, seccion.camposVerde)
+    y = pdfSeccion(doc, y, 'AUTORIZACIÓN', GREEN, seccion.camposVerde)
+  }
+
+  if (seccion.pie) {
+    y += 8
+    if (doc.internal.pageSize.getHeight() - y < 30) {
+      doc.addPage()
+      y = 20
+    }
+    pdfParrafo(doc, y, seccion.pie)
   }
 
   doc.save(filename)
@@ -642,6 +658,7 @@ function aSeccionDocumento(s: Seccion): SeccionDocumento {
     campos: plano(s.campos),
     cierre: s.cierre,
     ...(s.camposVerde ? { camposVerde: plano(s.camposVerde) } : {}),
+    ...(s.pie ? { pie: s.pie } : {}),
   }
 }
 
@@ -653,7 +670,17 @@ export function seccionGeneradaGestion(
 ): SeccionDocumento | null {
   const caso = dto.concursoTipo === 'ceetps' ? getCasoCeetps(dimDocAConcursoCeetps(dto, g)) : getCasoCph(dimDocAConcursoCph(dto, g))
   const s = caso[tipo]
-  return s ? aSeccionDocumento(adaptarSeccionAMotivo(s, motivoDocumento(dto, g))) : null
+  if (!s) return null
+  // En la apertura 2x18 la nota con los dos expedientes ya está en el cierre: el pie para DGALH sería repetirla.
+  const pie = caso.caso === 'CEETPS_ENF_APERTURA' ? null : pieDivision(dto)
+  return aSeccionDocumento({ ...adaptarSeccionAMotivo(s, motivoDocumento(dto, g)), ...(pie && { pie }) })
+}
+/** ENF 35 hs dividido en dos cargos de 18 hs: la nota con los expedientes de concurso, para DGALH. */
+export function pieDivision(dto: Pick<GestionDocumentosDto, 'expedientesDivision'>): string | null {
+  const exps = (dto.expedientesDivision ?? []).filter((e) => e.eeConcurso)
+  if (exps.length < 2) return null
+  const lista = exps.map((e) => `${e.eeConcurso}${e.codigoCargo ? ` (cargo ${e.codigoCargo})` : ''}`)
+  return `Se informa a la DGALH que la vacante de 35 horas se cubre con dos cargos de 18 horas, con los siguientes expedientes de concurso: ${lista.join(' y ')}.`
 }
 
 /** Documento que se descarga: la versión editada si el usuario la guardó; si no, la generada. */

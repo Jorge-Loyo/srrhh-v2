@@ -450,6 +450,25 @@ export interface FilaPuestoSinCargo {
   codigoCargo: string | null
   actividadDesde: string | null
   motivo: MotivoSinCargo
+  /** Concursos a los que posiblemente fue designada la persona (hasta 3, el más probable primero). */
+  sugerencias?: SugerenciaConcurso[]
+}
+export interface SugerenciaConcurso {
+  concursoId: string
+  tipo: string
+  etapa: number | null
+  estado: string
+  codigoCargo: string | null
+  puesto: string | null
+  especialidad: string | null
+  efector: string
+  motivos: ('resolucion' | 'designado' | 'perfil' | 'especialidad')[]
+  puntaje: number
+}
+/** Asigna el puesto nuevo al cargo del concurso sugerido (finaliza el concurso). */
+export async function asignarPuestoAConcurso(idSialRol: string, concursoId: string): Promise<{ codigoCargo: string }> {
+  const res = await apiClient.post<{ data: { codigoCargo: string } }>(`/api/v1/dim-incidencias/analisis/puestos-sin-cargo/${encodeURIComponent(idSialRol)}/asignar`, { concursoId })
+  return res.data.data
 }
 export const LABEL_MOTIVO_SIN_CARGO: Record<MotivoSinCargo, string> = {
   sin_codigo:         'Actividad sin código de cargo',
@@ -488,6 +507,10 @@ export interface CargoDim {
     apellidoNombre: string | null
     situacionRevista: string | null
   } | null
+  /** Cargo de reemplazo de una retención (R-… o …-TTR), con su ocupante actual si lo tiene. */
+  reemplazo?: { codigoCargo: string; subEstado: string | null; ocupante: string | null } | null
+  /** Solo front: elegido en Cobertura (carrera 23) para crearle un suplente de guardia SG. */
+  suplenteDeGuardia?: boolean
 }
 
 export interface BuscarCargosDimParams {
@@ -504,11 +527,13 @@ export interface BuscarCargosDimParams {
   soloVacantes?: boolean
   /** Alta por baja: sin jefaturas no concursables (ENF-J/TEC-J/SGAII-J/EG); en su lugar, su cargo base. */
   paraConcurso?: boolean
+  /** Cobertura con carrera 23: cargos de guardia CPH-G sin suplente SG. */
+  paraSuplenteGuardia?: boolean
 }
 
 export async function buscarCargosDim(params: BuscarCargosDimParams): Promise<CargoDim[]> {
   const res = await apiClient.get<{ rows: CargoDim[] }>('/api/v1/dim-incidencias/cargos', {
-    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined, paraConcurso: params.paraConcurso ? 'true' : undefined },
+    params: { ...params, soloVacantes: params.soloVacantes ? 'true' : undefined, paraConcurso: params.paraConcurso ? 'true' : undefined, paraSuplenteGuardia: params.paraSuplenteGuardia ? 'true' : undefined },
   })
   return res.data.rows
 }
@@ -527,6 +552,8 @@ export interface AltaPorBajaBody {
   observaciones?: string
   periodoDesde?: string
   periodoHasta?: string
+  /** Cobertura con carrera 23: codigoCargo es el CPH-G y se crea su suplente SG. */
+  crearSuplenteGuardia?: boolean
 }
 
 export async function guardarBorradorDim(body: Omit<AltaPorBajaBody, 'fechaBaja'> & { fechaBaja?: string }, id?: string): Promise<{ id: string }> {

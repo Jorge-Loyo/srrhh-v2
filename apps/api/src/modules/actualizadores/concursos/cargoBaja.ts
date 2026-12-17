@@ -36,6 +36,16 @@ export interface ContextoCargoBaja {
   catalogos: CatalogosCargo
   /** id_sial_rol con la baja confirmada: figuran en Bajas SIAL o en las bajas semanales (dim_puestos.bajas_exist). */
   rolesConBajaConfirmada?: Set<string>
+  /**
+   * Cargos vacantes sin concurso abierto, por efector|puesto|especialidad (ver claveVacante). Un concurso nuevo sin
+   * persona de baja de la guardia (CPH-G) toma uno de estos antes de proponer un cargo nuevo: la norma POU fija
+   * cuántos cargos de guardia hay. Cada cargo se usa una sola vez.
+   */
+  vacantesLibres?: Map<string, string[]>
+}
+/** Clave de un grupo de cargos vacantes iguales (mismo efector, puesto y especialidad). */
+export function claveVacante(efector: string | null | undefined, tipoCargoId: number | null | undefined, especialidadId: number | null | undefined): string {
+  return `${String(efector ?? '').toUpperCase()}|${tipoCargoId ?? ''}|${especialidadId ?? ''}`
 }
 
 /** Prefijo del código del cargo propuesto, o null si no hay regla para la carrera. */
@@ -56,11 +66,12 @@ function proponer(
   // Datos del ocupante anterior cuando se conocen; si no, los de la fila del Excel.
   const cr = previo?.codigoRegistro ?? codigoRegistroDe(fila.origen, fila.escalafon)
   const literalPuesto = previo?.literalPuesto ?? fila.puestoSolicitado ?? fila.puestoBaja
-  const especialidad = previo?.especialidad ?? fila.especialidadSolicitada ?? fila.especialidadBaja
+  // La especialidad del padrón a veces viene vacía: en ese caso vale la del Excel.
+  const especialidad = previo?.especialidad || fila.especialidadSolicitada || fila.especialidadBaja
   const tipoPrevio = previo?.literalPuesto ? ctx.catalogos.resolverTipoCargoId(cr, previo.literalPuesto) : null
   const tipoCargoId = tipoPrevio ?? fila.tipoCargoId ?? null
   const especialidadId = tipoPrevio
-    ? ctx.catalogos.resolverEspecialidadId(tipoPrevio, previo?.especialidad)
+    ? ctx.catalogos.resolverEspecialidadId(tipoPrevio, especialidad)
     : fila.especialidadId ?? null
   const datos: DatosPropuestaCargo = {
     efector: previo?.hospitalSigla ?? fila.sigla,
@@ -73,10 +84,23 @@ function proponer(
     ocupante: extra.ocupante ?? null,
   }
   const prefijo = prefijoPropuesta(cr, literalPuesto ?? null, especialidad ?? null)
+  // Concurso suspendido: su cargo es No vigente, no se crea uno nuevo ni se carga el concurso.
+  if (fila.estado === 'suspendido') {
+    return {
+      tipo: 'propuesta', motivo, prefijo, datos, descartada: true,
+      detalle: 'Concurso suspendido en el Excel: no se crea cargo (el cargo de un concurso suspendido queda No vigente)',
+    }
+  }
   if (!prefijo) {
     return { tipo: 'propuesta', motivo: 'sin_regla', detalle: `Sin regla de código de cargo para la carrera ${cr}`, prefijo: null, datos }
   }
-  return { tipo: 'propuesta', motivo, detalle, prefijo, datos }
+  const libres = ctx.vacantesLibres?.get(claveVacante(datos.efector, tipoCargoId, especialidadId)) ?? []
+  // Guardia sin persona de baja (ampliación): la norma POU fija los cargos, se usa una vacante libre si la hay.
+  if (prefijo === 'CPH-G' && motivo === 'sin_baja' && libres.length) {
+    return { tipo: 'vinculado', codigoCargo: libres.shift()!, fuente: 'vacante' }
+  }
+  const pista = libres.length ? ` · Hay vacantes libres del mismo puesto: ${libres.slice(0, 5).join(', ')}` : ''
+  return { tipo: 'propuesta', motivo, detalle: detalle + pista, prefijo, datos }
 }
 
 /**

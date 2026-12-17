@@ -16,7 +16,7 @@ export interface CambioPuestoCargo {
   especialidadId: number | null
 }
 
-/** Cargos con ocupante vigente cuyo puesto difiere del que trae el padrón. */
+/** Cargos con ocupante vigente cuyo puesto difiere del que trae el padrón, o sin especialidad cuando el padrón la trae. */
 export async function planificarPuestosDelPadron(db: Db = prisma): Promise<CambioPuestoCargo[]> {
   const filas = await db.$queryRaw<{ codigo_cargo: string; tipo_cargo_id: number; puesto: string; especialidad_id: number | null }[]>(Prisma.sql`
     WITH vig AS (
@@ -43,7 +43,10 @@ export async function planificarPuestosDelPadron(db: Db = prisma): Promise<Cambi
     LEFT JOIN dim_especialidades e ON e.id = c.especialidad_id
     JOIN dim_tipos_cargos n ON ltrim(n.codigo_registro, '0') = ltrim(c.codigo_registro, '0')
       AND lower(unaccent(n.nombre)) = lower(unaccent(v.literal_puesto))
-    WHERE c.tipo_cargo_id IS DISTINCT FROM n.id`)
+    -- Cambia el puesto, o el cargo no tiene especialidad y el padrón se la da (Jorge, 15/12/2026).
+    WHERE c.tipo_cargo_id IS DISTINCT FROM n.id
+       OR (c.especialidad_id IS NULL AND EXISTS (SELECT 1 FROM dim_especialidades x
+             WHERE x.tipo_cargo_id = n.id AND lower(unaccent(x.nombre)) = lower(unaccent(v.esp_padron))))`)
   return filas.map((f) => ({ codigoCargo: f.codigo_cargo, tipoCargoId: Number(f.tipo_cargo_id), puesto: f.puesto, especialidadId: f.especialidad_id === null ? null : Number(f.especialidad_id) }))
 }
 

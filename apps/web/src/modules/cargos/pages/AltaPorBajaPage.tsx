@@ -1,5 +1,6 @@
 import { rutaWizardGestion } from '@/modules/concursos-dim/lib/rutas'
 import { useState } from 'react'
+import { useDebounce } from '@/shared/hooks/useDebounce'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDimEfectores, useDimCarreras } from '@/modules/dotacion/hooks/useDimDotacion'
 import { exportGestionDocumento } from '@/shared/lib/exportConcursoDocs'
@@ -43,6 +44,8 @@ export function AltaPorBajaPage() {
   const [efector, setEfector]                 = useState('')
   const [codigoRegistro, setCodigoRegistro]   = useState('')
   const [estadoFiltro, setEstadoFiltro]       = useState<EstadoGestion | ''>('')
+  const [busqueda, setBusqueda]               = useState('')
+  const busquedaDeb = useDebounce(busqueda.trim(), 300)
   const [modalOrigenAbierto, setModalOrigen]  = useState(false)
   const [page, setPage]                       = useState(1)
   const [descargando, setDescargando]         = useState('')
@@ -61,6 +64,7 @@ export function AltaPorBajaPage() {
     ...(estadoFiltro && { estado: estadoFiltro }),
     ...(efector && { efector }),
     ...(codigoRegistro && { codigoRegistro }),
+    ...(busquedaDeb.length >= 3 && { search: busquedaDeb }),
   })
 
   // Los filtros van al servidor: abarcan todas las gestiones y no solo la página visible.
@@ -68,7 +72,7 @@ export function AltaPorBajaPage() {
   const { data: carreras }  = useDimCarreras()
 
   const filas = data?.rows ?? []
-  const hayFiltros = !!(efector || codigoRegistro || estadoFiltro)
+  const hayFiltros = !!(efector || codigoRegistro || estadoFiltro || busquedaDeb)
 
   async function descargar(fila: GestionConcursoFila, doc: 'solicitud' | 'validacion' | 'autorizacion') {
     setErrorDescarga('')
@@ -133,6 +137,16 @@ export function AltaPorBajaPage() {
           </div>
         )}
 
+        <div className="relative">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden>🔍</span>
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => { setBusqueda(e.target.value); setPage(1) }}
+            placeholder="Buscar por CUIL, expediente (baja, origen o concurso) o código de cargo"
+            className="h-10 w-full pl-9 pr-3 border border-gray-300 rounded focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary"
+          />
+        </div>
         <div className="flex gap-3">
           <select
             value={efector}
