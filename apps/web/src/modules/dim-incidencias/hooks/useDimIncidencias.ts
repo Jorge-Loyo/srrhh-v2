@@ -462,6 +462,9 @@ export interface SugerenciaConcurso {
   puesto: string | null
   especialidad: string | null
   efector: string
+  /** Expediente del concurso y de la baja o ampliación que lo originó. */
+  eeConcurso: string | null
+  eeBaja: string | null
   motivos: ('resolucion' | 'designado' | 'perfil' | 'especialidad')[]
   puntaje: number
 }

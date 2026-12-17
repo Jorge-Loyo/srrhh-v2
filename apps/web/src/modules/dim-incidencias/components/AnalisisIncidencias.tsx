@@ -326,12 +326,47 @@ function SugerenciasConcurso({ fila, onAsignado }: { fila: FilaPuestoSinCargo; o
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-gray-600">{s.motivos.map((m) => MOTIVO_SUGERENCIA[m] ?? m).join(' · ')}</p>
+            {(s.eeConcurso || s.eeBaja) && (
+              <div className="mt-1 space-y-0.5 text-[11px]">
+                {s.eeConcurso && <p className="font-mono text-gray-800"><span className="font-sans text-gray-400">EE concurso </span>{s.eeConcurso}</p>}
+                {s.eeBaja && <p className="font-mono text-gray-600"><span className="font-sans text-gray-400">EE baja </span>{s.eeBaja}</p>}
+              </div>
+            )}
+            <p className="mt-0.5 text-[11px] text-gray-600">{s.motivos.map((m) => MOTIVO_SUGERENCIA[m] ?? m).join(' · ')}</p>
           </li>
         )
       })}
       {error && <li className="text-[11px] text-red-600">{error}</li>}
     </ul>
+  )
+}
+/** Panel lateral del puesto sin cargo: sus datos y los concursos sugeridos (con su expediente) para asignarle el cargo. */
+function PanelPuestoSinCargo({ fila, onClose, onAsignado }: { fila: FilaPuestoSinCargo; onClose: () => void; onAsignado: () => void }) {
+  return (
+    <aside className="w-[26rem] shrink-0 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm" aria-label="Sugerencias de concurso">
+      <div className="flex items-start justify-between gap-2 border-b p-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-gray-900">{nombrePersona(fila.apellidoNombre) || 'Sin persona'}</p>
+          <p className="text-xs text-gray-500">{capitalizar(fila.literalPuesto) || '—'}{fila.especialidad ? ` · ${capitalizar(fila.especialidad)}` : ''}</p>
+          <p className="mt-0.5 font-mono text-[11px] text-gray-400">{fila.idSialRol}</p>
+        </div>
+        <button onClick={onClose} className="text-lg leading-none text-gray-400 hover:text-gray-600" aria-label="Cerrar">×</button>
+      </div>
+      <div className="space-y-4 p-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <CampoDetalle label="Efector" value={<>{fila.efector}{fila.efectorNombre && fila.efectorNombre !== fila.efector && <span className="text-gray-400"> · {capitalizarEtiqueta(fila.efectorNombre)}</span>}</>} />
+          <CampoDetalle label="Carrera" value={fila.codigoRegistro ? `CR ${fila.codigoRegistro}${fila.litCodReg ? ` · ${capitalizarEtiqueta(fila.litCodReg)}` : ''}` : null} />
+          <CampoDetalle label="Situación" value={capitalizar(fila.situacionRevista)} />
+          <CampoDetalle label="Puesto desde" value={fecha(fila.puestoDesde)} />
+          <CampoDetalle label="Doc. de alta" value={fila.docRespaldAlta && <span className="font-mono">{fila.docRespaldAlta}</span>} />
+          <CampoDetalle label="CUIL" value={fila.cuil && <span className="font-mono">{fila.cuil}</span>} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-bold text-gray-800">Concurso sugerido</h3>
+          <SugerenciasConcurso fila={fila} onAsignado={onAsignado} />
+        </div>
+      </div>
+    </aside>
   )
 }
 /**
@@ -342,6 +377,9 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
   const [texto, setTexto] = useState('')
   const buscar = useDebounce(texto.trim(), 300)
   const q = usePuestosSinCargo({ ...filtros, buscar: buscar || undefined })
+  const [seleccionado, setSeleccionado] = useState<string | null>(null)
+  // El panel se arma con la fila vigente de la consulta: al asignar, la fila desaparece y el panel se cierra solo.
+  const filaSeleccionada = q.data?.rows.find((r) => r.idSialRol === seleccionado) ?? null
   return (
     <div className="flex flex-col flex-1 overflow-hidden bg-gray-50">
       <div className="px-6 py-4 flex flex-wrap items-center gap-4">
@@ -364,8 +402,8 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
           </span>
         )}
       </div>
-      <div className="flex-1 overflow-auto px-6 pb-4">
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+      <div className="flex flex-1 overflow-hidden px-6 pb-4 gap-4">
+        <div className="flex-1 overflow-auto rounded-xl border border-gray-200 bg-white shadow-sm self-start max-h-full">
           <Estado
             cargando={q.isLoading}
             error={q.isError}
@@ -376,14 +414,15 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
             <table className="min-w-full text-sm">
               <thead className="bg-navy sticky top-0 z-10">
                 <tr>
-                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Puesto desde', 'Doc. de alta', 'Motivo', 'Concurso sugerido'].map((h) => (
+                  {['Puesto', 'Carrera', 'Efector', 'Persona', 'Situación', 'Puesto desde', 'Doc. de alta', 'Motivo'].map((h) => (
                     <th key={h} className={TH}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {q.data.rows.map((r) => (
-                  <tr key={r.idSialRol} className="border-b border-gray-200 last:border-b-0 odd:bg-white even:bg-gray-50 hover:bg-primary/10 transition-colors">
+                  <tr key={r.idSialRol} onClick={() => setSeleccionado((p) => (p === r.idSialRol ? null : r.idSialRol))}
+                    className={`cursor-pointer border-b border-gray-200 last:border-b-0 transition-colors ${seleccionado === r.idSialRol ? 'bg-blue-50' : 'odd:bg-white even:bg-gray-50 hover:bg-primary/10'}`}>
                     <td className="px-4 py-3 align-top">
                       <p className="font-semibold text-gray-900">{capitalizar(r.literalPuesto) || '—'}</p>
                       {r.especialidad && <p className="text-xs text-gray-500">{capitalizar(r.especialidad)}</p>}
@@ -410,9 +449,11 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
                       <span className="inline-flex whitespace-nowrap rounded-full border border-primary-dark bg-primary/30 px-2.5 py-0.5 text-[11px] font-semibold text-gray-900">
                         Puesto sin Cargo
                       </span>
-                    </td>
-                    <td className="px-4 py-3 align-top min-w-[220px]">
-                      <SugerenciasConcurso fila={r} onAsignado={() => q.refetch()} />
+                      {!!r.sugerencias?.length && (
+                        <p className="mt-1 text-[11px] font-medium text-green-700">
+                          {r.sugerencias.length} sugerencia{r.sugerencias.length !== 1 ? 's' : ''} de concurso
+                        </p>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -420,6 +461,9 @@ export function TabPuestosSinCargo({ filtros, onPage }: PropsTab) {
             </table>
           )}
         </div>
+        {filaSeleccionada && (
+          <PanelPuestoSinCargo fila={filaSeleccionada} onClose={() => setSeleccionado(null)} onAsignado={() => { setSeleccionado(null); void q.refetch() }} />
+        )}
       </div>
       {q.data && <Paginacion page={q.data.page} pages={q.data.pages} total={q.data.total} onPage={onPage} />}
     </div>

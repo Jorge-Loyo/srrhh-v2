@@ -1055,6 +1055,9 @@ export interface SugerenciaConcurso {
   puesto: string | null
   especialidad: string | null
   efector: string
+  /** Expediente del concurso (EE de concurso) y de la baja o ampliación que lo originó. */
+  eeConcurso: string | null
+  eeBaja: string | null
   /** Por qué se sugiere: resolucion (la del alta coincide con la de designación), designado (es la persona designada), perfil (mismo efector, carrera y puesto). */
   motivos: ('resolucion' | 'designado' | 'perfil' | 'especialidad')[]
   puntaje: number
@@ -1070,7 +1073,7 @@ export async function sugerirConcursosParaPuestos(roles: string[]): Promise<Map<
   if (!roles.length) return out
   const filas = await prisma.$queryRaw<{
     id_sial_rol: string; concurso_id: string; tipo: string; etapa: number | null; estado: string; codigo_cargo: string | null
-    puesto: string | null; especialidad: string | null; efector: string
+    puesto: string | null; especialidad: string | null; efector: string; ee_concurso: string | null; ee_baja: string | null
     m_res: boolean; m_des: boolean; m_perfil: boolean; m_esp: boolean
   }[]>(Prisma.sql`
     WITH p AS (
@@ -1081,6 +1084,7 @@ export async function sugerirConcursosParaPuestos(roles: string[]): Promise<Map<
     ), c AS (
       SELECT co.id, co.tipo::text AS tipo, co.etapa, co.estado::text AS estado, co.codigo_cargo, co.efector, ltrim(co.codigo_registro, '0') AS cr,
              t.nombre AS puesto, e.nombre AS especialidad,
+             COALESCE(NULLIF(co.ee_concurso, ''), k.expediente_concurso) AS ee_concurso, co.ee_baja,
              ${claveDoc(Prisma.sql`coalesce(h.resolucion_designacion, k.resolucion_designacion)`)} AS doc,
              COALESCE(ph.cuil, h.designado_ref_cuil, pk.cuil, k.designado_ref_cuil) AS cuil
       FROM dim_concurso co
@@ -1092,6 +1096,7 @@ export async function sugerirConcursosParaPuestos(roles: string[]): Promise<Map<
         AND NOT EXISTS (SELECT 1 FROM dim_actividad_hechos o WHERE o.codigo_cargo = co.codigo_cargo AND o.fecha_hasta IS NULL)
     )
     SELECT p.id_sial_rol, c.id::text AS concurso_id, c.tipo, c.etapa, c.estado, c.codigo_cargo, c.puesto, c.especialidad, c.efector,
+           c.ee_concurso, c.ee_baja,
            (p.doc IS NOT NULL AND c.doc IS NOT NULL AND p.doc = c.doc) AS m_res,
            (p.cuil IS NOT NULL AND c.cuil = p.cuil) AS m_des,
            (c.efector = p.efector AND c.cr = p.cr AND lower(unaccent(coalesce(c.puesto, ''))) = p.puesto) AS m_perfil,
@@ -1110,7 +1115,7 @@ export async function sugerirConcursosParaPuestos(roles: string[]): Promise<Map<
     const lista = out.get(f.id_sial_rol) ?? []
     lista.push({
       concursoId: f.concurso_id, tipo: f.tipo, etapa: f.etapa, estado: f.estado, codigoCargo: f.codigo_cargo,
-      puesto: f.puesto, especialidad: f.especialidad, efector: f.efector, motivos, puntaje,
+      puesto: f.puesto, especialidad: f.especialidad, efector: f.efector, eeConcurso: f.ee_concurso, eeBaja: f.ee_baja, motivos, puntaje,
     })
     out.set(f.id_sial_rol, lista)
   }
