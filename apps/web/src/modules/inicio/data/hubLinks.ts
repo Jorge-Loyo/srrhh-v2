@@ -90,6 +90,7 @@ export const HUB_ENLACES: HubCategoria[] = [
         palabrasClave: ['tomi', 'lucho', 'luciano', 'datos', 'planeamiento', 'seguimiento', 'pdf'],
       },
       { nombre: 'PLATAFORMA OBRAS', url: 'https://obras-neon-five.vercel.app/', acceso: 'Equipo Datos GOPLYCO' },
+      { nombre: 'PERSONAL', url: 'https://personal-three-green.vercel.app/', acceso: 'Equipo Datos GOPLYCO' },
       { nombre: 'GITLAB', url: 'https://repositorio-asi.buenosaires.gob.ar/users/sign_in', acceso: 'Equipo Datos GOPLYCO' },
     ],
   },
