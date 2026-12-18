@@ -4,7 +4,17 @@ import { crearReintento } from '../shared/reintentoConexion.js'
 const errP = (code: string) => Object.assign(new Error('x'), { code })
 const sinEspera = async () => {}
 
-describe('crearReintento (P1001 / P2024)', () => {
+describe('crearReintento (P1001 / P1017 / P2024)', () => {
+  it('reintenta cuando Neon cerró la conexión (P1017)', async () => {
+    const r = crearReintento({ dormir: sinEspera, log: vi.fn() })
+    const fn = vi.fn().mockRejectedValueOnce(errP('P1017')).mockResolvedValueOnce('ok')
+    expect(await r(fn, false)).toBe('ok')
+  })
+  it('reconoce el cierre por el mensaje del motor cuando no trae código', async () => {
+    const r = crearReintento({ dormir: sinEspera, log: vi.fn() })
+    const fn = vi.fn().mockRejectedValueOnce(new Error('Error in PostgreSQL connection: Error { kind: Closed, cause: None }')).mockResolvedValueOnce('ok')
+    expect(await r(fn, false)).toBe('ok')
+  })
   it('reintenta en P1001 y termina bien', async () => {
     const r = crearReintento({ dormir: sinEspera, log: vi.fn() })
     const fn = vi.fn().mockRejectedValueOnce(errP('P1001')).mockResolvedValueOnce('ok')

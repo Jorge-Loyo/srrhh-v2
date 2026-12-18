@@ -1,9 +1,11 @@
-// Reintento de consultas cuando Neon corta la conexión (P1001) o el pool se agota (P2024).
-// Reglas acordadas con Jorge (17/12/2026): solo esos dos códigos, máx. 2 reintentos con espera
+// Reintento de consultas cuando Neon corta la conexión (P1001), cierra una conexión del pool (P1017) o el pool se agota (P2024).
+// Reglas acordadas con Jorge (17/12/2026): solo esos códigos (P1017 se sumó el 18/12: Neon cierra las conexiones inactivas del pool), máx. 2 reintentos con espera
 // creciente (~1 s y ~3 s) más variación al azar, tope de reintentos simultáneos, nunca dentro de
 // transacciones interactivas, un log por reintento. Si el log muestra que ayuda poco, se saca.
 
-const CODIGOS = new Set(['P1001', 'P2024'])
+const CODIGOS = new Set(['P1001', 'P1017', 'P2024'])
+// El motor a veces informa el cierre sin código: 'Error in PostgreSQL connection: Error { kind: Closed }'.
+const MENSAJE_CIERRE = /kind:\s*Closed|Server has closed the connection|terminating connection/i
 const ESPERAS_MS = [1000, 3000]
 
 export interface OpcionesReintento {
@@ -14,9 +16,10 @@ export interface OpcionesReintento {
 }
 
 function codigoDe(err: unknown): string | undefined {
-  const e = err as { code?: unknown; errorCode?: unknown } | null
+  const e = err as { code?: unknown; errorCode?: unknown; message?: unknown } | null
   const c = e?.code ?? e?.errorCode
-  return typeof c === 'string' ? c : undefined
+  if (typeof c === 'string') return c
+  return typeof e?.message === 'string' && MENSAJE_CIERRE.test(e.message) ? 'P1017' : undefined
 }
 
 export function crearReintento(op: OpcionesReintento = {}) {
