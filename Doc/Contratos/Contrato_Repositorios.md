@@ -34,7 +34,6 @@ SRRHH-GCBA (desarrollo) ──── push manual ────► Jorge-Loyo (dep
 | `develop`  | Integración continua. Se mergea a `main` al cerrar un sprint.             |
 | `jorge`    | Rama de trabajo de Jorge (backend, schema, infra).                        |
 | `Agustin`  | Rama de trabajo de Agustín (frontend, UI).                                |
-| `deploy`   | Rama auxiliar — no usar para desarrollo.                                  |
 
 ### Flujo de trabajo
 

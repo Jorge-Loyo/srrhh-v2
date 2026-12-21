@@ -110,12 +110,11 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec api \
 ### Secuencia de push (la que se usa)
 
 ```bash
-# adelantar main y deploy locales a la rama de trabajo (jorge)
+# adelantar main local a la rama de trabajo (jorge)
 git update-ref refs/heads/main jorge
-git update-ref refs/heads/deploy jorge
-# push a origin (SRRHH-GCBA) las tres ramas
-git push origin refs/heads/jorge:refs/heads/jorge refs/heads/main:refs/heads/main refs/heads/deploy:refs/heads/deploy < /dev/null
-# push al fork deploy (Jorge-Loyo) — dispara Render y Vercel (ambos buildean de main)
+# push a origin (SRRHH-GCBA) las dos ramas
+git push origin refs/heads/jorge:refs/heads/jorge refs/heads/main:refs/heads/main < /dev/null
+# push al repo Jorge-Loyo/srrhh-v2 (remoto `deploy`), rama main — dispara Render y Vercel (ambos buildean de main)
 git push deploy refs/heads/main:refs/heads/main < /dev/null
 ```
 

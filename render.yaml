@@ -3,7 +3,7 @@ services:
     name: srrhh-api
     runtime: node
     region: oregon
-    branch: deploy
+    branch: main
     rootDir: .
     buildCommand: npm install -g pnpm@9.15.0 && pnpm install --no-frozen-lockfile && cd packages/types && pnpm build && cd ../.. && cd apps/api && pnpm build
     startCommand: sh start.sh
@@ -45,7 +45,7 @@ services:
     name: srrhh-dotaneitor
     runtime: docker
     region: oregon
-    branch: deploy
+    branch: main
     rootDir: services/dotaneitor
     dockerfilePath: services/dotaneitor/Dockerfile
     healthCheckPath: /health
