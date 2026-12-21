@@ -1,24 +1,8 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply } from 'fastify'
 import { loginSchema } from './auth.schema.js'
-import { loginService } from './auth.service.js'
-
-// Nombre de la cookie httpOnly que transporta el refresh token.
-// Mismo valor en login (Set-Cookie) y en refresh/logout (lectura).
-const REFRESH_COOKIE = 'srrhh_rt'
-
-// Opciones base de la cookie: httpOnly impide acceso desde JS (mitiga XSS),
-// sameSite:'lax' protege contra CSRF en navegación normal, secure:true en
-// producción fuerza HTTPS. Path acotado a /api/v1/auth para que el browser
-// solo envíe la cookie en los endpoints que la necesitan.
-function cookieOpts(maxAgeSeconds: number, isProduction: boolean) {
-  return {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax' as const,
-    path: '/api/v1/auth',
-    maxAge: maxAgeSeconds,
-  }
-}
+import { loginService, refreshService } from './auth.service.js'
+import { cookieRefreshOpts, esTokenDeRefresh, payloadRefresh, REFRESH_COOKIE } from './auth.refresh.js'
+import { AppError } from '../../shared/errors/AppError.js'
 
 // Parsea "7d", "30d", "1h", etc. a segundos.
 function parseDuration(s: string): number {
@@ -32,14 +16,39 @@ export async function authRoutes(app: FastifyInstance) {
   const isProd = process.env.NODE_ENV === 'production'
   const refreshMaxAge = parseDuration(process.env.JWT_REFRESH_EXPIRES ?? '7d')
 
+  // Entrega (o renueva) la cookie con el token de renovación. Cada uso la extiende: la sesión dura
+  // JWT_REFRESH_EXPIRES desde la última vez que se usó.
+  function setRefreshCookie(reply: FastifyReply, userId: string) {
+    const token = app.jwt.sign(payloadRefresh(userId), { expiresIn: refreshMaxAge })
+    reply.setCookie(REFRESH_COOKIE, token, cookieRefreshOpts(refreshMaxAge, isProd))
+  }
+
   app.post('/login', async (request, reply) => {
     const body = loginSchema.parse(request.body)
     const result = await loginService(body, (payload: object) => app.jwt.sign(payload))
+    setRefreshCookie(reply, result.user.id)
+    return reply.send({ data: result })
+  })
+
+  // Renueva la sesión (al recargar la página o al vencer el token de acceso) con la cookie httpOnly.
+  app.post('/refresh', async (request, reply) => {
+    const token = request.cookies[REFRESH_COOKIE]
+    if (!token) throw AppError.unauthorized('Sesión inválida')
+    let payload: { id?: string }
+    try {
+      payload = app.jwt.verify<{ id?: string; tipo?: string }>(token)
+    } catch {
+      reply.clearCookie(REFRESH_COOKIE, cookieRefreshOpts(0, isProd))
+      throw AppError.unauthorized('Sesión inválida')
+    }
+    if (!esTokenDeRefresh(payload) || !payload.id) throw AppError.unauthorized('Sesión inválida')
+    const result = await refreshService(payload.id, (p: object) => app.jwt.sign(p))
+    setRefreshCookie(reply, result.user.id)
     return reply.send({ data: result })
   })
 
   app.post('/logout', async (_request, reply) => {
-    reply.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' })
+    reply.clearCookie(REFRESH_COOKIE, cookieRefreshOpts(0, isProd))
     return reply.send({ data: { ok: true } })
   })
 }

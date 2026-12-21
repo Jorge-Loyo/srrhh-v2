@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { getPermisosEfectivos } from '../permisos/permisos.service.js'
@@ -57,6 +58,21 @@ export async function loginService(body: LoginBody, signToken: (payload: object)
 
   if (!usuario || !usuario.activo || !valid) throw AppError.unauthorized('Credenciales inválidas')
 
+  return armarSesion(usuario, signToken)
+}
+
+/** Renovación de sesión: el usuario debe seguir existiendo y activo (así se corta una sesión al desactivarlo). */
+export async function refreshService(userId: string, signToken: (payload: object) => string) {
+  const usuario = await prisma.usuario.findUnique({ where: { id: userId }, include: { role: true } })
+  if (!usuario || !usuario.activo) throw AppError.unauthorized('Sesión inválida')
+  return armarSesion(usuario, signToken)
+}
+
+// Token de acceso + datos del usuario con permisos al día: misma respuesta para login y refresh.
+async function armarSesion(
+  usuario: Prisma.UsuarioGetPayload<{ include: { role: true } }>,
+  signToken: (payload: object) => string,
+) {
   const accessToken = signToken(buildUserPayload(usuario))
   const permisos = await getPermisosEfectivos(usuario.roleId, usuario.role.slug)
 
