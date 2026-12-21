@@ -754,6 +754,12 @@ export async function aplicarCambiosCargosSalud(
     const j = await alinearJefaturas(sesionId)
     console.log(`[cargos-salud] jefaturas: ${j.tomas} tomadas, ${j.jefaturasCreadas} jefaturas y ${j.basesCreadas} bases creadas, ${j.dejas} dejadas, ${j.liberadas} liberadas`)
   }
+  // Especialidades vacías: se completan con lo que ya dicen el padrón, el concurso, el histórico o la ficha (ver completarEspecialidades.ts).
+  {
+    const { completarEspecialidadesVacias } = await import('../../../shared/completarEspecialidades.js')
+    const r = await completarEspecialidadesVacias()
+    console.log(`[cargos-salud] especialidades vacías completadas: ${r.reduce((n, x) => n + (Number(x.cargos) || 0), 0)}`)
+  }
   // Cargos POU (CPH-G): vínculo con su fila de la norma POU (efector + perfil + especialidad).
   {
     const { vincularCargosPou } = await import('../../pou/vincularCargosPou.js')
