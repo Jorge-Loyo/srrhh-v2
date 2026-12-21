@@ -151,6 +151,21 @@ export async function descargarExcelDotacion(filters: Omit<DimDotacionFilters, '
   URL.revokeObjectURL(url)
 }
 
+/** Baja el Excel de la última importación de Cargos Salud (padrón procesado de la última carga confirmada). */
+export async function descargarExcelUltimaCarga(): Promise<void> {
+  const res = await apiClient.get<Blob>('/api/v1/dim-dotacion/export-ultima-carga', { responseType: 'blob' })
+  const disp = String(res.headers?.['content-disposition'] ?? '')
+  const nombre = /filename="?([^";]+)"?/.exec(disp)?.[1] ?? `dotacion_${new Date().toISOString().slice(0, 10)}.xlsx`
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 export function useDimActividadDetalle(idSialRol: string | null) {
   return useQuery({
     queryKey: ['dim-actividad-detalle', idSialRol],

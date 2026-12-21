@@ -293,14 +293,15 @@ export async function listDiffsService(sesionId: string, query: DiffsQuery) {
  * Reemplaza la exportación del Padrón Semanal legacy. El snapshot se escribe al
  * confirmar, así que solo existe para sesiones completadas con Cargos o Bajas.
  */
-export async function exportarPadronSesionService(sesionId: string): Promise<{ buffer: Buffer; fechaCorte: string }> {
+/** `origen` limita el Excel a las filas de un archivo (p. ej. 'cargos_salud'); sin él salen todas (cargos y bajas). */
+export async function exportarPadronSesionService(sesionId: string, origen?: string): Promise<{ buffer: Buffer; fechaCorte: string }> {
   const sesion = await prisma.dimCargaSesion.findUnique({ where: { id: sesionId }, select: { estado: true } })
   if (!sesion) throw AppError.notFound(`Sesión ${sesionId} no encontrada`)
   if (sesion.estado !== 'completado') {
     throw AppError.badRequest('El Excel del padrón está disponible cuando la carga está confirmada')
   }
   const filas = await prisma.dimCargaPadronSnapshot.findMany({
-    where: { sesionId },
+    where: { sesionId, ...(origen ? { origen } : {}) },
     orderBy: [{ codigoRegistro: 'asc' }, { idSialRol: 'asc' }, { id: 'asc' }],
   })
   if (!filas.length) {
@@ -325,6 +326,6 @@ export async function exportarPadronSesionService(sesionId: string): Promise<{ b
   }))
   const book = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(data), 'Padrón')
-  const buffer = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+  const buffer = XLSX.write(book, { type: 'buffer', bookType: 'xlsx', compression: true }) as Buffer
   return { buffer, fechaCorte: fecha(filas[0]!.fechaCorte) }
 }

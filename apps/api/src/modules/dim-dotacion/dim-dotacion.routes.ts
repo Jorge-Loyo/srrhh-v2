@@ -7,6 +7,7 @@ import {
   listDimDotacionService,
   getDimDotacionKpisService,
   exportDimDotacionService,
+  exportUltimaCargaDotacionService,
   getDimActividadDetalleService,
   listDimEfectoresService,
   listDimCarrerasService,
@@ -69,6 +70,18 @@ export async function dimDotacionRoutes(app: FastifyInstance) {
       const buffer = await exportDimDotacionService(dimDotacionKpisQuerySchema.parse(request.query))
       reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       reply.header('Content-Disposition', `attachment; filename="dotacion_${new Date().toISOString().slice(0, 10)}.xlsx"`)
+      return reply.send(buffer)
+    },
+  )
+
+  /** GET /export-ultima-carga — el Excel de la última importación de Cargos Salud (padrón procesado, sin filtros). */
+  app.get(
+    '/export-ultima-carga',
+    { preHandler: requirePermiso({ modulo: 'dotacion', accion: 'ver' }) },
+    async (_request, reply) => {
+      const { buffer, fechaCorte } = await exportUltimaCargaDotacionService()
+      reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      reply.header('Content-Disposition', `attachment; filename="dotacion_${fechaCorte}.xlsx"`)
       return reply.send(buffer)
     },
   )

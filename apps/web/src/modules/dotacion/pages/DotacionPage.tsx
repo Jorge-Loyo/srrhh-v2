@@ -9,7 +9,7 @@ import { capitalizar, capitalizarEtiqueta, fechaCorta, nombrePersona } from '@/s
 import { PanelPersona } from '@/modules/personas/components/PanelPersona'
 import { PanelCargoDim } from '@/modules/cargos/components/PanelCargoDim'
 import {
-  descargarExcelDotacion, useDimCarreras, useDimDotacion, useDimDotacionKpis, useDimEfectores, useDimPuestos,
+  descargarExcelUltimaCarga, useDimCarreras, useDimDotacion, useDimDotacionKpis, useDimEfectores, useDimPuestos,
   type DimDotacionFilters,
 } from '../hooks/useDimDotacion'
 
@@ -134,9 +134,9 @@ export function DotacionPage() {
     setErrorExport('')
     setExportando(true)
     try {
-      await descargarExcelDotacion(filtrosSinPagina)
+      await descargarExcelUltimaCarga()
     } catch {
-      setErrorExport('No se pudo generar el Excel.')
+      setErrorExport('No se pudo descargar la dotación.')
     } finally {
       setExportando(false)
     }
@@ -191,10 +191,11 @@ export function DotacionPage() {
           {errorExport && <span className="text-red-600">{errorExport}</span>}
           <div className="ml-auto flex items-center gap-3">
             {hayFiltros && <button type="button" onClick={limpiar} className="text-secondary hover:underline">Limpiar filtros</button>}
-            <button type="button" onClick={exportar} disabled={exportando || !data?.total}
+            <button type="button" onClick={exportar} disabled={exportando}
+              title="Excel de la última importación de cargos"
               className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50">
               <span className="rounded bg-green-100 px-1 text-[9px] font-bold text-green-700">XLS</span>
-              {exportando ? 'Generando…' : 'Exportar a Excel'}
+              {exportando ? 'Descargando…' : 'Exportar dotación'}
             </button>
           </div>
         </div>
