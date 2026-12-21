@@ -76,16 +76,10 @@ import {
 import { PanelSubEstados } from '@/modules/concursos-cph/components/PanelSubEstados'
 import { siguienteVisible, anteriorVisible } from '@/modules/concursos-cph/lib/etapasVisibles'
 
-// CEETPS: las etapas visibles dependen de por dónde se entra (prop desdeEtapa):
-// desde Gestión de Cargos se ven las 5; desde el módulo Concursos CEETPS, a partir
-// de la 2. No se usan los permisos concursos-cph/tab:<etapa> del original (son de
-// CPH; los roles CEETPS no los tienen).
-function etapasVisiblesPara<T extends { numero: number }>(etapas: T[], desdeEtapa: number): T[] {
-  return etapas.filter((e) => e.numero >= desdeEtapa)
-}
-function puedeVerEtapa(desdeEtapa: number, etapaId: string): boolean {
-  return etapaId !== 'baja' || desdeEtapa <= 1
-}
+// CEETPS: se ven siempre las 5 etapas. Por dónde se entra (prop desdeEtapa) decide la etapa que se abre y si la
+// etapa 1 se edita: desde Gestión de Cargos (1) se edita; desde el módulo Concursos CEETPS (2) es solo lectura.
+// No se usan los permisos concursos-cph/tab:<etapa> del original (son de CPH; los roles CEETPS no los tienen).
+import { etapa1SoloLectura, etapaPorDefecto } from '../lib/etapa1Lectura'
 import {
   aplicarBloqueoPorAutorizacion,
   avisoAutorizacionNuevoCargo,
@@ -969,17 +963,15 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
     },
   })
 
-  const [etapaActivaRaw, setEtapaActivaRaw] = useState(
-    etapasIniciales.find((e) => e.estado === 'activa')?.id ?? 'baja',
-  )
-  // Etapas que el rol puede ver (permiso concursos-cph/tab:<slug>). Solo UI:
-  // etapasActuales NO se filtra porque los cálculos usan índice por número.
-  const etapasVisibles = etapasVisiblesPara(etapasIniciales, desdeEtapa)
-  // Etapa activa derivada: si la pedida/por defecto no es visible, cae en la
-  // primera visible (undefined si no hay ninguna).
+  const [etapaActivaRaw, setEtapaActivaRaw] = useState(etapaPorDefecto(etapasIniciales, desdeEtapa))
+  // Se ven todas las etapas; la 1 es de solo lectura dentro del módulo (ver lib/etapa1Lectura.ts).
+  const etapasVisibles = etapasIniciales
+  const modoModulo = desdeEtapa > 1
+  // Etapa activa derivada: si la pedida no existe, cae en la de por defecto.
   const etapaActiva = etapasVisibles.some((e) => e.id === etapaActivaRaw)
     ? etapaActivaRaw
-    : etapasVisibles[0]?.id
+    : etapaPorDefecto(etapasIniciales, desdeEtapa)
+  const soloLecturaEtapa1 = etapa1SoloLectura(desdeEtapa, etapaActiva)
   // Al abrir un concurso por primera vez se va a la etapa más avanzada que ya tiene datos
   // (ver lib/etapaInicial.ts); un concurso sin datos posteriores abre en la etapa 2.
   const concursoConEtapaElegida = useRef<string | null>(null)
@@ -2749,11 +2741,11 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   {concursoFinalizado && etapa.estado === 'activa' ? 'Finalizado' : ESTADO_ETAPA_CONFIG[etapa.estado].label}
                 </span>
                 {pendienteAutorizacion &&
-                  (etapaActiva === 'baja' || !puedeVerEtapa(desdeEtapa, 'baja')) && (
+                  (etapaActiva === 'baja' || modoModulo) && (
                     <span className="badge-warning text-xs">⏳ Pendiente de autorización</span>
                   )}
                 {puedeResolverAutorizacion &&
-                  (etapaActiva === 'baja' || !puedeVerEtapa(desdeEtapa, 'baja')) && (
+                  (etapaActiva === 'baja' || modoModulo) && (
                   <button
                     className="btn-primary text-xs py-1 px-3"
                     onClick={() => setModalAutorizacion(true)}
@@ -2764,7 +2756,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               </div>
             </div>
 
-            <fieldset disabled={concursoFinalizado || !puedeEditar} className="p-6 space-y-6 min-w-0 m-0 border-0">
+            <fieldset disabled={concursoFinalizado || !puedeEditar || soloLecturaEtapa1} className="p-6 space-y-6 min-w-0 m-0 border-0">
               {concursoFinalizado && (
                 <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                   <span className="font-semibold">Concurso finalizado.</span> Solo se puede consultar: ya no admite cambios.
@@ -4166,6 +4158,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                 )}
                 {!concursoFinalizado &&
                   puedeEditar &&
+                  !soloLecturaEtapa1 &&
                   etapa.estado !== 'pendiente' &&
                   etapa.estado !== 'bloqueada' &&
                   etapa.estado !== 'completada' && (

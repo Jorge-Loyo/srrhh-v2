@@ -179,3 +179,11 @@
 - **Por qué:** la lista del módulo (`etapaDesde: 2`) mostraba en el paso 1 concursos que están en etapa 2 a 5, porque el sub-estado `a-caratulado` se leía antes que la etapa (unos 547 concursos CEETPS con ese valor y etapa 2 a 5).
 - **Verificación:** web `tsc` OK y 333 pruebas OK (la prueba nueva falló antes del arreglo). En pantalla con `admin`: las 25 primeras filas de /concursos/ceetps resaltan el paso 2.
 - **Pendiente:** push (el archivo es compartido con CPH y la bandeja de Gestión: probar esas vistas).
+
+## 2026-12-21
+### Etapa 1 visible en solo lectura dentro del módulo Concursos CEETPS
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx` ahora muestra siempre las 5 etapas. Entrando por el módulo (`desdeEtapa=2`) la etapa 1 queda con todos los campos deshabilitados y sin "Guardar"/"Guardar y continuar"; al abrir el concurso sigue cayendo en la etapa activa (2 o más). Desde Gestión de Cargos (`desdeEtapa=1`) todo igual que antes. Lógica en el archivo nuevo `lib/etapa1Lectura.ts` (`etapa1SoloLectura`, `etapaPorDefecto`) con 7 pruebas en `lib/etapa1Lectura.test.ts`. Se quitaron `etapasVisiblesPara` y `puedeVerEtapa` del wizard.
+- **Por qué:** pedido de Agustín: imitar a CPH en mostrar la etapa 1, pero solo lectura (la edita solo SGRASV / Supervisión desde Gestión de Cargos).
+- **Decisión mía a confirmar con Jorge:** se muestra a todos los que entran por el módulo (versión simple), no con un permiso por rol como en CPH (`tab:<etapa>`).
+- **Verificación:** web `tsc` OK y 340 pruebas OK. En pantalla con `admin` (concurso HGAT): abre en la etapa 2; al tocar la etapa 1, 0 campos editables y sin botones de guardar, con el cartel "Etapa guardada — solo lectura".
+- **Pendiente:** push (con aviso a Jorge); probar con rol `viewer`.
