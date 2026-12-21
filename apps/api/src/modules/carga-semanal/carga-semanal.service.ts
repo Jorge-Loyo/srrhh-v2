@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { type TipoCarga, type listSesionesQuerySchema, type diffsQuerySchema } from './carga-semanal.schema.js'
@@ -300,32 +301,35 @@ export async function exportarPadronSesionService(sesionId: string, origen?: str
   if (sesion.estado !== 'completado') {
     throw AppError.badRequest('El Excel del padrón está disponible cuando la carga está confirmada')
   }
-  const filas = await prisma.dimCargaPadronSnapshot.findMany({
-    where: { sesionId, ...(origen ? { origen } : {}) },
-    orderBy: [{ codigoRegistro: 'asc' }, { idSialRol: 'asc' }, { id: 'asc' }],
-  })
-  if (!filas.length) {
+  // Son ~50.000 filas: se leen de a bloques, directo a filas de texto, y la hoja se arma "densa". Armar objetos por fila y
+  // json_to_sheet usaba ~770 MB y tiraba abajo la API de Render (512 MB).
+  const ENCABEZADOS = [
+    'FECHA CORTE', 'ID SIAL ROL', 'CUIL', 'APELLIDO Y NOMBRE', 'CODIGO DE REGISTRO', 'LIT COD REG', 'COD REP', 'DESC REP',
+    'LITERAL PUESTO', 'ESPECIALIDAD', 'SITUACION DE REVISTA', 'JCAT', 'CARGO DESDE', 'CARGO HASTA',
+  ]
+  const filtroOrigen = origen ? Prisma.sql`AND origen = ${origen}` : Prisma.empty
+  const BLOQUE = 10_000
+  const filas: string[][] = [ENCABEZADOS]
+  let fechaCorte = ''
+  for (let desde = 0; ; desde += BLOQUE) {
+    const bloque = await prisma.$queryRaw<string[][]>(Prisma.sql`
+      SELECT ARRAY[
+        to_char(fecha_corte, 'YYYY-MM-DD'), id_sial_rol, coalesce(cuil, ''), coalesce(apellido_nombre, ''), coalesce(codigo_registro, ''),
+        coalesce(lit_cod_reg, ''), coalesce(cod_rep, ''), coalesce(desc_rep, ''), coalesce(literal_puesto, ''), coalesce(especialidad, ''),
+        coalesce(situacion_revista, ''), coalesce(jcat, ''), coalesce(to_char(cargo_desde, 'YYYY-MM-DD'), ''), coalesce(to_char(cargo_hasta, 'YYYY-MM-DD'), '')
+      ] AS fila
+      FROM dim_carga_padron_snapshot WHERE sesion_id = ${sesionId}::uuid ${filtroOrigen}
+      ORDER BY codigo_registro, id_sial_rol, id LIMIT ${BLOQUE} OFFSET ${desde}`)
+    const arrays = (bloque as unknown as { fila: string[] }[]).map((r) => r.fila)
+    if (!fechaCorte && arrays[0]) fechaCorte = arrays[0][0]!
+    for (const a of arrays) filas.push(a)
+    if (arrays.length < BLOQUE) break
+  }
+  if (filas.length === 1) {
     throw AppError.notFound('Esta carga no generó padrón (solo las cargas con Cargos o Bajas lo generan)')
   }
-  const fecha = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '')
-  const data = filas.map((f) => ({
-    'FECHA CORTE': fecha(f.fechaCorte),
-    'ID SIAL ROL': f.idSialRol,
-    CUIL: f.cuil ?? '',
-    'APELLIDO Y NOMBRE': f.apellidoNombre ?? '',
-    'CODIGO DE REGISTRO': f.codigoRegistro ?? '',
-    'LIT COD REG': f.litCodReg ?? '',
-    'COD REP': f.codRep ?? '',
-    'DESC REP': f.descRep ?? '',
-    'LITERAL PUESTO': f.literalPuesto ?? '',
-    ESPECIALIDAD: f.especialidad ?? '',
-    'SITUACION DE REVISTA': f.situacionRevista ?? '',
-    JCAT: f.jcat ?? '',
-    'CARGO DESDE': fecha(f.cargoDesde),
-    'CARGO HASTA': fecha(f.cargoHasta),
-  }))
   const book = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(data), 'Padrón')
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(filas, { dense: true } as never), 'Padrón')
   const buffer = XLSX.write(book, { type: 'buffer', bookType: 'xlsx', compression: true }) as Buffer
-  return { buffer, fechaCorte: fecha(filas[0]!.fechaCorte) }
+  return { buffer, fechaCorte }
 }
