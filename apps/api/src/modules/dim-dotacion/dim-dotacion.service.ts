@@ -1,8 +1,6 @@
 import { createRequire } from 'node:module'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
-import { AppError } from '../../shared/errors/AppError.js'
-import { exportarPadronSesionService } from '../carga-semanal/carga-semanal.service.js'
 import type { DimDotacionQuery, DimDotacionKpisQuery } from './dim-dotacion.schema.js'
 
 const require = createRequire(import.meta.url)
@@ -284,18 +282,4 @@ export async function getDimActividadDetalleService(idSialRol: string) {
     ORDER BY dah.fecha_desde DESC
   `)
   return rows
-}
-
-/**
- * Excel de la última importación de Cargos Salud: el padrón procesado de la última carga semanal confirmada que trajo
- * un archivo de cargos (el mismo que baja el botón "Excel" del historial de Carga Semanal).
- */
-export async function exportUltimaCargaDotacionService(): Promise<{ buffer: Buffer; fechaCorte: string }> {
-  const sesion = await prisma.dimCargaSesion.findFirst({
-    where: { estado: 'completado', snapshots: { some: { origen: 'cargos_salud' } } },
-    orderBy: { createdAt: 'desc' },
-    select: { id: true },
-  })
-  if (!sesion) throw AppError.notFound('Todavía no hay una importación de cargos confirmada')
-  return exportarPadronSesionService(sesion.id, 'cargos_salud')
 }

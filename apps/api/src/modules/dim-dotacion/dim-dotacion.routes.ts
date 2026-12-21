@@ -7,12 +7,12 @@ import {
   listDimDotacionService,
   getDimDotacionKpisService,
   exportDimDotacionService,
-  exportUltimaCargaDotacionService,
   getDimActividadDetalleService,
   listDimEfectoresService,
   listDimCarrerasService,
   listDimPuestosService,
 } from './dim-dotacion.service.js'
+import { exportDotacionFormatoService } from './exportDotacionFormato.js'
 
 // Catálogos (efectores, carreras, puestos): llenan los filtros de varias pantallas, así que alcanza
 // con el permiso de cualquiera de ellas (son listas de referencia, sin datos de personas).
@@ -74,14 +74,15 @@ export async function dimDotacionRoutes(app: FastifyInstance) {
     },
   )
 
-  /** GET /export-ultima-carga — el Excel de la última importación de Cargos Salud (padrón procesado, sin filtros). */
+  /** GET /export-ultima-carga — Excel "Dotación" (formato de la referencia, 57 columnas) de la última importación de Cargos Salud. */
   app.get(
     '/export-ultima-carga',
     { preHandler: requirePermiso({ modulo: 'dotacion', accion: 'ver' }) },
     async (_request, reply) => {
-      const { buffer, fechaCorte } = await exportUltimaCargaDotacionService()
+      const { buffer, fechaCorte } = await exportDotacionFormatoService()
+      const [a, mes, d] = fechaCorte.split('-')
       reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      reply.header('Content-Disposition', `attachment; filename="dotacion_${fechaCorte}.xlsx"`)
+      reply.header('Content-Disposition', `attachment; filename="Dotacion_${d}-${mes}-${(a ?? '').slice(2)}.xlsx"`)
       return reply.send(buffer)
     },
   )
