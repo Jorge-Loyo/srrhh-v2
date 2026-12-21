@@ -220,3 +220,10 @@
 - **Por qué:** el código nuevo de Declarar desierto y Cambio de especialidad las necesita; OK explícito de Agustín.
 - **Verificación:** foto de las tablas antes y después: solo cambian `_prisma_migrations` (+1 fila) y el hash de `dim_concurso_ceetps` (misma cantidad de filas, columnas nuevas vacías). `/health` OK y el GET de un concurso ya devuelve `especialidadSolicitada` y `motivoCambioEspecialidad`.
 - **Pendiente:** prueba con escritura en HGAT (declarar desierto, cambio de especialidad, `viewer` 403) con reversión por id; push con aviso a Jorge.
+
+### Prueba con escritura de Declarar desierto y Cambio de especialidad (HGAT ENF-05434)
+- **Qué se hizo:** con OK de Agustín, por API como `admin`, con 2 inscriptos y 1 jurado temporales cargados en el concurso. Cambio de especialidad: crea 1 autorización `concurso_ceetps` para SGRASV, un segundo pedido da 409, body vacío 400. Declarar desierto: archivó 1 ronda (2 inscriptos y 1 jurado en `datos`), dejó 0 en vivo, concurso `no_iniciado` / etapa 1 / `k-desierto`; repetirlo da 409.
+- **Reversión:** concurso y fila hija restaurados, archivo y autorización borrados por id. Foto de las tablas: HGAT idéntico a su estado original; la única diferencia es `dim_concurso` por 934 filas de otros concursos tocadas en bloque (19:24 a 20:46) por otro proceso del laboratorio, no por esta prueba.
+- **No se probó:** aprobar la autorización (`admin` tiene rol `director`, no puede resolver una de SGRASV) ni el 403 de `viewer`; ambos necesitan usuarios temporales y el sistema de permisos denegó crearlos.
+- **Observación:** declarar desierto no limpia un cambio de especialidad pendiente (igual que CPH).
+- **Pendiente:** decidir si se prueba la aprobación y el 403; push con aviso a Jorge.
