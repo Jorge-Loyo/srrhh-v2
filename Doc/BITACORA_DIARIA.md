@@ -205,3 +205,12 @@
 - **Qué cambió:** solo documentación: `Doc/Planificacion/Sprints/PLAN_CEETPS_DESIERTO_Y_ESPECIALIDAD.md` (nuevo) y sección de decisiones en `CEETPS_MODULO_SOBRE_DIM.md`.
 - **Por qué:** Agustín y Jorge: replicar CPH, con migración si hace falta; Suspender se elimina.
 - **Pendiente:** que Agustín revise el plan y elija cómo ejecutarlo; la migración se aplica en la base solo con su OK y foto de tablas antes y después.
+
+### Declarar desierto y Cambio de especialidad en CEETPS: código listo (sin aplicar en la base)
+- **Qué cambió (API):** nuevos `concursos-ceetps/desierto.ronda.ts` (reglas puras: qué se archiva y qué se limpia), `desierto.service.ts` (`POST /concursos-ceetps/:id/declarar-desierto`: archiva la ronda en `dim_concurso_desierto` con inscriptos y jurado, los borra, deja la hija limpia en `k-desierto` y el concurso en `no_iniciado` / etapa 1, todo en una transacción) y `cambioEspecialidad.service.ts` (`POST /:id/cambio-especialidad`: guarda lo pedido, marca pendiente y crea UNA autorización `concurso_ceetps` para SGRASV). Esquemas y rutas en `concursos-ceetps.schema.ts` / `.routes.ts`. 22 pruebas nuevas (`ceetps-desierto-ronda`, `ceetps-desierto-servicio`, `ceetps-cambio-especialidad`).
+- **Qué cambió (web):** `hooks/useCeetpsWizard.ts` conecta `useDeclararDesiertoCph` y el nuevo `useCambioEspecialidadCeetps`; `ConcursoCeetpsWizard.tsx` muestra "Declarar desierto" y el modal de Cambio de especialidad usa la API nueva (ya no dice que vuelve a la etapa 1). Se borró el código de "acción no disponible".
+- **Por qué:** pedido de Agustín y Jorge: replicar la lógica de CPH (sin Suspender).
+- **Guards:** 409 si está finalizado, desierto, en etapa 1, es hermano de una división (los datos son del principal) o es cargo nuevo sin autorizar; Cambio de especialidad además 409 si ya hay un pedido pendiente.
+- **Verificación:** API `tsc` sin errores fuera de pruebas; 2224 pruebas OK y las 3 de `dim-cargos` de Jorge que ya fallaban. Web `tsc` OK y 340 pruebas OK.
+- **Riesgo conocido:** al aprobar, el motor de la etapa 1 de Jorge (`aplicarEtapa1Tx`) recalcula `cambioEspecialidad` desde una propuesta vacía y lo apagaría sin aplicar nada (en CPH pasa igual). No se toca; se verifica en la prueba con escritura y se consulta a Jorge.
+- **Pendiente:** aplicar la migración `20270104000000` en Neon (= producción) con OK de Agustín, foto de tablas antes y después, regenerar Prisma en el contenedor, prueba con escritura en HGAT y revertir; avisar a Jorge antes de cualquier push.
