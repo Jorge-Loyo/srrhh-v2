@@ -76,10 +76,12 @@ const AnalisisCargaPage = lazy(() => import('../modules/dim-incidencias/pages/An
 const KanbanDimSgrasvPage = lazy(() => import('../modules/dim-kanban/pages/KanbanDimSgrasvPage').then((m) => ({ default: m.KanbanDimSgrasvPage })))
 const PerfilPage = lazy(() => import('../modules/perfil/pages/PerfilPage').then((m) => ({ default: m.PerfilPage })))
 
-// Redirige a /kpis si el usuario no tiene permiso para ver el inicio
+// Sin permiso de inicio: el rol de solo lectura abre en Dotación; el resto, en el tablero de KPIs.
 function RequireInicio() {
   const { user } = useAuth()
-  if (!can(user, 'inicio', 'ver')) return <Navigate to="/kpis" replace />
+  if (!can(user, 'inicio', 'ver')) {
+    return <Navigate to={user?.rolSlug === 'viewer' && can(user, 'dotacion', 'ver') ? '/dotacion' : '/kpis'} replace />
+  }
   return <InicioPage />
 }
 
