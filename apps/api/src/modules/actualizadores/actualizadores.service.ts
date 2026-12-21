@@ -254,7 +254,7 @@ export async function generarPreview(sesionId: string): Promise<void> {
 
     // Completa los campos que resuelve el service (el parseo no conoce la BD).
     for (const f of todas) {
-      const cr = codigoRegistroDe(f.origen, f.escalafon)
+      const cr = codigoRegistroDe(f.origen, f.escalafon, f.hoja)
       f.tipoCargoId = catalogos.resolverTipoCargoId(cr, f.puestoSolicitado ?? f.puestoBaja)
       f.especialidadId = catalogos.resolverEspecialidadId(f.tipoCargoId, f.especialidadSolicitada ?? f.especialidadBaja)
       f.codigoCargoMapeo = f.idSialRolBaja
@@ -265,6 +265,15 @@ export async function generarPreview(sesionId: string): Promise<void> {
       f.cargoDestino = f.resolucionCargo.tipo === 'propuesta' ? null : f.resolucionCargo.codigoCargo
     }
 
+    // Carrera de los cargos a los que van los concursos nuevos (el concurso toma la del cargo).
+    const carreraDeCargo = new Map<string, string>()
+    {
+      const destinos = [...new Set(todas.map((f) => f.cargoDestino).filter((c): c is string => !!c))]
+      for (const lote of trozos(destinos, 1000)) {
+        const cargos = (await prisma.dimCargos.findMany({ where: { codigoCargo: { in: lote } }, select: { codigoCargo: true, codigoRegistro: true } })) ?? []
+        for (const c of cargos) if (c.codigoRegistro) carreraDeCargo.set(c.codigoCargo, c.codigoRegistro.replace(/^0+(?=\d)/, ''))
+      }
+    }
     const informe: Record<string, any> = {
       porArchivo: {}, totales: Object.fromEntries(CATEGORIAS.map((c) => [c, 0])),
       cargos: { vinculados: 0, retenciones: 0, propuestas: 0, rACrear: [] as string[] },
@@ -314,7 +323,8 @@ export async function generarPreview(sesionId: string): Promise<void> {
           motivo: cortar(esDescartada ? `Cargo no creado: ${(res as any).detalle}` : esPropuesta ? `Cargo nuevo propuesto: ${(res as any).detalle}` : esAutomatica ? `Cargo nuevo automático: ${(res as any).detalle}` : cl.motivo, 200),
           payload: aJson({
             ...fila,
-            codigoRegistro: codigoRegistroDe(fila.origen, fila.escalafon),
+            // La carrera del concurso es la de su cargo; sin cargo, la de la hoja del archivo.
+            codigoRegistro: carreraDeCargo.get(fila.cargoDestino ?? '') ?? codigoRegistroDe(fila.origen, fila.escalafon, fila.hoja),
             // Concurso nuevo: solo el cargo resuelto (vinculado o R-); sin cargo resuelto queda null hasta aceptar la propuesta.
             codigoCargo: res ? (fila.cargoDestino ?? null) : (fila.codigoCargoMapeo ?? fila.codigoSeguimiento ?? null),
           }),

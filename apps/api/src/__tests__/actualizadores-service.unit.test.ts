@@ -25,7 +25,7 @@ const dimActividadHechos = { findMany: vi.fn(), findFirst: vi.fn(), updateMany: 
 const bajaSialRegistro = { findMany: vi.fn() }
 const dimCargaSesion = { findFirst: vi.fn() }
 const dimCargaPadronSnapshot = { findMany: vi.fn() }
-const dimCargos = { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }
+const dimCargos = { findUnique: vi.fn(), findMany: vi.fn(async () => []), create: vi.fn(), update: vi.fn() }
 const dimActualizadorPropuestaCargo = {
   createMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), groupBy: vi.fn(), update: vi.fn(), updateMany: vi.fn(),
 }

@@ -18,15 +18,21 @@ export const LIT_MAP: Record<string, string> = {
   'jefatura dept': 'jefe departamento (02)',
   'jefatura unid': 'jefe unidad (05)',
   'jefatura sdhos': 'sub-director (03)',
-  'tecnico/a de la salud de guardia': 'tecnico en radiologia',
-  'tecnico de la salud': 'tecnico en radiologia',
-  'tecnico': 'tecnico en radiologia',
+  // 'técnico de la salud' / 'técnico' ya no se llevan a 'técnico en radiología': era un puesto equivocado para todo técnico
+  // sin puesto claro (14 concursos de hemoterapia, 8 de instrumentación...). 'tecnico de la salud' existe en el catálogo.
   'chofer de ambulancias': 'chofer de ambulancia',
 }
 
-/** Código de registro por defecto (dim_concurso.codigo_registro) según el origen del archivo. */
-export function codigoRegistroDe(origen: 'cph' | 'ceetps', escalafon: string | null): string {
-  if (origen === 'ceetps') return '87'
+/** Hojas del archivo CEETPS → carrera: enfermería 87, técnicos 85, servicios 83. */
+export function codigoRegistroCeetpsDeHoja(hoja: string | null | undefined): string {
+  const h = (hoja ?? '').toUpperCase()
+  if (h.includes('TECNIC')) return '85'
+  if (h.includes('SERVICIO')) return '83'
+  return '87'
+}
+/** Código de registro por defecto (dim_concurso.codigo_registro) según el origen del archivo y, en CEETPS, la hoja. */
+export function codigoRegistroDe(origen: 'cph' | 'ceetps', escalafon: string | null, hoja?: string | null): string {
+  if (origen === 'ceetps') return codigoRegistroCeetpsDeHoja(hoja)
   return ESCALAFON_CR[(escalafon ?? '').toUpperCase()] ?? '37'
 }
 
@@ -57,8 +63,10 @@ export function crearCatalogos(
   }
   return {
     resolverTipoCargoId(cr, nombre) {
-      const n0 = normClave(nombre)
-      if (!n0 || !cr) return null
+      const n1 = normClave(nombre)
+      if (!n1 || !cr) return null
+      // "Tec. en Laboratorio" → "tecnico en laboratorio"; "Lic. en ..." → "licenciado en ..."
+      const n0 = n1.replace(/^tec\.? +/, 'tecnico ').replace(/^lic\.? +/, 'licenciado ').replace(/\s+/g, ' ')
       const n = LIT_MAP[n0] ?? n0
       return porCr.get(`${cr}|${n}`) ?? porNombre.get(n) ?? null
     },
