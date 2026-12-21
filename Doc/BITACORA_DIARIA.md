@@ -227,3 +227,8 @@
 - **No se probó:** aprobar la autorización (`admin` tiene rol `director`, no puede resolver una de SGRASV) ni el 403 de `viewer`; ambos necesitan usuarios temporales y el sistema de permisos denegó crearlos.
 - **Observación:** declarar desierto no limpia un cambio de especialidad pendiente (igual que CPH).
 - **Pendiente:** decidir si se prueba la aprobación y el 403; push con aviso a Jorge.
+
+### Segunda prueba con escritura: aprobación, rechazo y 403 de `viewer` (cambio de especialidad)
+- **Qué se hizo:** con OK explícito de Agustín, 2 usuarios temporales (SGRASV y `viewer`) en el laboratorio, sobre HGAT ENF-05434. Todo borrado por id al terminar: foto de las 111 tablas con **0 diferencias**.
+- **Resultados:** `viewer` recibe 403 en `declarar-desierto` y `cambio-especialidad`. **Aprobar** la autorización devuelve **409** ("La etapa 1 ya está completa: sus datos no se pueden modificar"): el motor de la etapa 1 de Jorge no deja aplicar un cambio sobre un concurso que ya pasó la etapa 1, y la autorización queda pendiente. **Rechazar** funciona (apaga el pendiente, crea tarea y notificación) y permite pedir de nuevo.
+- **Pendiente / para Jorge:** el cambio de especialidad en etapa 2+ hoy solo se puede rechazar, no aprobar. Decidir con Jorge cómo se aplica la aprobación (no se tocó su motor). Push con aviso.
