@@ -1982,6 +1982,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                 resuelve, el concurso sigue su curso: cualquier jurado asignado o avance posterior
                 quedará basado en una especialidad distinta a la nueva y debe revisarse.
               </p>
+              <p className="text-xs text-amber-700 mt-1.5">
+                Por ahora el pedido se puede enviar y rechazar; la aprobación está en desarrollo.
+              </p>
             </div>
             <div className="px-6 py-4 space-y-4">
               <div>
