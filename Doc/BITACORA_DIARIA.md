@@ -194,3 +194,9 @@
 - **Detalles:** cookie `SameSite=None; Secure` en producción (Vercel y Render son sitios distintos) y `Lax` en local; cada uso la renueva (dura `JWT_REFRESH_EXPIRES`, 7d, desde el último uso). Sin revocación individual: se corta al desactivar al usuario. Limite conocido `ponytail:` Safari bloquea cookies de terceros.
 - **Verificación:** API `tsc` sin errores fuera de pruebas; 2202 pruebas OK y las 3 conocidas de `dim-cargos` (Jorge las arregla). Local con curl: login 200 con cookie httpOnly; refresh 200 con accessToken y permisos; sin cookie 401; cookie falsa 401; el token de refresh usado como acceso 401; el de acceso como cookie de refresh 401; logout limpia la cookie. En el navegador: login, recarga completa en /concursos/ceetps y la sesión sigue (POST /auth/refresh 200).
 - **Pendiente:** push y deploy (afecta a toda la API: avisar a Jorge); probar en producción con Chrome y Safari.
+
+### Suspender eliminado del módulo CEETPS (decisión de Jorge y Agustín, 21/12)
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx`: se quitaron el botón "Suspender/Activar" del menú Acciones, la etiqueta "⏸ Suspendido" y la mutación; `hooks/useCeetpsWizard.ts`: se quitó `useSuspenderConcursoCph`. La constante pasó a `MOSTRAR_DESIERTO` (sigue `false` hasta conectar Declarar desierto). El campo `suspendido` del adaptador a CPH se deja en `false` (lo exige el tipo compartido).
+- **Por qué:** Jorge: la lógica de CPH se replica, pero "Suspendido" se elimina, no se va a usar.
+- **Decisiones nuevas:** Declarar desierto y Cambio de especialidad se hacen como en CPH (diseño pendiente de aprobar, ver chat).
+- **Verificación:** web `tsc` OK y 340 pruebas OK.

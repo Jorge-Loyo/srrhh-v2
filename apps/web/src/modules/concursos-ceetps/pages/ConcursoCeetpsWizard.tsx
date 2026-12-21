@@ -48,7 +48,6 @@ import {
   useDesignarConcursoCph,
   useAsignarDesignadoCph,
   useDeclararDesiertoCph,
-  useSuspenderConcursoCph,
   useJuradoCeetps,
   useInscriptosCeetps,
   useDesignacionEstado,
@@ -89,11 +88,9 @@ import { HistorialCambios } from '@/modules/concursos-cph/components/HistorialCa
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { aplicarSaltoOm } from '@/modules/concursos-cph/lib/saltoOm'
 
-// ponytail: "Suspender" y "Declarar desierto" no están conectados en CEETPS (Jorge, 17/12: no son del
-// MVP, desarrollo posterior; van a hacer lo mismo que en CPH). Se ocultan del menú Acciones hasta
-// entonces. Para mostrarlos otra vez: poner en true y conectar useSuspenderConcursoCph y
-// useDeclararDesiertoCph en hooks/useCeetpsWizard.ts (hoy son useAccionNoDisponible).
-const MOSTRAR_SUSPENDER_Y_DESIERTO = false
+// ponytail: "Declarar desierto" todavía no está conectado en CEETPS (hoy es useAccionNoDisponible): va a replicar la
+// lógica de CPH (Jorge y Agustín, 21/12). Suspender se eliminó: no se va a usar. Se oculta hasta conectarlo.
+const MOSTRAR_DESIERTO = false
 
 export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number } = {}) {
   const { id } = useParams<{ id: string }>()
@@ -576,7 +573,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   const designarMutation = useDesignarConcursoCph(id!)
   const asignarDesignadoMutation = useAsignarDesignadoCph(id!)
   const declararDesiertoMutation = useDeclararDesiertoCph(id!)
-  const suspenderMutation = useSuspenderConcursoCph(id!)
 
 
   // Candidatos elegibles del orden de mérito de ESTE concurso: presentados
@@ -2449,11 +2445,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   {motivoConcursoLabel(c.motivoConcurso)}
                 </span>
               )}
-              {c.suspendido && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-danger">
-                  ⏸ Suspendido
-                </span>
-              )}
 
               {/* Menú "Acciones" */}
               <div className={puedeEditar ? 'relative' : 'hidden'} ref={menuAccionesRef}>
@@ -2489,44 +2480,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       📋 Ver baja
                     </button>
                     {/* El designado se asigna desde la Etapa 5 (quien firmó el INSAL). */}
-                    {/* Suspender / Activar */}
-                    {MOSTRAR_SUSPENDER_Y_DESIERTO && (
-                    <button
-                      disabled={suspenderMutation.isPending}
-                      onClick={async () => {
-                        setMenuAcciones(false)
-                        const activar = !!cphData.suspendido
-                        const ok = await confirm({
-                          titulo: activar ? 'Activar concurso' : 'Suspender concurso',
-                          mensaje: activar
-                            ? 'El concurso volverá a estar activo. ¿Continuar?'
-                            : 'El concurso quedará suspendido y saldrá de los listados operativos. ¿Continuar?',
-                          peligro: !activar,
-                        })
-                        if (!ok) return
-                        suspenderMutation.mutate(
-                          { suspendido: !activar },
-                          {
-                            onSuccess: () => {
-                              queryClient.invalidateQueries({
-                                queryKey: [CEETPS_WIZARD_KEY, id],
-                              })
-                              toast.success(activar ? 'Concurso activado.' : 'Concurso suspendido.')
-                            },
-                            onError: (e) =>
-                              toast.error(
-                                (e as { response?: { data?: { error?: { message?: string } } } })
-                                  ?.response?.data?.error?.message ??
-                                  'No se pudo cambiar el estado.',
-                              ),
-                          },
-                        )
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      {cphData.suspendido ? '▶ Activar' : '⏸ Suspender'}
-                    </button>
-                    )}
                     {/* Cambio de especialidad */}
                     {cphData.estado !== 'finalizado' && (
                       <button
@@ -2540,7 +2493,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     )}
                     {/* Declarar desierto */}
-                    {MOSTRAR_SUSPENDER_Y_DESIERTO && cphData.estado !== 'finalizado' && (
+                    {MOSTRAR_DESIERTO && cphData.estado !== 'finalizado' && (
                       <button
                         onClick={() => {
                           setModalDesierto(true)

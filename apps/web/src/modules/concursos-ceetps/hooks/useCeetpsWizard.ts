@@ -239,7 +239,6 @@ export function useAsignarDesignadoCph(id: string): ReturnType<typeof Cph.useAsi
   }) as unknown as ReturnType<typeof Cph.useAsignarDesignadoCph>
 }
 export const useDeclararDesiertoCph = (_id: string) => useAccionNoDisponible<ReturnType<typeof Cph.useDeclararDesiertoCph>>()
-export const useSuspenderConcursoCph = (_id: string) => useAccionNoDisponible<ReturnType<typeof Cph.useSuspenderConcursoCph>>()
 
 // ── Etapa 5: candidato no apto + historial ───────────────────────────────────
 
