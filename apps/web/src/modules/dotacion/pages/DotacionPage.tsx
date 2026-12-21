@@ -9,7 +9,7 @@ import { capitalizar, capitalizarEtiqueta, fechaCorta, nombrePersona } from '@/s
 import { PanelPersona } from '@/modules/personas/components/PanelPersona'
 import { PanelCargoDim } from '@/modules/cargos/components/PanelCargoDim'
 import {
-  descargarExcelUltimaCarga, useDimCarreras, useDimDotacion, useDimDotacionKpis, useDimEfectores, useDimPuestos,
+  descargarExcelUltimaCarga, useDimCarreras, useDimDotacion, useDimEfectores, useDimPuestos,
   type DimDotacionFilters,
 } from '../hooks/useDimDotacion'
 
@@ -33,20 +33,6 @@ function colorSituacion(s: string | null): string {
   return 'bg-gray-50 text-gray-600 border-gray-200'
 }
 
-function Kpi({ label, value, color, activo, onClick }: { label: string; value: number | undefined; color: string; activo?: boolean; onClick?: () => void }) {
-  const contenido = (
-    <>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-600">{label}</p>
-      <p className="mt-0.5 text-2xl font-bold text-gray-900 tabular-nums">{value === undefined ? '…' : value.toLocaleString('es-AR')}</p>
-    </>
-  )
-  if (!onClick) return <div className={`rounded-xl border px-4 py-3 shadow-sm ${color}`}>{contenido}</div>
-  return (
-    <button type="button" onClick={onClick} className={`rounded-xl border px-4 py-3 text-left shadow-sm transition-colors ${color} ${activo ? 'ring-2 ring-secondary' : 'hover:brightness-95'}`}>
-      {contenido}
-    </button>
-  )
-}
 
 export function DotacionPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -90,14 +76,10 @@ export function DotacionPage() {
   const filters: DimDotacionFilters = { page, limit: LIMIT, ...(sortBy && { sortBy }), sortDir, ...filtrosSinPagina }
 
   const { data, isLoading, isFetching, isError } = useDimDotacion(filters)
-  // El resumen no aplica la situación de revista: así cada tarjeta muestra su número y sirve para filtrar.
-  const { data: kpis } = useDimDotacionKpis(sinSituacion)
   const { data: efectoresCat } = useDimEfectores()
   const { data: carrerasCat } = useDimCarreras()
   const { data: puestosCat } = useDimPuestos(efector.length === 1 ? efector[0] : undefined, codigoRegistro.length === 1 ? codigoRegistro[0] : undefined)
 
-  const porSituacion = (s: string) => kpis ? (kpis.porSituacionRevista.find((x) => x.situacion === s)?.total ?? 0) : undefined
-  const elegirSituacion = (s: string) => set('situacionRevista', situacionRevista.length === 1 && situacionRevista[0] === s ? '' : s)
 
   const efectorLabel = (sigla: string) => {
     const e = efectoresCat?.find((x) => x.sigla === sigla)
@@ -154,16 +136,6 @@ export function DotacionPage() {
 
   return (
     <div className="space-y-4">
-      {/* Resumen (las situaciones filtran con un clic) */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi label="Puestos activos" value={kpis?.totalActivos} color="bg-white border-gray-200" />
-        <Kpi label="Personas" value={kpis?.personasUnicas} color="bg-white border-gray-200" />
-        {SITUACIONES.map((s) => (
-          <Kpi key={s.valor} label={s.label} value={porSituacion(s.valor)} color={s.color}
-            activo={situacionRevista.length === 1 && situacionRevista[0] === s.valor} onClick={() => elegirSituacion(s.valor)} />
-        ))}
-      </div>
-
       {/* Filtros */}
       <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_14rem_14rem]">
