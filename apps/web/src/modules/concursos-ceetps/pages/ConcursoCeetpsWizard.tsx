@@ -88,10 +88,6 @@ import { HistorialCambios } from '@/modules/concursos-cph/components/HistorialCa
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { aplicarSaltoOm } from '@/modules/concursos-cph/lib/saltoOm'
 
-// ponytail: "Declarar desierto" todavía no está conectado en CEETPS (hoy es useAccionNoDisponible): va a replicar la
-// lógica de CPH (Jorge y Agustín, 21/12). Suspender se eliminó: no se va a usar. Se oculta hasta conectarlo.
-const MOSTRAR_DESIERTO = false
-
 export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number } = {}) {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -2493,7 +2489,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     )}
                     {/* Declarar desierto */}
-                    {MOSTRAR_DESIERTO && cphData.estado !== 'finalizado' && (
+                    {cphData.estado !== 'finalizado' && (
                       <button
                         onClick={() => {
                           setModalDesierto(true)
