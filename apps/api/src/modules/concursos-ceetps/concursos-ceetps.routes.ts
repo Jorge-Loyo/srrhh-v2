@@ -2,8 +2,9 @@ import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
-import { concursosCeetpsQuerySchema, patchConcursoCeetpsSchema, designarCeetpsSchema, asignarDesignadoCeetpsSchema, declararDesiertoCeetpsSchema } from './concursos-ceetps.schema.js'
+import { concursosCeetpsQuerySchema, patchConcursoCeetpsSchema, designarCeetpsSchema, asignarDesignadoCeetpsSchema, declararDesiertoCeetpsSchema, cambioEspecialidadCeetpsSchema } from './concursos-ceetps.schema.js'
 import { declararDesiertoCeetpsService } from './desierto.service.js'
+import { cambioEspecialidadCeetpsService } from './cambioEspecialidad.service.js'
 import {
   listConcursosCeetpsService,
   getConcursoCeetpsByIdService,
@@ -116,6 +117,19 @@ export async function concursosCeetpsRoutes(app: FastifyInstance) {
       if (!usuarioId) throw AppError.unauthorized('Sesion requerida')
       const body = declararDesiertoCeetpsSchema.parse(request.body)
       const data = await declararDesiertoCeetpsService(request.params.id, body, usuarioId)
+      return reply.send({ data })
+    }
+  )
+
+  // POST /:id/cambio-especialidad — queda pedido y pendiente de SGRASV (como CPH)
+  app.post<{ Params: { id: string } }>(
+    '/:id/cambio-especialidad',
+    { preHandler: requirePermiso(WRITE_PERMISO) },
+    async (request, reply) => {
+      const usuarioId = (request as any).user?.id as string | undefined
+      if (!usuarioId) throw AppError.unauthorized('Sesion requerida')
+      const body = cambioEspecialidadCeetpsSchema.parse(request.body)
+      const data = await cambioEspecialidadCeetpsService(request.params.id, body, usuarioId)
       return reply.send({ data })
     }
   )
