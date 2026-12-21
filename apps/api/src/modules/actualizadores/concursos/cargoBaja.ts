@@ -87,7 +87,7 @@ function proponer(
 ): ResolucionCargo {
   const previo = fila.idSialRolBaja ? ctx.puestoPorRol.get(fila.idSialRolBaja) : undefined
   // Datos del ocupante anterior cuando se conocen; si no, los de la fila del Excel.
-  const cr = previo?.codigoRegistro ?? codigoRegistroDe(fila.origen, fila.escalafon)
+  const cr = previo?.codigoRegistro ?? codigoRegistroDe(fila.origen, fila.escalafon, fila.hoja)
   const literalPuesto = previo?.literalPuesto ?? fila.puestoSolicitado ?? fila.puestoBaja
   // La especialidad del padrón a veces viene vacía: en ese caso vale la del Excel.
   const especialidad = previo?.especialidad || fila.especialidadSolicitada || fila.especialidadBaja
