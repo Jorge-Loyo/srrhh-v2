@@ -141,3 +141,12 @@ export const asignarDesignadoCeetpsSchema = z.union([
 export type AsignarDesignadoCeetpsBody = z.infer<typeof asignarDesignadoCeetpsSchema>
 
 export type DesignarCeetpsBody = z.infer<typeof designarCeetpsSchema>
+
+// Declarar desierto (espejo de CPH): disposición y fecha son obligatorias.
+export const declararDesiertoCeetpsSchema = z.object({
+  dispoDesierta: z.string().trim().min(1).max(50),
+  fechaDispoDesierta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD requerido'),
+  observaciones: z.string().trim().max(2000).optional().nullable(),
+}).strict()
+
+export type DeclararDesiertoCeetpsBody = z.infer<typeof declararDesiertoCeetpsSchema>

@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
-import { concursosCeetpsQuerySchema, patchConcursoCeetpsSchema, designarCeetpsSchema, asignarDesignadoCeetpsSchema } from './concursos-ceetps.schema.js'
+import { concursosCeetpsQuerySchema, patchConcursoCeetpsSchema, designarCeetpsSchema, asignarDesignadoCeetpsSchema, declararDesiertoCeetpsSchema } from './concursos-ceetps.schema.js'
+import { declararDesiertoCeetpsService } from './desierto.service.js'
 import {
   listConcursosCeetpsService,
   getConcursoCeetpsByIdService,
@@ -102,6 +103,19 @@ export async function concursosCeetpsRoutes(app: FastifyInstance) {
     { preHandler: requirePermiso(WRITE_PERMISO) },
     async (request, reply) => {
       const data = await registrarNoAptoCeetpsService(request.params.id)
+      return reply.send({ data })
+    }
+  )
+
+  // POST /:id/declarar-desierto — archiva la ronda y el concurso arranca otra limpia (como CPH)
+  app.post<{ Params: { id: string } }>(
+    '/:id/declarar-desierto',
+    { preHandler: requirePermiso(WRITE_PERMISO) },
+    async (request, reply) => {
+      const usuarioId = (request as any).user?.id as string | undefined
+      if (!usuarioId) throw AppError.unauthorized('Sesion requerida')
+      const body = declararDesiertoCeetpsSchema.parse(request.body)
+      const data = await declararDesiertoCeetpsService(request.params.id, body, usuarioId)
       return reply.send({ data })
     }
   )
