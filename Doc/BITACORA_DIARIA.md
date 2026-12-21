@@ -214,3 +214,9 @@
 - **Verificación:** API `tsc` sin errores fuera de pruebas; 2224 pruebas OK y las 3 de `dim-cargos` de Jorge que ya fallaban. Web `tsc` OK y 340 pruebas OK.
 - **Riesgo conocido:** al aprobar, el motor de la etapa 1 de Jorge (`aplicarEtapa1Tx`) recalcula `cambioEspecialidad` desde una propuesta vacía y lo apagaría sin aplicar nada (en CPH pasa igual). No se toca; se verifica en la prueba con escritura y se consulta a Jorge.
 - **Pendiente:** aplicar la migración `20270104000000` en Neon (= producción) con OK de Agustín, foto de tablas antes y después, regenerar Prisma en el contenedor, prueba con escritura en HGAT y revertir; avisar a Jorge antes de cualquier push.
+
+### Migración `20270104000000` aplicada en Neon (laboratorio = producción)
+- **Qué cambió:** se aplicó `ceetps_desierto_y_especialidad` en `neondb` (2 columnas nuevas en `dim_concurso_ceetps`, `datos` JSONB y 3 textos más largos en `dim_concurso_desierto`), se marcó con `prisma migrate resolve --applied`, se regeneró Prisma en el contenedor y se reinició la API.
+- **Por qué:** el código nuevo de Declarar desierto y Cambio de especialidad las necesita; OK explícito de Agustín.
+- **Verificación:** foto de las tablas antes y después: solo cambian `_prisma_migrations` (+1 fila) y el hash de `dim_concurso_ceetps` (misma cantidad de filas, columnas nuevas vacías). `/health` OK y el GET de un concurso ya devuelve `especialidadSolicitada` y `motivoCambioEspecialidad`.
+- **Pendiente:** prueba con escritura en HGAT (declarar desierto, cambio de especialidad, `viewer` 403) con reversión por id; push con aviso a Jorge.
