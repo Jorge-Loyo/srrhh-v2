@@ -2166,6 +2166,8 @@ model DimConcursoCeetps {
   listaPuestoId             Int?        @map("lista_puesto_id")
   cambioEspecialidad        Boolean     @default(false) @map("cambio_especialidad")
   docCambioEspecialidad     String?     @map("doc_cambio_especialidad") @db.VarChar(500)
+  especialidadSolicitada    String?     @map("especialidad_solicitada") @db.VarChar(200)
+  motivoCambioEspecialidad  String?     @map("motivo_cambio_especialidad")
   tipificadorOrigen         String?     @map("tipificador_origen") @db.VarChar(200)
   // ── Llamado ──────────────────────────────────────────────────────────────
   dispoLlamado              String?     @map("dispo_llamado") @db.VarChar(500)
@@ -2241,7 +2243,7 @@ model DimConcursoDesierto {
   dispoDesierta         String      @map("dispo_desierta") @db.VarChar(50)
   fechaDispoDesierta    DateTime    @map("fecha_dispo_desierta") @db.Date
   sorteoJurado          DateTime?   @map("sorteo_jurado") @db.Date
-  disposicion           String?     @db.VarChar(100)
+  disposicion           String?     @db.VarChar(500)
   fechaInscDesde        DateTime?   @map("fecha_insc_desde") @db.Date
   fechaInscHasta        DateTime?   @map("fecha_insc_hasta") @db.Date
   fechaExamen           DateTime?   @map("fecha_examen") @db.Date
@@ -2253,10 +2255,11 @@ model DimConcursoDesierto {
   fechaIte              DateTime?   @map("fecha_ite") @db.Date
   proyectoResolucion    Boolean?    @map("proyecto_resolucion")
   resoALaFirma          Boolean?    @map("reso_a_la_firma")
-  resolucionDesignacion String?     @map("resolucion_designacion") @db.VarChar(100)
+  resolucionDesignacion String?     @map("resolucion_designacion") @db.VarChar(500)
   fechaResolucion       DateTime?   @map("fecha_resolucion") @db.Date
-  cargoSial             String?     @map("cargo_sial") @db.VarChar(50)
+  cargoSial             String?     @map("cargo_sial") @db.VarChar(100)
   observaciones         String?
+  datos                 Json?       @db.JsonB
   registradoPorId       String?     @map("registrado_por_id") @db.Uuid
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   concurso              DimConcurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
