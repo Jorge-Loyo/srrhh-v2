@@ -48,6 +48,7 @@ import {
   useDesignarConcursoCph,
   useAsignarDesignadoCph,
   useDeclararDesiertoCph,
+  useCambioEspecialidadCeetps,
   useJuradoCeetps,
   useInscriptosCeetps,
   useDesignacionEstado,
@@ -569,6 +570,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   const designarMutation = useDesignarConcursoCph(id!)
   const asignarDesignadoMutation = useAsignarDesignadoCph(id!)
   const declararDesiertoMutation = useDeclararDesiertoCph(id!)
+  const cambioEspecialidadMutation = useCambioEspecialidadCeetps(id!)
 
 
   // Candidatos elegibles del orden de mérito de ESTE concurso: presentados
@@ -1976,9 +1978,9 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
             <div className="px-6 py-4 border-b border-gray-100">
               <h3 className="font-primary font-bold text-gray-900">Cambio de especialidad</h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                El concurso vuelve a autorización (Etapa 1) con la nueva especialidad. Cualquier
-                jurado asignado o avance posterior quedará basado en una especialidad distinta a
-                la nueva y debe revisarse.
+                Se envía un pedido de autorización a SGRASV con la nueva especialidad. Mientras se
+                resuelve, el concurso sigue su curso: cualquier jurado asignado o avance posterior
+                quedará basado en una especialidad distinta a la nueva y debe revisarse.
               </p>
             </div>
             <div className="px-6 py-4 space-y-4">
@@ -2041,43 +2043,39 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   setCambioEspNueva('')
                   setCambioEspObs('')
                 }}
-                disabled={patchMutation.isPending}
+                disabled={cambioEspecialidadMutation.isPending}
               >
                 Cancelar
               </button>
               <button
                 className="btn-primary"
                 disabled={
-                  !cambioEspExpediente.trim() || !cambioEspNueva.trim() || patchMutation.isPending
+                  !cambioEspExpediente.trim() ||
+                  !cambioEspNueva.trim() ||
+                  cambioEspecialidadMutation.isPending
                 }
                 onClick={async () => {
                   try {
-                    await patchMutation.mutateAsync({
+                    await cambioEspecialidadMutation.mutateAsync({
                       especialidadSolicitada: cambioEspNueva.trim(),
-                      cambioEspecialidad: true,
-                      motivoCambioEspecialidad: [
-                        `Expediente ${cambioEspExpediente.trim()}`,
-                        cambioEspObs.trim() || null,
-                      ]
+                      motivo: [`Expediente ${cambioEspExpediente.trim()}`, cambioEspObs.trim() || null]
                         .filter(Boolean)
                         .join(' — '),
                     })
-                    toast.success(
-                      'Especialidad cambiada. El concurso vuelve a autorización (Etapa 1).',
-                    )
+                    toast.success('Cambio de especialidad solicitado. Queda pendiente de autorización de SGRASV.')
                     setModalCambioEspecialidad(false)
                     setCambioEspExpediente('')
                     setCambioEspNueva('')
                     setCambioEspObs('')
-                    // El concurso vuelve a Etapa 1 (pendienteAutorizacion=true la
-                    // marca "activa" de nuevo — ver etapasIniciales).
-                    setEtapaActiva('baja')
-                  } catch {
-                    toast.error('No se pudo registrar el cambio de especialidad.')
+                  } catch (err) {
+                    // La API explica el motivo (409: ya hay un pedido pendiente, concurso cerrado, etc.).
+                    const msg = (err as { response?: { data?: { error?: { message?: string }; message?: string } } })
+                      ?.response?.data
+                    toast.error(msg?.error?.message ?? msg?.message ?? 'No se pudo registrar el cambio de especialidad.')
                   }
                 }}
               >
-                {patchMutation.isPending ? 'Guardando...' : 'Confirmar cambio'}
+                {cambioEspecialidadMutation.isPending ? 'Guardando...' : 'Confirmar cambio'}
               </button>
             </div>
           </div>

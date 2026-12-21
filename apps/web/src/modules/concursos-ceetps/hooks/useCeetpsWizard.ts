@@ -222,6 +222,21 @@ export function useAsignarDesignadoCph(id: string): ReturnType<typeof Cph.useAsi
   }) as unknown as ReturnType<typeof Cph.useAsignarDesignadoCph>
 }
 
+// Cambio de especialidad: queda pedido y pendiente de autorización de SGRASV (espejo de CPH).
+export function useCambioEspecialidadCeetps(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { especialidadSolicitada: string; motivo: string }) => {
+      const res = await apiClient.post(`/api/v1/concursos-ceetps/${id}/cambio-especialidad`, body)
+      return res.data.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [CEETPS_WIZARD_KEY, id] })
+      queryClient.invalidateQueries({ queryKey: ['concursos-ceetps'], exact: false })
+    },
+  })
+}
+
 // Declarar desierto: archiva la ronda y el concurso arranca otra limpia (espejo de CPH).
 export function useDeclararDesiertoCph(id: string): ReturnType<typeof Cph.useDeclararDesiertoCph> {
   const queryClient = useQueryClient()
