@@ -200,3 +200,8 @@
 - **Por qué:** Jorge: la lógica de CPH se replica, pero "Suspendido" se elimina, no se va a usar.
 - **Decisiones nuevas:** Declarar desierto y Cambio de especialidad se hacen como en CPH (diseño pendiente de aprobar, ver chat).
 - **Verificación:** web `tsc` OK y 340 pruebas OK.
+
+### Plan de Declarar desierto y Cambio de especialidad en CEETPS
+- **Qué cambió:** solo documentación: `Doc/Planificacion/Sprints/PLAN_CEETPS_DESIERTO_Y_ESPECIALIDAD.md` (nuevo) y sección de decisiones en `CEETPS_MODULO_SOBRE_DIM.md`.
+- **Por qué:** Agustín y Jorge: replicar CPH, con migración si hace falta; Suspender se elimina.
+- **Pendiente:** que Agustín revise el plan y elija cómo ejecutarlo; la migración se aplica en la base solo con su OK y foto de tablas antes y después.
