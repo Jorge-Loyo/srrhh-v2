@@ -246,7 +246,6 @@ export function getCasoCph(data: ConcursoCph): Caso {
         ['Especialidad', esJefatura ? '-' : especSolic],
         ['Efector', efector],
         ['Partida Presupuestaria', baja?.partidaPresupuestaria],
-        ['Autorización', vFecha(data.fechaAutorizacion)],
       ],
     },
   }
