@@ -48,7 +48,7 @@ import {
   useDesignarConcursoCph,
   useAsignarDesignadoCph,
   useDeclararDesiertoCph,
-  useSuspenderConcursoCph,
+  useCambioEspecialidadCeetps,
   useJuradoCeetps,
   useInscriptosCeetps,
   useDesignacionEstado,
@@ -76,16 +76,10 @@ import {
 import { PanelSubEstados } from '@/modules/concursos-cph/components/PanelSubEstados'
 import { siguienteVisible, anteriorVisible } from '@/modules/concursos-cph/lib/etapasVisibles'
 
-// CEETPS: las etapas visibles dependen de por dónde se entra (prop desdeEtapa):
-// desde Gestión de Cargos se ven las 5; desde el módulo Concursos CEETPS, a partir
-// de la 2. No se usan los permisos concursos-cph/tab:<etapa> del original (son de
-// CPH; los roles CEETPS no los tienen).
-function etapasVisiblesPara<T extends { numero: number }>(etapas: T[], desdeEtapa: number): T[] {
-  return etapas.filter((e) => e.numero >= desdeEtapa)
-}
-function puedeVerEtapa(desdeEtapa: number, etapaId: string): boolean {
-  return etapaId !== 'baja' || desdeEtapa <= 1
-}
+// CEETPS: se ven siempre las 5 etapas. Por dónde se entra (prop desdeEtapa) decide la etapa que se abre y si la
+// etapa 1 se edita: desde Gestión de Cargos (1) se edita; desde el módulo Concursos CEETPS (2) es solo lectura.
+// No se usan los permisos concursos-cph/tab:<etapa> del original (son de CPH; los roles CEETPS no los tienen).
+import { etapa1SoloLectura, etapaPorDefecto } from '../lib/etapa1Lectura'
 import {
   aplicarBloqueoPorAutorizacion,
   avisoAutorizacionNuevoCargo,
@@ -94,12 +88,6 @@ import {
 import { HistorialCambios } from '@/modules/concursos-cph/components/HistorialCambios'
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { aplicarSaltoOm } from '@/modules/concursos-cph/lib/saltoOm'
-
-// ponytail: "Suspender" y "Declarar desierto" no están conectados en CEETPS (Jorge, 17/12: no son del
-// MVP, desarrollo posterior; van a hacer lo mismo que en CPH). Se ocultan del menú Acciones hasta
-// entonces. Para mostrarlos otra vez: poner en true y conectar useSuspenderConcursoCph y
-// useDeclararDesiertoCph en hooks/useCeetpsWizard.ts (hoy son useAccionNoDisponible).
-const MOSTRAR_SUSPENDER_Y_DESIERTO = false
 
 export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number } = {}) {
   const { id } = useParams<{ id: string }>()
@@ -582,7 +570,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
   const designarMutation = useDesignarConcursoCph(id!)
   const asignarDesignadoMutation = useAsignarDesignadoCph(id!)
   const declararDesiertoMutation = useDeclararDesiertoCph(id!)
-  const suspenderMutation = useSuspenderConcursoCph(id!)
+  const cambioEspecialidadMutation = useCambioEspecialidadCeetps(id!)
 
 
   // Candidatos elegibles del orden de mérito de ESTE concurso: presentados
@@ -969,17 +957,15 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
     },
   })
 
-  const [etapaActivaRaw, setEtapaActivaRaw] = useState(
-    etapasIniciales.find((e) => e.estado === 'activa')?.id ?? 'baja',
-  )
-  // Etapas que el rol puede ver (permiso concursos-cph/tab:<slug>). Solo UI:
-  // etapasActuales NO se filtra porque los cálculos usan índice por número.
-  const etapasVisibles = etapasVisiblesPara(etapasIniciales, desdeEtapa)
-  // Etapa activa derivada: si la pedida/por defecto no es visible, cae en la
-  // primera visible (undefined si no hay ninguna).
+  const [etapaActivaRaw, setEtapaActivaRaw] = useState(etapaPorDefecto(etapasIniciales, desdeEtapa))
+  // Se ven todas las etapas; la 1 es de solo lectura dentro del módulo (ver lib/etapa1Lectura.ts).
+  const etapasVisibles = etapasIniciales
+  const modoModulo = desdeEtapa > 1
+  // Etapa activa derivada: si la pedida no existe, cae en la de por defecto.
   const etapaActiva = etapasVisibles.some((e) => e.id === etapaActivaRaw)
     ? etapaActivaRaw
-    : etapasVisibles[0]?.id
+    : etapaPorDefecto(etapasIniciales, desdeEtapa)
+  const soloLecturaEtapa1 = etapa1SoloLectura(desdeEtapa, etapaActiva)
   // Al abrir un concurso por primera vez se va a la etapa más avanzada que ya tiene datos
   // (ver lib/etapaInicial.ts); un concurso sin datos posteriores abre en la etapa 2.
   const concursoConEtapaElegida = useRef<string | null>(null)
@@ -1992,9 +1978,12 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
             <div className="px-6 py-4 border-b border-gray-100">
               <h3 className="font-primary font-bold text-gray-900">Cambio de especialidad</h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                El concurso vuelve a autorización (Etapa 1) con la nueva especialidad. Cualquier
-                jurado asignado o avance posterior quedará basado en una especialidad distinta a
-                la nueva y debe revisarse.
+                Se envía un pedido de autorización a SGRASV con la nueva especialidad. Mientras se
+                resuelve, el concurso sigue su curso: cualquier jurado asignado o avance posterior
+                quedará basado en una especialidad distinta a la nueva y debe revisarse.
+              </p>
+              <p className="text-xs text-amber-700 mt-1.5">
+                Por ahora el pedido se puede enviar y rechazar; la aprobación está en desarrollo.
               </p>
             </div>
             <div className="px-6 py-4 space-y-4">
@@ -2057,43 +2046,39 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   setCambioEspNueva('')
                   setCambioEspObs('')
                 }}
-                disabled={patchMutation.isPending}
+                disabled={cambioEspecialidadMutation.isPending}
               >
                 Cancelar
               </button>
               <button
                 className="btn-primary"
                 disabled={
-                  !cambioEspExpediente.trim() || !cambioEspNueva.trim() || patchMutation.isPending
+                  !cambioEspExpediente.trim() ||
+                  !cambioEspNueva.trim() ||
+                  cambioEspecialidadMutation.isPending
                 }
                 onClick={async () => {
                   try {
-                    await patchMutation.mutateAsync({
+                    await cambioEspecialidadMutation.mutateAsync({
                       especialidadSolicitada: cambioEspNueva.trim(),
-                      cambioEspecialidad: true,
-                      motivoCambioEspecialidad: [
-                        `Expediente ${cambioEspExpediente.trim()}`,
-                        cambioEspObs.trim() || null,
-                      ]
+                      motivo: [`Expediente ${cambioEspExpediente.trim()}`, cambioEspObs.trim() || null]
                         .filter(Boolean)
                         .join(' — '),
                     })
-                    toast.success(
-                      'Especialidad cambiada. El concurso vuelve a autorización (Etapa 1).',
-                    )
+                    toast.success('Cambio de especialidad solicitado. Queda pendiente de autorización de SGRASV.')
                     setModalCambioEspecialidad(false)
                     setCambioEspExpediente('')
                     setCambioEspNueva('')
                     setCambioEspObs('')
-                    // El concurso vuelve a Etapa 1 (pendienteAutorizacion=true la
-                    // marca "activa" de nuevo — ver etapasIniciales).
-                    setEtapaActiva('baja')
-                  } catch {
-                    toast.error('No se pudo registrar el cambio de especialidad.')
+                  } catch (err) {
+                    // La API explica el motivo (409: ya hay un pedido pendiente, concurso cerrado, etc.).
+                    const msg = (err as { response?: { data?: { error?: { message?: string }; message?: string } } })
+                      ?.response?.data
+                    toast.error(msg?.error?.message ?? msg?.message ?? 'No se pudo registrar el cambio de especialidad.')
                   }
                 }}
               >
-                {patchMutation.isPending ? 'Guardando...' : 'Confirmar cambio'}
+                {cambioEspecialidadMutation.isPending ? 'Guardando...' : 'Confirmar cambio'}
               </button>
             </div>
           </div>
@@ -2457,11 +2442,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   {motivoConcursoLabel(c.motivoConcurso)}
                 </span>
               )}
-              {c.suspendido && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-danger">
-                  ⏸ Suspendido
-                </span>
-              )}
 
               {/* Menú "Acciones" */}
               <div className={puedeEditar ? 'relative' : 'hidden'} ref={menuAccionesRef}>
@@ -2497,44 +2477,6 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       📋 Ver baja
                     </button>
                     {/* El designado se asigna desde la Etapa 5 (quien firmó el INSAL). */}
-                    {/* Suspender / Activar */}
-                    {MOSTRAR_SUSPENDER_Y_DESIERTO && (
-                    <button
-                      disabled={suspenderMutation.isPending}
-                      onClick={async () => {
-                        setMenuAcciones(false)
-                        const activar = !!cphData.suspendido
-                        const ok = await confirm({
-                          titulo: activar ? 'Activar concurso' : 'Suspender concurso',
-                          mensaje: activar
-                            ? 'El concurso volverá a estar activo. ¿Continuar?'
-                            : 'El concurso quedará suspendido y saldrá de los listados operativos. ¿Continuar?',
-                          peligro: !activar,
-                        })
-                        if (!ok) return
-                        suspenderMutation.mutate(
-                          { suspendido: !activar },
-                          {
-                            onSuccess: () => {
-                              queryClient.invalidateQueries({
-                                queryKey: [CEETPS_WIZARD_KEY, id],
-                              })
-                              toast.success(activar ? 'Concurso activado.' : 'Concurso suspendido.')
-                            },
-                            onError: (e) =>
-                              toast.error(
-                                (e as { response?: { data?: { error?: { message?: string } } } })
-                                  ?.response?.data?.error?.message ??
-                                  'No se pudo cambiar el estado.',
-                              ),
-                          },
-                        )
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      {cphData.suspendido ? '▶ Activar' : '⏸ Suspender'}
-                    </button>
-                    )}
                     {/* Cambio de especialidad */}
                     {cphData.estado !== 'finalizado' && (
                       <button
@@ -2548,7 +2490,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                       </button>
                     )}
                     {/* Declarar desierto */}
-                    {MOSTRAR_SUSPENDER_Y_DESIERTO && cphData.estado !== 'finalizado' && (
+                    {cphData.estado !== 'finalizado' && (
                       <button
                         onClick={() => {
                           setModalDesierto(true)
@@ -2749,11 +2691,11 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   {concursoFinalizado && etapa.estado === 'activa' ? 'Finalizado' : ESTADO_ETAPA_CONFIG[etapa.estado].label}
                 </span>
                 {pendienteAutorizacion &&
-                  (etapaActiva === 'baja' || !puedeVerEtapa(desdeEtapa, 'baja')) && (
+                  (etapaActiva === 'baja' || modoModulo) && (
                     <span className="badge-warning text-xs">⏳ Pendiente de autorización</span>
                   )}
                 {puedeResolverAutorizacion &&
-                  (etapaActiva === 'baja' || !puedeVerEtapa(desdeEtapa, 'baja')) && (
+                  (etapaActiva === 'baja' || modoModulo) && (
                   <button
                     className="btn-primary text-xs py-1 px-3"
                     onClick={() => setModalAutorizacion(true)}
@@ -2764,7 +2706,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
               </div>
             </div>
 
-            <fieldset disabled={concursoFinalizado || !puedeEditar} className="p-6 space-y-6 min-w-0 m-0 border-0">
+            <fieldset disabled={concursoFinalizado || !puedeEditar || soloLecturaEtapa1} className="p-6 space-y-6 min-w-0 m-0 border-0">
               {concursoFinalizado && (
                 <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                   <span className="font-semibold">Concurso finalizado.</span> Solo se puede consultar: ya no admite cambios.
@@ -4166,6 +4108,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                 )}
                 {!concursoFinalizado &&
                   puedeEditar &&
+                  !soloLecturaEtapa1 &&
                   etapa.estado !== 'pendiente' &&
                   etapa.estado !== 'bloqueada' &&
                   etapa.estado !== 'completada' && (

@@ -6,27 +6,10 @@ import { apiClient } from '@/shared/lib/api-client'
 // Hooks del wizard CEETPS, con los MISMOS nombres y tipos que los de
 // concursos-cph/hooks/useConcursosCph: el wizard CEETPS es una copia del de CPH
 // y los importa de acá en lugar de allá. Lo que CEETPS ya tiene en el backend
-// (designar, jurado, inscriptos) está conectado; el resto (desierto,
-// suspender, estado de la designación) todavía no existe para CEETPS: las consultas
-// quedan vacías y las acciones avisan que no están disponibles. Se conectan a
-// medida que se adapta cada etapa.
+// (designar, jurado, inscriptos, desierto) está conectado; lo que todavía no existe
+// para CEETPS (estado de la designación) devuelve consultas vacías.
 
 export const CEETPS_WIZARD_KEY = 'concurso-ceetps-wizard'
-
-const MENSAJE_NO_DISPONIBLE = 'Esta acción todavía no está disponible para concursos CEETPS.'
-
-// Error con la forma de un error de axios, para que los onError del wizard
-// (que leen response.data.message) muestren el aviso.
-function noDisponible(): Promise<never> {
-  const err = Object.assign(new Error(MENSAJE_NO_DISPONIBLE), {
-    response: { data: { message: MENSAJE_NO_DISPONIBLE, error: { message: MENSAJE_NO_DISPONIBLE } } },
-  })
-  return Promise.reject(err)
-}
-
-function useAccionNoDisponible<T>(): T {
-  return useMutation({ mutationFn: noDisponible }) as unknown as T
-}
 
 function useConsultaVacia<T>(nombre: string, id?: string): T {
   return useQuery({ queryKey: ['ceetps-wizard-sin-datos', nombre, id], queryFn: () => null, enabled: false }) as unknown as T
@@ -238,8 +221,36 @@ export function useAsignarDesignadoCph(id: string): ReturnType<typeof Cph.useAsi
     },
   }) as unknown as ReturnType<typeof Cph.useAsignarDesignadoCph>
 }
-export const useDeclararDesiertoCph = (_id: string) => useAccionNoDisponible<ReturnType<typeof Cph.useDeclararDesiertoCph>>()
-export const useSuspenderConcursoCph = (_id: string) => useAccionNoDisponible<ReturnType<typeof Cph.useSuspenderConcursoCph>>()
+
+// Cambio de especialidad: queda pedido y pendiente de autorización de SGRASV (espejo de CPH).
+export function useCambioEspecialidadCeetps(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { especialidadSolicitada: string; motivo: string }) => {
+      const res = await apiClient.post(`/api/v1/concursos-ceetps/${id}/cambio-especialidad`, body)
+      return res.data.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [CEETPS_WIZARD_KEY, id] })
+      queryClient.invalidateQueries({ queryKey: ['concursos-ceetps'], exact: false })
+    },
+  })
+}
+
+// Declarar desierto: archiva la ronda y el concurso arranca otra limpia (espejo de CPH).
+export function useDeclararDesiertoCph(id: string): ReturnType<typeof Cph.useDeclararDesiertoCph> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { dispoDesierta: string; fechaDispoDesierta: string; observaciones?: string }) => {
+      const res = await apiClient.post(`/api/v1/concursos-ceetps/${id}/declarar-desierto`, body)
+      return res.data.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [CEETPS_WIZARD_KEY, id] })
+      queryClient.invalidateQueries({ queryKey: ['concursos-ceetps'], exact: false })
+    },
+  }) as unknown as ReturnType<typeof Cph.useDeclararDesiertoCph>
+}
 
 // ── Etapa 5: candidato no apto + historial ───────────────────────────────────
 

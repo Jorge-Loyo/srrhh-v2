@@ -179,3 +179,61 @@
 - **Por qué:** la lista del módulo (`etapaDesde: 2`) mostraba en el paso 1 concursos que están en etapa 2 a 5, porque el sub-estado `a-caratulado` se leía antes que la etapa (unos 547 concursos CEETPS con ese valor y etapa 2 a 5).
 - **Verificación:** web `tsc` OK y 333 pruebas OK (la prueba nueva falló antes del arreglo). En pantalla con `admin`: las 25 primeras filas de /concursos/ceetps resaltan el paso 2.
 - **Pendiente:** push (el archivo es compartido con CPH y la bandeja de Gestión: probar esas vistas).
+
+## 2026-12-21
+### Etapa 1 visible en solo lectura dentro del módulo Concursos CEETPS
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx` ahora muestra siempre las 5 etapas. Entrando por el módulo (`desdeEtapa=2`) la etapa 1 queda con todos los campos deshabilitados y sin "Guardar"/"Guardar y continuar"; al abrir el concurso sigue cayendo en la etapa activa (2 o más). Desde Gestión de Cargos (`desdeEtapa=1`) todo igual que antes. Lógica en el archivo nuevo `lib/etapa1Lectura.ts` (`etapa1SoloLectura`, `etapaPorDefecto`) con 7 pruebas en `lib/etapa1Lectura.test.ts`. Se quitaron `etapasVisiblesPara` y `puedeVerEtapa` del wizard.
+- **Por qué:** pedido de Agustín: imitar a CPH en mostrar la etapa 1, pero solo lectura (la edita solo SGRASV / Supervisión desde Gestión de Cargos).
+- **Decisión mía a confirmar con Jorge:** se muestra a todos los que entran por el módulo (versión simple), no con un permiso por rol como en CPH (`tab:<etapa>`).
+- **Verificación:** web `tsc` OK y 340 pruebas OK. En pantalla con `admin` (concurso HGAT): abre en la etapa 2; al tocar la etapa 1, 0 campos editables y sin botones de guardar, con el cartel "Etapa guardada — solo lectura".
+- **Pendiente:** push (con aviso a Jorge); probar con rol `viewer`.
+
+### F5 ya no pierde la sesión: `POST /auth/refresh` sin tabla (opción A, aprobada por Jorge)
+- **Qué cambió:** API: `auth.routes.ts` (login entrega la cookie httpOnly `srrhh_rt` con un token de renovación firmado, `tipo:'refresh'`; nueva ruta `POST /auth/refresh` que verifica la cookie, comprueba que el usuario siga activo y devuelve la misma respuesta que el login; logout limpia la cookie), `auth.service.ts` (`refreshService` y `armarSesion` compartido con el login), `auth.refresh.ts` nuevo (reglas puras) y `shared/middleware/auth.middleware.ts` (`authenticate` rechaza tokens con `tipo:'refresh'`). Prueba nueva `__tests__/auth-refresh.unit.test.ts` (5). El front no cambió: ya llamaba a `/auth/refresh`.
+- **Por qué:** al recargar (F5) el token de acceso, que vive solo en memoria, se perdía y no existía `/auth/refresh` (deuda B-9; Jorge quitó los refresh tokens en `e4f29f3d`). Sin migración.
+- **Detalles:** cookie `SameSite=None; Secure` en producción (Vercel y Render son sitios distintos) y `Lax` en local; cada uso la renueva (dura `JWT_REFRESH_EXPIRES`, 7d, desde el último uso). Sin revocación individual: se corta al desactivar al usuario. Limite conocido `ponytail:` Safari bloquea cookies de terceros.
+- **Verificación:** API `tsc` sin errores fuera de pruebas; 2202 pruebas OK y las 3 conocidas de `dim-cargos` (Jorge las arregla). Local con curl: login 200 con cookie httpOnly; refresh 200 con accessToken y permisos; sin cookie 401; cookie falsa 401; el token de refresh usado como acceso 401; el de acceso como cookie de refresh 401; logout limpia la cookie. En el navegador: login, recarga completa en /concursos/ceetps y la sesión sigue (POST /auth/refresh 200).
+- **Pendiente:** push y deploy (afecta a toda la API: avisar a Jorge); probar en producción con Chrome y Safari.
+
+### Suspender eliminado del módulo CEETPS (decisión de Jorge y Agustín, 21/12)
+- **Qué cambió:** `ConcursoCeetpsWizard.tsx`: se quitaron el botón "Suspender/Activar" del menú Acciones, la etiqueta "⏸ Suspendido" y la mutación; `hooks/useCeetpsWizard.ts`: se quitó `useSuspenderConcursoCph`. La constante pasó a `MOSTRAR_DESIERTO` (sigue `false` hasta conectar Declarar desierto). El campo `suspendido` del adaptador a CPH se deja en `false` (lo exige el tipo compartido).
+- **Por qué:** Jorge: la lógica de CPH se replica, pero "Suspendido" se elimina, no se va a usar.
+- **Decisiones nuevas:** Declarar desierto y Cambio de especialidad se hacen como en CPH (diseño pendiente de aprobar, ver chat).
+- **Verificación:** web `tsc` OK y 340 pruebas OK.
+
+### Plan de Declarar desierto y Cambio de especialidad en CEETPS
+- **Qué cambió:** solo documentación: `Doc/Planificacion/Sprints/PLAN_CEETPS_DESIERTO_Y_ESPECIALIDAD.md` (nuevo) y sección de decisiones en `CEETPS_MODULO_SOBRE_DIM.md`.
+- **Por qué:** Agustín y Jorge: replicar CPH, con migración si hace falta; Suspender se elimina.
+- **Pendiente:** que Agustín revise el plan y elija cómo ejecutarlo; la migración se aplica en la base solo con su OK y foto de tablas antes y después.
+
+### Declarar desierto y Cambio de especialidad en CEETPS: código listo (sin aplicar en la base)
+- **Qué cambió (API):** nuevos `concursos-ceetps/desierto.ronda.ts` (reglas puras: qué se archiva y qué se limpia), `desierto.service.ts` (`POST /concursos-ceetps/:id/declarar-desierto`: archiva la ronda en `dim_concurso_desierto` con inscriptos y jurado, los borra, deja la hija limpia en `k-desierto` y el concurso en `no_iniciado` / etapa 1, todo en una transacción) y `cambioEspecialidad.service.ts` (`POST /:id/cambio-especialidad`: guarda lo pedido, marca pendiente y crea UNA autorización `concurso_ceetps` para SGRASV). Esquemas y rutas en `concursos-ceetps.schema.ts` / `.routes.ts`. 22 pruebas nuevas (`ceetps-desierto-ronda`, `ceetps-desierto-servicio`, `ceetps-cambio-especialidad`).
+- **Qué cambió (web):** `hooks/useCeetpsWizard.ts` conecta `useDeclararDesiertoCph` y el nuevo `useCambioEspecialidadCeetps`; `ConcursoCeetpsWizard.tsx` muestra "Declarar desierto" y el modal de Cambio de especialidad usa la API nueva (ya no dice que vuelve a la etapa 1). Se borró el código de "acción no disponible".
+- **Por qué:** pedido de Agustín y Jorge: replicar la lógica de CPH (sin Suspender).
+- **Guards:** 409 si está finalizado, desierto, en etapa 1, es hermano de una división (los datos son del principal) o es cargo nuevo sin autorizar; Cambio de especialidad además 409 si ya hay un pedido pendiente.
+- **Verificación:** API `tsc` sin errores fuera de pruebas; 2224 pruebas OK y las 3 de `dim-cargos` de Jorge que ya fallaban. Web `tsc` OK y 340 pruebas OK.
+- **Riesgo conocido:** al aprobar, el motor de la etapa 1 de Jorge (`aplicarEtapa1Tx`) recalcula `cambioEspecialidad` desde una propuesta vacía y lo apagaría sin aplicar nada (en CPH pasa igual). No se toca; se verifica en la prueba con escritura y se consulta a Jorge.
+- **Pendiente:** aplicar la migración `20270104000000` en Neon (= producción) con OK de Agustín, foto de tablas antes y después, regenerar Prisma en el contenedor, prueba con escritura en HGAT y revertir; avisar a Jorge antes de cualquier push.
+
+### Migración `20270104000000` aplicada en Neon (laboratorio = producción)
+- **Qué cambió:** se aplicó `ceetps_desierto_y_especialidad` en `neondb` (2 columnas nuevas en `dim_concurso_ceetps`, `datos` JSONB y 3 textos más largos en `dim_concurso_desierto`), se marcó con `prisma migrate resolve --applied`, se regeneró Prisma en el contenedor y se reinició la API.
+- **Por qué:** el código nuevo de Declarar desierto y Cambio de especialidad las necesita; OK explícito de Agustín.
+- **Verificación:** foto de las tablas antes y después: solo cambian `_prisma_migrations` (+1 fila) y el hash de `dim_concurso_ceetps` (misma cantidad de filas, columnas nuevas vacías). `/health` OK y el GET de un concurso ya devuelve `especialidadSolicitada` y `motivoCambioEspecialidad`.
+- **Pendiente:** prueba con escritura en HGAT (declarar desierto, cambio de especialidad, `viewer` 403) con reversión por id; push con aviso a Jorge.
+
+### Prueba con escritura de Declarar desierto y Cambio de especialidad (HGAT ENF-05434)
+- **Qué se hizo:** con OK de Agustín, por API como `admin`, con 2 inscriptos y 1 jurado temporales cargados en el concurso. Cambio de especialidad: crea 1 autorización `concurso_ceetps` para SGRASV, un segundo pedido da 409, body vacío 400. Declarar desierto: archivó 1 ronda (2 inscriptos y 1 jurado en `datos`), dejó 0 en vivo, concurso `no_iniciado` / etapa 1 / `k-desierto`; repetirlo da 409.
+- **Reversión:** concurso y fila hija restaurados, archivo y autorización borrados por id. Foto de las tablas: HGAT idéntico a su estado original; la única diferencia es `dim_concurso` por 934 filas de otros concursos tocadas en bloque (19:24 a 20:46) por otro proceso del laboratorio, no por esta prueba.
+- **No se probó:** aprobar la autorización (`admin` tiene rol `director`, no puede resolver una de SGRASV) ni el 403 de `viewer`; ambos necesitan usuarios temporales y el sistema de permisos denegó crearlos.
+- **Observación:** declarar desierto no limpia un cambio de especialidad pendiente (igual que CPH).
+- **Pendiente:** decidir si se prueba la aprobación y el 403; push con aviso a Jorge.
+
+### Segunda prueba con escritura: aprobación, rechazo y 403 de `viewer` (cambio de especialidad)
+- **Qué se hizo:** con OK explícito de Agustín, 2 usuarios temporales (SGRASV y `viewer`) en el laboratorio, sobre HGAT ENF-05434. Todo borrado por id al terminar: foto de las 111 tablas con **0 diferencias**.
+- **Resultados:** `viewer` recibe 403 en `declarar-desierto` y `cambio-especialidad`. **Aprobar** la autorización devuelve **409** ("La etapa 1 ya está completa: sus datos no se pueden modificar"): el motor de la etapa 1 de Jorge no deja aplicar un cambio sobre un concurso que ya pasó la etapa 1, y la autorización queda pendiente. **Rechazar** funciona (apaga el pendiente, crea tarea y notificación) y permite pedir de nuevo.
+- **Pendiente / para Jorge:** el cambio de especialidad en etapa 2+ hoy solo se puede rechazar, no aprobar. Decidir con Jorge cómo se aplica la aprobación (no se tocó su motor). Push con aviso.
+
+### Respuesta de Jorge sobre cambio de especialidad y push; aviso en el modal
+- **Qué cambió:** el modal de Cambio de especialidad avisa "Por ahora el pedido se puede enviar y rechazar; la aprobación está en desarrollo" (el ítem sigue visible, a pedido de Jorge). Merge de `origin/main` (último: `80c592e2`, Actualizador). `prisma migrate status`: 95 migraciones, base al día, sin conflicto con `20270104000000`. No hay Carga Semanal ni Actualizador en curso.
+- **Decisiones de Jorge:** la aprobación aplicará solo la especialidad, solo en etapa 2 o posterior, aprueban SGRASV y Supervisión de Concursos, no aplica a hermanos; el desarrollo en `aplicarEtapa1Tx` lo hace él o yo con su revisión (a definir). Etapa 1 en solo lectura para todos: aprobado. Declarar desierto sin limpiar el pedido pendiente: aprobado. Push hoy, con condiciones: merge, `migrate status`, sin procesos en curso y probar login y refresh con un usuario común y con el admin tras el deploy.
+- **Pendiente:** push con OK de Agustín; probar login y refresh en producción; definir quién hace la aprobación.
