@@ -46,6 +46,31 @@ export function puestoParaDocumento(
   const rep = reparticion?.trim()
   return rep ? `${nombre} - ${rep.charAt(0).toUpperCase()}${rep.slice(1)}` : nombre
 }
+/** Código del cargo al que reemplaza un R-/TTR-: de ahí sale la repartición de la jefatura. */
+export function codigoBaseDeReemplazo(codigo: string): string {
+  return codigo.replace(/^(R-|TTR-)/, '').replace(/-(TTR|R)$/, '')
+}
+/**
+ * Repartición de un cargo que todavía no tuvo ocupante (un TTR/R- o una vacante nueva): la asignada a mano o,
+ * si no hay, la del último puesto de su cargo base (el que se retiene o se reemplaza).
+ */
+async function reparticionDeCargoSinActividad(codigoCargo: string): Promise<string | null> {
+  const asignada = await prisma.$queryRaw<{ nombre: string | null }[]>(Prisma.sql`
+    SELECT og.desc_rep AS nombre FROM dim_cargos_reparticion r
+    LEFT JOIN dim_organigrama og ON og.codigo_reparticion = r.codigo_reparticion
+    WHERE r.codigo_cargo = ${codigoCargo} LIMIT 1`)
+  if (asignada[0]?.nombre) return asignada[0].nombre
+  const cargo = await prisma.dimCargos.findUnique({ where: { codigoCargo }, select: { cargoBaseCodigo: true, cargoRetenidoCodigo: true } })
+  const base = cargo?.cargoBaseCodigo ?? cargo?.cargoRetenidoCodigo ?? codigoBaseDeReemplazo(codigoCargo)
+  if (!base || base === codigoCargo) return null
+  const act = await prisma.dimActividadHechos.findFirst({
+    where: { codigoCargo: base },
+    orderBy: [{ fechaDesde: 'desc' }, { id: 'desc' }],
+    select: { idSialRol: true },
+  })
+  if (!act) return null
+  return (await prisma.dimPuestos.findUnique({ where: { idSialRol: act.idSialRol }, select: { descRep: true } }))?.descRep ?? null
+}
 /** Fecha de calendario AAAA-MM-DD (sin hora, para que no la corra la zona horaria). */
 function aDia(d: Date | string | null): string | null {
   if (!d) return null
@@ -408,6 +433,7 @@ export async function armarDocumentosDeConcurso(
           select: { descRep: true },
         })
       )?.descRep ?? null
+  if (!reparticion && c.codigoCargo) reparticion = await reparticionDeCargoSinActividad(c.codigoCargo)
 
   // ENF 35 hs dividido en dos cargos de 18 hs: el principal y sus hermanos (concurso_principal_id), con su expediente.
   const principalId = c.concursoPrincipalId ?? c.id
