@@ -261,3 +261,9 @@
 - **Por qué:** los CPH no pueden quedar sin especialidad; hoy hay 301 cargos CPH sin ella (listado en `.agents/tasks/cph_sin_especialidad_2026-12-23.csv`, no versionado). El completado automático solo resuelve 1.
 - **Verificación:** API y web `tsc` sin errores; vista previa probada contra Neon.
 - **Pendiente:** completar las especialidades de esos 301 cargos con los datos que cargue Jorge.
+### Baja de guardia de Pelazas (rol 001073306-1) y psicólogos de guardia del Tornú en 7
+- **Qué cambió (laboratorio = producción):** se registró la baja del 12/04/2023 (cese de cargo, `RES/1660/MSGC/2023`) en `dim_puestos`, `dim_actividad_hechos` (cerrada, ligada a `CPH-G-06925`) y `dim_mapeo_cargo` (fuente `baja_manual`), con los datos de la pantalla de SIAL que pasó Jorge. `CPH-G-07357` pasó a No vigente: los psicólogos de guardia del HGAT quedan en 7 (6 ocupados y 1 vacante), como dice la norma POU.
+- **Por qué:** el archivo de Bajas SIAL empieza el 01/01/2024, así que las bajas de 2023 no existen en el sistema. Se conservó `CPH-G-06925` porque tiene un suplente de guardia (`SG-01984`) apuntándole, un registro de concurso y la especialidad "psicólogo/a" de la POU; `07357` no tenía referencias.
+- **Respaldo:** `.agents/backups/2026-12-23_cph_g_06925_07357_antes.csv`.
+- **Documentos:** el cuadro de Autorización de la baja CPH ya no lleva el campo "Autorización" (`exportConcursoDocs.ts`).
+- **Pendiente:** el concurso de `CPH-G-06925` tiene expediente "CARGO POU" (no es un expediente real); queda para la decisión sobre concursos sin expediente.
