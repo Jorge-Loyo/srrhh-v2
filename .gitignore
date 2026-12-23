@@ -103,3 +103,5 @@ backups/*.sql
 # Documentación interna de procesos de agentes (registro local, no se versiona)
 .agents/
 docker-compose.neonbd.yml
+# Datos generados del prototipo del organigrama (llevan datos personales)
+Doc/Prototipos/organigrama_datos_dim.js

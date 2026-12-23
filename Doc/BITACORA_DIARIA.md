@@ -237,3 +237,27 @@
 - **Qué cambió:** el modal de Cambio de especialidad avisa "Por ahora el pedido se puede enviar y rechazar; la aprobación está en desarrollo" (el ítem sigue visible, a pedido de Jorge). Merge de `origin/main` (último: `80c592e2`, Actualizador). `prisma migrate status`: 95 migraciones, base al día, sin conflicto con `20270104000000`. No hay Carga Semanal ni Actualizador en curso.
 - **Decisiones de Jorge:** la aprobación aplicará solo la especialidad, solo en etapa 2 o posterior, aprueban SGRASV y Supervisión de Concursos, no aplica a hermanos; el desarrollo en `aplicarEtapa1Tx` lo hace él o yo con su revisión (a definir). Etapa 1 en solo lectura para todos: aprobado. Declarar desierto sin limpiar el pedido pendiente: aprobado. Push hoy, con condiciones: merge, `migrate status`, sin procesos en curso y probar login y refresh con un usuario común y con el admin tras el deploy.
 - **Pendiente:** push con OK de Agustín; probar login y refresh en producción; definir quién hace la aprobación.
+
+## 2026-12-22
+### Prototipo del organigrama sobre datos reales (Doc/Prototipos)
+- **Qué cambió:** página aparte `organigrama_dto104.html` con el organigrama de cada hospital sobre `dim_organigrama`, `dim_puestos`, `dim_cargos` y `dim_concurso`: dos vistas (Jefaturas y Régimen gerencial), vacantes de estructura y conducción, reemplazantes y retenidos, buscador que lleva al nodo y paneles apilados de persona, cargo y concurso. Ver `Doc/Prototipos/README.md`.
+- **Por qué:** planificar el reemplazo de la vista en diagrama del organigrama de la app (Jorge).
+- **Datos:** el archivo generado `organigrama_datos_dim.js` lleva datos personales y no se versiona (`.gitignore`); la consulta que lo arma está en `generar_datos_organigrama.sql`.
+- **Hallazgos:** el jefe de un nodo estaba mal elegido cuando había un JCAT "0" o una persona en retención de cargo; ahora manda el rango real y nunca una retención. Los reemplazantes R-/TTR y los retenidos se vinculan por cargo y por persona, no por repartición. Los cargos de guardia (CPH-G) no pertenecen a un nodo.
+### Vacantes de conducción duplicadas por nodo
+- **Qué cambió (laboratorio = producción):** pasaron a No vigente, con respaldo en `.agents/backups`: `RES-J-00413` y `RES-J-00426` (no se concursan), `CPH-J-POF-02506` y `02507` (Pediatría y Alimentación de Álvarez) y 56 cargos de conducción vacantes que compartían nodo con otro que sí tenía concurso. Cargo y sub-estado: `estado = No vigente`, `sub_estado = NULL`.
+- **Regla:** un nodo no puede tener 2 cargos de conducción vacantes. Quedan 13 nodos con 2 o más (11 con 2 o más concursos y 2 donde el cargo sobrante tiene historial): sin tocar.
+- **Pendiente:** decidir qué hacer con los concursos "no iniciados" sin expediente de concurso (216, 200 en etapa 1); Jorge pidió dejar esos cargos en En validación / Vacante a la espera de un concurso. Falta confirmar si se borran los registros o solo dejan de contar, el alcance, y el cargo nuevo del Vélez (HGAVS).
+### Baja antigua sin cargo (Pelazas, Tornú) y personas que solo figuraban en bajas SIAL
+- **Qué cambió:** se creó `CPH-P-11152` (psicólogo de planta, HGAT, En validación / Vacante) para la baja del rol `001073306-3` del 17/09/2024, con la misma función de la pestaña Bajas sin concurso. Se le cargó la especialidad psicología clínica. Faltaba porque esa pestaña lista bajas desde 2026-01-01 (`desde`, sin control en pantalla).
+- **Personas:** 3.882 CUIL tenían actividad pero no existían en `dim_personas` (solo estaban en Bajas SIAL). Se crearon como inactivas con los datos de Bajas SIAL (respaldo con la lista en `.agents/backups/2026-12-23_personas_creadas_desde_bajas_sial.csv`; se revierte borrando esos CUIL).
+- **Pendiente:** que el proceso de Bajas Salud cree las personas que falten en cada carga; control de fecha "Desde" en la pestaña de bajas.
+## 2026-12-23
+### Documento de retención: repartición de la jefatura
+- **Qué cambió:** `dim-gestiones-concurso.service.ts`: si el cargo del concurso no tiene actividad (un R-/TTR- o una vacante nueva), la repartición se toma de la asignada a mano o, si no, del último puesto del cargo base (el retenido o reemplazado). Prueba nueva en `puesto-documento.unit.test.ts`.
+- **Por qué:** el PDF de retención de Kuchta (HNBM) decía solo "Jefe de Unidad (05)"; ahora "Jefe de Unidad (05) - UNID Nutrición".
+### Crear cargo de una baja: especialidad obligatoria en CPH
+- **Qué cambió:** `POST /dim-incidencias/bajas/:id/crear-cargo` acepta `especialidadId` y la vista previa devuelve las opciones del catálogo del puesto; en carrera 37, si el puesto tiene catálogo, no se crea el cargo sin especialidad. El modal de Bajas sin concurso muestra el selector.
+- **Por qué:** los CPH no pueden quedar sin especialidad; hoy hay 301 cargos CPH sin ella (listado en `.agents/tasks/cph_sin_especialidad_2026-12-23.csv`, no versionado). El completado automático solo resuelve 1.
+- **Verificación:** API y web `tsc` sin errores; vista previa probada contra Neon.
+- **Pendiente:** completar las especialidades de esos 301 cargos con los datos que cargue Jorge.

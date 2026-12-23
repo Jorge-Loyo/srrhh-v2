@@ -521,3 +521,13 @@ prefijoRemplazante('CPH-J-POF', 'TTR') → 'CPH-J-POF-TTR'
 | OCUPADO Retención   | OCUPADO Activo      | Fin de retención                                                |
 | OCUPADO Comisionado | OCUPADO Activo      | Fin de comisión                                                 |
 | NO VIGENTE          | (ninguno)           | Estado terminal — irreversible                                  |
+
+---
+## 10. Reglas de datos de cargos de conducción (22/12/2026)
+- **Un nodo del organigrama no puede tener 2 cargos de conducción vacantes.** Se conserva el que tiene concurso con expediente de concurso; los demás pasan a No vigente (estado terminal) con respaldo.
+- **Reemplazos R-/TTR-:** solo existen con ocupante o con un concurso con expediente. Un cargo `-TTR` toma la repartición de su cargo base.
+- **Concurso:** a efectos de "tiene concurso" cuenta solo el que tiene expediente de concurso (EE). Un concurso "no iniciado" sin EE es solo una baja a la espera de concurso.
+- **Retención de cargo:** el ocupante del nodo es quien ocupa el puesto, nunca la persona en "retención de cargo"; el reemplazante, si hay, es el ocupante.
+- **Cargos de guardia (CPH-G):** no pertenecen a un nodo del organigrama; se rigen por la POU (perfil y especialidad).
+- **Especialidad:** los cargos CPH (carrera 37) no pueden quedar sin especialidad cuando el puesto tiene catálogo. Crear el cargo de una baja exige elegirla.
+- **Bajas SIAL sin persona:** quien solo figura en Bajas SIAL se registra en `dim_personas` como inactivo.
