@@ -623,7 +623,10 @@ export function useBajasANoVigente() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias'] }),
   })
 }
-export interface PreviewCargoBaja { prefijo: string | null; codigoRegistro: string; literalPuesto: string | null; especialidad: string | null; efector: string | null }
+export interface PreviewCargoBaja {
+  prefijo: string | null; codigoRegistro: string; literalPuesto: string | null; especialidad: string | null; efector: string | null
+  opcionesEspecialidad: { id: number; nombre: string }[]; especialidadId: number | null; requiereEspecialidad: boolean
+}
 export function usePreviewCargoBaja(id: string | null) {
   return useQuery({
     queryKey: ['dim-incidencias', 'bajas', 'preview-cargo', id],
@@ -634,7 +637,8 @@ export function usePreviewCargoBaja(id: string | null) {
 export function useCrearCargoBaja() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: string) => (await apiClient.post<{ data: { codigoCargo: string } }>(`/api/v1/dim-incidencias/bajas/${id}/crear-cargo`, {})).data.data,
+    mutationFn: async ({ id, especialidadId }: { id: string; especialidadId?: number | null }) =>
+      (await apiClient.post<{ data: { codigoCargo: string } }>(`/api/v1/dim-incidencias/bajas/${id}/crear-cargo`, { especialidadId: especialidadId ?? null })).data.data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dim-incidencias'] }),
   })
 }

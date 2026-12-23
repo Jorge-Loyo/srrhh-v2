@@ -53,6 +53,10 @@ export const alertaVencimientoBodySchema = z.object({
   activa:  z.boolean().optional(),
 })
 
+/** Crear el cargo de una baja: la especialidad se elige del catálogo del puesto (obligatoria en CPH). */
+export const crearCargoBajaBodySchema = z.object({
+  especialidadId: z.number().int().positive().nullable().optional(),
+})
 export const bajasNoVigenteBodySchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(500),
 })

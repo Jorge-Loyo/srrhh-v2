@@ -14,6 +14,7 @@ import {
   retencionesQuerySchema,
   vencimientosQuerySchema,
   alertaVencimientoBodySchema,
+  crearCargoBajaBodySchema,
   bajasNoVigenteBodySchema,
   dimCargosQuerySchema,
   borradorAltaPorBajaBodySchema,
@@ -265,7 +266,8 @@ export async function dimIncidenciasRoutes(app: FastifyInstance) {
     { preHandler: requirePermiso({ modulo: 'dim_incidencias', accion: 'gestionar' }) },
     async (request, reply) => {
       const { id } = request.params as { id: string }
-      return reply.code(201).send({ data: await crearCargoDeBajaService(id) })
+      const body = crearCargoBajaBodySchema.parse(request.body ?? {})
+      return reply.code(201).send({ data: await crearCargoDeBajaService(id, body.especialidadId ?? null) })
     },
   )
   // ── I-J5: Bloqueados ─────────────────────────────────────────────────────
