@@ -209,3 +209,25 @@ dim_orden_merito_ceetps · dim_orden_merito_integrante_ceetps
 | CPH | 23 | `GET :id/om-disponibles`, `GET :id/om-compatibles`, `POST :id/om/reservar|liberar|designar|rechazar`, `GET :id/candidato-om`, `GET :id/designacion-estado`, `POST importar-csv`, `POST :id/inscriptos/importar`, `POST :id/jurado/reutilizar`, `GET jurados-vigentes`, `GET ordenes-merito-vigentes`, `POST :id/examen/despublicar`, `GET deja-gestion` |
 | CEETPS | 17 | `POST :id/asignar-designado`, `GET :id/designacion/historial`, `POST :id/designacion/no-apto`, `POST :id/inscriptos/documentacion`, `POST :id/inscriptos/importar`, `PUT :id/jurado/cantidades`, `POST|DELETE :id/jurado/miembros` |
 Las rutas dim de jurado CEETPS (`POST :id/jurado`, `DELETE :id/jurado/:miembroId`) y de orden de mérito/presentados (`orden-merito/*`, `presentados/*`) existen pero el frontend no las usa todavía. Además la respuesta de dim es `DimConcurso` con `cph`/`ceetps` anidados, distinta de la forma `ConcursoCph` que esperan los componentes (hay un adaptador `dimToCph` en `useBandejaGestionDim.ts`).
+
+---
+## Pendientes heredados del Sprint 31 (nota de Agustín del 14/12, revisada el 23/12/2026)
+El archivo `SPRINT_31_PARA_JORGE_14DIC.md` se eliminó: lo demás (demo del 18/12, commits subidos, pruebas de laboratorio) ya no aplica. Quedan abiertos:
+
+### Para decidir (Jorge)
+- [ ] **Permisos que la API pide y no existen** (solo `admin` pasa): `etiquetas/crear`, `ordenes_merito/crear`, `cargos/editar`, `tareas/ver_kanban_sgrasv`, `tareas/asignar_concurso`. Decidir cuáles se siguen usando y crearlos o quitar la exigencia.
+- [ ] **Transferencias, regla de «Confirmar»:** si el puesto ya tiene cargo en el efector destino, usa ese; si no, lo crea, lo vincula a la actividad y da por resuelto el «puesto sin cargo»; si el cargo está en otro efector, rechaza. Se asumió que la persona **no** conserva el código que tenía en el efector de origen. Confirmar o corregir.
+- [ ] **Organigrama, permiso del director:** el rol `director` no tiene `organigrama/ver` (con `admin` la pantalla Estructura dice «Sin acceso»). Confirmar que los roles que deben verlo lo tengan.
+- [ ] **Alertas de vencimiento:** al eliminar una alerta, los avisos que ya generó quedan. ¿Es lo esperado?
+- [ ] **Alta por baja, rol de la baja:** «Nueva Baja» ya guarda `id_sial_rol_baja` (toma el rol del último ocupante del cargo), pero los concursos creados antes con esa pantalla siguen sin rol. Decidir si se completan.
+- [ ] **Test de `kpisDotacion`:** se le dio 30 s de límite al test que importa el CTE; confirmar que ya pasa en la máquina de Jorge (antes tardaba 5,3 s con límite de 5).
+
+### Datos (medidos el 23/12/2026)
+- [ ] **Cadena de mando:** falla para las personas cuya repartición no está en `dim_organigrama`: hoy **6.667** (el 14/12 eran 6.599; el 15/12, 6.681 actividades). Son unidades como «Residentes» o «Sup. Guardia» (cod_rep 40220501, 40220701, 40210021, 40221001, 40220601, 40220706, 40210011…). Falta cargarlas en el organigrama o decidir de qué nodo cuelgan.
+- [ ] **`dim_mapeo_cargo`:** 111 filas apuntan a 94 códigos que no existen en `dim_cargos`.
+
+### Técnico
+- [ ] Borrar `apps/api/src/modules/kpis/cargos-indicadores.service.ts` (ninguna ruta lo llama; los indicadores salen de `cargos-indicadores.dim.service.ts`).
+- [ ] **Pool de conexiones:** hubo 500 en los contadores de autorizaciones y de tareas por `Timed out fetching a new connection` (límite 13, espera 10 s) y cortes de conexiones abiertas con Neon. El 21/12 se agregó el reintento de `P1017` / `Closed` (`shared/reintentoConexion.ts`), pero no se encontró la causa de fondo. Mirar los logs del servidor.
+- [ ] Exportar todos los cargos tarda unos 18 s; una vez la consulta siguiente se quedó sin conexión.
+- [ ] POU: la triangulación y la comparación siguen leyendo la tabla vieja `cargos`.
