@@ -96,7 +96,7 @@ export function contenidoGenerado(solicitudes: SolicitudDoc[], items: ItemDoc[])
   const efectores = [...new Set(usados.map(({ s }) => s.hospital.nombre))]
 
   return {
-    destinatario: 'DIRECCIÓN GENERAL DESARROLLO DEL SERVICIO CIVIL',
+    destinatario: 'DIRECCIÓN GENERAL DE ADMINISTRACIÓN Y DESARROLLO DE RECURSOS HUMANOS',
     parrafos: `Por medio de los presentes actuados se solicita la incorporación de cargos pertenecientes a ${carreras.length > 1 ? `${carreras.slice(0, -1).join(', a ')} y a ${carreras[carreras.length - 1]}` : carreras.join('')} para ${listaY(efectores)}.`,
     solicita: 'Por lo expuesto, y a fin de garantizar una dotación acorde con las necesidades del servicio, se solicita:',
     bloques,

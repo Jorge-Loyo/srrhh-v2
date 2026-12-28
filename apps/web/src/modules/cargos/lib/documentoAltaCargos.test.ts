@@ -26,7 +26,7 @@ describe('contenidoGenerado', () => {
       s('c', 'Hospital Rivadavia', '87', 'enfermero', null, 10),
     ]
     const c = contenidoGenerado(sols, [{ solicitudId: 'a', cantidad: 17 }, { solicitudId: 'b', cantidad: 3 }, { solicitudId: 'c', cantidad: 5 }])
-    expect(c.destinatario).toBe('DIRECCIÓN GENERAL DESARROLLO DEL SERVICIO CIVIL')
+    expect(c.destinatario).toBe('DIRECCIÓN GENERAL DE ADMINISTRACIÓN Y DESARROLLO DE RECURSOS HUMANOS')
     expect(c.bloques.map((b) => b.titulo)).toEqual(['CENTRO REGIONAL DE HEMOTERAPIA', 'HOSPITAL RIVADAVIA'])
     expect(c.bloques[0]!.grupos).toEqual([
       { titulo: 'Especialidades Técnicas – Profesionales', items: ['Diecisiete (17) Técnico en hemoterapia'] },
