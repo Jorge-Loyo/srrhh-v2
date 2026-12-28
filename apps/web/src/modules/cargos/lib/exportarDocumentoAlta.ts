@@ -1,5 +1,7 @@
-// PDF del documento de solicitud de cargos (cuerpo del Informe, como el IF-2026-38786898-GCABA-DGAYDRH).
+// PDF del documento de solicitud de cargos, como el IF-2026-38786898-GCABA-DGAYDRH: escudo y
+// «G O B I E R N O DE LA C I U D A D …» arriba y el cuerpo del Informe. Número, fecha y firma los agrega GEDO.
 import jsPDF from 'jspdf'
+import { ESCUDO_GCBA_PNG, TEXTO_GOBIERNO_GCBA } from '@/shared/lib/escudoGcba'
 import { letraItem, type ContenidoDocAlta } from './documentoAltaCargos'
 
 export function construirDocumentoAltaPdf(c: ContenidoDocAlta): jsPDF {
@@ -8,7 +10,11 @@ export function construirDocumentoAltaPdf(c: ContenidoDocAlta): jsPDF {
   const alto = doc.internal.pageSize.getHeight()
   const margen = 72
   const util = ancho - margen * 2
-  let y = 80
+  // Encabezado como en el Informe GEDO: escudo centrado y «G O B I E R N O DE LA C I U D A D …».
+  doc.addImage(ESCUDO_GCBA_PNG, 'PNG', ancho / 2 - 22.5, 40, 45, 50.25)
+  doc.setFont('times', 'bold'); doc.setFontSize(11.25)
+  doc.text(TEXTO_GOBIERNO_GCBA, ancho / 2, 105, { align: 'center' })
+  let y = 140
 
   const salto = (n: number) => { if (y + n > alto - 70) { doc.addPage(); y = 72 } }
   const parrafo = (texto: string, opts: { bold?: boolean; size?: number; sangria?: number; despues?: number } = {}) => {
