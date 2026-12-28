@@ -37,3 +37,18 @@ export const guardarModificacionSchema = z.object({
 
 export type GuardarModificacionBody = z.infer<typeof guardarModificacionSchema>
 export type AccionBody = z.infer<typeof accionSchema>
+
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD requerido')
+
+export const cargarResolucionSchema = z.object({
+  /** Número de la resolución, p. ej. RESOL-2026-3286-GCABA-MSGC */
+  resolucion: texto(100).min(3),
+  /** Número GEDO, p. ej. RS-2026-35826907-GCABA-MSGC */
+  resolucionGedo: texto(100).optional(),
+  /** Número GEDO del Anexo I, p. ej. IF-2026-35805870-GCABA-DGAYDRH */
+  anexoIf: texto(100).optional(),
+  fechaResolucion: fecha,
+  vigenteDesde: fecha.optional(),
+})
+
+export type CargarResolucionBody = z.infer<typeof cargarResolucionSchema>

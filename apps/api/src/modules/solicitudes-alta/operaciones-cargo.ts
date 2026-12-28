@@ -36,6 +36,7 @@ const cargoOrigenSelect = {
   cargoIdSistema: true,
   literalPuestoLegacy: true,
   especialidadLegacy: true,
+  pouId: true,
 } as const
 
 export type CargoOrigen = Prisma.DimCargosGetPayload<{ select: typeof cargoOrigenSelect }>
@@ -136,7 +137,9 @@ export async function validarPrecondicionesOperacion(
   if (operacion === 'pou_eliminar' || operacion === 'pou_modificar') {
     if (await cargoTieneOcupante(db, origen)) throw AppError.conflict(`El cargo ${codigo} tiene ocupante`)
   }
-  await asegurarEnNorma(db, origen.efector, origen.literalPuestoLegacy, origen.especialidadLegacy, `El cargo ${codigo}`)
+  // Un cargo ya vinculado a su fila de la norma (dim_cargos.pou_id) está en la norma aunque el nombre de su
+  // especialidad no coincida con el de la norma, p. ej. «clinica medica (medicina interna)» y «clinica medica».
+  if (!origen.pouId) await asegurarEnNorma(db, origen.efector, origen.literalPuestoLegacy, origen.especialidadLegacy, `El cargo ${codigo}`)
   if (operacion === 'pou_modificar') {
     await asegurarEnNorma(db, origen.efector, solicitud.literalPuesto, solicitud.especialidad, 'El cargo nuevo')
   }

@@ -19,6 +19,7 @@ import { EtiquetasChips } from '@/shared/components/EtiquetaChip'
 import { filasPorCargo, solicitudMatcheaEtiqueta, etiquetasDeSolicitudes } from '../lib/historicoCargos'
 import { agruparPorExpediente, type EstadoGrupo, type GrupoExpediente } from '../lib/agruparPorExpediente'
 import { EditorNormaPou } from '@/modules/pou/components/EditorNormaPou'
+import { VersionesNormaPou } from '@/modules/pou/components/VersionesNormaPou'
 import { useSiglasOrganigrama, useOrganigrama, aplanarArbol, type NodoPlano } from '@/modules/organigrama/hooks/useOrganigrama'
 import { getApiErrorMessage } from '@/shared/lib/utils'
 import jsPDF from 'jspdf'
@@ -1461,6 +1462,7 @@ export function AltaCargosPage() {
 
         {/* Contenido pestaña Cargos Históricos — vista AGRUPADA por expediente,
             solo lectura (ver + descargar PDF del grupo). */}
+        {tab === 'historial' && <VersionesNormaPou />}
         {tab === 'historial' && (
           <CargosHistoricos
             search={search} setSearch={setSearch}

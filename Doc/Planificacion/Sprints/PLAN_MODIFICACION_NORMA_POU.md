@@ -65,3 +65,20 @@
 4. **Anexo:** completo, con todos los hospitales, como el IF (pendiente de confirmar si además hace falta uno solo con los modificados).
 5. **Proyecto de resolución:** no se genera; solo el anexo.
 6. **Permisos:** guarda la modificación y carga la resolución el rol **Alta de cargo**, y sus superiores **director** y **admin**.
+
+## 6. Avance (28/12/2026)
+
+| Parte | Estado |
+|---|---|
+| Tablas `dim_pou_norma_*` y versión 1 (RESOL-2026-3286) | ✅ 484 filas, 33 hospitales, 6.757 cargos; encaja con la norma semanal |
+| Vista de modificación (Alta de Cargos → Modificación de la POU) | ✅ reemplaza las 4 operaciones anteriores |
+| Anexo I en Excel y PDF | ✅ formato del IF; **sin pie** (el número IF y el paginado los pone GEDO) |
+| Cargos Históricos → Norma POU · versiones, carga de la resolución | ✅ probado en una rama de Neon |
+| Triangulación contra la norma vigente | Pendiente |
+
+Decisiones de esta etapa (Jorge):
+- **Pasaje a POF:** al cargar la resolución queda una solicitud «Pasar POU a POF» pendiente; el usuario sigue su circuito de autorización.
+- **Cargos nuevos POU:** Vigente + Vacante, con el modelo (carrera, puesto, especialidad, prefijo) de un cargo de la misma fila o, si no hay, de otro hospital con el mismo perfil y especialidad. No se les crea concurso: los concursos de guardia se vinculan a vacantes libres.
+- **Transferencia:** mismo prefijo de código → conserva el código y se va con su ocupante; prefijo distinto → código nuevo, la actividad abierta pasa al cargo nuevo y el anterior queda No vigente.
+- Un cargo vinculado a su fila de la norma (`dim_cargos.pou_id`) se considera en la norma aunque el nombre de su especialidad no coincida (afecta también a las solicitudes de Alta de cargos).
+- Los técnicos de la norma (instrumentación quirúrgica, radiología, hemoterapia) no tienen cargos POU en el sistema: no se pueden crear ni mover cargos en esas filas hasta que exista uno de referencia.

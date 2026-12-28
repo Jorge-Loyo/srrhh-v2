@@ -70,9 +70,40 @@ export function useAnularVersionPou() {
 
 export interface VersionNormaDetalle extends VersionNorma {
   filas: { sigla: string; grupo: string; nombreHospital: string; ordenHospital: number; perfil: string; especialidad: string; perfilPou: string; especialidadPou: string; dotacionDiaria: number; dotacionSemanal: number; orden: number }[]
-  acciones: { id: string; tipo: string; codigoCargo: string | null; cantidad: number; siglaOrigen: string | null; siglaDestino: string | null; aplicadoAt: string | null }[]
+  acciones: { id: string; tipo: string; codigoCargo: string | null; cantidad: number; siglaOrigen: string | null; siglaDestino: string | null; aplicadoAt: string | null; codigosCreados: string[] }[]
 }
 
 export async function obtenerVersionNormaPou(id: string): Promise<VersionNormaDetalle> {
   return (await apiClient.get<{ data: VersionNormaDetalle }>(`/api/v1/pou-norma/versiones/${id}`)).data.data
+}
+
+export interface VersionNormaListado extends VersionNorma { filas: number; acciones: number }
+
+export function useVersionesNormaPou() {
+  return useQuery({
+    queryKey: ['pou-norma', 'versiones'],
+    queryFn: async () => (await apiClient.get<{ data: VersionNormaListado[] }>('/api/v1/pou-norma/versiones')).data.data,
+  })
+}
+
+export interface ResultadoResolucion {
+  version: { id: string; numero: number; estado: string; resolucion: string | null }
+  cargosCreados: string[]
+  cargosNoVigentes: string[]
+  transferidos: { codigo: string; codigoFinal: string; conservaCodigo: boolean }[]
+  solicitudesPof: number
+  avisos: string[]
+}
+
+export function useCargarResolucionPou() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, body }: { id: string; body: { resolucion: string; fechaResolucion: string; resolucionGedo?: string; anexoIf?: string; vigenteDesde?: string } }) =>
+      (await apiClient.post<{ data: ResultadoResolucion }>(`/api/v1/pou-norma/versiones/${id}/resolucion`, body)).data.data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pou-norma'] })
+      qc.invalidateQueries({ queryKey: ['pou'] })
+      qc.invalidateQueries({ queryKey: ['solicitudes-alta'] })
+    },
+  })
 }

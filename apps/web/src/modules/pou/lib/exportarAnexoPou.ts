@@ -117,14 +117,7 @@ export function construirAnexoPdf(version: VersionAnexo, filas: FilaAnexo[]): js
     }
   }
 
-  // Pie: número del anexo (si ya lo asignó GEDO) y «Página X de N»
-  const total = doc.getNumberOfPages()
-  for (let p = 1; p <= total; p++) {
-    doc.setPage(p)
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8)
-    if (version.anexoIf) doc.text(version.anexoIf, ancho - margen, alto - 38, { align: 'right' })
-    doc.text(`Página ${p} de ${total}`, ancho - margen, alto - 26, { align: 'right' })
-  }
+  // Sin pie: el número IF y el paginado los agrega GEDO al importar el documento.
   return doc
 }
 

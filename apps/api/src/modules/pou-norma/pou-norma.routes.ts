@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
-import { guardarModificacionSchema } from './pou-norma.schema.js'
+import { cargarResolucionSchema, guardarModificacionSchema } from './pou-norma.schema.js'
+import { cargarResolucionService } from './pou-norma.aplicar.js'
 import {
   anularVersionService, getVersionService, guardarModificacionService, listVersionesService,
   normaVigenteService, previsualizarModificacionService,
@@ -37,6 +38,14 @@ export async function pouNormaRoutes(app: FastifyInstance) {
     const body = guardarModificacionSchema.parse(request.body)
     const user = request.user as { id?: string } | undefined
     return reply.status(201).send({ data: await guardarModificacionService(body, user?.id) })
+  })
+
+  // Carga la resolución: aplica las acciones sobre los cargos y deja la versión vigente.
+  app.post('/versiones/:id/resolucion', { preHandler: requirePermiso(EDITAR) }, async (request, reply) => {
+    const { id } = idParams.parse(request.params)
+    const body = cargarResolucionSchema.parse(request.body)
+    const user = request.user as { id: string }
+    return reply.send({ data: await cargarResolucionService(id, body, user.id) })
   })
 
   app.post('/versiones/:id/anular', { preHandler: requirePermiso(EDITAR) }, async (request, reply) => {
