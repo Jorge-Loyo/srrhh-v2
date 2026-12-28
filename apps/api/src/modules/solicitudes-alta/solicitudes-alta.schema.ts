@@ -56,3 +56,26 @@ export type CreateSolicitudesAltaBatchBody = z.infer<typeof createSolicitudesAlt
 export type SolicitudesAltaQuery           = z.infer<typeof solicitudesAltaQuerySchema>
 export type GrupoPdfQuery                  = z.infer<typeof grupoPdfQuerySchema>
 export type ValidarSolicitudAltaBody       = z.infer<typeof validarSolicitudAltaSchema>
+
+// Documentos (Informe GEDO) de un expediente: cada uno toma una parte de las solicitudes.
+const itemDocumentoSchema = z.object({ solicitudId: z.string().uuid(), cantidad: z.number().int().min(1).max(500) })
+export const crearDocumentoAltaSchema = z.object({
+  expediente: z.string().trim().min(1).max(150),
+  items: z.array(itemDocumentoSchema).min(1).max(200),
+})
+// Contenido editable del documento (lo arma la web); null = volver al generado.
+const contenidoDocumentoSchema = z.object({
+  destinatario: z.string().max(300),
+  parrafos: z.string().max(20000),
+  solicita: z.string().max(2000),
+  bloques: z.array(z.object({
+    titulo: z.string().max(300),
+    grupos: z.array(z.object({ titulo: z.string().max(300), items: z.array(z.string().max(500)).max(200) })).max(50),
+  })).max(100),
+  observaciones: z.string().max(10000),
+})
+export const actualizarDocumentoAltaSchema = z.object({
+  items: z.array(itemDocumentoSchema).min(1).max(200).optional(),
+  contenido: contenidoDocumentoSchema.nullable().optional(),
+})
+export type ContenidoDocumentoAlta = z.infer<typeof contenidoDocumentoSchema>

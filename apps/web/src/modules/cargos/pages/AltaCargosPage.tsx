@@ -20,6 +20,7 @@ import { filasPorCargo, solicitudMatcheaEtiqueta, etiquetasDeSolicitudes } from 
 import { agruparPorExpediente, type EstadoGrupo, type GrupoExpediente } from '../lib/agruparPorExpediente'
 import { EditorNormaPou } from '@/modules/pou/components/EditorNormaPou'
 import { VersionesNormaPou } from '@/modules/pou/components/VersionesNormaPou'
+import { ModalDocumentosExpediente } from '../components/ModalDocumentosExpediente'
 import { useSiglasOrganigrama, useOrganigrama, aplanarArbol, type NodoPlano } from '@/modules/organigrama/hooks/useOrganigrama'
 import { getApiErrorMessage } from '@/shared/lib/utils'
 import jsPDF from 'jspdf'
@@ -1870,6 +1871,7 @@ function CargosHistoricos({
   const [expandido, setExpandido] = useState<string | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
   const [errorPdf, setErrorPdf] = useState<string | null>(null)
+  const [documentosDe, setDocumentosDe] = useState<string | null>(null)
 
   const grupos = agruparPorExpediente(solicitudes)
 
@@ -1902,6 +1904,7 @@ function CargosHistoricos({
       </div>
 
       {errorPdf && <p className="px-6 pt-3 text-xs text-red-500">{errorPdf}</p>}
+      {documentosDe && <ModalDocumentosExpediente expediente={documentosDe} onClose={() => setDocumentosDe(null)} />}
 
       {/* Tabla agrupada — una fila por expediente */}
       {grupos.length > 0 ? (
@@ -1936,6 +1939,11 @@ function CargosHistoricos({
                       <div className="flex items-center justify-end gap-2">
                         <button onClick={() => setExpandido(abierto ? null : clave)} className="btn-outline text-xs px-3 py-1">
                           {abierto ? 'Ocultar' : 'Ver detalle'}
+                        </button>
+                        <button onClick={() => g.expediente && setDocumentosDe(g.expediente)} disabled={!g.expediente}
+                          className="btn-outline text-xs px-3 py-1 disabled:opacity-40"
+                          title="Documento para GEDO (se puede dividir en varios) con texto editable">
+                          Documentos
                         </button>
                         <button onClick={() => onDescargar(g)} disabled={!g.expediente || descargando === g.expediente}
                           className="btn-primary text-xs px-3 py-1 disabled:opacity-40">

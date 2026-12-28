@@ -2605,6 +2605,25 @@ model DimPouDecretoCarga {
   @@map("dim_pou_decreto_cargas")
 }
 
+/// Documento (Informe GEDO) de solicitud de cargos de un expediente de Alta de cargos, como el
+/// IF-2026-38786898-GCABA-DGAYDRH. Un expediente puede tener varios documentos: cada uno toma una parte de
+/// las solicitudes (`items`: [{ solicitudId, cantidad }]); la suma por solicitud no supera su cantidad.
+/// `contenido` es la versión editada por el usuario (null = se usa el generado con los datos).
+model DimSolicitudAltaDocumento {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expediente   String   @db.VarChar(150)
+  numero       Int
+  items        Json
+  contenido    Json?
+  creadoPorId  String?  @map("creado_por_id") @db.Uuid
+  editadoPorId String?  @map("editado_por_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([expediente, numero])
+  @@map("dim_solicitudes_alta_documento")
+}
+
 /// Versión de la norma POU (resolución + Anexo I). Hay una sola vigente; cada resolución
 /// nueva deja sin efecto la anterior (queda reemplazada). La norma semanal (dim_pou_ocupacion)
 /// es informativa: lo que Hacienda declara y paga, y debe encajar en esta.
