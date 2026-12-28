@@ -63,10 +63,14 @@ export interface ComparacionPouRow {
   sigla: string
   perfil: string
   especialidad: string
-  // Documento POU
+  // Norma vigente (resolución, dim_pou_norma_*): cargos = diaria × 7 + semanal
   pouDotacion: number
+  // Norma semanal (dim_pou_ocupacion, lo que Hacienda declara y paga): informativa
   pouActivos: number
   pouVacantes: number
+  semanalDotacion: number | null
+  semanalDiaria: number | null
+  semanalSemanal: number | null
   // Sistema (cargos CPH-G* vigentes + validacion_vacante)
   sistemaTotal: number
   sistemaOcupado: number
@@ -75,11 +79,11 @@ export interface ComparacionPouRow {
   sistemaVacante: number
   sistemaConcurso: number
   sistemaValidacion: number
-  // Diferencia: pouDotacion - sistemaTotal (negativo = más cargos que POU)
+  // Diferencia: pouDotacion - sistemaTotal (negativo = más cargos que la norma)
   diferencia: number
-  // true = fila viene del documento POU; false = cargos en sistema sin fila POU
+  // true = fila de la norma vigente; false = cargos en sistema sin fila en la norma
   enNorma: boolean
-  // Norma del POU: dotación diaria y semanal declaradas
+  // Norma vigente: dotación diaria y semanal
   pouDiaria: number | null
   pouSemanal: number | null
   // Cargos ocupados por día del POU del ocupante (padrón), de lunes a domingo, y ocupados sin día cargado
@@ -245,13 +249,28 @@ export async function detalleCargosComparacionService(
   }))
 }
 
+/**
+ * Norma vigente (resolución) contra los cargos POU del sistema, por hospital, perfil y especialidad.
+ * La norma semanal (dim_pou_ocupacion) viaja como dato informativo: es lo que Hacienda declara y paga.
+ * Si todavía no hay versión vigente cargada, se usa la semanal como norma (comportamiento anterior).
+ */
 export async function comparacionPouService(siglas?: string[]): Promise<ComparacionPouRow[]> {
   const conFiltro = siglas && siglas.length > 0
   const params: string[][] = conFiltro ? [siglas!] : []
+  const hayVigente = (await prisma.dimPouNormaVersion.count({ where: { estado: 'vigente' } })) > 0
+  const k = (p: string, e: string) => `lower(unaccent(${p})) AS kp, lower(unaccent(${e})) AS ke`
+  const normaSql = hayVigente
+    ? `SELECT f.sigla, f.perfil_pou AS perfil, f.especialidad_pou AS especialidad, ${k('f.perfil_pou', 'f.especialidad_pou')},
+              f.dotacion_diaria AS diaria, f.dotacion_semanal AS semanal, f.dotacion_diaria * 7 + f.dotacion_semanal AS dotacion
+       FROM dim_pou_norma_fila f JOIN dim_pou_norma_version v ON v.id = f.version_id AND v.estado = 'vigente'
+       ${conFiltro ? 'WHERE f.sigla = ANY($1)' : ''}`
+    : `SELECT p.sigla, p.perfil, p.especialidad, ${k('p.perfil', 'p.especialidad')},
+              p.dotacion_diaria AS diaria, p.dotacion_sem AS semanal, COALESCE(p.dotacion_total, 0) AS dotacion
+       FROM dim_pou_ocupacion p ${conFiltro ? 'WHERE p.sigla = ANY($1)' : ''}`
   const sql = `
     WITH g AS (${SQL_CARGOS_POU_DIM}),
     sistema AS (
-      SELECT pou_id, sigla, perfil, especialidad,
+      SELECT sigla, lower(unaccent(perfil)) AS kp, lower(unaccent(especialidad)) AS ke, min(perfil) AS perfil, min(especialidad) AS especialidad,
              -- Los retenidos (ejercen otro puesto) no cubren la guardia: no cuentan en el total ni en la diferencia.
              COUNT(*) FILTER (WHERE sub_estado <> 'retenido')::int AS total,
              COUNT(*) FILTER (WHERE sub_estado = 'ocupado')::int AS ocupado,
@@ -259,37 +278,36 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
              COUNT(*) FILTER (WHERE sub_estado = 'vacante' AND estado = 'vigente')::int AS vacante,
              COUNT(*) FILTER (WHERE sub_estado = 'concurso')::int AS concurso,
              COUNT(*) FILTER (WHERE estado = 'validacion_vacante')::int AS validacion,
-             COUNT(*) FILTER (WHERE dia_num = 1)::int AS d1, COUNT(*) FILTER (WHERE dia_num = 2)::int AS d2,
-             COUNT(*) FILTER (WHERE dia_num = 3)::int AS d3, COUNT(*) FILTER (WHERE dia_num = 4)::int AS d4,
-             COUNT(*) FILTER (WHERE dia_num = 5)::int AS d5, COUNT(*) FILTER (WHERE dia_num = 6)::int AS d6,
-             COUNT(*) FILTER (WHERE dia_num = 7)::int AS d7,
+             ARRAY[COUNT(*) FILTER (WHERE dia_num = 1), COUNT(*) FILTER (WHERE dia_num = 2), COUNT(*) FILTER (WHERE dia_num = 3),
+                   COUNT(*) FILTER (WHERE dia_num = 4), COUNT(*) FILTER (WHERE dia_num = 5), COUNT(*) FILTER (WHERE dia_num = 6),
+                   COUNT(*) FILTER (WHERE dia_num = 7)]::int[] AS por_dia,
              COUNT(*) FILTER (WHERE sub_estado = 'ocupado' AND dia_num IS NULL)::int AS sin_dia
       FROM g
       ${conFiltro ? 'WHERE sigla = ANY($1)' : ''}
-      GROUP BY pou_id, sigla, perfil, especialidad
+      GROUP BY 1, 2, 3
+    ),
+    norma AS (${normaSql}),
+    semanal AS (
+      SELECT p.sigla, ${k('p.perfil', 'p.especialidad')}, p.dotacion_diaria, p.dotacion_sem, p.dotacion_total, p.activos, p.vacantes
+      FROM dim_pou_ocupacion p ${conFiltro ? 'WHERE p.sigla = ANY($1)' : ''}
     )
-    SELECT p.sigla, p.perfil, p.especialidad,
-           COALESCE(p.dotacion_total,0) AS pou_dotacion, COALESCE(p.activos,0) AS pou_activos,
-           COALESCE(p.vacantes,0) AS pou_vacantes, COALESCE(s.total,0) AS sistema_total,
-           COALESCE(s.ocupado,0) AS sistema_ocupado, COALESCE(s.retenido,0) AS sistema_retenido, COALESCE(s.vacante,0) AS sistema_vacante,
-           COALESCE(s.concurso,0) AS sistema_concurso, COALESCE(s.validacion,0) AS sistema_validacion,
-           COALESCE(p.dotacion_total,0) - COALESCE(s.total,0) AS diferencia, true AS en_norma,
-           p.dotacion_diaria AS pou_diaria, p.dotacion_sem AS pou_sem,
-           ARRAY[COALESCE(s.d1,0), COALESCE(s.d2,0), COALESCE(s.d3,0), COALESCE(s.d4,0),
-                 COALESCE(s.d5,0), COALESCE(s.d6,0), COALESCE(s.d7,0)] AS por_dia,
-           COALESCE(s.sin_dia,0) AS sin_dia
-    FROM dim_pou_ocupacion p
-    LEFT JOIN sistema s ON s.pou_id = p.id
-    ${conFiltro ? 'WHERE p.sigla = ANY($1)' : ''}
-    UNION ALL
-    SELECT s.sigla, s.perfil, s.especialidad, 0, 0, 0, s.total, s.ocupado, s.retenido, s.vacante, s.concurso, s.validacion,
-           0 - s.total, false, NULL::int, NULL::int, ARRAY[s.d1, s.d2, s.d3, s.d4, s.d5, s.d6, s.d7], s.sin_dia
-    FROM sistema s
-    WHERE s.pou_id IS NULL
+    SELECT COALESCE(n.sigla, s.sigla) AS sigla, COALESCE(n.perfil, s.perfil) AS perfil, COALESCE(n.especialidad, s.especialidad) AS especialidad,
+           COALESCE(n.dotacion, 0) AS pou_dotacion, COALESCE(w.activos, 0) AS pou_activos, COALESCE(w.vacantes, 0) AS pou_vacantes,
+           w.dotacion_total AS sem_dotacion, w.dotacion_diaria AS sem_diaria, w.dotacion_sem AS sem_semanal,
+           COALESCE(s.total, 0) AS sistema_total, COALESCE(s.ocupado, 0) AS sistema_ocupado, COALESCE(s.retenido, 0) AS sistema_retenido,
+           COALESCE(s.vacante, 0) AS sistema_vacante, COALESCE(s.concurso, 0) AS sistema_concurso, COALESCE(s.validacion, 0) AS sistema_validacion,
+           COALESCE(n.dotacion, 0) - COALESCE(s.total, 0) AS diferencia, n.sigla IS NOT NULL AS en_norma,
+           n.diaria AS pou_diaria, n.semanal AS pou_sem,
+           COALESCE(s.por_dia, ARRAY[0,0,0,0,0,0,0]) AS por_dia, COALESCE(s.sin_dia, 0) AS sin_dia
+    FROM norma n
+    FULL OUTER JOIN sistema s ON s.sigla = n.sigla AND s.kp = n.kp AND s.ke = n.ke
+    LEFT JOIN semanal w ON w.sigla = COALESCE(n.sigla, s.sigla) AND w.kp = COALESCE(n.kp, s.kp) AND w.ke = COALESCE(n.ke, s.ke)
+    WHERE n.sigla IS NOT NULL OR s.total + s.retenido > 0
     ORDER BY 1, 2, 3
   `
 
   const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql, ...params)
+  const num = (v: unknown) => (v == null ? null : Number(v))
 
   return rows.map((r) => ({
     sigla: r.sigla as string,
@@ -298,6 +316,9 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     pouDotacion: Number(r.pou_dotacion),
     pouActivos: Number(r.pou_activos),
     pouVacantes: Number(r.pou_vacantes),
+    semanalDotacion: num(r.sem_dotacion),
+    semanalDiaria: num(r.sem_diaria),
+    semanalSemanal: num(r.sem_semanal),
     sistemaTotal: Number(r.sistema_total),
     sistemaOcupado: Number(r.sistema_ocupado),
     sistemaRetenido: Number(r.sistema_retenido),
@@ -306,8 +327,8 @@ export async function comparacionPouService(siglas?: string[]): Promise<Comparac
     sistemaValidacion: Number(r.sistema_validacion),
     diferencia: Number(r.diferencia),
     enNorma: Boolean(r.en_norma),
-    pouDiaria: r.pou_diaria == null ? null : Number(r.pou_diaria),
-    pouSemanal: r.pou_sem == null ? null : Number(r.pou_sem),
+    pouDiaria: num(r.pou_diaria),
+    pouSemanal: num(r.pou_sem),
     ocupadosPorDia: (r.por_dia as unknown[]).map(Number),
     ocupadosSinDia: Number(r.sin_dia),
   }))

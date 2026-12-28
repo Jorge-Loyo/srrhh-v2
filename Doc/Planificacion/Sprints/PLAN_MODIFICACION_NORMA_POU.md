@@ -74,7 +74,9 @@
 | Vista de modificación (Alta de Cargos → Modificación de la POU) | ✅ reemplaza las 4 operaciones anteriores |
 | Anexo I en Excel y PDF | ✅ formato del IF; **sin pie** (el número IF y el paginado los pone GEDO) |
 | Cargos Históricos → Norma POU · versiones, carga de la resolución | ✅ probado en una rama de Neon |
-| Triangulación contra la norma vigente | Pendiente |
+| Triangulación contra la norma vigente | ✅ la semanal (Hacienda) queda como columna informativa; en violeta las filas que no coinciden |
+| Colores del IF en el Anexo I | ✅ paleta por grupo (Agudos azul, Niños violeta, Salud Mental dorado, Monovalentes verde) |
+| Documentos de solicitud de cargos (Alta de cargos → Históricos → Documentos) | ✅ formato IF-2026-38786898; un expediente se divide en varios documentos; texto editable con Observaciones |
 
 Decisiones de esta etapa (Jorge):
 - **Pasaje a POF:** al cargar la resolución queda una solicitud «Pasar POU a POF» pendiente; el usuario sigue su circuito de autorización.

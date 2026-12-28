@@ -61,7 +61,7 @@ export async function normaVigenteService() {
       ...f,
       clave: k,
       sistema: sistemaDe(r),
-      semanal: r?.enNorma ? { diaria: r.pouDiaria ?? 0, semanal: r.pouSemanal ?? 0 } : null,
+      semanal: r && r.semanalDotacion != null ? { diaria: r.semanalDiaria ?? 0, semanal: r.semanalSemanal ?? 0 } : null,
     }
   })
   // Cargos POU del sistema en filas que la norma no tiene (se muestran para poder darlos de baja o moverlos).
