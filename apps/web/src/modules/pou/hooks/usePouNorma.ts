@@ -67,3 +67,12 @@ export function useAnularVersionPou() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['pou-norma'] }) },
   })
 }
+
+export interface VersionNormaDetalle extends VersionNorma {
+  filas: { sigla: string; grupo: string; nombreHospital: string; ordenHospital: number; perfil: string; especialidad: string; perfilPou: string; especialidadPou: string; dotacionDiaria: number; dotacionSemanal: number; orden: number }[]
+  acciones: { id: string; tipo: string; codigoCargo: string | null; cantidad: number; siglaOrigen: string | null; siglaDestino: string | null; aplicadoAt: string | null }[]
+}
+
+export async function obtenerVersionNormaPou(id: string): Promise<VersionNormaDetalle> {
+  return (await apiClient.get<{ data: VersionNormaDetalle }>(`/api/v1/pou-norma/versiones/${id}`)).data.data
+}

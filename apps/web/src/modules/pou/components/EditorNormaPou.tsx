@@ -3,9 +3,11 @@ import { ChevronDownIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/2
 import { getApiErrorMessage } from '@/shared/lib/utils'
 import { useDetalleCargosComparacion } from '../hooks/usePou'
 import {
-  useAnularVersionPou, useGuardarModificacionPou, useNormaPouVigente, usePrevisualizarModificacionPou,
+  obtenerVersionNormaPou, useAnularVersionPou, useGuardarModificacionPou, useNormaPouVigente, usePrevisualizarModificacionPou,
   type ResumenModificacion, type VersionNorma,
 } from '../hooks/usePouNorma'
+import { exportarAnexoExcel, exportarAnexoPdf, type VersionAnexo } from '../lib/exportarAnexoPou'
+import type { FilaAnexo } from '../lib/anexoPou'
 import {
   EDICION_VACIA, PERFILES_ANEXO, SISTEMA_VACIO, calcularFila, categoriaDeCargo, claveFila, clavePouDePerfil,
   cuerpoModificacion, hayCambios, perfilLleva,
@@ -289,6 +291,21 @@ function ModalAgregarFila({ sigla, filas, onAgregar, onClose }: {
   )
 }
 
+function BotonesAnexo({ etiqueta, version, filas, cls = '' }: { etiqueta: string; version: VersionAnexo; filas: () => FilaAnexo[] | Promise<FilaAnexo[]>; cls?: string }) {
+  const [cargando, setCargando] = useState(false)
+  async function bajar(tipo: 'xlsx' | 'pdf') {
+    setCargando(true)
+    try { const fs = await filas(); if (tipo === 'xlsx') exportarAnexoExcel(version, fs); else exportarAnexoPdf(version, fs) } finally { setCargando(false) }
+  }
+  return (
+    <div className={`flex items-center gap-1.5 ${cls}`}>
+      <span className="text-xs text-gray-600">{etiqueta}</span>
+      <button type="button" disabled={cargando} onClick={() => bajar('xlsx')} className="text-xs px-2.5 py-1 rounded border border-gray-300 bg-white hover:bg-gray-50 font-semibold disabled:opacity-40">Excel</button>
+      <button type="button" disabled={cargando} onClick={() => bajar('pdf')} className="text-xs px-2.5 py-1 rounded border border-gray-300 bg-white hover:bg-gray-50 font-semibold disabled:opacity-40">PDF</button>
+    </div>
+  )
+}
+
 // ── Modal: resumen antes de guardar y resultado ──────────────────────────────
 function ModalResumen({ resumen, guardada, guardando, error, onConfirmar, onClose }: {
   resumen: ResumenModificacion
@@ -352,7 +369,11 @@ function ModalResumen({ resumen, guardada, guardando, error, onConfirmar, onClos
         </div>
         <div className="px-4 py-3 border-t border-gray-100 flex justify-end gap-2">
           {guardada ? (
-            <button type="button" onClick={onClose} className="btn-secondary">Cerrar</button>
+            <>
+              <BotonesAnexo etiqueta={`Anexo I de la versión ${guardada.numero}:`} version={guardada} cls="mr-auto"
+                filas={async () => (await obtenerVersionNormaPou(guardada.id)).filas} />
+              <button type="button" onClick={onClose} className="btn-secondary">Cerrar</button>
+            </>
           ) : (
             <>
               <button type="button" onClick={onClose} className="btn-outline" disabled={guardando}>Volver a editar</button>
@@ -570,7 +591,14 @@ export function EditorNormaPou({ onCerrar }: { onCerrar: () => void }) {
             Editá la dotación diaria y semanal y elegí los cargos de cada fila. Al guardar queda en proceso de autorización hasta cargar la resolución.
           </p>
         </div>
-        <button type="button" onClick={onCerrar} className="btn-outline text-xs">Cerrar</button>
+        <div className="flex flex-col items-end gap-2">
+          <BotonesAnexo etiqueta="Anexo I vigente:" version={data.version} filas={() => data.filas} />
+          {cambios && (
+            <BotonesAnexo etiqueta="Anexo con los cambios (borrador):" version={{ numero: data.version.numero + 1, anexoIf: null, resolucion: 'borrador' }}
+              filas={() => filas.map((f) => { const c = calcularFila(f, edicion); return { ...f, dotacionDiaria: c.diaria, dotacionSemanal: c.semanal } })} />
+          )}
+          <button type="button" onClick={onCerrar} className="btn-outline text-xs">Cerrar</button>
+        </div>
       </div>
       {data.enProceso && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 flex flex-wrap items-center gap-3 text-sm text-amber-900">
