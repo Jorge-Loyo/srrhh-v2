@@ -161,7 +161,7 @@ export interface ComparacionDetalleCargo {
 // Cargos POU (CPH-G y jefaturas de guardia CPH-J-POU) en dim, con su fila de la norma (dim_cargos.pou_id, ver vincularCargosPou.ts).
 // Estados normalizados a los valores que usa la UI: vigente | validacion_vacante; ocupado | vacante | concurso.
 // Los cargos sin fila en la norma se agrupan por su perfil/especialidad derivados del tipo de cargo.
-const SQL_CARGOS_POU_DIM = `
+export const SQL_CARGOS_POU_DIM = `
   SELECT c.codigo_cargo AS codigo, c.efector AS sigla, c.pou_id,
          CASE c.estado WHEN 'En validación' THEN 'validacion_vacante' ELSE 'vigente' END AS estado,
          CASE

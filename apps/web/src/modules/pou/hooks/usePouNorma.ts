@@ -1,0 +1,69 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiClient } from '@/shared/lib/api-client'
+import type { CuerpoModificacion, FilaNormaVigente, SistemaFila } from '../lib/editorNorma'
+
+export interface VersionNorma {
+  id: string
+  numero: number
+  estado: 'en_autorizacion' | 'vigente' | 'reemplazada' | 'anulada'
+  resolucion: string | null
+  resolucionGedo: string | null
+  anexoIf: string | null
+  expediente: string | null
+  fechaResolucion: string | null
+  vigenteDesde: string | null
+  observaciones: string | null
+  createdAt: string
+}
+
+export interface NormaVigente {
+  version: VersionNorma
+  filas: FilaNormaVigente[]
+  sinNorma: { clave: string; sigla: string; perfilPou: string; especialidadPou: string; sistema: SistemaFila }[]
+  enProceso: { id: string; numero: number; expediente: string | null; createdAt: string } | null
+}
+
+export interface ResumenModificacion {
+  cargosCreados: number
+  cargosNoVigentes: number
+  transferencias: number
+  pasajesPof: number
+  filasModificadas: number
+  filasNuevas: number
+  filasEliminadas: number
+  filas: {
+    clave: string; sigla: string; perfilPou: string; especialidadPou: string
+    cargosNormaAntes: number; cargosNormaDespues: number; sistemaAntes: number; sistemaDespues: number; diferencia: number
+  }[]
+}
+
+export function useNormaPouVigente() {
+  return useQuery({
+    queryKey: ['pou-norma', 'vigente'],
+    queryFn: async () => (await apiClient.get<{ data: NormaVigente }>('/api/v1/pou-norma/vigente')).data.data,
+  })
+}
+
+export function usePrevisualizarModificacionPou() {
+  return useMutation({
+    mutationFn: async (body: CuerpoModificacion) =>
+      (await apiClient.post<{ data: ResumenModificacion }>('/api/v1/pou-norma/modificaciones/previsualizar', body)).data.data,
+  })
+}
+
+export function useGuardarModificacionPou() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: CuerpoModificacion) =>
+      (await apiClient.post<{ data: { version: VersionNorma; resumen: ResumenModificacion } }>('/api/v1/pou-norma/modificaciones', body)).data.data,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pou-norma'] }) },
+  })
+}
+
+export function useAnularVersionPou() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => { await apiClient.post(`/api/v1/pou-norma/versiones/${id}/anular`) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pou-norma'] }) },
+  })
+}
