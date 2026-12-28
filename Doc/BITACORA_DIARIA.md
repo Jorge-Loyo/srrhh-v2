@@ -313,3 +313,12 @@
 - **Corregido:** (1, importante) `NumeroDocumentoInput` no dejaba vaciar un número y un número a medio editar seguía enviando el valor viejo (modal de desierto, etapa 2 y etapa 5): ahora un número incompleto o borrado vale vacío; un valor con el formato anterior se conserva hasta cargar uno nuevo completo. (2) En la etapa 5 se guardaba al pasar de una parte a otra del número: ahora solo al salir del componente. (3) Al pasar por RESFC el organismo quedaba en MHFGC al volver a DI/RESOL (`partesTrasEco`, con prueba). (4) Etapa 1 de lectura quedaba en "Cargando…" si fallaban los catálogos. (5) El error de fecha no se borraba al volver al valor guardado. (6) Regla del admin duplicada en `refreshService`: ahora usa `getPermisosEfectivos`. (7) Comentario desactualizado del orden por expediente. (8) Control de fecha a función `fechaInvalida` con prueba.
 - **No corregido:** entradas de la bitácora fuera de orden en commits de sesiones anteriores (12-21 y 12-22); no son de hoy.
 - **Verificación:** web tsc OK y 348 pruebas pasan; API tsc (build) OK, 2247 pasan, 3 fallas previas de `dim-cargos-selector-operaciones`.
+### Merge y push a producción (con OK de Agustín)
+- **Qué cambió:** commit `197500d6` en `ceetps-revision-2026-12-15` (21 archivos, sin migraciones; 0 NUL y 0 CR en el diff), merge fast-forward a `main` y push a `origin/main` y `jorge-loyo/main` (`eb34db1a..197500d6`). Viajan también 3 commits previos de documentación de la rama.
+- **Verificación:** la API de producción (`https://srrhh-v2.onrender.com`) responde 401 sin sesión en `/auth/refresh` y en la lista de concursos. No verifiqué con sesión que el deploy nuevo ya esté activo. (`srrhh-api.onrender.com` no existe: `x-render-routing: no-server`.)
+- **Pendiente:** avisar a Jorge (cambiaron auth, permisos, `etapa1.service.ts`, `dim-incidencias.service.ts` y el módulo CEETPS); probar en producción con un usuario común; commitear esta entrada de bitácora.
+### Limpieza de código muerto en CEETPS
+- **Qué cambió:** se borró `apps/web/src/modules/concursos-ceetps/pages/ConcursoCeetpsDetail.tsx` (693 líneas, ningún archivo lo usaba) y la exportación sin uso `ConcursoCeetpsDimWizard` de `apps/web/src/modules/concursos-dim/pages/ConcursoDimWizard.tsx` (el comentario ahora dice solo CPH).
+- **Por qué:** evitar confundir la pantalla vieja con la vigente (`ConcursoCeetpsWizard`).
+- **Verificación:** `tsc --noEmit` sin errores; vitest web 348/348.
+- **Pendiente:** commit y push (sin hacer, esperan OK).

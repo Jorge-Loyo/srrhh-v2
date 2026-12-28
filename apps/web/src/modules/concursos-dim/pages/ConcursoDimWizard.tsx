@@ -292,9 +292,8 @@ export function ConcursoDimWizard({ tipo, contexto }: { tipo: TipoDim; contexto:
   )
 }
 
-// Desde Concursos CPH / CEETPS (etapas 2 a 5).
+// Desde Concursos CPH (etapas 2 a 5).
 export const ConcursoCphDimWizard = () => <ConcursoDimWizard tipo="cph" contexto="concursos" />
-export const ConcursoCeetpsDimWizard = () => <ConcursoDimWizard tipo="ceetps" contexto="concursos" />
 // Desde Gestión de Cargos (/cargos/concurso/:tipo/:id): caratulación.
 export function ConcursoGestionDimWizard() {
   const { tipo } = useParams<{ tipo: string }>()
