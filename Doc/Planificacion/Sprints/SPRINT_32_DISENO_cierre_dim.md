@@ -1,5 +1,7 @@
 # Sprint 32 — Diseño de cierre de la reestructuración `dim_*`
 
+> **Nota 23/12/2026:** el plan vigente está en `SPRINT_32_BD_reestructuracion_dim.md`. Este documento queda como referencia (clasificación de tablas y decisiones D1 a D7); sus cifras y fases son de principios de diciembre.
+
 > **Estado:** borrador para revisión (Jorge). Parte ya avanzó: ver la sección 0 (avance al 11/12).
 > **Base objetivo:** Neon `ep-crimson-band` (nueva versión). `ep-damp-river` (testing viejo) se elimina.
 > **Regla acordada:** toda tabla que queda usa prefijo `dim_`. Las tablas legacy que se reutilizan se renombran a `dim_*` después de auditarlas. Las que tienen reemplazo `dim_*` se eliminan cuando el código deja de usarlas.
