@@ -1447,6 +1447,7 @@ model DimEfectores {
   concursos          DimConcurso[]
   usuarioEfectores   DimUsuarioEfector[]
   gestionesConcurso  DimGestionConcurso[]
+  pouNormaFilas      DimPouNormaFila[]
 
   @@map("dim_efectores")
 }
@@ -2602,6 +2603,91 @@ model DimPouDecretoCarga {
 
   @@index([createdAt])
   @@map("dim_pou_decreto_cargas")
+}
+
+/// Versión de la norma POU (resolución + Anexo I). Hay una sola vigente; cada resolución
+/// nueva deja sin efecto la anterior (queda reemplazada). La norma semanal (dim_pou_ocupacion)
+/// es informativa: lo que Hacienda declara y paga, y debe encajar en esta.
+/// Diseño: Doc/Planificacion/Sprints/PLAN_MODIFICACION_NORMA_POU.md
+model DimPouNormaVersion {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  numero          Int       @unique
+  /// en_autorizacion | vigente | reemplazada | anulada
+  estado          String    @db.VarChar(20)
+  /// Número de la resolución, p. ej. RESOL-2026-3286-GCABA-MSGC
+  resolucion      String?   @db.VarChar(100)
+  /// Número GEDO de la resolución, p. ej. RS-2026-35826907-GCABA-MSGC
+  resolucionGedo  String?   @map("resolucion_gedo") @db.VarChar(100)
+  /// Número GEDO del Anexo I, p. ej. IF-2026-35805870-GCABA-DGAYDRH
+  anexoIf         String?   @map("anexo_if") @db.VarChar(100)
+  expediente      String?   @db.VarChar(150)
+  fechaResolucion DateTime? @map("fecha_resolucion") @db.Date
+  vigenteDesde    DateTime? @map("vigente_desde") @db.Date
+  observaciones   String?
+  baseVersionId   String?   @map("base_version_id") @db.Uuid
+  creadoPorId     String?   @map("creado_por_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  baseVersion     DimPouNormaVersion?  @relation("PouNormaBase", fields: [baseVersionId], references: [id])
+  derivadas       DimPouNormaVersion[] @relation("PouNormaBase")
+  filas           DimPouNormaFila[]
+  acciones        DimPouNormaAccion[]
+
+  @@index([estado])
+  @@map("dim_pou_norma_version")
+}
+
+/// Norma completa de una versión: una fila por hospital, perfil y especialidad, como en el Anexo I.
+/// perfil_pou/especialidad_pou son la clave de la norma semanal y de los cargos POU (dim_cargos.pou_id).
+model DimPouNormaFila {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  versionId       String       @map("version_id") @db.Uuid
+  sigla           String       @db.VarChar(20)
+  /// HOSPITALES GENERALES DE AGUDOS | HOSPITALES GENERALES DE NIÑOS | HOSPITALES DE SALUD MENTAL | HOSPITALES MONOVALENTES
+  grupo           String       @db.VarChar(60)
+  /// Nombre del hospital como figura en el anexo
+  nombreHospital  String       @map("nombre_hospital") @db.VarChar(200)
+  ordenHospital   Int          @map("orden_hospital")
+  /// Perfil como figura en el anexo: Jefe de UNIDAD, Médico/a, Médico/a con Especialidad en, Profesional, Técnico/a en
+  perfil          String       @db.VarChar(100)
+  /// Especialidad como figura en el anexo (vacía en las jefaturas)
+  especialidad    String       @db.VarChar(200)
+  perfilPou       String       @map("perfil_pou") @db.VarChar(100)
+  especialidadPou String       @map("especialidad_pou") @db.VarChar(200)
+  dotacionDiaria  Int          @default(0) @map("dotacion_diaria")
+  dotacionSemanal Int          @default(0) @map("dotacion_semanal")
+  orden           Int
+  version         DimPouNormaVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  efector         DimEfectores @relation(fields: [sigla], references: [sigla])
+
+  @@unique([versionId, sigla, perfilPou, especialidadPou])
+  @@index([sigla])
+  @@map("dim_pou_norma_fila")
+}
+
+/// Acciones de una modificación de la norma sobre cargos concretos. Se aplican al cargar la resolución.
+model DimPouNormaAccion {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  versionId              String    @map("version_id") @db.Uuid
+  /// alta | baja | transferencia | pasaje_pof
+  tipo                   String    @db.VarChar(20)
+  /// Cargo elegido (baja, transferencia, pasaje_pof); vacío en las altas
+  codigoCargo            String?   @map("codigo_cargo") @db.VarChar(50)
+  siglaOrigen            String?   @map("sigla_origen") @db.VarChar(20)
+  perfilPouOrigen        String?   @map("perfil_pou_origen") @db.VarChar(100)
+  especialidadPouOrigen  String?   @map("especialidad_pou_origen") @db.VarChar(200)
+  siglaDestino           String?   @map("sigla_destino") @db.VarChar(20)
+  perfilPouDestino       String?   @map("perfil_pou_destino") @db.VarChar(100)
+  especialidadPouDestino String?   @map("especialidad_pou_destino") @db.VarChar(200)
+  cantidad               Int       @default(1)
+  codigosCreados         String[]  @default([]) @map("codigos_creados")
+  aplicadoAt             DateTime? @map("aplicado_at") @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  version                DimPouNormaVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([versionId])
+  @@index([codigoCargo])
+  @@map("dim_pou_norma_accion")
 }
 
 model PouEspecialidadMapeo {
