@@ -46,17 +46,18 @@ export function camposDelModulo(c: ConcursoCeetpsDim, datos: ConcursoCeetpsDim =
 
 /** GET /:id — concurso completo con las relaciones que lee el wizard (concurso, cargo, baja, hospital, carrera). */
 export async function respuestaModulo(id: string) {
-  const c = await cargarCeetpsDim(prisma, id)
-  const [datos, d, efector, etiquetas] = await Promise.all([
-    concursoDeDatos(prisma, c),
+  // Todo en paralelo (cada consulta es un viaje a Neon): el detalle no depende del concurso cargado acá,
+  // y el efector ya viene en el detalle.
+  const cargado = cargarCeetpsDim(prisma, id)
+  const [c, datos, d, etiquetas, personaDesignada] = await Promise.all([
+    cargado,
+    cargado.then((c) => concursoDeDatos(prisma, c)),
     getConcursoDimDetalle('ceetps', id),
-    prisma.dimEfectores.findUnique({ where: { sigla: c.efector }, select: { sigla: true, nombre: true } }),
     prisma.dimEtiquetaConcurso.findMany({ where: { concursoId: id }, include: { etiqueta: true } }),
+    cargado.then((c) => (c.ceetps.personaDesignadaId ? prisma.persona.findUnique({ where: { id: c.ceetps.personaDesignadaId } }) : null)),
   ])
+  const efector = d.efectorRel
   const h = c.ceetps
-  const personaDesignada = h.personaDesignadaId
-    ? await prisma.persona.findUnique({ where: { id: h.personaDesignadaId } })
-    : null
   const motivoConcurso = motivoDelModulo(c.motivoOrigen)
   // Solo la persona que viene del rol de la baja; el "último ocupante del cargo" no es la persona de la baja
   // (si el concurso no tiene rol de baja, termina siendo el propio designado).

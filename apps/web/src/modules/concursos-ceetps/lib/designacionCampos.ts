@@ -7,7 +7,8 @@
 // "Resolución a la firma" va primero en la de la convalidación; el apto médico
 // lleva número de nota y resultado (Apto / No apto).
 
-export type TipoCampoDesignacion = 'texto' | 'fecha' | 'checkbox' | 'apto'
+// 'documento': número DI / RESOL / RESFC armado por partes (NumeroDocumentoInput).
+export type TipoCampoDesignacion = 'texto' | 'fecha' | 'checkbox' | 'apto' | 'documento'
 
 export interface DesigForm {
   eeDesignacion: string
@@ -26,6 +27,8 @@ export interface CampoDesignacion {
   key: keyof DesigForm
   label: string
   tipo: TipoCampoDesignacion
+  /** Check que tiene que estar marcado para habilitar el campo. */
+  requiere?: keyof DesigForm
 }
 
 export interface PasoDesignacion {
@@ -53,7 +56,7 @@ export const PASOS_DESIGNACION: PasoDesignacion[] = [
     id: 'disposicion-designacion',
     campos: [
       { key: 'proyectoResolucion', label: 'Designación a la firma', tipo: 'checkbox' },
-      { key: 'dispoDesignacion', label: 'Disposición de designación (DI / RESOL)', tipo: 'texto' },
+      { key: 'dispoDesignacion', label: 'Disposición de designación', tipo: 'documento' },
       { key: 'fechaDispoDesignacion', label: 'Fecha de disposición', tipo: 'fecha' },
     ],
   },
@@ -63,8 +66,9 @@ export const PASOS_DESIGNACION: PasoDesignacion[] = [
       { key: 'resoALaFirma', label: 'Resolución a la firma', tipo: 'checkbox' },
       {
         key: 'resolucionConvalidacion',
-        label: 'Resolución de convalidación (RESOL / RESFC)',
-        tipo: 'texto',
+        label: 'Resolución de convalidación',
+        tipo: 'documento',
+        requiere: 'resoALaFirma',
       },
     ],
   },
@@ -73,6 +77,11 @@ export const PASOS_DESIGNACION: PasoDesignacion[] = [
     campos: [{ key: 'cargoSial', label: 'Cargo SIAL (alta)', tipo: 'texto' }],
   },
 ]
+
+// Un campo con `requiere` se habilita solo si ese check está marcado (pedido 2026-12-28).
+export function campoHabilitado(campo: CampoDesignacion, form: DesigForm): boolean {
+  return !campo.requiere || form[campo.requiere] === true
+}
 
 const TODOS_LOS_CAMPOS = PASOS_DESIGNACION.flatMap((p) => p.campos)
 
@@ -132,4 +141,10 @@ export function camposDesignacion(
     tipo: c.tipo === 'checkbox' ? 'checkbox' : c.tipo === 'fecha' ? 'fecha' : 'texto',
     valor: c.tipo === 'checkbox' ? vb(c.key) : v(c.key),
   }))
+}
+
+// Fecha de un input date: vacía, o AAAA-MM-DD desde 1900. El input acepta años de hasta 6 dígitos ("12027-01-22")
+// y al tipear entrega fechas a medias ("0002-12-28").
+export function fechaInvalida(valor: string): boolean {
+  return valor !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(valor) || valor < '1900')
 }

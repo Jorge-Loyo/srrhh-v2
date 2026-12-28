@@ -463,15 +463,64 @@ function ordenConcursos(q: DimConcursosQuery): Prisma.DimConcursoOrderByWithRela
   }
   return [{ createdAt: dir }, { id: 'asc' }]
 }
-/** Ids de dim_concurso ordenados por la clave del expediente (año y número como enteros); sin expediente al final. */
-async function idsOrdenadosPorExpediente(dir: 'asc' | 'desc'): Promise<string[]> {
-  const anio   = Prisma.sql`(regexp_match(ee_concurso, '(\\d{4})-0*(\\d+)'))[1]::int`
-  const numero = Prisma.sql`(regexp_match(ee_concurso, '(\\d{4})-0*(\\d+)'))[2]::numeric`
-  const orden = dir === 'asc'
-    ? Prisma.sql`${anio} ASC NULLS LAST, ${numero} ASC NULLS LAST, id ASC`
-    : Prisma.sql`${anio} DESC NULLS LAST, ${numero} DESC NULLS LAST, id ASC`
-  const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM dim_concurso ORDER BY ${orden}`)
-  return rows.map((r) => r.id)
+/**
+ * Ids ordenados por la clave del expediente (año y número como enteros); sin expediente al final en ambos
+ * sentidos y, a igual clave, por id. Se ordenan solo los que cumplen el filtro: antes se ordenaba toda
+ * dim_concurso en SQL con regexp_match (~700 ms por pedido).
+ */
+export function idsOrdenadosPorExpediente(filas: { id: string; eeConcurso: string | null }[], dir: 'asc' | 'desc'): string[] {
+  const clave = (ee: string | null) => {
+    const m = ee ? RE_CLAVE_EXPEDIENTE.exec(ee) : null
+    return m ? { anio: Number(m[1]), numero: BigInt(m[2]) } : null
+  }
+  const signo = dir === 'asc' ? 1 : -1
+  return filas
+    .map((f) => ({ id: f.id, k: clave(f.eeConcurso) }))
+    .sort((a, b) => {
+      if (!a.k || !b.k) return a.k === b.k ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.k ? -1 : 1
+      if (a.k.anio !== b.k.anio) return signo * (a.k.anio - b.k.anio)
+      if (a.k.numero !== b.k.numero) return signo * (a.k.numero < b.k.numero ? -1 : 1)
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+    })
+    .map((f) => f.id)
+}
+/**
+ * Relaciones de la página del listado, pedidas en paralelo. Con include, Prisma hacía una consulta por relación
+ * una detrás de otra (8 viajes a Neon). Devuelve la misma forma que el include de antes, con `tipoCargo` y
+ * `especialidad` aplanados a strings (contrato del frontend, B-18) y `carreraRel` de dim_carreras (sin FK).
+ */
+async function conRelacionesDeLista<T extends { id: string; efector: string; tipoCargoid: number | null; especialidadId: number | null; codigoRegistro: string }>(rows: T[]) {
+  if (!rows.length) return []
+  const ids = rows.map((r) => r.id)
+  const unicos = <V>(xs: (V | null)[]) => [...new Set(xs.filter((x): x is V => x != null))]
+  const [efectores, puestos, especialidades, cphs, ceetpss, incidencias, etiquetas, carreras] = await Promise.all([
+    prisma.dimEfectores.findMany({ where: { sigla: { in: unicos(rows.map((r) => r.efector)) } }, select: { sigla: true, nombre: true } }),
+    prisma.dimTiposCargos.findMany({ where: { id: { in: unicos(rows.map((r) => r.tipoCargoid)) } }, select: { id: true, nombre: true } }),
+    prisma.dimEspecialidades.findMany({ where: { id: { in: unicos(rows.map((r) => r.especialidadId)) } }, select: { id: true, nombre: true } }),
+    prisma.dimConcursoCph.findMany({ where: { concursoId: { in: ids } } }),
+    prisma.dimConcursoCeetps.findMany({ where: { concursoId: { in: ids } } }),
+    prisma.dimIncidencia.findMany({ where: { concursoId: { in: ids } }, select: { id: true, tipo: true, concursoId: true } }),
+    prisma.dimEtiquetaConcurso.findMany({ where: { concursoId: { in: ids } }, include: { etiqueta: true } }),
+    prisma.dimCarreras.findMany({ where: { codigoRegistro: { in: unicos(rows.map((r) => r.codigoRegistro)) } }, select: { codigoRegistro: true, litCodReg: true } }),
+  ])
+  const nombreEfector = new Map(efectores.map((e) => [e.sigla, e.nombre]))
+  const puesto = new Map(puestos.map((p) => [p.id, p.nombre]))
+  const especialidad = new Map(especialidades.map((e) => [e.id, e.nombre]))
+  const cph = new Map(cphs.map((h) => [h.concursoId, h]))
+  const ceetps = new Map(ceetpss.map((h) => [h.concursoId, h]))
+  const incidencia = new Map(incidencias.map(({ concursoId, ...i }) => [concursoId, i]))
+  const carrera = new Map(carreras.map((c) => [c.codigoRegistro, c.litCodReg]))
+  return rows.map((r) => ({
+    ...r,
+    efectorRel: { nombre: nombreEfector.get(r.efector) ?? null },
+    cph: cph.get(r.id) ?? null,
+    ceetps: ceetps.get(r.id) ?? null,
+    incidencia: incidencia.get(r.id) ?? null,
+    etiquetas: etiquetas.filter((e) => e.concursoId === r.id),
+    literalPuesto: r.tipoCargoid != null ? puesto.get(r.tipoCargoid) ?? null : null,
+    especialidad: r.especialidadId != null ? especialidad.get(r.especialidadId) ?? null : null,
+    carreraRel: { litCodReg: carrera.get(r.codigoRegistro) ?? null },
+  }))
 }
 export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: string) {
   // efectorIds: lista separada por comas de siglas (OR), tiene prioridad sobre efector
@@ -523,29 +572,11 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
   }
   let rows, total: number
   if (q.ordenarPor === 'fecha_ee_concurso') {
-    // Orden por la clave AAAA-número de ee_concurso: se ordenan los ids en SQL, se filtra con el where y se pagina acá.
-    const [ordenados, coinciden] = await Promise.all([
-      idsOrdenadosPorExpediente(q.orden),
-      prisma.dimConcurso.findMany({ where, select: { id: true } }),
-    ])
-    const set = new Set(coinciden.map((c) => c.id))
-    const ids = ordenados.filter((id) => set.has(id))
+    // Orden por la clave AAAA-número de ee_concurso: se filtra con el where, se ordenan acá los ids y se pagina.
+    const ids = idsOrdenadosPorExpediente(await prisma.dimConcurso.findMany({ where, select: { id: true, eeConcurso: true } }), q.orden)
     total = ids.length
     const pagina = ids.slice((q.page - 1) * q.limit, q.page * q.limit)
-    const items = pagina.length
-      ? await prisma.dimConcurso.findMany({ where: { id: { in: pagina } },
-      include: {
-        efectorRel: { select: { nombre: true } },
-        // B-18: el puesto y la especialidad se guardan por id; se resuelven acá
-        tipoCargo:    { select: { nombre: true } },
-        especialidad: { select: { nombre: true } },
-        cph:        true,
-        ceetps:     true,
-        incidencia: { select: { id: true, tipo: true } },
-        etiquetas:  { include: { etiqueta: true } },
-      },
-      })
-      : []
+    const items = pagina.length ? await prisma.dimConcurso.findMany({ where: { id: { in: pagina } } }) : []
     const porId = new Map(items.map((r) => [r.id, r]))
     rows = pagina.map((id) => porId.get(id)).filter((r): r is NonNullable<typeof r> => !!r)
   } else {
@@ -555,38 +586,11 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
         orderBy: ordenConcursos(q),
         skip:  (q.page - 1) * q.limit,
         take:  q.limit,
-      include: {
-        efectorRel: { select: { nombre: true } },
-        // B-18: el puesto y la especialidad se guardan por id; se resuelven acá
-        tipoCargo:    { select: { nombre: true } },
-        especialidad: { select: { nombre: true } },
-        cph:        true,
-        ceetps:     true,
-        incidencia: { select: { id: true, tipo: true } },
-        etiquetas:  { include: { etiqueta: true } },
-      },
       }),
       prisma.dimConcurso.count({ where }),
     ])
   }
-  // Enriquecer con litCodReg de dim_carreras (no hay FK en Prisma)
-  const crs = [...new Set(rows.map((r) => r.codigoRegistro))]
-  const carreras = crs.length
-    ? await prisma.dimCarreras.findMany({
-        where:  { codigoRegistro: { in: crs } },
-        select: { codigoRegistro: true, litCodReg: true },
-      })
-    : []
-  const carreraMap = new Map(carreras.map((c) => [c.codigoRegistro, c.litCodReg]))
-
-  // Se aplanan `tipoCargo`/`especialidad` a strings (literalPuesto/especialidad) para
-  // mantener el contrato que consume el frontend.
-  const enriched = rows.map(({ tipoCargo, especialidad, ...r }) => ({
-    ...r,
-    literalPuesto: tipoCargo?.nombre ?? null,
-    especialidad:  especialidad?.nombre ?? null,
-    carreraRel: { litCodReg: carreraMap.get(r.codigoRegistro) ?? null },
-  }))
+  const enriched = await conRelacionesDeLista(rows)
 
   return { rows: enriched, total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit) }
 }

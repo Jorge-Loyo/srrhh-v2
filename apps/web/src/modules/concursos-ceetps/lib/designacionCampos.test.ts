@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   PASOS_DESIGNACION,
   bodyCampoDesignacion,
+  campoHabilitado,
+  fechaInvalida,
   designacionCompleta,
   desigFormDesde,
   fusionarFormDesignacion,
@@ -117,5 +119,24 @@ describe('fusionarFormDesignacion', () => {
     const actual = desigFormDesde({ numeroAptoMedico: 'viejo' })
     const servidor = desigFormDesde({ numeroAptoMedico: 'nuevo' })
     expect(fusionarFormDesignacion(servidor, actual, new Set()).numeroAptoMedico).toBe('nuevo')
+  })
+})
+
+describe('campoHabilitado', () => {
+  const campo = (k: string) => PASOS_DESIGNACION.flatMap((p) => p.campos).find((c) => c.key === k)!
+  it('la resolución de convalidación se habilita solo con "Resolución a la firma" marcado', () => {
+    expect(campoHabilitado(campo('resolucionConvalidacion'), desigFormDesde({}))).toBe(false)
+    expect(campoHabilitado(campo('resolucionConvalidacion'), desigFormDesde({ resoALaFirma: true }))).toBe(true)
+    expect(campoHabilitado(campo('cargoSial'), desigFormDesde({}))).toBe(true)
+  })
+})
+
+describe('fechaInvalida', () => {
+  it('rechaza años de más de 4 dígitos y anteriores a 1900; acepta vacío y AAAA-MM-DD', () => {
+    expect(fechaInvalida('12027-01-22')).toBe(true)
+    expect(fechaInvalida('20271-01-22')).toBe(true)
+    expect(fechaInvalida('0002-12-28')).toBe(true)
+    expect(fechaInvalida('2027-01-25')).toBe(false)
+    expect(fechaInvalida('')).toBe(false)
   })
 })

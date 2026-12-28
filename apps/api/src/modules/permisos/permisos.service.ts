@@ -25,9 +25,6 @@ export async function getPermisosEfectivos(roleId: string, rolSlug: string): Pro
     return catalogo.map((p) => ({ modulo: p.modulo, accion: p.accion }))
   }
 
-  const rolePermisos = await prisma.rolePermiso.findMany({
-    where: { roleId },
-    include: { permiso: { select: { modulo: true, accion: true } } },
-  })
-  return rolePermisos.map((rp) => rp.permiso)
+  // Una sola consulta (con include eran dos en fila: role_permisos y después permisos).
+  return prisma.permiso.findMany({ where: { roles: { some: { roleId } } }, select: { modulo: true, accion: true } })
 }
