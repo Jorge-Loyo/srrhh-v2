@@ -73,3 +73,23 @@ export function nombreArchivoAnexo(version: { numero: number; anexoIf: string | 
   const ref = version.anexoIf ?? version.resolucion ?? `version_${version.numero}`
   return `Anexo_I_POU_${ref.replace(/[^\w-]+/g, '_')}.${ext}`
 }
+
+// Colores del IF-2026-35805870 por grupo de hospitales (RGB 0-255). Comunes: título y fila del hospital en
+// negro con letra blanca; PERFIL y ESPECIALIDAD en gris; cuerpo en blanco; el perfil en cursiva.
+export interface PaletaGrupo { grupo: RGB; seccion: RGB; planta: RGB; dotacion: RGB }
+export type RGB = [number, number, number]
+
+export const NEGRO: RGB = [0, 0, 0]
+export const GRIS_ENCABEZADO: RGB = [191, 191, 191]
+
+export const PALETA_GRUPO: Record<string, PaletaGrupo> = {
+  'HOSPITALES GENERALES DE AGUDOS': { grupo: [47, 117, 181], seccion: [48, 84, 150], planta: [60, 120, 216], dotacion: [189, 215, 238] },
+  'HOSPITALES GENERALES DE NIÑOS': { grupo: [102, 0, 255], seccion: [153, 102, 255], planta: [102, 0, 255], dotacion: [153, 102, 255] },
+  'HOSPITALES DE SALUD MENTAL': { grupo: [191, 143, 0], seccion: [255, 217, 102], planta: [191, 143, 0], dotacion: [255, 217, 102] },
+  'HOSPITALES MONOVALENTES': { grupo: [55, 86, 35], seccion: [84, 130, 53], planta: [55, 86, 35], dotacion: [169, 208, 142] },
+}
+export const paletaDe = (grupo: string): PaletaGrupo => PALETA_GRUPO[grupo] ?? PALETA_GRUPO['HOSPITALES GENERALES DE AGUDOS']!
+
+/** Letra blanca sobre fondos oscuros, negra sobre claros. */
+export const textoSobre = ([r, g, b]: RGB): RGB => (0.299 * r + 0.587 * g + 0.114 * b > 150 ? [0, 0, 0] : [255, 255, 255])
+export const hexDe = ([r, g, b]: RGB) => [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase()
