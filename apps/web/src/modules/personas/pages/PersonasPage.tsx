@@ -148,11 +148,11 @@ export function PersonasPage() {
 
   return (
     <div className="space-y-4">
-      {/* Estado (clic = filtrar, otro clic = quitar) */}
+      {/* En el padrón (clic = filtrar, otro clic = quitar) */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Toggle label="Todas" detalle="Sin filtrar por estado" color="bg-white border-gray-200" activo={!activo && !soloJefes} onClick={() => setSearchParams((prev) => { const n = new URLSearchParams(prev); n.delete('activo'); n.delete('soloJefes'); n.delete('page'); return n })} />
-        <Toggle label="Activas" detalle="Solo personas activas" color="bg-green-50 border-green-200" activo={activo === 'true'} onClick={() => setParam('activo', activo === 'true' ? '' : 'true')} />
-        <Toggle label="Inactivas" detalle="Solo personas inactivas" color="bg-gray-50 border-gray-200" activo={activo === 'false'} onClick={() => setParam('activo', activo === 'false' ? '' : 'false')} />
+        <Toggle label="Todas" detalle="Estén o no en el padrón" color="bg-white border-gray-200" activo={!activo && !soloJefes} onClick={() => setSearchParams((prev) => { const n = new URLSearchParams(prev); n.delete('activo'); n.delete('soloJefes'); n.delete('page'); return n })} />
+        <Toggle label="En el padrón" detalle="Con al menos un puesto abierto" color="bg-green-50 border-green-200" activo={activo === 'true'} onClick={() => setParam('activo', activo === 'true' ? '' : 'true')} />
+        <Toggle label="Fuera del padrón" detalle="Todos sus puestos cerrados" color="bg-gray-50 border-gray-200" activo={activo === 'false'} onClick={() => setParam('activo', activo === 'false' ? '' : 'false')} />
         <Toggle label="Jefes" detalle="Con cargo de conducción vigente" color="bg-amber-50 border-amber-200" activo={soloJefes} onClick={() => setParam('soloJefes', soloJefes ? '' : 'true')} />
       </div>
 
@@ -216,7 +216,11 @@ export function PersonasPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-navy">
                 <tr>
-                  {['Persona', 'Puesto', 'Efector', 'Cargo', 'Situación', 'Estado'].map((h) => <th key={h} className={TH}>{h}</th>)}
+                  {['Persona', 'Puesto', 'Efector', 'Cargo', 'Situación', 'En el padrón'].map((h) => (
+                    <th key={h} className={TH}
+                      title={h === 'Situación' ? 'Situación de revista del puesto (el vigente o el último)'
+                        : h === 'En el padrón' ? 'Sí: la persona tiene al menos un puesto abierto en el padrón. No: todos sus puestos están cerrados (baja o salida del padrón).' : undefined}>{h}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -239,8 +243,9 @@ export function PersonasPage() {
                     </td>
                     <td className="px-4 py-3 align-top text-xs text-gray-700">{capitalizar(p.situacionRevista) || '—'}</td>
                     <td className="px-4 py-3 align-top">
-                      <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${p.activo ? 'bg-green-50 text-green-700 border-green-200' : 'bg-gray-100 text-gray-600 border-gray-300'}`}>
-                        {p.activo ? 'Activa' : 'Inactiva'}
+                      <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${p.activo ? 'bg-green-50 text-green-700 border-green-200' : 'bg-gray-100 text-gray-600 border-gray-300'}`}
+                        title={p.activo ? 'Tiene al menos un puesto abierto en el padrón' : 'Todos sus puestos están cerrados'}>
+                        {p.activo ? 'Sí' : 'No'}
                       </span>
                     </td>
                   </tr>

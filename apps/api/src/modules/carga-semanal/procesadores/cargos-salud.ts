@@ -582,10 +582,25 @@ export async function aplicarCambiosCargosSalud(
       where: { idSialRol: { in: idsAEliminar }, fechaHasta: null, codigoCargo: { not: null } },
       select: { codigoCargo: true },
     })
+    const cuilsCerrados = [...new Set((await prisma.dimActividadHechos.findMany({
+      where: { idSialRol: { in: idsAEliminar }, fechaHasta: null, cuil: { not: null } },
+      select: { cuil: true },
+    })).map((a) => a.cuil!))]
     await prisma.dimActividadHechos.updateMany({
       where: { idSialRol: { in: idsAEliminar }, fechaHasta: null },
       data: { fechaHasta: fechaCorte },
     })
+    // La persona que se quedó sin ningún puesto abierto sale del padrón (Personas → «En el padrón: No»),
+    // igual que con una baja (bajas-salud.ts). Antes quedaba activa cuando el puesto desaparecía sin baja.
+    if (cuilsCerrados.length) {
+      const siguen = new Set((await prisma.dimActividadHechos.findMany({
+        where: { cuil: { in: cuilsCerrados }, fechaHasta: null }, select: { cuil: true },
+      })).map((a) => a.cuil))
+      const sinPuesto = cuilsCerrados.filter((c) => !siguen.has(c))
+      for (let i = 0; i < sinPuesto.length; i += LOTE) {
+        await prisma.dimPersonas.updateMany({ where: { cuil: { in: sinPuesto.slice(i, i + LOTE) } }, data: { activo: false } })
+      }
+    }
     // El cargo que deja un puesto que salió del padrón sin baja queda sin ocupante: Vacante (el estado no se toca;
     // el caso se ve en Incidencias → Desaparición sin baja). Un cargo base de una jefatura ocupada no cambia.
     const codigos = [...new Set(cerradas.map((c) => c.codigoCargo!))]
