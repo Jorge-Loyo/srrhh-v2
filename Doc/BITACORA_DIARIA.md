@@ -252,3 +252,31 @@
 - **Consulta a la base:** solo lectura (transacción `READ ONLY`) en laboratorio (`ep-crimson-band`); la base no se modificó.
 - **Mejoras de solo código detectadas (no hechas):** `ANTIGUEDAD` con respaldo `salud_1er_cargo` (las 371 personas sin fecha lo tienen) y `ESPECIALIDAD` desde `dim_especialidades` (96 % de los roles). Validado contra la referencia: con el respaldo, `ANTIGUEDAD` cubre los 228 roles faltantes y coincide al 100 %; `ESPECIALIDAD` (dim_especialidades primero, conservando "SIN ESPECIALIDAD" y la regla de carreras) deja 37 vacías de 35.672, pero 1.044 distan en el nombre (Psicología/Psicólogo, 755; Psicopedagogía/Psicopedagogo, 114). Datos de hospital: EAIT (98 roles) sin universo ni tipo en `dim_efectores`.
 - **Pendiente:** decidir dónde se guarda y de dónde se carga cada dato faltante (validar con Jorge); averiguar quién mantiene `CR_COMENTARIO` y `SR_COMENTARIO`; cualquier escritura en la base con OK expreso y foto de tablas.
+### Prototipo del organigrama sobre datos reales (Doc/Prototipos)
+- **Qué cambió:** página aparte `organigrama_dto104.html` con el organigrama de cada hospital sobre `dim_organigrama`, `dim_puestos`, `dim_cargos` y `dim_concurso`: dos vistas (Jefaturas y Régimen gerencial), vacantes de estructura y conducción, reemplazantes y retenidos, buscador que lleva al nodo y paneles apilados de persona, cargo y concurso. Ver `Doc/Prototipos/README.md`.
+- **Por qué:** planificar el reemplazo de la vista en diagrama del organigrama de la app (Jorge).
+- **Datos:** el archivo generado `organigrama_datos_dim.js` lleva datos personales y no se versiona (`.gitignore`); la consulta que lo arma está en `generar_datos_organigrama.sql`.
+- **Hallazgos:** el jefe de un nodo estaba mal elegido cuando había un JCAT "0" o una persona en retención de cargo; ahora manda el rango real y nunca una retención. Los reemplazantes R-/TTR y los retenidos se vinculan por cargo y por persona, no por repartición. Los cargos de guardia (CPH-G) no pertenecen a un nodo.
+### Vacantes de conducción duplicadas por nodo
+- **Qué cambió (laboratorio = producción):** pasaron a No vigente, con respaldo en `.agents/backups`: `RES-J-00413` y `RES-J-00426` (no se concursan), `CPH-J-POF-02506` y `02507` (Pediatría y Alimentación de Álvarez) y 56 cargos de conducción vacantes que compartían nodo con otro que sí tenía concurso. Cargo y sub-estado: `estado = No vigente`, `sub_estado = NULL`.
+- **Regla:** un nodo no puede tener 2 cargos de conducción vacantes. Quedan 13 nodos con 2 o más (11 con 2 o más concursos y 2 donde el cargo sobrante tiene historial): sin tocar.
+- **Pendiente:** decidir qué hacer con los concursos "no iniciados" sin expediente de concurso (216, 200 en etapa 1); Jorge pidió dejar esos cargos en En validación / Vacante a la espera de un concurso. Falta confirmar si se borran los registros o solo dejan de contar, el alcance, y el cargo nuevo del Vélez (HGAVS).
+### Baja antigua sin cargo (Pelazas, Tornú) y personas que solo figuraban en bajas SIAL
+- **Qué cambió:** se creó `CPH-P-11152` (psicólogo de planta, HGAT, En validación / Vacante) para la baja del rol `001073306-3` del 17/09/2024, con la misma función de la pestaña Bajas sin concurso. Se le cargó la especialidad psicología clínica. Faltaba porque esa pestaña lista bajas desde 2026-01-01 (`desde`, sin control en pantalla).
+- **Personas:** 3.882 CUIL tenían actividad pero no existían en `dim_personas` (solo estaban en Bajas SIAL). Se crearon como inactivas con los datos de Bajas SIAL (respaldo con la lista en `.agents/backups/2026-12-23_personas_creadas_desde_bajas_sial.csv`; se revierte borrando esos CUIL).
+- **Pendiente:** que el proceso de Bajas Salud cree las personas que falten en cada carga; control de fecha "Desde" en la pestaña de bajas.
+## 2026-12-23
+### Documento de retención: repartición de la jefatura
+- **Qué cambió:** `dim-gestiones-concurso.service.ts`: si el cargo del concurso no tiene actividad (un R-/TTR- o una vacante nueva), la repartición se toma de la asignada a mano o, si no, del último puesto del cargo base (el retenido o reemplazado). Prueba nueva en `puesto-documento.unit.test.ts`.
+- **Por qué:** el PDF de retención de Kuchta (HNBM) decía solo "Jefe de Unidad (05)"; ahora "Jefe de Unidad (05) - UNID Nutrición".
+### Crear cargo de una baja: especialidad obligatoria en CPH
+- **Qué cambió:** `POST /dim-incidencias/bajas/:id/crear-cargo` acepta `especialidadId` y la vista previa devuelve las opciones del catálogo del puesto; en carrera 37, si el puesto tiene catálogo, no se crea el cargo sin especialidad. El modal de Bajas sin concurso muestra el selector.
+- **Por qué:** los CPH no pueden quedar sin especialidad; hoy hay 301 cargos CPH sin ella (listado en `.agents/tasks/cph_sin_especialidad_2026-12-23.csv`, no versionado). El completado automático solo resuelve 1.
+- **Verificación:** API y web `tsc` sin errores; vista previa probada contra Neon.
+- **Pendiente:** completar las especialidades de esos 301 cargos con los datos que cargue Jorge.
+### Baja de guardia de Pelazas (rol 001073306-1) y psicólogos de guardia del Tornú en 7
+- **Qué cambió (laboratorio = producción):** se registró la baja del 12/04/2023 (cese de cargo, `RES/1660/MSGC/2023`) en `dim_puestos`, `dim_actividad_hechos` (cerrada, ligada a `CPH-G-06925`) y `dim_mapeo_cargo` (fuente `baja_manual`), con los datos de la pantalla de SIAL que pasó Jorge. `CPH-G-07357` pasó a No vigente: los psicólogos de guardia del HGAT quedan en 7 (6 ocupados y 1 vacante), como dice la norma POU.
+- **Por qué:** el archivo de Bajas SIAL empieza el 01/01/2024, así que las bajas de 2023 no existen en el sistema. Se conservó `CPH-G-06925` porque tiene un suplente de guardia (`SG-01984`) apuntándole, un registro de concurso y la especialidad "psicólogo/a" de la POU; `07357` no tenía referencias.
+- **Respaldo:** `.agents/backups/2026-12-23_cph_g_06925_07357_antes.csv`.
+- **Documentos:** el cuadro de Autorización de la baja CPH ya no lleva el campo "Autorización" (`exportConcursoDocs.ts`).
+- **Pendiente:** el concurso de `CPH-G-06925` tiene expediente "CARGO POU" (no es un expediente real); queda para la decisión sobre concursos sin expediente.

@@ -207,6 +207,9 @@ function ModalCrearCargo({ baja, onCerrar, onCreado }: { baja: FilaBajaSinConcur
   const crear = useCrearCargoBaja()
   const { data: carreras = [] } = useDimCarreras()
   const p = preview.data
+  const [espElegida, setEspElegida] = useState<number | ''>('')
+  const espFinal = espElegida !== '' ? espElegida : p?.especialidadId ?? null
+  const falta = !!p?.requiereEspecialidad && !espFinal
   const carrera = carreras.find((c) => c.codigoRegistro === p?.codigoRegistro)?.litCodReg
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
@@ -221,7 +224,17 @@ function ModalCrearCargo({ baja, onCerrar, onCreado }: { baja: FilaBajaSinConcur
           <dl className="grid grid-cols-3 gap-y-1.5 text-sm">
             <dt className="text-gray-500">Código</dt><dd className="col-span-2 font-mono font-semibold">{p.prefijo ? `${p.prefijo}-#####` : 'Sin regla de código'}</dd>
             <dt className="text-gray-500">Puesto</dt><dd className="col-span-2">{capitalizar(p.literalPuesto) || '—'}</dd>
-            <dt className="text-gray-500">Especialidad</dt><dd className="col-span-2">{capitalizar(p.especialidad) || '—'}</dd>
+            <dt className="text-gray-500">Especialidad</dt>
+            <dd className="col-span-2">
+              {p.opcionesEspecialidad.length > 0 ? (
+                <select value={espFinal ?? ''} onChange={(e) => setEspElegida(e.target.value ? Number(e.target.value) : '')}
+                  className={`w-full border rounded-lg px-2 py-1.5 text-sm ${falta ? 'border-red-400 bg-red-50' : 'border-gray-300'}`}>
+                  <option value="">{p.requiereEspecialidad ? 'Elegí la especialidad (obligatoria)' : 'Sin especialidad'}</option>
+                  {p.opcionesEspecialidad.map((o) => <option key={o.id} value={o.id}>{capitalizar(o.nombre)}</option>)}
+                </select>
+              ) : (capitalizar(p.especialidad) || '—')}
+              {falta && <span className="block text-xs text-red-600 mt-1">Los cargos CPH no pueden quedar sin especialidad.</span>}
+            </dd>
             <dt className="text-gray-500">Carrera</dt><dd className="col-span-2">CR {p.codigoRegistro}{carrera ? ` · ${capitalizarEtiqueta(carrera)}` : ''}</dd>
             <dt className="text-gray-500">Efector</dt><dd className="col-span-2 font-mono">{p.efector ?? '—'}</dd>
             <dt className="text-gray-500">Estado</dt><dd className="col-span-2">En validación / Vacante</dd>
@@ -230,8 +243,8 @@ function ModalCrearCargo({ baja, onCerrar, onCreado }: { baja: FilaBajaSinConcur
         {crear.isError && <p className="text-sm text-red-600">{getApiErrorMessage(crear.error)}</p>}
         <div className="flex justify-end gap-3">
           <button onClick={onCerrar} className="px-4 py-2 text-sm border rounded-lg hover:bg-gray-50">Cancelar</button>
-          <button disabled={!p?.prefijo || crear.isPending}
-            onClick={() => crear.mutate(baja.id, { onSuccess: (r) => onCreado(r.codigoCargo) })}
+          <button disabled={!p?.prefijo || crear.isPending || falta}
+            onClick={() => crear.mutate({ id: baja.id, especialidadId: espFinal }, { onSuccess: (r) => onCreado(r.codigoCargo) })}
             className="px-4 py-2 text-sm bg-secondary text-white rounded-lg hover:opacity-90 disabled:opacity-50">
             {crear.isPending ? 'Creando…' : 'Crear cargo'}
           </button>

@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organigrama hospitalario GCABA - Dto. 104/26 (prototipo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; height: 100vh; }
+  #main { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  #viewport { position: relative; overflow: hidden; cursor: grab; background-color: #f8fafc; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 22px 22px; }
+  #viewport.dragging { cursor: grabbing; }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .lane { z-index: 0; position: absolute; left: 0; background: #e9eef5; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; }
+  .lane.alt { background: #f3f6fa; }
+  .edges { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
+  :root { --inv: 1; }
+  .lane-label { transform: scale(var(--inv)); transform-origin: 0 0; position: absolute; left: 0; top: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #0f172a; border-left: 9px solid #fbbf24; padding: 4px 12px 4px 10px; box-shadow: 2px 2px 0 rgba(15,23,42,.25); }
+  .node { z-index: 2; position: absolute; width: 190px; height: 88px; border: 1px solid #334155; border-top-width: 5px; background: #fff; padding: 5px 8px; box-sizing: border-box; cursor: pointer; transition: opacity .15s; box-shadow: 1px 2px 0 rgba(15,23,42,.18); }
+  .node:hover { box-shadow: 2px 3px 6px rgba(15,23,42,.3); }
+  .node .h { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 8px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #475569; }
+  .node .h .c { color: #94a3b8; }
+  .vbadge { position: absolute; top: -10px; right: 8px; background: #ffd600; color: #1a2b4a; font-size: 9px; font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid #b89b00; box-shadow: 0 1px 3px rgba(0,0,0,.25); z-index: 3; }
+  .node.hasvac { box-shadow: 0 0 0 2px rgba(255,214,0,.85), 1px 2px 0 rgba(15,23,42,.18); }
+  .node .f { position: absolute; left: 8px; right: 26px; bottom: 4px; line-height: 1.2; }
+  .node .f .p { font-size: 10px; font-weight: 700; color: #1a2b4a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node .f .k { font-size: 9px; color: #5b6b82; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node .t { font-size: 11.5px; font-weight: 700; line-height: 1.15; margin-top: 4px; padding-right: 18px; max-height: 28px; overflow: hidden; }
+  .node.sel { outline: 3px solid #0ea5e9; }
+  .node.path { background: #f0f9ff; border-color: #0284c7; }
+  .node.hit { outline: 3px solid #facc15; }
+  .node.dim { opacity: .22; }
+  .node.skip { border-color: #b45309; }
+  .badge-skip { background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; font-size: 8px; font-weight: 700; padding: 0 4px; }
+  .tog { position: absolute; right: 5px; bottom: 5px; width: 15px; height: 15px; border: 1px solid #334155; background: #fff; font-size: 11px; line-height: 12px; text-align: center; cursor: pointer; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  #win { position: fixed; right: 16px; bottom: 16px; width: 760px; height: 480px; min-width: 360px; min-height: 240px; resize: both; overflow: hidden; display: none; flex-direction: column; background: #fff; border: 1px solid #0f172a; box-shadow: 0 10px 40px rgba(0,0,0,.35); z-index: 50; }
+  #winBody { flex: 1; overflow: auto; background-color: #f8fafc; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 22px 22px; }
+  #winWrap { position: relative; }
+  #winHost { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  header.top { background: linear-gradient(120deg, #0a1020 0%, #14223f 60%, #1b3159 100%); border-bottom: 4px solid #fbbf24; position: relative; }
+  header.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; background: linear-gradient(90deg, #fbbf24 0%, #fbbf24 30%, #0369a1 30%, #0369a1 100%); }
+  .logo { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 19px; background: #fbbf24; color: #0f172a; box-shadow: 3px 3px 0 #0369a1; letter-spacing: -.02em; }
+  .chip { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; padding: 5px 10px; letter-spacing: .03em; }
+  .eyebrow { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #94a3b8; }
+  #inspector { position: absolute; right: 12px; top: 12px; bottom: 12px; width: 340px; background: #fff; border: 1px solid #0f172a; box-shadow: 6px 6px 0 rgba(15,23,42,.18); overflow-y: auto; z-index: 40; transform: translateX(calc(100% + 24px)); transition: transform .22s ease; font-size: 13px; }
+  #inspector.open { transform: translateX(0); }
+  .ins-head { padding: 14px 16px 12px; border-top: 5px solid #334155; background: #f8fafc; border-bottom: 1px solid #e2e8f0; position: relative; }
+  .ins-x { position: absolute; right: 8px; top: 10px; width: 26px; height: 26px; border: 1px solid #0f172a; background: #fff; font-weight: 700; line-height: 22px; text-align: center; cursor: pointer; }
+  .ins-x:hover { background: #fef3c7; }
+  .ins-sec { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; }
+  .ins-lbl { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
+  .lvchip { display: inline-block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; color: #fff; padding: 1px 6px; }
+  .step { position: relative; padding: 2px 0 8px 18px; font-size: 12px; }
+  .step::before { content: ""; position: absolute; left: 4px; top: 7px; width: 9px; height: 9px; background: #fff; border: 2px solid #334155; }
+  .step::after { content: ""; position: absolute; left: 8px; top: 18px; bottom: -2px; width: 1px; background: #94a3b8; }
+  .step:last-child::after { display: none; }
+  .step.cur::before { background: #fbbf24; border-color: #0f172a; }
+  .dep { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 8px; border: 1px solid #e2e8f0; margin-bottom: 4px; background: #fff; font-size: 12px; cursor: pointer; }
+  .dep:hover { background: #f0f9ff; border-color: #0284c7; }
+  .kpi { flex: 1; border: 1px solid #e2e8f0; padding: 6px 8px; text-align: center; }
+  .kpi b { display: block; font-size: 18px; line-height: 1.1; }
+  .kpi span { font-size: 9.5px; color: #64748b; text-transform: uppercase; letter-spacing: .08em; }
+  body.ins-open #win { right: 372px; }
+  .btn { border: 1px solid #0f172a; background: #fff; padding: 5px 12px; font-size: 13px; font-weight: 600; }
+  .btn:hover { background: #f1f5f9; }
+  .btn:disabled { opacity: .4; }
+  .btn.on { background: #fbbf24; }
+  .btn.dark { background: #0f172a; color: #fff; }
+  .btn.warn { background: #fef3c7; border-color: #b45309; }
+  .cnt { display: inline-block; min-width: 16px; padding: 0 4px; background: #78350f; color: #fff; text-align: center; margin-left: 4px; }
+  #menuNivel { position: fixed; display: none; z-index: 80; background: #fff; border: 1px solid #0f172a; box-shadow: 3px 4px 0 rgba(15,23,42,.25); min-width: 230px; }
+  #menuNivel .mt { padding: 5px 12px; font-size: 11px; font-weight: 700; background: #0f172a; color: #fff; }
+  #menuNivel button { display: block; width: 100%; text-align: left; padding: 6px 12px; font-size: 13px; }
+  #menuNivel button:hover { background: #fef3c7; }
+  .field { border: 1px solid #0f172a; background: #fff; padding: 6px 10px; font-size: 14px; }
+
+  /* ===== Tema Obelisco: piedra blanca, celeste de cielo y amarillo Ciudad ===== */
+  :root { --sky: #0066cc; --sky-d: #1e5b97; --ink: #1a2b4a; --stone: #f3f6f9; --sun: #ffd600; }
+  body { background: #f3f6f9; color: var(--ink); font-family: "Open Sans", system-ui, sans-serif; }
+  header.top .title { font-family: Nunito, "Open Sans", sans-serif; }
+  header.top { background: linear-gradient(135deg, #1a2b4a 0%, #223a63 100%); border-bottom: none; }
+  header.top::after { height: 4px; bottom: -4px; background: linear-gradient(90deg, var(--sky) 0%, var(--sky) 62%, var(--sun) 62%, var(--sun) 100%); }
+  header.top .title { color: #fff; font-weight: 800; font-size: 22px; letter-spacing: -.02em; line-height: 1.1; }
+  header.top .sub { color: #9cc4f0; font-size: 11.5px; }
+  header.top .eyebrow { color: #9fb2cf; }
+  .logo { width: 46px; height: 46px; border-radius: 0; background: var(--sun); color: #1a2b4a; box-shadow: 3px 3px 0 #0066cc; }
+  .chip { border-radius: 999px; padding: 6px 14px; font-size: 11px; }
+  .chip.c1 { background: var(--sky); color: #fff; }
+  .chip.c2 { background: rgba(255,255,255,.08); color: #e6eefb; border: 1px solid #6f87ad; }
+  .chip.c3 { background: var(--sun); color: var(--ink); }
+  #toolbar { background: #fff; border-bottom: 1px solid #d5e3ec; box-shadow: 0 6px 14px -10px rgba(26,43,74,.35); position: relative; z-index: 5; }
+  .field { border: 1px solid #c4d6e2; border-radius: 10px; color: var(--ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
+  .field:focus { outline: 2px solid var(--sky); outline-offset: 0; }
+  .btn { border: 1px solid #c4d6e2; border-radius: 10px; color: var(--ink); background: #fff; box-shadow: 0 1px 2px rgba(26,43,74,.08); }
+  .btn:hover { background: #e8f5fa; border-color: var(--sky); }
+  .btn.on { background: var(--sun); border-color: #d9ac00; }
+  .btn.dark { background: var(--sky); border-color: var(--sky); color: #fff; }
+  .btn.dark:hover { background: var(--sky-d); }
+  .btn.warn { background: #fff7d6; border-color: #e5b800; }
+  .cnt { background: var(--ink); border-radius: 6px; }
+  #viewport { background-color: #f4f7fa; background-image: radial-gradient(#c9d8e3 1px, transparent 1px); }
+  .lane { background: #e6eef4; border-color: #d5e3ec; }
+  .lane.alt { background: #f1f6fa; }
+  .lane-label { background: var(--ink); border-left-color: var(--sun); border-radius: 0 8px 8px 0; box-shadow: 0 2px 6px rgba(26,43,74,.25); }
+  .node { border-radius: 8px; border-color: #9db6c6; box-shadow: 0 1px 2px rgba(26,43,74,.12), 0 3px 8px -3px rgba(26,43,74,.18); }
+  .node:hover { box-shadow: 0 4px 12px rgba(26,43,74,.25); }
+  .node.path { background: #e8f5fa; border-color: var(--sky); }
+  .node.sel { outline-color: var(--sky); }
+  .tog { border-radius: 4px; border-color: #7f9db0; }
+  #inspector { border-radius: 14px; border: 1px solid #c4d6e2; box-shadow: 0 18px 40px -12px rgba(26,43,74,.35); overflow-x: hidden; }
+  .ins-head { background: linear-gradient(180deg, #f5fbfd, #e8f5fa); }
+  .ins-x { border-radius: 8px; border-color: #c4d6e2; }
+  .kpi { border-radius: 10px; background: #f7fbfd; }
+  .dep { border-radius: 8px; }
+  .lvchip { border-radius: 4px; }
+  #win { border-radius: 14px; border-color: #c4d6e2; box-shadow: 0 24px 50px -12px rgba(26,43,74,.4); }
+  #win > div:first-child { background: linear-gradient(90deg, var(--ink), #0f4c6b) !important; }
+  #menuNivel { border-radius: 10px; border-color: #c4d6e2; box-shadow: 0 14px 30px -8px rgba(26,43,74,.35); overflow: hidden; }
+  #menuNivel .mt { background: var(--sky); }
+  #menuNivel button:hover { background: #e8f5fa; }
+  #tabs .tab { border: 1px solid #c4d6e2; border-radius: 999px; padding: 5px 14px; font-size: 12.5px; font-weight: 700; background: #fff; color: var(--ink); cursor: pointer; }
+  #tabs .tab:hover { background: #e8f1fb; border-color: var(--sky); }
+  #tabs .tab.act { background: var(--sky); color: #fff; border-color: var(--sky); box-shadow: 0 2px 6px rgba(0,102,204,.35); }
+  #tabs .tab.gen.act { background: var(--ink); border-color: var(--ink); }
+  #tabs .lbl { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #6b7f99; margin-right: 4px; }
+  .lane { border-top: 2px solid #9aa7b6 !important; border-bottom: none !important; }
+  .lane.last { border-bottom: 2px solid #9aa7b6 !important; }
+  #legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 24px; background: #fff; border-top: 2px solid #1a2b4a; font-size: 12px; position: relative; z-index: 6; }
+  #legend .ttl { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #6b7f99; }
+  #legend .it { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #1a2b4a; }
+  #legend .sw { width: 22px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.2); }
+  #legend .sep { width: 1px; height: 18px; background: #cbd5e1; }
+  header.top .title { font-size: 17px !important; }
+  header.top .sub { font-size: 10px !important; }
+  header.top::after { height: 3px; bottom: -3px; }
+  .logo { width: 34px !important; height: 34px !important; font-size: 14px !important; box-shadow: 2px 2px 0 #0066cc !important; }
+  .chip { padding: 3px 10px !important; font-size: 10px !important; border-radius: 4px !important; }
+  #toolbar { padding-top: 8px; padding-bottom: 8px; }
+  .field.sm { padding: 3px 6px !important; font-size: 11.5px !important; border-radius: 6px; }
+  .btn.sm { padding: 3px 8px !important; font-size: 11.5px !important; border-radius: 6px; white-space: nowrap; }
+  .cnt { font-size: 11px; }
+  .vrow { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 5px 8px; border: 1px solid #f1e3a0; background: #fffbea; border-radius: 6px; margin-bottom: 4px; }
+  .vst { font-size: 10px; font-weight: 800; background: #ffd600; color: #1a2b4a; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .vst.val { background: #e2e8f0; color: #475569; }
+  .occ { border: 1px solid #c4d6e2; background: #f7fbfd; border-radius: 8px; padding: 8px 10px; }
+  .occ-n { font-size: 13px; font-weight: 800; color: #1a2b4a; }
+  .occ-k { font-size: 11px; color: #4b5d75; margin-top: 2px; }
+  .ins-sec { padding: 10px 14px !important; }
+  #inspector { font-size: 12px !important; width: 330px !important; }
+  .vacbtn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid #ffd600; background: rgba(255,214,0,.12); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .vacbtn:hover { background: rgba(255,214,0,.28); }
+  .vacbtn .cnt { background: #ffd600; color: #1a2b4a; margin-left: 0; }
+  #vacModal, #rtModal { position: fixed; inset: 0; background: rgba(15,23,42,.6); display: none; align-items: center; justify-content: center; z-index: 100; }
+  #vacBox, #rtBox { width: min(1500px, 97vw); height: 93vh; display: flex; flex-direction: column; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 40px 80px -16px rgba(0,0,0,.6); }
+  .vac-head { display: flex; align-items: flex-start; gap: 16px; padding: 18px 24px; background: linear-gradient(135deg, #1a2b4a, #223a63); color: #fff; border-bottom: 4px solid #ffd600; }
+  .vac-eyebrow { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #9cc4f0; }
+  .vac-title { font-size: 22px; font-weight: 800; line-height: 1.2; font-family: Nunito, 'Open Sans', sans-serif; }
+  .vac-sub { font-size: 13px; color: #c9dcf5; margin-top: 2px; }
+  .vac-close { width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #fff; font-size: 22px; line-height: 30px; cursor: pointer; }
+  .vac-close:hover { background: rgba(255,255,255,.2); }
+  .vac-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; background: #f3f6f9; border-bottom: 1px solid #dbe3ec; }
+  .seg { display: inline-flex; border: 1px solid #b9c7d8; border-radius: 10px; overflow: hidden; background: #fff; }
+  .seg button { padding: 7px 14px; font-size: 13px; font-weight: 700; color: #1a2b4a; border-right: 1px solid #dbe3ec; cursor: pointer; background: #fff; white-space: nowrap; }
+  .seg button:last-child { border-right: none; }
+  .seg button:hover { background: #e8f1fb; }
+  .seg button.on { background: #1a2b4a; color: #fff; }
+  .seg button b { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #ffd600; color: #1a2b4a; font-size: 11px; }
+  .vac-info { font-size: 12.5px; color: #4b5d75; flex: 1; min-width: 260px; }
+  #vacBody, #rtBody { flex: 1; overflow: auto; background: #fff; }
+  #vacBody table, #rtBody table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+  #vacBody th, #rtBody th { position: sticky; top: 0; z-index: 2; background: #eaf0f7; text-align: left; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #4b5d75; padding: 10px 14px; border-bottom: 1px solid #c9d6e4; }
+  #vacBody td, #rtBody td { padding: 11px 14px; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
+  #vacBody tbody tr:nth-child(even) td, #rtBody tbody tr:nth-child(even) td { background: #fafcfe; }
+  #vacBody tr.go, #rtBody tr.go { cursor: pointer; }
+  #vacBody tr.go:hover td, #rtBody tr.go:hover td { background: #fff7cc; }
+  #vacBody tr.grp td, #rtBody tr.grp td { background: #dfeafa !important; color: #1a2b4a; font-weight: 800; font-size: 13px; padding: 9px 14px; border-bottom: 1px solid #c3d5ee; }
+  #vacBody td.cod, #rtBody td.cod { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; white-space: nowrap; color: #1a2b4a; }
+  #vacBody td.pst, #rtBody td.pst { min-width: 220px; font-weight: 600; text-transform: capitalize; }
+  #vacBody td.pst small, #rtBody td.pst small { display: block; font-weight: 500; color: #64748b; text-transform: none; font-size: 12px; }
+  #vacBody a.lnk, #rtBody a.lnk { color: #0b5cad; font-weight: 700; text-decoration: none; border-bottom: 1px dashed #0b5cad; }
+  #vacBody a.lnk:hover, #rtBody a.lnk:hover { background: #e8f1fb; }
+  .chip-est { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .chip-est.vig { background: #dcfce7; color: #166534; }
+  .chip-est.val { background: #fef3c7; color: #92400e; }
+  .chip-conc { display: inline-block; padding: 3px 10px; border-radius: 8px; background: #ede9fe; color: #5b21b6; font-weight: 700; font-size: 12px; text-decoration: none; white-space: nowrap; border: 1px solid #c4b5fd; }
+  .chip-conc:hover { background: #ddd6fe; }
+  #vacBody .ee, #rtBody .ee { font-size: 11px; color: #64748b; margin-top: 3px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .nonodo { color: #94a3b8; font-style: italic; }
+  /* Bandeja ancha en dos columnas */
+  #inspector { width: min(820px, calc(100vw - 20px)) !important; font-size: 14px !important; }
+  .ins-grid { display: grid; grid-template-columns: 0.85fr 1.35fr; align-items: start; }
+  .ins-grid > div:first-child { border-right: 1px solid #eef2f6; }
+  @media (max-width: 760px) { .ins-grid { grid-template-columns: 1fr; } .ins-grid > div:first-child { border-right: none; } }
+  .depgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+  .depgrid .dep { padding: 7px 9px !important; font-size: 12.5px !important; }
+  a.syslink { color: #0b5cad; text-decoration: none; border-bottom: 1px dashed #0b5cad; font-weight: 800; }
+  a.syslink:hover { background: #e8f1fb; }
+  a.syslink .ext { font-size: 11px; }
+  .occ-n a.syslink { font-size: 16px; }
+  body.ins-open #win { right: 2.5vw !important; }
+  #stackBack { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; z-index: 119; }
+  .drw { position: fixed; top: 0; bottom: 0; width: min(640px, 94vw); background: #fff; box-shadow: -10px 0 40px rgba(0,0,0,.35); display: flex; flex-direction: column; transition: right .18s ease; }
+  .drw.under { background: #1a2b4a; }
+  .drw.under .drw-in { display: none; }
+  .drw-strip { position: absolute; left: 0; top: 0; bottom: 0; width: 46px; background: #223a63; border-right: 1px solid #0f1b33; cursor: pointer; display: flex; justify-content: center; padding-top: 14px; }
+  .drw-strip:hover { background: #2c4a7d; }
+  .drw-strip span { writing-mode: vertical-rl; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+  .drw-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #0f1b33; color: #fff; }
+  .drw-tipo { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: .16em; color: #9cc4f0; }
+  .drw-btn { color: #fff; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08); border-radius: 8px; padding: 3px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .drw-btn:hover { background: rgba(255,255,255,.2); }
+  .drw-in { flex: 1; overflow: auto; display: flex; flex-direction: column; }
+  .dr-head { position: relative; background: #1a2b4a; color: #fff; padding: 18px 22px 16px; }
+  .dr-t { font-size: 22px; font-weight: 800; line-height: 1.2; font-family: Nunito, 'Open Sans', sans-serif; }
+  .dr-s { font-size: 13px; color: #c9dcf5; margin-top: 3px; }
+  .dr-chip-top { position: absolute; right: 22px; top: 18px; }
+  .dr-body { padding: 18px 22px 28px; }
+  .dr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 18px; background: #f3f6f9; border: 1px solid #dbe3ec; border-radius: 14px; padding: 16px 18px; }
+  .dr-l { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8696ad; }
+  .dr-v { font-size: 13.5px; color: #1a2b4a; margin-top: 2px; word-break: break-word; }
+  .dr-h2 { margin: 20px 0 8px; font-weight: 800; font-size: 14px; color: #1a2b4a; }
+  .dr-card { border: 1px solid #dbe3ec; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+  .dr-card.act { background: #f0fdf4; border-color: #bbf7d0; }
+  .dr-card.ret { background: #fffbea; border-color: #f1e3a0; }
+  .dr-card.baja { background: #fff; }
+  .dr-card.click { cursor: pointer; }
+  .dr-card.click:hover { box-shadow: 0 4px 14px rgba(11,92,173,.25); border-color: #0b5cad; }
+  .dr-ct { font-size: 15px; font-weight: 800; color: #1a2b4a; }
+  .dr-mut { font-size: 12px; color: #64748b; }
+  .dr-cg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 14px; margin-top: 10px; font-size: 12.5px; }
+  .dr-cg .dr-l { display: block; }
+  .dr-lnk { color: #0b5cad; }
+  .dr-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .dr-chip.act { background: #dcfce7; color: #166534; }
+  .dr-chip.ret { background: #fef3c7; color: #92400e; }
+  .dr-chip.baja { background: #e2e8f0; color: #475569; }
+  .dr-chip.jef { background: #fde68a; color: #78350f; }
+  .dr-chip.conc { background: #ede9fe; color: #5b21b6; }
+  .dr-sys { display: inline-block; margin-top: 16px; font-size: 13px; font-weight: 700; color: #0b5cad; border: 1px solid #0b5cad; border-radius: 10px; padding: 7px 14px; text-decoration: none; }
+  .dr-sys:hover { background: #e8f1fb; }
+  @media (max-width: 700px) { .dr-grid { grid-template-columns: 1fr 1fr; } .dr-cg { grid-template-columns: 1fr 1fr; } }
+  /* Ventana del nodo: mismo estilo que persona / cargo / concurso */
+  #inspector { position: fixed !important; top: 50px !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: min(640px, 94vw) !important; border: none !important; border-radius: 0 !important; background: #fff !important; box-shadow: -10px 0 40px rgba(0,0,0,.28) !important; font-size: 14px !important; z-index: 60 !important; padding: 0 !important; overflow: auto !important; }
+  #inspector .dr-head { position: sticky; top: 0; z-index: 3; }
+  .ins-x2 { position: absolute; right: 18px; top: 14px; }
+  #inspector .dr-chip-top { right: 68px; top: 18px; }
+  .ruta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ruta-i { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid #dbe3ec; border-radius: 999px; font-size: 13px; color: #0b5cad; text-decoration: none; background: #fff; }
+  a.ruta-i:hover { background: #e8f1fb; }
+  .ruta-i.cur { background: #1a2b4a; color: #fff; border-color: #1a2b4a; }
+  .ruta-s { color: #94a3b8; font-weight: 700; }
+  .dr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dr-open { display: block; width: 100%; margin-top: 18px; padding: 11px; border-radius: 12px; background: #1a2b4a; color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; }
+  .dr-open:hover { background: #223a63; }
+  body.ins-open #win { right: 2.5vw !important; }
+  .bgwrap { position: absolute; top: -10px; left: 8px; display: flex; gap: 4px; z-index: 3; }
+  .bg-r, .bg-t { font-size: 9px; font-weight: 800; padding: 1px 7px; border-radius: 999px; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .ret-l { margin-top: 6px; font-size: 13px; }
+  .ret-l { display: flex; gap: 10px; align-items: flex-start; }
+  .ret-l .dr-l { flex: 0 0 150px; padding-top: 2px; }
+  .ret-v { flex: 1; }
+  .bg-r { background: #7c3aed; }
+  .bg-t { background: #0d9488; }
+  .seg-vista button { padding: 4px 12px; font-size: 12px; }
+  #sugg { position: fixed; display: none; z-index: 130; background: #fff; border: 1px solid #b9c7d8; border-radius: 12px; box-shadow: 0 18px 40px -8px rgba(15,23,42,.45); max-height: 60vh; overflow: auto; padding: 4px; }
+  .sg-it { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .sg-it.act, .sg-it:hover { background: #e8f1fb; }
+  .sg-tx { display: flex; flex-direction: column; min-width: 0; }
+  .sg-tx b { font-size: 13.5px; color: #1a2b4a; }
+  .sg-tx span { font-size: 11.5px; color: #64748b; }
+  .sg-vacio { padding: 12px; color: #8a99ad; font-size: 13px; }
+  .node.flash { animation: flashn 2.4s ease-out; outline: 4px solid #ffd600; }
+  @keyframes flashn { 0%, 60% { box-shadow: 0 0 0 10px rgba(255,214,0,.55); } 100% { box-shadow: 0 0 0 0 rgba(255,214,0,0); } }
+</style>
+</head>
+<body class="flex flex-col">
+
+<header class="top px-4 py-2 flex flex-wrap items-center gap-3">
+  <div class="logo">BA</div>
+  <div>
+    <div class="title">Organigrama Hospitalario GCABA</div>
+    <div class="mono sub">Renglones jer&aacute;rquicos fijos (L0-L5) y dependencias con salto de eslab&oacute;n</div>
+  </div>
+  <div class="ml-auto flex flex-wrap items-center gap-1.5">
+    <button id="btnRt" class="vacbtn" style="border-color:#c4b5fd" title="Reemplazantes y retenciones de cargo">Reemp. y retenc. <span class="cnt" style="background:#c4b5fd">0</span></button>
+    <button id="btnVac" class="vacbtn" title="Vacantes del hospital">Vacantes <span class="cnt">0</span></button>
+    <span class="chip c1">DTO. 104/26</span>
+    <span class="chip c2">IF-2026-11663368-GCABA-MSGC</span>
+    <span class="chip c2">BO N&deg; 7325 &middot; ANEXOS I-IV &middot; LEY 6.035</span>
+    <span class="chip c3">VIG. 01/03/2026</span>
+  </div>
+</header>
+<div id="toolbar" class="px-4 py-2 flex flex-wrap items-center gap-2">
+  <div class="seg seg-vista"><button id="vistaJef" class="on">Jefaturas</button><button id="vistaGer">Régimen gerencial</button></div>
+  <select id="selHosp" class="field sm" style="width:190px"></select>
+  <select id="selArea" class="field sm" style="width:130px"></select>
+  <select id="selReg" class="field sm" style="width:150px"></select>
+  <input id="txtBuscar" type="search" placeholder="Buscar servicio, persona o cargo..." class="field sm" style="width:210px" autocomplete="off">
+  <div class="ml-auto flex flex-wrap items-center gap-1.5">
+    <button id="btnExpandir" class="btn sm">Expandir &#9662;</button>
+    <button id="btnColapsar" class="btn sm">Compactar &#9662;</button>
+    <button id="btnBandas" class="btn sm on">Bandas: ON</button>
+    <button id="btnSaltos" class="btn sm warn">Saltos: <span class="cnt">0</span></button>
+    <span class="mx-1 text-slate-300">|</span>
+    <button id="btnZoomOut" class="btn sm">&minus;</button>
+    <span id="zoomLbl" class="mono text-xs w-10 text-center">100%</span>
+    <button id="btnZoomIn" class="btn sm">+</button>
+    <button id="btnFit" class="btn sm dark" title="Encuadra el diagrama completo en el centro de la pantalla">Enfocar</button>
+  </div>
+</div>
+<div id="main">
+  <div id="viewport" style="flex:1 1 auto;min-width:0">
+    <div id="stage"></div>
+  </div>
+  <aside id="inspector"></aside>
+</div>
+
+<footer id="legend"></footer>
+
+<div id="vacModal"><div id="vacBox">
+  <div class="vac-head">
+    <div class="flex-1">
+      <div class="vac-eyebrow">Estructura y conducci&oacute;n</div>
+      <div id="vacTitle" class="vac-title"></div>
+      <div id="vacSub" class="vac-sub"></div>
+    </div>
+    <button id="vacX" class="vac-close" title="Cerrar">&times;</button>
+  </div>
+  <div class="vac-filters">
+    <div class="seg">
+      <button id="vacT" class="on">Todas</button>
+      <button id="vacV">Vigentes</button>
+      <button id="vacE">En validaci&oacute;n</button>
+      <button id="vacS">Sin nodo</button>
+      <button id="vacC">Con concurso</button>
+    </div>
+    <select id="vacCarrera" class="field sm" style="min-width:300px"></select>
+    <div id="vacInfo" class="vac-info"></div>
+  </div>
+  <div id="vacBody"></div>
+</div></div>
+
+<div id="rtModal"><div id="rtBox">
+  <div class="vac-head">
+    <div class="flex-1">
+      <div class="vac-eyebrow">Reemplazantes y retenciones de cargo</div>
+      <div id="rtTitle" class="vac-title"></div>
+      <div id="rtSub" class="vac-sub"></div>
+    </div>
+    <button id="rtX" class="vac-close" title="Cerrar">&times;</button>
+  </div>
+  <div class="vac-filters">
+    <div class="seg">
+      <button id="rtR" class="on">Reemplazantes</button>
+      <button id="rtT">Retenidos</button>
+      <button id="rtS">Reemplazos sin ocupante</button>
+    </div>
+    <input id="rtQ" type="search" class="field sm" style="min-width:260px" placeholder="Buscar persona, cargo o nodo...">
+    <div id="rtInfo" class="vac-info"></div>
+  </div>
+  <div id="rtBody"></div>
+</div></div>
+
+<div id="sugg"></div>
+<div id="stackBack"></div>
+<div id="stack"></div>
+
+<div id="menuNivel"></div>
+
+<div id="win">
+  <div class="flex items-center gap-2 px-3 py-2" style="background:#0f172a;color:#fff">
+    <div id="winTitle" class="font-semibold text-sm flex-1"></div>
+    <button id="winUp" class="btn text-slate-900">&#9650; Subir</button>
+    <button id="winClose" class="btn text-slate-900">Cerrar</button>
+  </div>
+  <div id="winBread" class="text-xs px-3 py-1 bg-slate-50 border-b"></div>
+  <div id="winBody"><div id="winWrap"><div id="winHost"></div></div></div>
+  <div class="text-[10px] text-slate-500 px-3 py-1 border-t">Clic: seleccionar y seguir la ruta. Doble clic: bajar al grupo. Subir / ruta: volver a un nivel superior.</div>
+</div>
+
+<script src="organigrama_datos_dim.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Niveles normativos ----------
+  var LEVELS = [
+    { key: 'L0', label: 'Dirección Médica' },
+    { key: 'L1', label: 'Subdirección' },
+    { key: 'L2', label: 'Departamento' },
+    { key: 'L3', label: 'División' },
+    { key: 'L4', label: 'Unidad / Servicio' },
+    { key: 'L5', label: 'Sección' }
+  ];
+  // Un color por nivel normativo (se usa en tarjetas, etiquetas de banda, inspector y leyenda)
+  var LV_COL = ['#1a2b4a', '#0066cc', '#7c3aed', '#0d9488', '#65a30d', '#db2777'];
+  var LEVEL_INDEX = { L0: 0, L1: 1, L2: 2, L3: 3, L4: 4, L5: 5, G0: 0, G1: 1, G2: 2, G3: 3, G4: 4, G5: 5 };
+  var LEVELS_JEF = LEVELS.slice();
+  var LEVELS_GER = [
+    { key: 'G0', label: 'Dirección Médica' },
+    { key: 'G1', label: 'Gerencia Operativa' },
+    { key: 'G2', label: 'Subgerencia Operativa' },
+    { key: 'G3', label: 'Departamento' },
+    { key: 'G4', label: 'División / Unidad' },
+    { key: 'G5', label: 'Sección' }
+  ];
+
+  function levelIndexOf(level) {
+    var idx = LEVEL_INDEX[level];
+    if (typeof idx !== 'number') { throw new Error('Nivel inválido: ' + level); }
+    return idx;
+  }
+
+  // ---------- Modelo de datos ----------
+  // Cada hospital se arma con add(id, nombre, nivel, padre, nota).
+  // El área se deduce del Departamento (L2) ancestro; sin él, "Dirección".
+  function buildHospital(name, rows) {
+    var map = {};
+    var list = [];
+    var PREF = ['DIR', 'SUB', 'DEP', 'DIV', 'UNI', 'SEC'];
+    var cnt = [0, 0, 0, 0, 0, 0];
+    rows.forEach(function (r) {
+      var node = {
+        id: r[0], name: r[1], level: r[2], levelIndex: levelIndexOf(r[2]),
+        area: 'Dirección', code: '', children: [],
+        directDependency: r[3] || null, skipNote: null
+      };
+      var extra = r[4];
+      node._extra = extra || '';
+      node.meta = r[5] || {};
+      cnt[node.levelIndex]++;
+      node.code = PREF[node.levelIndex] + '-' + (cnt[node.levelIndex] < 10 ? '0' : '') + cnt[node.levelIndex];
+      map[node.id] = node;
+      list.push(node);
+    });
+    list.forEach(function (node) {
+      if (node.directDependency) {
+        var parent = map[node.directDependency];
+        if (!parent) { throw new Error('Padre inexistente: ' + node.directDependency); }
+        parent.children.push(node.id);
+        var gap = node.levelIndex - parent.levelIndex;
+        if (gap < 1) {
+          node.anomalia = true;
+          node.skipFrom = parent.levelIndex;
+          node.anomNote = node.name + ' (' + node.level + ') depende de ' + parent.name + ' (' + parent.level + '): mismo nivel o inferior al de su superior. Revisar el árbol.';
+        }
+        if (gap > 1) {
+          var salta = [];
+          for (var i = parent.levelIndex + 1; i < node.levelIndex; i++) { salta.push('L' + i); }
+          node.skipNote = node.name + ' (' + node.level + ') reporta directo a ' + parent.name +
+            ' (' + parent.level + '), saltea ' + salta.join(', ') + '.' + (node._extra ? ' ' + node._extra : '');
+          node.skipFrom = parent.levelIndex;
+        }
+      }
+    });
+    function areaOf(node) {
+      var cur = node;
+      while (cur) {
+        if (cur.levelIndex === 2) { return cur.name; }
+        cur = cur.directDependency ? map[cur.directDependency] : null;
+      }
+      return 'Dirección';
+    }
+    list.forEach(function (node) { node.area = areaOf(node); });
+    return { name: name, map: map, list: list, root: list[0].id };
+  }
+
+  // ---------- Datos reales: dim_organigrama + dim_puestos + dim_cargos (organigrama_datos_dim.js) ----------
+  var DIM = window.ORG_DIM || { hospitales: {}, generado: 'sin datos' };
+  var TIPO_JEF = { DHOS: 0, SDHOS: 1, GO: 1, SGO: 2, DEPT: 2, DIV: 3, UNID: 4, SECCION: 5 };
+  var TIPO_GER = { DHOS: 0, GO: 1, SGO: 2, DEPT: 3, DIV: 4, UNID: 4, SECCION: 5 };
+  var TIPO_NIVEL = TIPO_JEF;
+  var REG_GRUPOS = {
+    dto: { label: 'Dto. 104/26 (Prof. y Gerencias)', ok: function (r) { return r === 'Direccion Medica' || r.indexOf('Profesionales') >= 0; } },
+    enf: { label: 'Enfermería', ok: function (r) { return r.indexOf('Enfermeria') >= 0 || r === 'Direccion Medica'; } },
+    tec: { label: 'Técnicos de la Salud', ok: function (r) { return r.indexOf('cnicos') >= 0 || r === 'Direccion Medica'; } },
+    adm: { label: 'Administrativo / Escalafón General', ok: function (r) { return r.indexOf('Administrativa') >= 0 || r.indexOf('Escalafon General') >= 0 || r === 'Direccion Medica'; } },
+    todo: { label: 'Todos los regímenes', ok: function () { return true; } }
+  };
+  var MINUS = { de: 1, del: 1, la: 1, las: 1, los: 1, y: 1, e: 1, en: 1, a: 0, para: 1, por: 1, con: 1 };
+  var ROMANOS = { i: 1, ii: 1, iii: 1, iv: 1, v: 1, vi: 1, vii: 1, viii: 1, ix: 1, x: 1 };
+  function bonito(desc) {
+    var t = String(desc || '').replace(/^(dept|div|unid|secc|seccion|sgo|go|sdhos|dhos)\s+/i, '');
+    return t.split(/\s+/).map(function (w, i) {
+      var lw = w.toLowerCase();
+      if (ROMANOS[lw] && w.length <= 4) { return w.toUpperCase(); }
+      if (i > 0 && MINUS[lw] === 1) { return lw; }
+      return lw.charAt(0).toUpperCase() + lw.slice(1);
+    }).join(' ');
+  }
+  var RET_CUIL = {};
+  Object.keys(DIM.hospitales).forEach(function (hk) {
+    (DIM.hospitales[hk].reten || []).forEach(function (r) {
+      r.hk = hk;
+      if (r[2]) { (RET_CUIL[r[2]] = RET_CUIL[r[2]] || []).push(r); }
+    });
+  });
+  function hospNombre(hk, sigla) {
+    var d2 = hk ? DIM.hospitales[hk] : null;
+    if (!d2 && sigla) {
+      var ks = Object.keys(DIM.hospitales).filter(function (k) { return DIM.hospitales[k].sigla === sigla; });
+      d2 = ks.length ? DIM.hospitales[ks[0]] : null;
+    }
+    return d2 ? d2.nombre : (sigla || '');
+  }
+  function persona(s) {
+    return String(s || '').toLowerCase().replace(/(^|[\s,.'-])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }).replace(/\s*,\s*/g, ', ');
+  }
+  // Nodo de un reemplazo / retención: por el PUESTO que ocupa hoy la persona, no por la repartición genérica del cargo.
+  function nodoRemp(r, raiz) {
+    var c = r[9];
+    if (!c || c === raiz) { c = r[15] || r[13] || c; }
+    return c;
+  }
+  function nodoReten(r) { return r[8] || r[3]; }
+  // Nodo de una vacante: el que figura en la base; si no tiene, el del puesto que se dio de baja en su concurso (si no es la Dirección genérica)
+  function nodoVac(v, raiz) {
+    if (v[6]) { return v[6]; }
+    return v[8] && v[8] !== raiz ? v[8] : null;
+  }
+  function buildFromDim(key, reg) {
+    var d = DIM.hospitales[key];
+    var grupo = REG_GRUPOS[reg] || REG_GRUPOS.todo;
+    var todos = d.nodos.map(function (r) {
+      return { cod: r[0], desc: r[1], tipo: r[2], reg: r[3] || '', padre: r[4], puestos: r[5], jefe: r[6], jefePuesto: r[7], cargos: r[8], vac: r[9], jefeCargo: r[10], jefeCuil: r[11] };
+    });
+    var porCod = {};
+    todos.forEach(function (n) { porCod[n.cod] = n; });
+    var raiz = porCod[d.raiz];
+    // Dos vistas: "Jefaturas" (Dirección, Subdirección, Departamento, División, Unidad, Sección) y "Régimen gerencial"
+    // (Gerencias y Subgerencias Operativas con todo lo que cuelga de ellas).
+    var ger = state.vista === 'ger';
+    function esGerencia(n) { var b = String(n.tipo).replace(/ CA$/, ''); return b === 'GO' || b === 'SGO'; }
+    var bajoGer = {};
+    function bajoGerencia(n, g) {
+      if (!n || (g || 0) > 30) { return false; }
+      if (bajoGer[n.cod] !== undefined) { return bajoGer[n.cod]; }
+      var v = esGerencia(n) || bajoGerencia(porCod[n.padre], (g || 0) + 1);
+      bajoGer[n.cod] = v;
+      return v;
+    }
+    function conserva(n) {
+      if (n.cod === d.raiz) { return true; }
+      return ger ? bajoGerencia(n) : (!bajoGerencia(n) && grupo.ok(n.reg));
+    }
+    // Superior efectivo: el ancestro más cercano que se conserva (si no hay, la Dirección)
+    function superior(n) {
+      var cur = porCod[n.padre], guard = 0;
+      while (cur && guard++ < 30) {
+        if (conserva(cur)) { return cur.cod; }
+        cur = porCod[cur.padre];
+      }
+      return d.raiz;
+    }
+    var rows = [];
+    var nivelDe = {};
+    function nivel(n) {
+      var base = String(n.tipo).replace(/ CA$/, '');
+      var idx = TIPO_NIVEL[base];
+      return typeof idx === 'number' ? idx : 5;
+    }
+    todos.forEach(function (n) {
+      if (!conserva(n)) { return; }
+      var lv = nivel(n);
+      nivelDe[n.cod] = lv;
+      var meta = { cod: n.cod, tipo: n.tipo, regimen: n.reg, puestos: n.puestos, jefe: n.jefe, jefePuesto: n.jefePuesto, cargos: n.cargos, vac: n.vac, jefeCargo: n.jefeCargo, jefeCuil: n.jefeCuil };
+      var nombre = n.cod === d.raiz ? 'Dirección Médica' : bonito(n.desc);
+      rows.push([n.cod, nombre, (ger ? 'G' : 'L') + lv, n.cod === d.raiz ? null : superior(n), '', meta]);
+    });
+    // la raíz primero
+    rows.sort(function (a, b) { return (a[0] === d.raiz ? -1 : 0) - (b[0] === d.raiz ? -1 : 0); });
+    var h = buildHospital(d.nombre, rows);
+    h.sigla = d.sigla;
+    h.vacSinNodo = [];
+    h.vacOtroNodo = [];
+    (d.vacantes || []).forEach(function (v) {
+      var cod = nodoVac(v, d.raiz);
+      if (cod && h.map[cod]) {
+        var mt = h.map[cod].meta;
+        if (!mt.vacList) { mt.vacList = []; }
+        mt.vacList.push(v);
+      } else if (cod && porCod[cod]) { h.vacOtroNodo.push(v); }
+      else { h.vacSinNodo.push(v); }
+    });
+    // Los cargos de guardia (CPH-G) no pertenecen a un nodo del organigrama (se rigen por la POU).
+    // Los cargos cuya repartición es la Dirección pero que no son el cargo de Director tampoco tienen nodo real.
+    function esGuardia(codigo, puesto) { return /^(R-|TTR-)?CPH-G-/.test(codigo || '') || /guardia/i.test(puesto || ''); }
+    function nodoReal(cod, codigo, puesto) {
+      if (esGuardia(codigo, puesto)) { return null; }
+      if (!cod || (cod === d.raiz && !/director/i.test(puesto || ''))) { return null; }
+      return cod;
+    }
+    h.nodoDeRemp = function (r) { return nodoReal(nodoRemp(r, d.raiz) === d.raiz ? r[9] : nodoRemp(r, d.raiz), r[0], r[8]); };
+    h.nodoDeReten = function (r) { return nodoReal(r[3], r[0], r[4]); };
+    var retPorCuil = {}, retPorCargo = {};
+    (d.reten || []).forEach(function (r) {
+      if (r[2]) { (retPorCuil[r[2]] = retPorCuil[r[2]] || []).push(r); }
+      if (r[0]) { (retPorCargo[r[0]] = retPorCargo[r[0]] || []).push(r); }
+    });
+    h.list.forEach(function (nd) {
+      var mm = nd.meta;
+      mm.retiene = mm.jefeCuil ? (RET_CUIL[mm.jefeCuil] || []) : [];
+      var baseCod = String(mm.jefeCargo || '').replace(/^(R-|TTR-)/, '').replace(/-(TTR|R)$/, '');
+      mm.retenidoPor = baseCod ? (retPorCargo[baseCod] || []) : [];
+    });
+    h.rempPorBase = {};
+    (d.reemp || []).forEach(function (r) { h.rempPorBase[r[1]] = r; });
+    h.rempOtro = [];
+    h.retenOtro = [];
+    (d.reemp || []).forEach(function (r) {
+      var cod = h.nodoDeRemp(r);
+      if (cod && h.map[cod]) { var mr = h.map[cod].meta; if (!mr.rempList) { mr.rempList = []; } mr.rempList.push(r); } else { h.rempOtro.push(r); }
+    });
+    (d.reten || []).forEach(function (r) {
+      var cod = h.nodoDeReten(r);
+      if (cod && h.map[cod]) { var mt2 = h.map[cod].meta; if (!mt2.retenList) { mt2.retenList = []; } mt2.retenList.push(r); } else { h.retenOtro.push(r); }
+    });
+    h.nombreNodo = function (cod) { return porCod[cod] ? (cod === d.raiz ? 'Dirección Médica' : bonito(porCod[cod].desc)) : ''; };
+    return h;
+  }
+  var CACHE = {};
+  function hospitalesOrdenados() {
+    return Object.keys(DIM.hospitales).sort(function (a, b) {
+      return DIM.hospitales[a].nombre.localeCompare(DIM.hospitales[b].nombre, 'es');
+    });
+  }
+
+  // ---------- Estado ----------
+  var NODE_W = 190, NODE_H = 88, SLOT = 215, LANE_H = 185, PAD_X = 220, PAD_Y = 16, HEAD = 70;
+  var state = {
+    hosp: '', reg: 'dto', vista: 'jef', area: '', q: '', selected: null,
+    saltos: false, bandas: true, k: 1, tx: 0, ty: 0, win: null, collapsed: {}
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var viewport = $('viewport'), stage = $('stage');
+
+  function H() {
+    var k = state.hosp + '|' + state.reg + '|' + state.vista;
+    if (!CACHE[k]) { CACHE[k] = buildFromDim(state.hosp, state.reg); }
+    return CACHE[k];
+  }
+  function norm(s) { return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function ancestors(h, node) {
+    var res = [];
+    var cur = node.directDependency ? h.map[node.directDependency] : null;
+    while (cur) {
+      res.unshift(cur);
+      cur = cur.directDependency ? h.map[cur.directDependency] : null;
+    }
+    return res;
+  }
+
+  // Filtro por área / búsqueda: devuelve null si no hay filtro
+  function computeKeep(h) {
+    var q = norm(state.q.trim());
+    var area = state.area;
+    if (!q && !area) { return null; }
+    var keep = {}, hits = {};
+    h.list.forEach(function (n) {
+      var okArea = !area || n.area === area;
+      var okQ = !q || norm(n.name).indexOf(q) >= 0 || (n.meta && n.meta.jefe && norm(n.meta.jefe).indexOf(q) >= 0) || (n.meta && n.meta.cod && n.meta.cod.indexOf(q) >= 0);
+      if (okArea && okQ) {
+        keep[n.id] = true;
+        if (q) { hits[n.id] = true; }
+        ancestors(h, n).forEach(function (a) { keep[a.id] = true; });
+      }
+    });
+    return { keep: keep, hits: hits };
+  }
+
+  // Conjunto de ids de la ruta Dirección -> seleccionado
+  function pathSet(h) {
+    var set = {};
+    if (!state.selected) { return set; }
+    var n = h.map[state.selected];
+    if (!n) { return set; }
+    set[n.id] = true;
+    ancestors(h, n).forEach(function (a) { set[a.id] = true; });
+    return set;
+  }
+
+  // ---------- Layout de un árbol (completo, siempre desplegado) ----------
+  function layoutTree(h, rootId, filt, collapsible) {
+    var pos = {}, visible = [], slot = 0;
+    var root = h.map[rootId];
+    var minLevel = root.levelIndex, maxLevel = root.levelIndex;
+
+    function kids(n) {
+      if (collapsible && state.collapsed[n.id] && !state.q.trim()) { return []; }
+      return n.children.map(function (id) { return h.map[id]; })
+        .filter(function (c) { return !filt || filt.keep[c.id]; });
+    }
+    function place(n) {
+      var ks = kids(n);
+      visible.push(n);
+      if (n.levelIndex > maxLevel) { maxLevel = n.levelIndex; }
+      if (n.levelIndex < minLevel) { minLevel = n.levelIndex; }
+      if (ks.length === 0) {
+        pos[n.id] = { x: PAD_X + slot * SLOT, y: 0 };
+        slot++;
+        return;
+      }
+      ks.forEach(place);
+      pos[n.id] = { x: (pos[ks[0].id].x + pos[ks[ks.length - 1].id].x) / 2, y: 0 };
+    }
+    place(root);
+    visible.forEach(function (n) { pos[n.id].y = PAD_Y + (n.levelIndex - minLevel) * LANE_H + HEAD; });
+    return { pos: pos, visible: visible, slots: Math.max(slot, 1), minLevel: minLevel, maxLevel: maxLevel };
+  }
+
+  // Dibuja un árbol dentro de "host" (bandas + conectores en ángulo recto + tarjetas)
+  function drawInto(host, rootId, opts) {
+    var h = H();
+    var L = layoutTree(h, rootId, opts.filt, !!opts.collapsible);
+    var onPath = pathSet(h);
+    var hits = opts.filt ? opts.filt.hits : {};
+    var width = PAD_X + L.slots * SLOT;
+    var height = PAD_Y * 2 + (L.maxLevel - L.minLevel + 1) * LANE_H;
+
+    var out = '';
+    if (opts.lanes) {
+      for (var i = L.minLevel; i <= L.maxLevel; i++) {
+        var top = PAD_Y + (i - L.minLevel) * LANE_H;
+        out += '<div class="lane' + (i % 2 === 1 ? ' alt' : '') + (i === L.maxLevel ? ' last' : '') + '" style="top:' + top + 'px;height:' + LANE_H + 'px;width:' + width +
+          'px"><span class="lane-label" style="border-left-color:' + LV_COL[i] + '">' +
+          LEVELS[i].key + ' - ' + LEVELS[i].label + '</span></div>';
+      }
+    }
+
+    var paths = '';
+    L.visible.forEach(function (n) {
+      if (n.id === rootId || !n.directDependency) { return; }
+      var p = L.pos[n.directDependency], c = L.pos[n.id];
+      if (!p || !c) { return; }
+      var x1 = p.x + NODE_W / 2, y1 = p.y + NODE_H;
+      var x2 = c.x + NODE_W / 2, y2 = c.y;
+      var isSkip = !!n.skipNote;
+      var yb = y1 + (isSkip ? 46 : 22);
+      var inPath = onPath[n.id] && onPath[n.directDependency];
+      var stroke = inPath ? '#0284c7' : (n.anomalia ? '#c62828' : (isSkip ? '#b45309' : '#334155'));
+      var sw = inPath ? 4 : (isSkip ? 3 : 2.6);
+      var dash = (isSkip || n.anomalia) ? ' stroke-dasharray="5 4"' : '';
+      var op = opts.saltos && !isSkip && !inPath ? 0.12 : 1;
+      paths += '<path d="M' + x1 + ',' + y1 + ' V' + yb + ' H' + x2 + ' V' + y2 + '" fill="none" stroke="' + stroke +
+        '" stroke-width="' + sw + '"' + dash + ' stroke-linejoin="miter" opacity="' + op + '"/>';
+    });
+    out += '<svg class="edges" width="' + width + '" height="' + height + '" style="overflow:visible">' + paths + '</svg>';
+
+    L.visible.forEach(function (n) {
+      var p = L.pos[n.id];
+      var isSkip = !!n.skipNote;
+      var cls = 'node lv' + n.levelIndex;
+      if (isSkip) { cls += ' skip'; }
+      if (onPath[n.id]) { cls += ' path'; }
+      if (n.meta && n.meta.vacList && n.meta.vacList.length) { cls += ' hasvac'; }
+      if (state.flash === n.id) { cls += ' flash'; }
+      if (state.selected === n.id) { cls += ' sel'; }
+      if (hits[n.id]) { cls += ' hit'; }
+      if (opts.saltos && !isSkip) { cls += ' dim'; }
+      var badge = n.anomalia ? '<span class="badge-skip" style="background:#fee2e2;color:#b91c1c;border-color:#ef4444">ANOMAL&Iacute;A</span>' : '';
+      var foot = '';
+      if (n.meta && typeof n.meta.puestos === 'number') {
+        var quien;
+        if (n.meta.jefe) {
+          quien = '<div class="p" title="' + escapeHtml(persona(n.meta.jefe)) + '">&#128100; ' + escapeHtml(persona(n.meta.jefe)) + '</div>' +
+            '<div class="k">' + escapeHtml(n.meta.jefeCargo || '') + ' &middot; ' + n.meta.puestos + ' pto' + (n.meta.puestos === 1 ? '' : 's') + '</div>';
+        } else if (n.meta.vac > 0) {
+          quien = '<div class="p" style="color:#b45309">Jefatura vacante</div><div class="k">' + n.meta.vac + ' vac. &middot; ' + n.meta.puestos + ' pto' + (n.meta.puestos === 1 ? '' : 's') + '</div>';
+        } else {
+          quien = '<div class="p" style="color:#8a99ad">Sin jefe vigente</div><div class="k">' + n.meta.puestos + ' pto' + (n.meta.puestos === 1 ? '' : 's') + '</div>';
+        }
+        foot = '<div class="f">' + quien + '</div>';
+      }
+      var vbadge = '';
+      if (n.meta && n.meta.vacList && n.meta.vacList.length) {
+        vbadge = '<span class="vbadge" title="' + n.meta.vacList.length + ' vacante(s) en este nodo">' + n.meta.vacList.length + ' VAC.</span>';
+      }
+      var rb = '';
+      if (n.meta && n.meta.retenidoPor && n.meta.retenidoPor.length) { rb += '<span class="bg-r" title="El cargo de este nodo está retenido por otra persona">RETENIDO</span>'; }
+      if (n.meta && n.meta.retiene && n.meta.retiene.length) { rb += '<span class="bg-t" title="Este ocupante retiene ' + n.meta.retiene.length + ' cargo(s)">RETIENE ' + n.meta.retiene.length + '</span>'; }
+      if (rb) { vbadge += '<div class="bgwrap">' + rb + '</div>'; }
+      var tog = '';
+      if (opts.collapsible && n.children.length > 0) {
+        tog = '<span class="tog" data-tog="' + n.id + '">' + (state.collapsed[n.id] ? '+' : '&minus;') + '</span>';
+      }
+      out += '<div class="' + cls + '" data-id="' + n.id + '" style="left:' + p.x + 'px;top:' + p.y + 'px;border-top-color:' + LV_COL[n.levelIndex] + '">' +
+        '<div class="h"><span style="color:' + LV_COL[n.levelIndex] + '">' + n.level + ' - ' + LEVELS[n.levelIndex].label.toUpperCase() + '</span>' + badge + '<span class="c">' + (n.meta && n.meta.cod ? n.meta.cod : n.code) + '</span></div>' +
+        '<div class="t">' + escapeHtml(n.name) + '</div>' + foot + vbadge + tog + '</div>';
+    });
+
+    host.innerHTML = out;
+    host.style.width = width + 'px';
+    host.style.height = height + 'px';
+    return { width: width, height: height };
+  }
+
+  // ---------- Render ----------
+  function render() {
+    var h = H();
+    var filt = computeKeep(h);
+    drawInto(stage, h.root, { filt: filt, lanes: state.bandas, saltos: state.saltos, collapsible: true });
+    $('btnSaltos').innerHTML = 'Saltos: <span class="cnt">' + h.list.filter(function (n) { return !!n.skipNote; }).length + '</span>';
+    $('btnSaltos').className = 'btn warn' + (state.saltos ? ' on' : '');
+    $('btnBandas').textContent = 'Bandas: ' + (state.bandas ? 'ON' : 'OFF');
+    $('btnBandas').className = 'btn' + (state.bandas ? ' on' : '');
+    applyTransform();
+    renderInspector();
+    renderWin();
+    if (typeof actualizarVac === 'function') { actualizarVac(); }
+    if (typeof actualizarRt === 'function') { actualizarRt(); }
+  }
+
+  // ---------- Ventana de grupo ----------
+  function renderWin() {
+    var win = $('win');
+    if (!state.win) { win.style.display = 'none'; return; }
+    var h = H();
+    var root = h.map[state.win];
+    if (!root) { state.win = null; win.style.display = 'none'; return; }
+    win.style.display = 'flex';
+    $('winTitle').textContent = root.name + ' (' + root.level + ')';
+
+    var crumbs = ancestors(h, root).map(function (a) {
+      return '<a href="#" data-win="' + a.id + '" class="text-sky-700 underline">' + escapeHtml(a.name) + '</a>';
+    });
+    crumbs.push('<b>' + escapeHtml(root.name) + '</b>');
+    $('winBread').innerHTML = crumbs.join(' &rsaquo; ');
+    $('winUp').disabled = !root.directDependency;
+
+    var host = $('winHost');
+    var size = drawInto(host, root.id, { filt: null, lanes: true, saltos: false });
+    var body = $('winBody');
+    var k = Math.max(0.6, Math.min(1.25, (body.clientWidth - 8) / size.width));
+    if (!(k > 0)) { k = 1; }
+    host.style.transform = 'scale(' + k + ')';
+    $('winWrap').style.width = (size.width * k) + 'px';
+    $('winWrap').style.height = (size.height * k) + 'px';
+  }
+
+  function openWin(id) {
+    state.win = id;
+    renderWin();
+  }
+
+  function lvChip(n) { return '<span class="lvchip" style="background:' + LV_COL[n.levelIndex] + '">' + n.level + '</span>'; }
+  function countDesc(h, n) {
+    var t = 0;
+    n.children.forEach(function (id) { t += 1 + countDesc(h, h.map[id]); });
+    return t;
+  }
+
+  function linkPersona(nombre, cuil) {
+    if (!cuil) { return escapeHtml(persona(nombre)); }
+    return '<a class="syslink" href="#" data-persona="' + escapeHtml(cuil) + '" title="Ver la ficha de la persona">' + escapeHtml(persona(nombre)) + ' <span class="ext">&#9656;</span></a>';
+  }
+  function linkCargo(codigo) {
+    if (!codigo) { return escapeHtml('s/cargo'); }
+    return '<a class="syslink mono" href="#" data-cargo="' + escapeHtml(codigo) + '" title="Ver el cargo">' + escapeHtml(codigo) + ' <span class="ext">&#9656;</span></a>';
+  }
+
+  function renderInspector() {
+    var box = $('inspector');
+    var h = H();
+    var n = state.selected ? h.map[state.selected] : null;
+    document.body.classList.toggle('ins-open', !!n);
+    if (!n) { box.classList.remove('open'); return; }
+    box.classList.add('open');
+    var parent = n.directDependency ? h.map[n.directDependency] : null;
+    var anc = ancestors(h, n);
+    var m = n.meta || {};
+    var estado = m.jefe ? '<span class="dr-chip act dr-chip-top">Con jefe</span>' : (m.vac > 0 ? '<span class="dr-chip ret dr-chip-top">Jefatura vacante</span>' : '<span class="dr-chip baja dr-chip-top">Sin jefe vigente</span>');
+    var html = '<div class="dr-head" style="border-bottom:5px solid ' + LV_COL[n.levelIndex] + '">' +
+      '<button class="drw-btn ins-x2" data-close="1" title="Cerrar">&times;</button>' +
+      '<div class="dr-s mono" style="margin:0 0 6px">' + n.level + ' &middot; ' + escapeHtml(m.cod || n.code) + ' &middot; ' + LEVELS[n.levelIndex].label.toUpperCase() + '</div>' +
+      '<div class="dr-t" style="padding-right:150px">' + escapeHtml(n.name) + '</div>' +
+      '<div class="dr-s">' + escapeHtml(h.name) + ' &middot; ' + escapeHtml(n.area) + '</div>' + estado + '</div>';
+    html += '<div class="dr-body">';
+    // ficha del nodo
+    var esRemp = /^(R-|TTR-)|-(TTR|R)$/.test(m.jefeCargo || '');
+    var ocup = m.jefe ? linkPersona(m.jefe, m.jefeCuil) + (esRemp ? ' <span class="dr-chip conc" style="margin-left:4px">Reemplazante</span>' : '') : (m.vac > 0 ? '<b style="color:#b45309">Vacante</b>' : '<span style="color:#8a99ad">Sin jefe vigente</span>');
+    html += '<div class="dr-grid">' +
+      campo('Ocupante / conducción', ocup) +
+      campo('Código de cargo', m.jefeCargo ? linkCargo(m.jefeCargo) : '-') +
+      campo('Puesto', escapeHtml(m.jefePuesto ? persona(m.jefePuesto) : '-')) +
+      campo('Repartición', m.cod ? '<span class="mono">' + escapeHtml(m.cod) + '</span> &middot; ' + escapeHtml(m.tipo) : '-') +
+      campo('Régimen', escapeHtml(m.regimen || '-')) + '</div>';
+    if (n.anomalia) {
+      html += '<div class="dr-card" style="margin-top:14px;background:#fef2f2;border-color:#fca5a5"><b style="color:#b91c1c">ANOMALÍA DE NIVEL</b><div class="dr-mut" style="margin-top:4px">' + escapeHtml(n.anomNote) + '</div></div>';
+    }
+    if (m.vacList && m.vacList.length) {
+      html += '<div class="dr-h2">Vacantes en este nodo (' + m.vacList.length + ')</div>';
+      m.vacList.forEach(function (v) {
+        html += '<div class="dr-card ret click" data-cargo="' + escapeHtml(v[0]) + '"><div class="flex items-center gap-2"><div class="flex-1"><div class="dr-ct mono">' + escapeHtml(v[0]) + '</div><div class="dr-mut">' + escapeHtml(persona(v[1] || '-')) + (v[2] ? ' &middot; ' + escapeHtml(v[2]) : '') + '</div></div>' +
+          (v[7] ? '<span class="dr-chip conc">Etapa ' + v[7][3] + '</span>' : '') +
+          '<span class="dr-chip ' + (v[4] === 'Vigente' ? 'act' : 'baja') + '">' + (v[4] === 'Vigente' ? 'Vigente' : 'En validación') + '</span></div></div>';
+      });
+    }
+    if (!IDX) { buildIdx(); }
+    function nodoDesc(cod, info) {
+      if (!cod) { return '<span class="dr-mut">Sin nodo en el organigrama (cargo de guardia o sin repartición propia)</span>'; }
+      var nd = h.map[cod];
+      if (!nd && info && info.desc) { return '<b>' + escapeHtml(bonito(info.desc)) + '</b> <span class="dr-chip" style="background:#fde68a;color:#78350f">' + escapeHtml(info.sigla || '') + '</span><div class="dr-mut" style="margin-top:2px">Repartición <span class="mono">' + escapeHtml(cod) + '</span> &middot; fuera del árbol de este hospital' + (info.path ? '<br>' + escapeHtml(String(info.path).replace(/^\\/, '').split('\\').join(' › ')) : '') + '</div>'; }
+      if (!nd) { var nn = h.nombreNodo(cod); return nn ? escapeHtml(nn) + ' <span class="dr-mut">(de otro régimen: elegilo en el selector para verlo)</span>' : 'Repartición <span class="mono">' + escapeHtml(cod) + '</span> <span class="dr-mut">(no figura en el árbol de este hospital)</span>'; }
+      var camino = ancestors(h, nd).map(function (x) { return escapeHtml(x.name); }).concat([escapeHtml(nd.name)]).join(' &rsaquo; ');
+      return lvChip(nd) + ' <a href="#" class="syslink" data-goto="' + nd.id + '">' + escapeHtml(nd.name) + ' <span class="ext">&#9656;</span></a><div class="dr-mut" style="margin-top:2px">' + LEVELS[nd.levelIndex].label + ' &middot; ' + camino + '</div>';
+    }
+    function fila(l, v) { return '<div class="ret-l"><span class="dr-l">' + l + '</span><span class="ret-v">' + v + '</span></div>'; }
+    function reempDe(cargo) {
+      var rp = h.rempPorBase[cargo];
+      if (!rp) { return '<span class="dr-mut">sin reemplazante</span>'; }
+      return rp[6] ? linkPersona(rp[6], rp[7]) + ' <span class="dr-mut">&middot; ' + linkCargo(rp[0]) + '</span>' : '<span class="dr-chip" style="background:#fee2e2;color:#b91c1c">Sin ocupante</span> <span class="dr-mut">' + linkCargo(rp[0]) + '</span>';
+    }
+    function nodoOtroHosp(hk, cod) {
+      var d2 = DIM.hospitales[hk];
+      if (!d2 || !cod) { return nodoDesc(null); }
+      var porC = {};
+      d2.nodos.forEach(function (x) { porC[x[0]] = x; });
+      var x0 = porC[cod];
+      if (!x0) { return nodoDesc(cod); }
+      var lv = TIPO_NIVEL[String(x0[2]).replace(/ CA$/, '')];
+      var cam = [], cur = x0, g = 0;
+      while (cur && g++ < 12) { cam.unshift(escapeHtml(cur[0] === d2.raiz ? 'Dirección Médica' : bonito(cur[1]))); cur = porC[cur[4]]; }
+      return (typeof lv === 'number' ? '<span class="lvchip" style="background:' + LV_COL[lv] + '">L' + lv + '</span> ' : '') + '<a href="#" class="syslink" data-gohosp="' + escapeHtml(hk) + '|' + escapeHtml(cod) + '">' + escapeHtml(x0[0] === d2.raiz ? 'Dirección Médica' : bonito(x0[1])) + ' <span class="ext">&#9656;</span></a><div class="dr-mut" style="margin-top:2px">' + (typeof lv === 'number' ? LEVELS[lv].label + ' &middot; ' : '') + cam.join(' &rsaquo; ') + '</div>';
+    }
+    function nodoReal2(r) {
+      var d2 = DIM.hospitales[r.hk];
+      var cg = /^(R-|TTR-)?CPH-G-/.test(r[0] || '') || /guardia/i.test(r[4] || '');
+      if (cg || !r[3] || (d2 && r[3] === d2.raiz && !/director/i.test(r[4] || ''))) { return null; }
+      return r[3];
+    }
+    function cardRet(r, conRetenedor, ocupaAhora) {
+      var carr = r[5] ? (IDX.crn[r[5]] ? 'CR ' + r[5] + ' &middot; ' + escapeHtml(IDX.crn[r[5]]) : 'CR ' + escapeHtml(r[5])) : '-';
+      return '<div class="dr-card" style="border-color:#99f6e4;background:#f0fdfa">' +
+        '<div class="flex items-center gap-2"><div class="flex-1"><div class="dr-ct mono">' + linkCargo(r[0]) + '</div>' +
+        '<div class="dr-mut">' + escapeHtml(persona(r[4] || '')) + (r[9] ? ' &middot; ' + escapeHtml(persona(r[9])) : '') + '</div></div>' +
+        '<span class="dr-chip" style="background:#ccfbf1;color:#115e59">Retención de cargo</span></div>' +
+        fila('Hospital del cargo', '<b>' + escapeHtml(hospNombre(r.hk)) + '</b> <span class="dr-mut">(' + escapeHtml((DIM.hospitales[r.hk] || {}).sigla || '') + ')</span>' + (r.hk !== state.hosp ? ' <span class="dr-chip" style="background:#fde68a;color:#78350f">otro hospital</span>' : '')) +
+        (/^(R-|TTR-)?CPH-G-/.test(r[0] || '') ?
+          fila('Ubicación', '<b>Cargo de guardia</b> &middot; ' + escapeHtml(persona(r[4] || '')) + (r[9] ? ' &middot; <b>' + escapeHtml(persona(r[9])) + '</b>' : '') + '<div class="dr-mut" style="margin-top:2px">Las guardias se rigen por la POU del hospital (perfil + especialidad). No tienen un nodo en el organigrama.</div>') :
+          fila('Nivel y nodo del cargo', r.hk === state.hosp ? nodoDesc(h.nodoDeReten(r)) : nodoOtroHosp(r.hk, nodoReal2(r)))) +
+        (ocupaAhora ? fila('Mientras ocupa', ocupaAhora) : '') +
+        fila('Carrera', carr) +
+        fila('En el padrón desde', fechaAR(r[10])) +
+        (conRetenedor ? fila('Lo retiene', linkPersona(r[1], r[2])) : '') +
+        (conRetenedor && r[6] ? fila('Hoy ocupa', linkCargo(r[6]) + ' <span class="dr-mut">&middot; ' + escapeHtml(persona(r[7] || '')) + '</span><div style="margin-top:3px"><span class="dr-l" style="display:inline">Hospital: </span><b>' + escapeHtml(hospNombre(null, r[12]) || '-') + '</b>' + (r[12] && r[12] !== h.sigla ? ' <span class="dr-chip" style="background:#fde68a;color:#78350f">' + escapeHtml(r[12]) + '</span>' : '') + '</div><div style="margin-top:3px">' + nodoDesc(r[8], { desc: r[11], sigla: r[12], path: r[13] }) + '</div>') : '') +
+        fila('Reemplazante', reempDe(r[0])) + '</div>';
+    }
+    if (m.retenidoPor && m.retenidoPor.length) {
+      html += '<div class="dr-h2">Quién retiene este cargo (' + m.retenidoPor.length + ')</div>';
+      m.retenidoPor.forEach(function (r) { html += cardRet(r, true); });
+    }
+    if (m.retiene && m.retiene.length) {
+      html += '<div class="dr-h2">Cargos que retiene este ocupante (' + m.retiene.length + ')</div>';
+      var ocupaAhora = linkCargo(m.jefeCargo) + ' <span class="dr-mut">&middot; ' + escapeHtml(persona(m.jefePuesto || '')) + ' &middot; ' + escapeHtml(n.name) + ' (' + LEVELS[n.levelIndex].label + ')</span>';
+      m.retiene.forEach(function (r) { html += cardRet(r, false, ocupaAhora); });
+    }
+    html += '<div class="dr-h2">Ruta jerárquica</div><div class="ruta">';
+    anc.forEach(function (a) {
+      html += '<a href="#" data-goto="' + a.id + '" class="ruta-i">' + lvChip(a) + ' ' + escapeHtml(a.name) + '</a><span class="ruta-s">&rsaquo;</span>';
+    });
+    html += '<span class="ruta-i cur">' + lvChip(n) + ' <b>' + escapeHtml(n.name) + '</b></span></div>';
+    html += '<div class="dr-h2">Reporta a</div>' + (parent ?
+      '<div class="dr-card click" data-goto="' + parent.id + '"><div class="flex items-center gap-2">' + lvChip(parent) + '<div class="dr-ct flex-1">' + escapeHtml(parent.name) + '</div><b class="dr-lnk">&uarr;</b></div>' +
+      (parent.meta && parent.meta.jefe ? '<div class="dr-mut" style="margin-top:2px">' + escapeHtml(persona(parent.meta.jefe)) + '</div>' : '') + '</div>'
+      : '<div class="dr-mut">Sin superior (cabecera)</div>');
+    html += '<div class="dr-h2">Dependientes directos (' + n.children.length + ')</div>';
+    if (!n.children.length) { html += '<div class="dr-mut">Ninguno</div>'; }
+    html += '<div class="dr-two">';
+    n.children.forEach(function (id) {
+      var c = h.map[id];
+      html += '<div class="dr-card click" data-goto="' + c.id + '" style="margin-bottom:0"><div class="flex items-center gap-2">' + lvChip(c) + '<div class="dr-ct flex-1" style="font-size:13.5px">' + escapeHtml(c.name) + '</div>' +
+        (c.anomalia ? '<span class="dr-chip" style="background:#fee2e2;color:#b91c1c">ANOMALÍA</span>' : c.skipNote ? '<span class="dr-chip jef">SALTO</span>' : '') + '</div>' +
+        '<div class="dr-mut" style="margin-top:3px">' + (c.meta && c.meta.jefe ? escapeHtml(persona(c.meta.jefe)) : '<i>sin jefe</i>') + '</div></div>';
+    });
+    html += '</div>';
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  // ---------- Zoom / pan (diagrama principal) ----------
+  function applyTransform() {
+    stage.style.transform = 'translate(' + state.tx + 'px,' + state.ty + 'px) scale(' + state.k + ')';
+    stage.style.setProperty('--inv', String(Math.min(1.7, Math.max(1, 0.8 / state.k))));
+    $('zoomLbl').textContent = Math.round(state.k * 100) + '%';
+  }
+  function zoomAt(factor, cx, cy) {
+    var nk = Math.min(2.5, Math.max(0.15, state.k * factor));
+    var f = nk / state.k;
+    state.tx = cx - (cx - state.tx) * f;
+    state.ty = cy - (cy - state.ty) * f;
+    state.k = nk;
+    applyTransform();
+  }
+  function fit() {
+    var w = parseFloat(stage.style.width), hh = parseFloat(stage.style.height);
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    var k = Math.min(vw / w, vh / hh, 1.2);
+    state.k = k;
+    state.tx = (vw - w * k) / 2;
+    state.ty = (vh - hh * k) / 2;
+    applyTransform();
+  }
+  // Centra el diagrama principal en un nodo (para seguir el flujo)
+  function centerOn(id) {
+    var el = stage.querySelector('[data-id="' + id + '"]');
+    if (!el) { return; }
+    var cx = el.offsetLeft + NODE_W / 2, cy = el.offsetTop + NODE_H / 2;
+    state.tx = viewport.clientWidth / 2 - cx * state.k;
+    state.ty = viewport.clientHeight / 2 - cy * state.k;
+    applyTransform();
+  }
+
+  var drag = null;
+  viewport.addEventListener('mousedown', function (e) {
+    if (e.target.closest('.node')) { return; }
+    drag = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty };
+    viewport.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!drag) { return; }
+    state.tx = drag.tx + (e.clientX - drag.x);
+    state.ty = drag.ty + (e.clientY - drag.y);
+    applyTransform();
+  });
+  window.addEventListener('mouseup', function () { drag = null; viewport.classList.remove('dragging'); });
+  viewport.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var r = viewport.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  // ---------- Eventos ----------
+  function selectNode(id, recenter) {
+    state.selected = id;
+    render();
+    if (recenter) { centerOn(id); }
+  }
+
+  function onTreeClick(e) {
+    var tg = e.target.closest('[data-tog]');
+    if (tg) { var tid = tg.getAttribute('data-tog'); state.collapsed[tid] = !state.collapsed[tid]; render(); return; }
+    var el = e.target.closest('.node');
+    if (el) { selectNode(el.getAttribute('data-id'), false); }
+  }
+  function onTreeDbl(e) {
+    var el = e.target.closest('.node');
+    if (!el) { return; }
+    var n = H().map[el.getAttribute('data-id')];
+    if (n && n.children.length > 0) { openWin(n.id); }
+  }
+  stage.addEventListener('click', onTreeClick);
+  stage.addEventListener('dblclick', onTreeDbl);
+  $('winHost').addEventListener('click', onTreeClick);
+  $('winHost').addEventListener('dblclick', onTreeDbl);
+
+  $('inspector').addEventListener('click', function (e) {
+    if (e.target.closest('[data-close]')) { state.selected = null; render(); return; }
+    if (e.target.closest('[data-persona],[data-cargo],[data-concid]')) { return; }
+    var a = e.target.closest('[data-goto]');
+    if (a) { e.preventDefault(); selectNode(a.getAttribute('data-goto'), true); return; }
+    var b = e.target.closest('[data-openwin]');
+    if (b) { openWin(b.getAttribute('data-openwin')); }
+  });
+  $('winBread').addEventListener('click', function (e) {
+    var a = e.target.closest('[data-win]');
+    if (a) { e.preventDefault(); openWin(a.getAttribute('data-win')); }
+  });
+  $('winUp').addEventListener('click', function () {
+    var n = H().map[state.win];
+    if (n && n.directDependency) { openWin(n.directDependency); }
+  });
+  $('winClose').addEventListener('click', function () { state.win = null; renderWin(); });
+
+  function fillSelectors() {
+    var sel = $('selHosp');
+    hospitalesOrdenados().forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k; o.textContent = DIM.hospitales[k].nombre + ' (' + k + ')';
+      sel.appendChild(o);
+    });
+    var pref = hospitalesOrdenados().filter(function (k) { return /lvarez/i.test(DIM.hospitales[k].nombre); });
+    state.hosp = pref.length ? pref[0] : hospitalesOrdenados()[0];
+    sel.value = state.hosp;
+    var rs = $('selReg');
+    Object.keys(REG_GRUPOS).forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k; o.textContent = REG_GRUPOS[k].label;
+      rs.appendChild(o);
+    });
+    rs.value = state.reg;
+    fillAreas();
+  }
+  function fillAreas() {
+    var areas = [];
+    H().list.forEach(function (n) { if (n.levelIndex === 2 && areas.indexOf(n.area) < 0) { areas.push(n.area); } });
+    var sel = $('selArea');
+    sel.innerHTML = '<option value="">Todas las áreas</option>' +
+      areas.map(function (a) { return '<option value="' + escapeHtml(a) + '">' + escapeHtml(a) + '</option>'; }).join('');
+    sel.value = state.area;
+  }
+  $('selArea').addEventListener('change', function (e) {
+    state.area = e.target.value;
+    state.selected = null;
+    if (state.area === '') { compactar(); } else { state.collapsed = {}; }
+    render(); fit();
+  });
+  $('vistaJef').addEventListener('click', function () { aplicarVista('jef'); });
+  $('vistaGer').addEventListener('click', function () { aplicarVista('ger'); });
+  $('selReg').addEventListener('change', function (e) {
+    state.reg = e.target.value; state.area = ''; state.selected = null; state.win = null; compactar();
+    fillAreas(); render(); fit();
+  });
+  $('selHosp').addEventListener('change', function (e) {
+    state.hosp = e.target.value; state.area = ''; state.q = ''; state.selected = null; state.win = null; compactar();
+    $('txtBuscar').value = '';
+    fillAreas(); render(); fit();
+  });
+  // ---------- Buscador: lleva al nodo (no filtra el diagrama) ----------
+  var suggItems = [], suggAct = 0;
+  function arbol(vista, reg) {
+    var k = state.hosp + '|' + reg + '|' + vista;
+    if (CACHE[k]) { return CACHE[k]; }
+    var sv = state.vista, st = TIPO_NIVEL;
+    state.vista = vista;
+    TIPO_NIVEL = vista === 'ger' ? TIPO_GER : TIPO_JEF;
+    try { CACHE[k] = buildFromDim(state.hosp, reg); } finally { state.vista = sv; TIPO_NIVEL = st; }
+    return CACHE[k];
+  }
+  function buscarNodos(q) {
+    var toks = normTxt(q).split(/\s+/).filter(function (t) { return t; });
+    if (!toks.length) { return []; }
+    function coincide(n) {
+      var m = n.meta || {};
+      var pajar = normTxt([n.name, m.jefe, m.jefeCargo, m.cod, m.jefePuesto].join(' '));
+      return toks.every(function (t) { return pajar.indexOf(t) >= 0; });
+    }
+    var otra = state.vista === 'jef' ? 'ger' : 'jef';
+    var res = [];
+    var visto = {};
+    function agregar(h2, vista, otroReg) {
+      h2.list.forEach(function (n) {
+        var key = vista + '|' + n.id;
+        if (visto[key] || !coincide(n)) { return; }
+        visto[key] = true;
+        res.push({ n: n, vista: vista, otro: otroReg, otraVista: vista !== state.vista });
+      });
+    }
+    agregar(H(), state.vista, false);
+    if (state.vista === 'jef') { agregar(arbol('jef', 'todo'), 'jef', true); }
+    var enActual = {};
+    res.forEach(function (x) { enActual[x.n.id] = true; });
+    var hO = arbol(otra, 'todo');
+    hO.list.forEach(function (n) {
+      if (enActual[n.id] || !coincide(n)) { return; }
+      res.push({ n: n, vista: otra, otro: false, otraVista: true });
+    });
+    return res.slice(0, 16);
+  }
+  function mostrarSugerencias() {
+    var box = $('sugg');
+    var q = $('txtBuscar').value;
+    suggItems = buscarNodos(q);
+    suggAct = 0;
+    if (!q.trim()) { box.style.display = 'none'; return; }
+    var r = $('txtBuscar').getBoundingClientRect();
+    box.style.left = r.left + 'px';
+    box.style.top = (r.bottom + 4) + 'px';
+    box.style.minWidth = Math.max(r.width, 380) + 'px';
+    var html = '';
+    if (!suggItems.length) { html = '<div class="sg-vacio">Sin resultados en este hospital.</div>'; }
+    suggItems.forEach(function (x, i) {
+      var n = x.n, m = n.meta || {};
+      html += '<div class="sg-it' + (i === 0 ? ' act' : '') + '" data-i="' + i + '">' + lvChip(n) + '<div class="sg-tx"><b>' + escapeHtml(n.name) + '</b>' +
+        '<span>' + (m.jefe ? escapeHtml(persona(m.jefe)) : 'sin jefe vigente') + (m.jefeCargo ? ' &middot; ' + escapeHtml(m.jefeCargo) : '') + (x.otraVista ? ' &middot; <i>vista ' + (x.vista === 'ger' ? 'Régimen gerencial' : 'Jefaturas') + '</i>' : (x.otro ? ' &middot; <i>otro régimen</i>' : '')) + '</span></div></div>';
+    });
+    box.innerHTML = html;
+    box.style.display = 'block';
+  }
+  function irABusqueda(x) {
+    $('sugg').style.display = 'none';
+    $('txtBuscar').blur();
+    if (x.otraVista) { aplicarVista(x.vista); }
+    if (x.otro) { state.reg = 'todo'; $('selReg').value = 'todo'; fillAreas(); }
+    var h2 = H();
+    var id = x.n.id;
+    var cur = h2.map[id];
+    while (cur && cur.directDependency) { delete state.collapsed[cur.directDependency]; cur = h2.map[cur.directDependency]; }
+    state.area = ''; $('selArea').value = '';
+    state.selected = id;
+    state.flash = id;
+    render();
+    if (state.k < 0.9) { state.k = 0.9; applyTransform(); }
+    centerOn(id);
+    setTimeout(function () { state.flash = null; render(); }, 2600);
+  }
+  $('txtBuscar').addEventListener('input', mostrarSugerencias);
+  $('txtBuscar').addEventListener('focus', mostrarSugerencias);
+  $('txtBuscar').addEventListener('keydown', function (e) {
+    var its = $('sugg').querySelectorAll('.sg-it');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!its.length) { return; }
+      suggAct = (suggAct + (e.key === 'ArrowDown' ? 1 : -1) + its.length) % its.length;
+      [].forEach.call(its, function (el, i) { el.className = 'sg-it' + (i === suggAct ? ' act' : ''); });
+      its[suggAct].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (suggItems[suggAct]) { irABusqueda(suggItems[suggAct]); }
+    } else if (e.key === 'Escape') {
+      $('sugg').style.display = 'none';
+    }
+  });
+  $('sugg').addEventListener('mousedown', function (e) {
+    var it = e.target.closest('.sg-it');
+    if (it) { e.preventDefault(); irABusqueda(suggItems[parseInt(it.getAttribute('data-i'), 10)]); }
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('#sugg') && e.target !== $('txtBuscar')) { $('sugg').style.display = 'none'; } });
+  // Menú "hasta qué nivel" para Expandir / Compactar
+  function aplicarNivel(modo, hasta) {
+    H().list.forEach(function (n) {
+      if (n.children.length === 0) { return; }
+      if (modo === 'expandir' && n.levelIndex < hasta) { delete state.collapsed[n.id]; }
+      if (modo === 'compactar' && n.levelIndex >= hasta) { state.collapsed[n.id] = true; }
+    });
+    render(); fit();
+  }
+  function abrirMenu(modo, btn) {
+    var menu = $('menuNivel');
+    var html = '<div class="mt">' + (modo === 'expandir' ? 'Expandir hasta el nivel:' : 'Compactar hasta el nivel:') + '</div>';
+    for (var i = 1; i < LEVELS.length; i++) {
+      html += '<button data-modo="' + modo + '" data-nivel="' + i + '">' + LEVELS[i].key + ' &middot; ' + LEVELS[i].label + '</button>';
+    }
+    menu.innerHTML = html;
+    var r = btn.getBoundingClientRect();
+    menu.style.left = r.left + 'px';
+    menu.style.top = (r.bottom + 2) + 'px';
+    menu.style.display = 'block';
+  }
+  $('btnExpandir').addEventListener('click', function (e) { e.stopPropagation(); abrirMenu('expandir', e.currentTarget); });
+  $('btnColapsar').addEventListener('click', function (e) { e.stopPropagation(); abrirMenu('compactar', e.currentTarget); });
+  $('menuNivel').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) { return; }
+    $('menuNivel').style.display = 'none';
+    aplicarNivel(b.getAttribute('data-modo'), parseInt(b.getAttribute('data-nivel'), 10));
+  });
+  document.addEventListener('click', function () { $('menuNivel').style.display = 'none'; });
+  $('btnZoomIn').addEventListener('click', function () { zoomAt(1.2, viewport.clientWidth / 2, viewport.clientHeight / 2); });
+  $('btnZoomOut').addEventListener('click', function () { zoomAt(1 / 1.2, viewport.clientWidth / 2, viewport.clientHeight / 2); });
+  $('btnFit').addEventListener('click', fit);
+  $('btnBandas').addEventListener('click', function () { state.bandas = !state.bandas; render(); });
+  $('btnSaltos').addEventListener('click', function () { state.saltos = !state.saltos; render(); });
+  function sizeViewport() {}
+  window.addEventListener('resize', function () { sizeViewport(); renderWin(); });
+
+  function compactar() {
+    state.collapsed = {};
+    var umbral = state.vista === 'ger' ? 3 : 2;
+    H().list.forEach(function (n) { if (n.levelIndex >= umbral && n.children.length) { state.collapsed[n.id] = true; } });
+  }
+  function aplicarVista(v) {
+    state.vista = v;
+    LEVELS = v === 'ger' ? LEVELS_GER : LEVELS_JEF;
+    TIPO_NIVEL = v === 'ger' ? TIPO_GER : TIPO_JEF;
+    state.area = ''; state.selected = null; state.win = null;
+    $('selReg').style.display = v === 'ger' ? 'none' : '';
+    $('vistaJef').className = v === 'jef' ? 'on' : '';
+    $('vistaGer').className = v === 'ger' ? 'on' : '';
+    buildLegend();
+    compactar();
+    fillAreas();
+    render();
+    fit();
+  }
+
+  // ---------- Vacantes de estructura y conducción del hospital ----------
+  // Dirección de la app (para abrir el concurso). Cambiar si el front se publica en otra URL.
+  var APP_URL = 'https://web-pied-rho-26.vercel.app';
+  var vacFiltro = 'todas';
+  var vacCarrera = '';
+  function vacantesDe() {
+    var d = DIM.hospitales[state.hosp];
+    return (d && d.vacantes) ? d.vacantes : [];
+  }
+  function actualizarVac() {
+    var v = vacantesDe();
+    var vig = v.filter(function (r) { return r[4] === 'Vigente'; }).length;
+    $('btnVac').innerHTML = 'Vacantes <span class="cnt">' + vig + '</span>';
+    $('btnVac').title = 'Estructura y conducción: ' + vig + ' vigentes + ' + (v.length - vig) + ' en validación (' + v.length + ' en total)';
+  }
+  function urlConcurso(c) {
+    return APP_URL + '/concursos/' + (c[1] === 'cph' ? 'cph' : 'ceetps') + '/' + c[0] + '/wizard';
+  }
+  function abrirVac() {
+    var v = vacantesDe();
+    var d = DIM.hospitales[state.hosp] || { nodos: [] };
+    var codsHosp = {};
+    d.nodos.forEach(function (r) { codsHosp[r[0]] = true; });
+    var vig = v.filter(function (r) { return r[4] === 'Vigente'; }).length;
+    $('vacTitle').textContent = 'Vacantes · ' + H().name;
+    $('vacSub').textContent = vig + ' vigentes · ' + (v.length - vig) + ' en validación · ' + v.length + ' en total';
+
+    // filtro por carrera
+    var carreras = {};
+    v.forEach(function (r) { var k = r[5] || 'Sin carrera'; carreras[k] = (carreras[k] || 0) + 1; });
+    var opts = '<option value="">Todas las carreras (' + v.length + ')</option>';
+    Object.keys(carreras).sort().forEach(function (k) {
+      opts += '<option value="' + escapeHtml(k) + '"' + (vacCarrera === k ? ' selected' : '') + '>' + escapeHtml(k) + ' (' + carreras[k] + ')</option>';
+    });
+    $('vacCarrera').innerHTML = opts;
+    var base = v.filter(function (r) { return !vacCarrera || (r[5] || 'Sin carrera') === vacCarrera; });
+    var cuenta = {
+      T: base.length,
+      V: base.filter(function (r) { return r[4] === 'Vigente'; }).length,
+      E: base.filter(function (r) { return r[4] === 'En validación'; }).length,
+      S: base.filter(function (r) { return !(nodoVac(r, d.raiz) && codsHosp[nodoVac(r, d.raiz)]); }).length,
+      C: base.filter(function (r) { return !!r[7]; }).length
+    };
+    var rot = { T: 'Todas', V: 'Vigentes', E: 'En validación', S: 'Sin nodo', C: 'Con concurso' };
+    var activo = vacFiltro === 'Vigente' ? 'V' : vacFiltro === 'En validación' ? 'E' : vacFiltro === 'sinnodo' ? 'S' : vacFiltro === 'conconcurso' ? 'C' : 'T';
+    Object.keys(rot).forEach(function (k) {
+      $('vac' + k).innerHTML = rot[k] + '<b>' + cuenta[k] + '</b>';
+      $('vac' + k).className = k === activo ? 'on' : '';
+    });
+    var filas = v.filter(function (r) {
+      if (vacCarrera && (r[5] || 'Sin carrera') !== vacCarrera) { return false; }
+      if (vacFiltro === 'todas') { return true; }
+      if (vacFiltro === 'sinnodo') { return !(nodoVac(r, d.raiz) && codsHosp[nodoVac(r, d.raiz)]); }
+      if (vacFiltro === 'conconcurso') { return !!r[7]; }
+      return r[4] === vacFiltro;
+    });
+    var nUbic = filas.filter(function (r) { return nodoVac(r, d.raiz) && codsHosp[nodoVac(r, d.raiz)]; }).length;
+    var nConc = filas.filter(function (r) { return !!r[7]; }).length;
+    $('vacInfo').innerHTML = 'Clic en una fila: abre el <b>concurso</b> si lo tiene; si no, te lleva al <b>nodo</b>. Clic en el código: abre el <b>cargo</b>.';
+    var h = H();
+    var html = '<table><thead><tr><th>C&oacute;digo de cargo</th><th>Puesto</th><th>Especialidad</th><th>Nodo del organigrama</th><th>Concurso</th><th>Estado</th></tr></thead><tbody>';
+    var carrera = null;
+    filas.forEach(function (r) {
+      var cr = r[5] || 'Sin carrera';
+      if (cr !== carrera) {
+        carrera = cr;
+        var cant = filas.filter(function (x) { return (x[5] || 'Sin carrera') === carrera; }).length;
+        html += '<tr class="grp"><td colspan="6">' + escapeHtml(carrera) + ' &middot; ' + cant + '</td></tr>';
+      }
+      var nEf = nodoVac(r, d.raiz);
+      var enArbol = nEf && codsHosp[nEf];
+      var nom = nEf ? escapeHtml(h.nombreNodo(nEf) || nEf) : '';
+      var celdaNodo = enArbol ? '<a href="#" class="lnk" data-nodo="' + nEf + '">' + nom + '</a>' + (!r[6] ? '<div class="ee">por el puesto de baja de su concurso</div>' : '') : '<span class="nonodo">sin nodo asignado</span>';
+      var c = r[7];
+      var celdaConc = c ? '<a href="#" class="chip-conc" data-concid="' + escapeHtml(c[0]) + '">Etapa ' + c[3] + ' &middot; ' + escapeHtml(String(c[2]).replace('_', ' ')) + ' &#8599;</a><div class="ee">' + escapeHtml(String(c[4] || c[5] || '').replace(/- -GCABA-/, ' ')) + '</div>' : '<span style="color:#9aa8bb">&mdash;</span>';
+      html += '<tr class="' + (c || enArbol ? 'go' : '') + '"' + (c ? ' data-rowconc="' + escapeHtml(c[0]) + '"' : '') + (enArbol ? ' data-nodo="' + nEf + '"' : '') + '><td class="cod"><a href="#" class="lnk" data-cargo="' + escapeHtml(r[0]) + '">' + escapeHtml(r[0]) + '</a></td><td class="pst">' + escapeHtml(String(r[1] || '-').toLowerCase()) + '</td><td>' + escapeHtml(r[2] ? persona(r[2]) : '-') + '</td><td>' + celdaNodo + '</td><td>' + celdaConc + '</td><td><span class="chip-est ' + (r[4] === 'Vigente' ? 'vig' : 'val') + '">' + escapeHtml(r[4]) + '</span></td></tr>';
+    });
+    if (!filas.length) { html += '<tr><td colspan="6" style="padding:20px;color:#8a99ad">Sin vacantes con este filtro.</td></tr>'; }
+    $('vacBody').innerHTML = html + '</tbody></table>';
+    $('vacModal').style.display = 'flex';
+  }
+  function irAHospNodo(hk, cod) {
+    state.hosp = hk; state.area = ''; state.reg = 'todo'; $('selReg').value = 'todo';
+    $('selHosp').value = hk;
+    compactar(); fillAreas(); stack = []; renderStack();
+    irANodo(cod);
+  }
+  function irANodo(id) {
+    var h = H();
+    if (!h.map[id]) {
+      // el nodo está en otro régimen: mostrar todos
+      state.reg = 'todo';
+      $('selReg').value = 'todo';
+      h = H();
+      fillAreas();
+    }
+    var cur = h.map[id];
+    while (cur && cur.directDependency) { delete state.collapsed[cur.directDependency]; cur = h.map[cur.directDependency]; }
+    $('vacModal').style.display = 'none';
+    $('rtModal').style.display = 'none';
+    state.area = ''; $('selArea').value = '';
+    state.selected = id;
+    render();
+    centerOn(id);
+  }
+  $('btnVac').addEventListener('click', function () { vacFiltro = 'todas'; vacCarrera = ''; abrirVac(); });
+  $('vacV').addEventListener('click', function () { vacFiltro = 'Vigente'; abrirVac(); });
+  $('vacE').addEventListener('click', function () { vacFiltro = 'En validación'; abrirVac(); });
+  $('vacS').addEventListener('click', function () { vacFiltro = 'sinnodo'; abrirVac(); });
+  $('vacC').addEventListener('click', function () { vacFiltro = 'conconcurso'; abrirVac(); });
+  $('vacT').addEventListener('click', function () { vacFiltro = 'todas'; abrirVac(); });
+  $('vacCarrera').addEventListener('change', function (e) { vacCarrera = e.target.value; abrirVac(); });
+  $('vacBody').addEventListener('click', function (e) {
+    if (e.target.closest('[data-cargo],[data-concid],[data-persona]')) { return; }
+    e.preventDefault();
+    var lnkNodo = e.target.closest('a[data-nodo]');
+    if (lnkNodo) { irANodo(lnkNodo.getAttribute('data-nodo')); return; }
+    var tr = e.target.closest('tr');
+    if (!tr) { return; }
+    if (tr.getAttribute('data-rowconc')) { pushDrawer({ t: 'conc', k: tr.getAttribute('data-rowconc') }); return; }
+    if (tr.getAttribute('data-nodo')) { irANodo(tr.getAttribute('data-nodo')); }
+  });
+  $('vacX').addEventListener('click', function () { $('vacModal').style.display = 'none'; });
+  $('vacModal').addEventListener('click', function (e) { if (e.target === $('vacModal')) { $('vacModal').style.display = 'none'; } });
+
+  // ---------- Paneles apilados (persona / cargo / concurso) en la misma página ----------
+  var PERS = DIM.personas || {};
+  var stack = [];
+  var IDX = null;
+  function buildIdx() {
+    IDX = { cargo: {}, conc: {}, crn: {} };
+    Object.keys(DIM.hospitales).forEach(function (k) {
+      var hh = DIM.hospitales[k];
+      (hh.vacantes || []).forEach(function (v) {
+        IDX.cargo[v[0]] = { codigo: v[0], puesto: v[1], esp: v[2], cr: v[3], estado: v[4], carrera: v[5], nodo: nodoVac(v, hh.raiz), conc: v[7], vacante: true, efector: hh.sigla };
+        if (v[3] && v[5]) { IDX.crn[v[3]] = v[5]; }
+        if (v[7]) { IDX.conc[v[7][0]] = { c: v[7], cargo: v[0] }; }
+      });
+    });
+    IDX.names = {};
+    Object.keys(DIM.hospitales).forEach(function (k) {
+      var hh = DIM.hospitales[k];
+      (hh.reemp || []).forEach(function (r) {
+        if (r[7]) { IDX.names[r[7]] = r[6]; }
+        if (r[11]) { IDX.names[r[11]] = r[10]; }
+        if (!IDX.cargo[r[0]]) { IDX.cargo[r[0]] = { codigo: r[0], puesto: r[8], estado: r[2], sub: r[3], cr: r[4], ocupante: r[7], efector: hh.sigla, conc: r[14], nodo: nodoRemp(r, hh.raiz), base: r[1], vacante: !r[6] }; }
+        if (r[14]) { IDX.conc[r[14][0]] = { c: r[14], cargo: r[0] }; }
+      });
+      (hh.reten || []).forEach(function (r) {
+        if (r[2]) { IDX.names[r[2]] = r[1]; }
+        if (!IDX.cargo[r[0]]) { IDX.cargo[r[0]] = { codigo: r[0], puesto: r[4], cr: r[5], estado: 'Vigente', sub: 'Ocupado', sr: 'retencion de cargo', ocupante: r[2], efector: hh.sigla, nodo: nodoReten(r) }; }
+      });
+    });
+    Object.keys(PERS).forEach(function (cu) {
+      PERS[cu][1].forEach(function (c) {
+        if (!c[0]) { return; }
+        if (!c[8] || !IDX.cargo[c[0]]) {
+          IDX.cargo[c[0]] = { codigo: c[0], puesto: c[1], esp: c[2], efector: c[3], rol: c[4], cr: c[5], sr: c[6], desde: c[7], hasta: c[8], jcat: c[9], estado: c[10], sub: c[11], conc: c[12], ocupante: c[8] ? null : cu, repCod: c[13], repDesc: c[14], repSigla: c[15] };
+        }
+        if (c[12]) { IDX.conc[c[12][0]] = { c: c[12], cargo: c[0] }; }
+      });
+    });
+  }
+  function fechaAR(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : '-'; }
+  function anios(f) { return f ? Math.floor((Date.now() - new Date(f).getTime()) / 31557600000) : null; }
+  function campo(l, v) { return '<div class="dr-f"><div class="dr-l">' + l + '</div><div class="dr-v">' + (v || '-') + '</div></div>'; }
+  function btnSistema(path) { return '<a class="dr-sys" target="_blank" rel="noopener" href="' + APP_URL + path + '">Abrir en el sistema &#8599;</a>'; }
+  function estadoChip(hasta, sr) {
+    if (hasta) { return '<span class="dr-chip baja">Baja</span>'; }
+    if (/retenc/i.test(sr || '')) { return '<span class="dr-chip ret">Retención</span>'; }
+    return '<span class="dr-chip act">Activo</span>';
+  }
+  function drPersona(cu) {
+    var P = PERS[cu];
+    if (!IDX) { buildIdx(); }
+    if (!P) { return { strip: 'Persona', html: '<div class="dr-head"><div class="dr-t">' + escapeHtml(IDX.names[cu] ? persona(IDX.names[cu]) : 'Persona') + '</div><div class="dr-s mono">CUIL ' + escapeHtml(cu) + '</div></div><div class="dr-body"><p>Esta persona no está en los datos cargados para el prototipo.</p>' + btnSistema('/personas/' + encodeURIComponent(cu)) + '</div>' }; }
+    var d = P[0], cs = P[1];
+    var vig = cs.filter(function (c) { return !c[8]; });
+    var princ = vig[0] || cs[0] || [];
+    var edad = anios(d[1]), antig = anios(d[4]);
+    var html = '<div class="dr-head"><div class="dr-t">' + escapeHtml(persona(d[0])) + '</div>' +
+      '<div class="dr-s mono">CUIL ' + escapeHtml(cu) + (d[9] ? ' &middot; ID SIAL ' + escapeHtml(d[9]) : '') + '</div>' +
+      '<div class="dr-s">' + (princ[9] ? '&#9733; ' : '') + escapeHtml(persona(princ[1] || '')) + (princ[3] ? ' &middot; ' + escapeHtml(princ[3]) : '') + '</div>' +
+      '<span class="dr-chip act dr-chip-top">' + (vig.length ? 'Activo' : 'Sin cargo vigente') + '</span></div>' +
+      '<div class="dr-body"><div class="dr-grid">' +
+      campo('Documento', escapeHtml(cu.slice(2, 10))) + campo('Fecha de nacimiento', d[1] ? fechaAR(d[1]) + ' (' + edad + ' años)' : '-') + campo('Sexo', escapeHtml(d[2] || '-')) +
+      campo('Primer cargo en salud', d[4] ? fechaAR(d[4]) + ' (' + antig + ' años)' : '-') + campo('Especialidad principal', escapeHtml(d[3] || princ[2] || '-')) + campo('Teléfono', escapeHtml(d[5] || '-')) +
+      campo('Mail personal', escapeHtml(d[6] || '-')) + campo('Mail laboral', escapeHtml(d[7] || '-')) + campo('Domicilio', escapeHtml(d[8] || '-')) + '</div>' +
+      '<div class="dr-h2">Cargos (' + cs.length + ')</div>';
+    cs.forEach(function (c) {
+      var cls = c[8] ? 'baja' : /retenc/i.test(c[6] || '') ? 'ret' : 'act';
+      html += '<div class="dr-card ' + cls + (c[0] ? ' click' : '') + '"' + (c[0] ? ' data-cargo="' + escapeHtml(c[0]) + '"' : '') + '>' +
+        '<div class="flex items-start gap-2"><div class="flex-1"><div class="dr-ct">' + (c[9] ? '&#9733; ' : '') + escapeHtml(persona(c[1] || 'Cargo')) + (c[2] ? ' <span class="dr-mut">&middot; ' + escapeHtml(c[2]) + '</span>' : '') + '</div>' +
+        '<div class="dr-mut">' + escapeHtml(c[3] || '') + '</div></div>' +
+        (c[9] ? '<span class="dr-chip jef">Jefatura &middot; ' + escapeHtml(c[9]) + '</span>' : '') + estadoChip(c[8], c[6]) + '</div>' +
+        '<div class="dr-cg"><div><span class="dr-l">Cargo</span> ' + (c[0] ? '<b class="mono dr-lnk">' + escapeHtml(c[0]) + ' &#9656;</b>' : '<b style="color:#b45309">&#9888; sin código</b>') + '</div>' +
+        '<div><span class="dr-l">ID SIAL rol</span> <span class="mono">' + escapeHtml(c[4] || '-') + '</span></div>' +
+        '<div><span class="dr-l">Carrera</span> CR ' + escapeHtml(c[5] || '-') + '</div>' +
+        '<div><span class="dr-l">Situación de revista</span> ' + escapeHtml(c[6] || '-') + '</div>' +
+        '<div><span class="dr-l">En el padrón desde</span> ' + fechaAR(c[7]) + '</div>' + (c[8] ? '<div><span class="dr-l">Hasta</span> ' + fechaAR(c[8]) + '</div>' : '') + '</div></div>';
+    });
+    html += btnSistema('/personas/' + encodeURIComponent(cu)) + '</div>';
+    return { strip: persona(d[0]), html: html };
+  }
+  function drCargo(code) {
+    if (!IDX) { buildIdx(); }
+    var c = IDX.cargo[code];
+    if (!c) { return { strip: code, html: '<div class="dr-head"><div class="dr-t mono">' + escapeHtml(code) + '</div></div><div class="dr-body"><p>Cargo sin datos en el prototipo.</p>' + btnSistema('/cargos?cargo=' + encodeURIComponent(code)) + '</div>' }; }
+    var carrera = c.carrera || (c.cr && IDX.crn[c.cr]) || (c.cr ? 'CR ' + c.cr : '-');
+    var estado = c.estado ? escapeHtml(c.estado) + (c.sub ? ' &middot; ' + escapeHtml(c.sub) : (c.vacante ? ' &middot; Vacante' : '')) : '-';
+    var nmO = c.ocupante ? (PERS[c.ocupante] ? PERS[c.ocupante][0][0] : IDX.names[c.ocupante]) : null;
+    var ocup = nmO ? linkPersona(nmO, c.ocupante) : (c.vacante ? '<b style="color:#b45309">Vacante</b>' : '-');
+    var h = state.hosp ? H() : null;
+    var nodoHtml = '-';
+    if (!c.nodo && h) {
+      var hall = h.list.filter(function (x) { return x.meta && x.meta.jefeCargo === c.codigo; })[0];
+      if (hall) { c.nodo = hall.id; }
+    }
+    if (!c.nodo && c.repCod) {
+      nodoHtml = '<b>' + escapeHtml(bonito(c.repDesc || c.repCod)) + '</b>' + (c.repSigla ? ' <span class="dr-chip" style="background:#fde68a;color:#78350f">' + escapeHtml(c.repSigla) + '</span>' : '') + '<div class="dr-mut">Repartición <span class="mono">' + escapeHtml(c.repCod) + '</span>' + (h && c.repSigla && c.repSigla !== h.sigla ? ' &middot; fuera del árbol de este hospital' : '') + '</div>';
+    }
+    if (c.nodo) {
+      var nn = h && h.nombreNodo ? h.nombreNodo(c.nodo) : '';
+      nodoHtml = '<a href="#" class="syslink" data-gonodo="' + escapeHtml(c.nodo) + '">' + escapeHtml(nn || c.nodo) + ' <span class="ext">&#9656;</span></a>';
+    }
+    var html = '<div class="dr-head"><div class="dr-t mono">' + escapeHtml(c.codigo) + '</div><div class="dr-s">' + escapeHtml(persona(c.puesto || '')) + (c.esp ? ' &middot; ' + escapeHtml(c.esp) : '') + '</div>' +
+      '<span class="dr-chip ' + (c.vacante ? 'ret' : 'act') + ' dr-chip-top">' + (c.vacante ? 'Vacante' : 'Ocupado') + '</span></div>' +
+      '<div class="dr-body"><div class="dr-grid">' +
+      campo('Estado del cargo', estado) + campo('Efector', escapeHtml(c.efector || '-')) + campo('Carrera', escapeHtml(carrera)) +
+      campo('Jefatura (JCAT)', escapeHtml(c.jcat || '-')) + campo('Situación de revista', escapeHtml(c.sr || '-')) + campo('Ocupante', ocup) +
+      (c.desde ? campo('Desde', fechaAR(c.desde)) : '') + campo('Nodo del organigrama', nodoHtml) + '</div>';
+    if (c.conc) {
+      html += '<div class="dr-h2">Concurso</div><div class="dr-card click" data-concid="' + escapeHtml(c.conc[0]) + '"><div class="flex items-center gap-2"><span class="dr-chip conc">Etapa ' + c.conc[3] + ' &middot; ' + escapeHtml(String(c.conc[2]).replace('_', ' ')) + '</span><span class="dr-mut">' + escapeHtml(String(c.conc[4] || c.conc[5] || '')) + '</span><b class="dr-lnk" style="margin-left:auto">Ver &#9656;</b></div></div>';
+    } else {
+      html += '<div class="dr-h2">Concurso</div><div class="dr-mut">Sin concurso en curso.</div>';
+    }
+    html += btnSistema('/cargos?cargo=' + encodeURIComponent(c.codigo)) + '</div>';
+    return { strip: c.codigo, html: html };
+  }
+  function drConc(id) {
+    if (!IDX) { buildIdx(); }
+    var o = IDX.conc[id];
+    if (!o) { return { strip: 'Concurso', html: '<div class="dr-head"><div class="dr-t">Concurso</div></div><div class="dr-body"><p>Concurso sin datos.</p></div>' }; }
+    var c = o.c;
+    var html = '<div class="dr-head"><div class="dr-t">Concurso &middot; Etapa ' + c[3] + '</div><div class="dr-s">' + escapeHtml(String(c[1]).toUpperCase()) + ' &middot; ' + escapeHtml(String(c[2]).replace('_', ' ')) + '</div></div>' +
+      '<div class="dr-body"><div class="dr-grid">' +
+      campo('Tipo', escapeHtml(String(c[1]).toUpperCase())) + campo('Estado', escapeHtml(String(c[2]).replace('_', ' '))) + campo('Etapa', String(c[3])) +
+      campo('EE del concurso', escapeHtml(c[4] || '-')) + campo('EE de baja', escapeHtml(c[5] || '-')) +
+      campo('Cargo', '<a href="#" class="syslink mono" data-cargo="' + escapeHtml(o.cargo) + '">' + escapeHtml(o.cargo) + ' <span class="ext">&#9656;</span></a>') + '</div>' +
+      '<a class="dr-sys" target="_blank" rel="noopener" href="' + urlConcurso(c) + '">Abrir el concurso en el sistema &#8599;</a></div>';
+    return { strip: 'Concurso', html: html };
+  }
+  function pushDrawer(d) {
+    var last = stack[stack.length - 1];
+    if (last && last.t === d.t && last.k === d.k) { return; }
+    stack.push(d);
+    renderStack();
+  }
+  function popTo(i) { stack = stack.slice(0, i + 1); renderStack(); }
+  function renderStack() {
+    var box = $('stack');
+    var back = $('stackBack');
+    if (!stack.length) { box.innerHTML = ''; back.style.display = 'none'; return; }
+    back.style.display = 'block';
+    var n = stack.length, html = '';
+    stack.forEach(function (d, i) {
+      var r = d.t === 'persona' ? drPersona(d.k) : d.t === 'cargo' ? drCargo(d.k) : drConc(d.k);
+      var dist = n - 1 - i;
+      var top = dist === 0;
+      var tipo = d.t === 'persona' ? 'PERSONA' : d.t === 'cargo' ? 'CARGO' : 'CONCURSO';
+      html += '<div class="drw' + (top ? ' top' : ' under') + '" style="right:' + (dist * 46) + 'px;z-index:' + (121 + i) + '" data-i="' + i + '">' +
+        (top ? '<div class="drw-bar">' + (n > 1 ? '<button class="drw-btn" data-back="1">&larr; Volver</button>' : '<span></span>') + '<span class="drw-tipo">' + tipo + '</span><button class="drw-btn" data-closeall="1" title="Cerrar todo">&times;</button></div>' : '<div class="drw-strip" data-pop="' + i + '"><span>' + tipo + ' &middot; ' + escapeHtml(String(r.strip).slice(0, 34)) + '</span></div>') +
+        '<div class="drw-in">' + r.html + '</div></div>';
+    });
+    box.innerHTML = html;
+  }
+  document.addEventListener('click', function (e) {
+    var gh = e.target.closest('[data-gohosp]');
+    if (gh) { e.preventDefault(); var pp = gh.getAttribute('data-gohosp').split('|'); irAHospNodo(pp[0], pp[1]); }
+  });
+  $('stack').addEventListener('click', function (e) {
+    if (e.target.closest('[data-back]')) { stack.pop(); renderStack(); return; }
+    if (e.target.closest('[data-closeall]')) { stack = []; renderStack(); return; }
+    var pop = e.target.closest('[data-pop]');
+    if (pop) { popTo(parseInt(pop.getAttribute('data-pop'), 10)); return; }
+    var gn = e.target.closest('[data-gonodo]');
+    if (gn) { e.preventDefault(); stack = []; renderStack(); irANodo(gn.getAttribute('data-gonodo')); return; }
+  });
+  $('stackBack').addEventListener('click', function () { stack.pop(); renderStack(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && stack.length) { stack.pop(); renderStack(); } });
+  // enlaces internos de todo el prototipo (bandeja, listado de vacantes, paneles)
+  document.addEventListener('click', function (e) {
+    var p = e.target.closest('[data-persona]');
+    if (p) { e.preventDefault(); pushDrawer({ t: 'persona', k: p.getAttribute('data-persona') }); return; }
+    var c = e.target.closest('[data-cargo]');
+    if (c) { e.preventDefault(); pushDrawer({ t: 'cargo', k: c.getAttribute('data-cargo') }); return; }
+    var k = e.target.closest('[data-concid]');
+    if (k) { e.preventDefault(); pushDrawer({ t: 'conc', k: k.getAttribute('data-concid') }); }
+  });
+
+  // ---------- Reemplazantes y retenidos del hospital ----------
+  function normTxt(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  var rtTab = 'remp';
+  function actualizarRt() {
+    var d = DIM.hospitales[state.hosp] || {};
+    var nR = (d.reemp || []).length, nT = (d.reten || []).length;
+    $('btnRt').innerHTML = 'Reemp. y retenc. <span class="cnt" style="background:#c4b5fd">' + nR + ' / ' + nT + '</span>';
+    $('btnRt').title = nR + ' reemplazantes (R / TTR) y ' + nT + ' retenciones de cargo en este hospital';
+  }
+  function abrirRt() {
+    var d = DIM.hospitales[state.hosp] || { nodos: [], reemp: [], reten: [] };
+    var h = H();
+    var cods = {};
+    d.nodos.forEach(function (r) { cods[r[0]] = true; });
+    var q = normTxt($('rtQ').value);
+    var remp = d.reemp || [], reten = d.reten || [];
+    var sinOc = remp.filter(function (r) { return !r[6]; });
+    $('rtTitle').textContent = 'Reemplazos y retenciones · ' + h.name;
+    $('rtSub').textContent = remp.length + ' reemplazantes (R / TTR) · ' + reten.length + ' retenciones de cargo · ' + sinOc.length + ' reemplazos sin ocupante';
+    $('rtR').innerHTML = 'Reemplazantes<b>' + remp.length + '</b>';
+    $('rtT').innerHTML = 'Cargos retenidos<b>' + reten.length + '</b>';
+    $('rtS').innerHTML = 'Reemplazos sin ocupante<b>' + sinOc.length + '</b>';
+    ['R', 'T', 'S'].forEach(function (k) { $('rt' + k).className = (k === 'R' && rtTab === 'remp') || (k === 'T' && rtTab === 'reten') || (k === 'S' && rtTab === 'sinoc') ? 'on' : ''; });
+    function nodoCelda(cod) {
+      if (!cod) { return '<span class="nonodo">sin nodo (guardia / sin repartición propia)</span>'; }
+      var nn = h.nombreNodo(cod) || cod;
+      return cods[cod] ? '<a href="#" class="lnk" data-nodo="' + cod + '">' + escapeHtml(nn) + '</a>' : escapeHtml(nn);
+    }
+    var html = '';
+    if (rtTab === 'reten') {
+      var fr = reten.filter(function (r) { return !q || normTxt([r[1], r[0], r[4], r[6], r[7], h.nombreNodo(h.nodoDeReten(r))].join(' ')).indexOf(q) >= 0; });
+      $('rtInfo').innerHTML = fr.length + ' cargo(s) retenido(s). Se muestra <b>quién retiene cada cargo</b>, dónde está el cargo y quién lo reemplaza.';
+      html = '<table><thead><tr><th>Cargo retenido</th><th>Nodo del cargo</th><th>Lo retiene</th><th>Hoy ocupa</th><th>Reemplazante</th></tr></thead><tbody>';
+      fr.forEach(function (r) {
+        var rp = h.rempPorBase[r[0]];
+        var hoyN = r[8] ? (h.nombreNodo(r[8]) || r[8]) : '';
+        html += '<tr><td class="cod"><a href="#" class="lnk" data-cargo="' + escapeHtml(r[0]) + '">' + escapeHtml(r[0]) + '</a><div class="ee">' + escapeHtml(persona(r[4] || '')) + '</div></td><td>' + nodoCelda(h.nodoDeReten(r)) + '</td><td>' + linkPersona(r[1], r[2]) + '</td><td>' +
+          (r[6] ? '<a href="#" class="lnk mono" data-cargo="' + escapeHtml(r[6]) + '">' + escapeHtml(r[6]) + '</a><div class="ee">' + escapeHtml(persona(r[7] || '')) + (hoyN ? ' &middot; ' + escapeHtml(hoyN) : '') + (r[12] && r[12] !== h.sigla ? ' &middot; <b style="color:#78350f">' + escapeHtml(hospNombre(null, r[12])) + '</b>' : '') + '</div>' : '<span class="nonodo">-</span>') + '</td><td>' +
+          (rp ? (rp[6] ? linkPersona(rp[6], rp[7]) + '<div class="ee">' + escapeHtml(rp[0]) + '</div>' : '<span class="chip-est val" style="background:#fee2e2;color:#b91c1c">Sin ocupante</span><div class="ee">' + escapeHtml(rp[0]) + '</div>') : '<span class="nonodo">sin reemplazante</span>') + '</td></tr>';
+      });
+      if (!fr.length) { html += '<tr><td colspan="5" style="padding:20px;color:#8a99ad">Sin resultados.</td></tr>'; }
+    } else {
+      var base = rtTab === 'sinoc' ? sinOc : remp;
+      var fl = base.filter(function (r) { return !q || normTxt([r[0], r[1], r[6], r[10], r[8], h.nombreNodo(h.nodoDeRemp(r))].join(' ')).indexOf(q) >= 0; });
+      $('rtInfo').textContent = fl.length + ' reemplazo(s). Un reemplazo R-/TTR solo debe existir con ocupante o con concurso.';
+      html = '<table><thead><tr><th>Cargo de reemplazo</th><th>Reemplaza a</th><th>Reemplazante</th><th>Nodo</th><th>Concurso</th><th>Estado</th></tr></thead><tbody>';
+      fl.forEach(function (r) {
+        var cod = h.nodoDeRemp(r);
+        html += '<tr><td class="cod"><a href="#" class="lnk" data-cargo="' + escapeHtml(r[0]) + '">' + escapeHtml(r[0]) + '</a><div class="ee">' + escapeHtml(r[5] || '') + '</div></td>' +
+          '<td><a href="#" class="lnk mono" data-cargo="' + escapeHtml(r[1]) + '">' + escapeHtml(r[1]) + '</a>' + (r[10] ? '<div class="ee">titular: ' + escapeHtml(persona(r[10])) + (r[12] ? ' (' + escapeHtml(r[12]) + ')' : '') + '</div>' : '') + '</td>' +
+          '<td>' + (r[6] ? linkPersona(r[6], r[7]) + '<div class="ee">' + escapeHtml(persona(r[8] || '')) + '</div>' : '<span class="chip-est val" style="background:#fee2e2;color:#b91c1c">Sin ocupante</span>') + '</td>' +
+          '<td>' + nodoCelda(cod) + '</td>' +
+          '<td>' + (r[14] ? '<a href="#" class="chip-conc" data-concid="' + escapeHtml(r[14][0]) + '">Etapa ' + r[14][3] + ' &middot; ' + escapeHtml(String(r[14][2]).replace('_', ' ')) + ' &#8599;</a>' : '<span class="nonodo">&mdash;</span>') + '</td>' +
+          '<td><span class="chip-est ' + (r[3] === 'Vacante' ? 'val' : 'vig') + '">' + escapeHtml(r[3] || r[2]) + '</span></td></tr>';
+      });
+      if (!fl.length) { html += '<tr><td colspan="6" style="padding:20px;color:#8a99ad">Sin resultados.</td></tr>'; }
+    }
+    $('rtBody').innerHTML = html + '</tbody></table>';
+    $('rtModal').style.display = 'flex';
+  }
+  $('btnRt').addEventListener('click', function () { rtTab = 'remp'; $('rtQ').value = ''; abrirRt(); });
+  $('rtR').addEventListener('click', function () { rtTab = 'remp'; abrirRt(); });
+  $('rtT').addEventListener('click', function () { rtTab = 'reten'; abrirRt(); });
+  $('rtS').addEventListener('click', function () { rtTab = 'sinoc'; abrirRt(); });
+  $('rtQ').addEventListener('input', function () { abrirRt(); $('rtQ').focus(); });
+  $('rtX').addEventListener('click', function () { $('rtModal').style.display = 'none'; });
+  $('rtModal').addEventListener('click', function (e) { if (e.target === $('rtModal')) { $('rtModal').style.display = 'none'; } });
+  $('rtBody').addEventListener('click', function (e) {
+    var ln = e.target.closest('a[data-nodo]');
+    if (ln) { e.preventDefault(); $('rtModal').style.display = 'none'; irANodo(ln.getAttribute('data-nodo')); }
+  });
+
+  function buildLegend() {
+    var html = '<span class="ttl">Niveles</span>';
+    LEVELS.forEach(function (lv, i) {
+      html += '<span class="it"><span class="sw" style="background:' + LV_COL[i] + '"></span>' + lv.key + ' ' + lv.label + '</span>';
+    });
+    html += '<span class="sep"></span><span class="ttl">L&iacute;neas</span>';
+    html += '<span class="it"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="#334155" stroke-width="2.6"/></svg>Dependencia directa</span>';
+    html += '<span class="it"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="#b45309" stroke-width="3" stroke-dasharray="5 4"/></svg>Salto de eslab&oacute;n</span>';
+    html += '<span class="it"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="#0284c7" stroke-width="4"/></svg>Ruta del cargo seleccionado</span>';
+    $('legend').innerHTML = html;
+  }
+
+  // ---------- Inicio ----------
+  fillSelectors();
+  buildLegend();
+  compactar();
+  sizeViewport();
+  render();
+  fit();
+})();
+</script>
+</body>
+</html>

@@ -1271,17 +1271,35 @@ async function datosCargoDeBaja(db: Prisma.TransactionClient | typeof prisma, id
   return { inc, cr, literal, especialidad, efector, prefijo: prefijoPropuesta(cr, literal, especialidad) }
 }
 
+/** Especialidades que admite el puesto del cargo (catálogo) y la que ya trae la baja, si coincide con alguna. */
+async function especialidadesDeLaBaja(db: Db, cr: string, literal: string | null | undefined, especialidad: string | null | undefined) {
+  const [tipos, esps] = await Promise.all([
+    db.dimTiposCargos.findMany({ select: { id: true, codigoRegistro: true, nombre: true } }),
+    db.dimEspecialidades.findMany({ where: { activo: true }, select: { id: true, tipoCargoid: true, nombre: true } }),
+  ])
+  const cat = crearCatalogos(tipos as never, esps as never)
+  const tipoCargoid = cat.resolverTipoCargoId(cr, literal)
+  const opciones = tipoCargoid ? esps.filter((e) => e.tipoCargoid === tipoCargoid).map((e) => ({ id: e.id, nombre: e.nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) : []
+  const resuelta = tipoCargoid ? cat.resolverEspecialidadId(tipoCargoid, especialidad) : null
+  return { tipoCargoid, opciones, especialidadId: resuelta }
+}
+/** Carrera 37 (CPH): el cargo no puede quedar sin especialidad si el puesto tiene catálogo. */
+const requiereEspecialidad = (cr: string, opciones: unknown[]) => cr === '37' && opciones.length > 0
 /** Vista previa: con qué prefijo y datos se crearía el cargo de la baja. */
 export async function previewCargoDeBajaService(id: string) {
   const d = await datosCargoDeBaja(prisma, id)
-  return { prefijo: d.prefijo, codigoRegistro: d.cr, literalPuesto: d.literal, especialidad: d.especialidad, efector: d.efector }
+  const e = await especialidadesDeLaBaja(prisma, d.cr, d.literal, d.especialidad)
+  return {
+    prefijo: d.prefijo, codigoRegistro: d.cr, literalPuesto: d.literal, especialidad: d.especialidad, efector: d.efector,
+    opcionesEspecialidad: e.opciones, especialidadId: e.especialidadId, requiereEspecialidad: requiereEspecialidad(d.cr, e.opciones),
+  }
 }
 
 /**
  * Crea el cargo de una baja que no lo tenía (En validación / Vacante, para usarlo en un alta por baja). El código
  * queda en la incidencia, en las actividades cerradas sin código del rol y en el mapeo; la baja pasa a "Con cargo".
  */
-export async function crearCargoDeBajaService(id: string) {
+export async function crearCargoDeBajaService(id: string, especialidadElegidaId?: number | null) {
   return prisma.$transaction(async (tx) => {
     const d = await datosCargoDeBaja(tx, id)
     if (!d.prefijo) throw AppError.badRequest(`No hay regla de código de cargo para la carrera ${d.cr} y el puesto "${d.literal}"`)
@@ -1297,13 +1315,22 @@ export async function crearCargoDeBajaService(id: string) {
     ])
     const cat = crearCatalogos(tipos as never, esps as never)
     const tipoCargoid = cat.resolverTipoCargoId(d.cr, d.literal)
+    // Especialidad: la elegida, o la que ya trae la baja. En CPH es obligatoria cuando el puesto tiene catálogo.
+    const delPuesto = tipoCargoid ? esps.filter((e) => e.tipoCargoid === tipoCargoid) : []
+    const elegida = especialidadElegidaId ? delPuesto.find((e) => e.id === especialidadElegidaId) : undefined
+    if (especialidadElegidaId && !elegida) throw AppError.badRequest('La especialidad elegida no corresponde al puesto del cargo')
+    const especialidadIdFinal = elegida?.id ?? (tipoCargoid ? cat.resolverEspecialidadId(tipoCargoid, d.especialidad) : null)
+    if (!especialidadIdFinal && requiereEspecialidad(d.cr, delPuesto)) {
+      throw AppError.badRequest('Los cargos CPH necesitan especialidad: elegila antes de crear el cargo')
+    }
+    const nombreEspecialidad = delPuesto.find((e) => e.id === especialidadIdFinal)?.nombre ?? d.especialidad ?? null
     const codigoCargo = await siguienteCodigoCargoDim(d.prefijo, tx)
     await tx.dimCargos.create({
       data: {
         codigoCargo, codigoRegistro: d.cr, tipoCargoid,
-        especialidadId: tipoCargoid ? cat.resolverEspecialidadId(tipoCargoid, d.especialidad) : null,
+        especialidadId: especialidadIdFinal,
         efector: d.efector, estado: DIM_CARGO_ESTADO.EN_VALIDACION, subEstado: 'Vacante', modalidad: modalidadPorCodigo(codigoCargo),
-        literalPuestoLegacy: d.literal?.slice(0, 150) ?? null, especialidadLegacy: d.especialidad ?? null,
+        literalPuestoLegacy: d.literal?.slice(0, 150) ?? null, especialidadLegacy: nombreEspecialidad,
       },
     })
     if (rol) {
