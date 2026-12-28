@@ -1,6 +1,6 @@
 import type { Prisma, TipoConcurso } from '@prisma/client'
 import { AppError } from '../../shared/errors/AppError.js'
-import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { egFueraDeAnexoII, esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 
 type Tx = Prisma.TransactionClient
 
@@ -26,14 +26,18 @@ export interface CrearConcursoDimInput {
  */
 export async function crearConcursoDimTx(tx: Tx, input: CrearConcursoDimInput) {
   if (esCargoNoConcursable(input.codigoCargo)) {
-    throw AppError.badRequest(`El cargo ${input.codigoCargo} es una jefatura ENF-J/TEC-J/SGAII-J/EG-J o de EG: se designa, no se concursa`)
+    throw AppError.badRequest(`El cargo ${input.codigoCargo} es una jefatura ENF-J/TEC-J/SGAII-J/EG-J: se designa, no se concursa`)
   }
   const cargo = input.codigoCargo
     ? await tx.dimCargos.findUnique({
         where:  { codigoCargo: input.codigoCargo },
-        select: { codigoCargo: true, efector: true, codigoRegistro: true, tipoCargoid: true, especialidadId: true },
+        select: { codigoCargo: true, efector: true, codigoRegistro: true, tipoCargoid: true, especialidadId: true, literalPuestoLegacy: true, dimTipoCargo: { select: { nombre: true } } },
       })
     : null
+  const puesto = cargo?.dimTipoCargo?.nombre ?? cargo?.literalPuestoLegacy
+  if (cargo && egFueraDeAnexoII(cargo.codigoCargo, puesto)) {
+    throw AppError.badRequest(`El cargo ${cargo.codigoCargo} (${puesto ?? 'sin puesto'}) no está en el Anexo II de la carrera 83: no se concursa`)
+  }
   if (!cargo && !input.respaldo) throw AppError.notFound(`Cargo ${input.codigoCargo ?? ''} no encontrado`.trim())
   const efector = input.respaldo?.efector ?? cargo?.efector
   const codigoRegistro = input.respaldo?.codigoRegistro ?? cargo?.codigoRegistro

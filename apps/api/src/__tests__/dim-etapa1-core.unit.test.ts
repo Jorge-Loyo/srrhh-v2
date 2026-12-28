@@ -102,8 +102,9 @@ describe('bloqueosEtapa1 y etapa', () => {
     hayTransformacion: false, cambiaCarrera: false, tieneDatosDeEtapas: false, cargoOcupado: false, suspendidoOFinalizado: false,
   }
   it('sin problemas no bloquea', () => expect(bloqueosEtapa1(base)).toEqual([]))
-  it('jefaturas y EG no se concursan', () => {
-    for (const c of ['ENF-J-00001', 'TEC-J-00002', 'SGAII-J-00003', 'EG-J-00004', 'EG-00005']) {
+  it('las jefaturas ENF-J/TEC-J/SGAII-J/EG-J no se concursan; un EG de ejecución sí', () => {
+    expect(bloqueosEtapa1({ ...base, codigoCargo: 'EG-00005' }).map((b) => b.codigo)).not.toContain('no_concursable')
+    for (const c of ['ENF-J-00001', 'TEC-J-00002', 'SGAII-J-00003', 'EG-J-00004']) {
       expect(bloqueosEtapa1({ ...base, codigoCargo: c }).map((b) => b.codigo)).toContain('no_concursable')
     }
   })

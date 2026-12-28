@@ -8,7 +8,8 @@ import { normalizarSituacionRevista } from '../../shared/situacionRevista.js'
 import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
 import { crearConcursoDimTx } from './dim-concurso.helpers.js'
 import { registrarGestionConcursoTx, resolverDocRespaldAltaTx } from '../dim-gestiones-concurso/gestiones.registro.js'
-import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { egFueraDeAnexoII, esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { ANEXO_II_83 } from '../padron/derivarRegimen.js'
 import { clasificarGestionablesBulk } from '../carga-semanal/procesadores/gestionables.js'
 import { ESTADOS_CONCURSO_ABIERTO } from '../../shared/concursoAbierto.js'
 import type { BajasSinConcursoQuery, BloqueadosQuery, RetencionesQuery } from './dim-incidencias.schema.js'
@@ -88,8 +89,8 @@ export async function crearDimConcursosParaCargosTx(
   cargos: { cargoId: string; cargoCodigo: string | null }[],
   datos: Omit<DatosConcursoDesdeBaja, 'cargoId' | 'cargoCodigo'>,
 ): Promise<number> {
-  // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan: no se concursan.
-  cargos = cargos.filter((c) => !esCargoNoConcursable(c.cargoCodigo))
+  // Jefaturas ENF-J/TEC-J/SGAII-J/EG-J se designan; los EG de ejecución solo se concursan si el puesto está en el Anexo II.
+  cargos = cargos.filter((c) => !esCargoNoConcursable(c.cargoCodigo) && !egFueraDeAnexoII(c.cargoCodigo, datos.literalPuesto))
   if (cargos.length === 0) return 0
   const carrera = await resolverCarreraGestionable(tx, datos.codigoRegistroId)
   if (!carrera) return 0
@@ -151,7 +152,7 @@ export async function crearDimConcursosParaCargosTx(
 }
 
 export async function crearDimConcursoDesdeBaja(tx: Prisma.TransactionClient, datos: DatosConcursoDesdeBaja) {
-  if (esCargoNoConcursable(datos.cargoCodigo)) return null
+  if (esCargoNoConcursable(datos.cargoCodigo) || egFueraDeAnexoII(datos.cargoCodigo, datos.literalPuesto)) return null
   const carrera = await resolverCarreraGestionable(tx, datos.codigoRegistroId)
   if (!carrera) return null
   // El tipo (CPH/CEETPS) lo resuelve crearConcursoDimTx: único camino de creación (B-17).
@@ -1430,7 +1431,7 @@ export async function altaPorBajaService(body: AltaPorBajaBody, usuarioId: strin
     // Suplente de guardia (carrera 23): la única carrera en la que la cobertura crea el cargo. Se elige el cargo de
     // guardia CPH-G y se crea su suplente SG (uno por cargo de guardia); el concurso va sobre el SG.
     if (body.crearSuplenteGuardia) codigoCargo = await crearSuplenteGuardiaTx(tx, body.codigoCargo, body.motivoConcurso)
-    // Las jefaturas ENF-J / TEC-J / SGAII-J / EG-J y los cargos EG no se concursan: se concursa el cargo base del jefe.
+    // Las jefaturas ENF-J / TEC-J / SGAII-J / EG-J no se concursan: se concursa el cargo base del jefe.
     if (body.motivoConcurso !== 'retencion_de_cargo' && esCargoNoConcursable(codigoCargo)) {
       const base = await tx.dimActividadHechos.findFirst({
         where: { codigoCargo, codigoCargoBase: { not: null } },
@@ -1580,7 +1581,7 @@ async function codigosPorSituacion(situacion: string, f: { efector?: string; cod
 // sobre tablas dim_*.
 
 // Prefijos que no se concursan (mismo criterio que esCargoNoConcursable).
-const NO_CONCURSABLES = ['ENF-J-', 'TEC-J-', 'SGAII-J-', 'EG-J-', 'EG-']
+const NO_CONCURSABLES = ['ENF-J-', 'TEC-J-', 'SGAII-J-', 'EG-J-']
 
 /** Cargos base de las jefaturas dadas: el que guarda cada actividad de jefatura y el vínculo vivo. */
 async function basesDeJefaturas(codigos: string[]): Promise<string[]> {
@@ -1622,7 +1623,11 @@ export async function construirWhereDimCargos(q: Omit<DimCargosQuery, 'page' | '
   if (q.search)           and.push({ codigoCargo: { in: await conBases(await codigosPorTexto(q.search, f)) } })
   if (q.personaSearch)    and.push({ codigoCargo: { in: await conBases(await codigosPorPersona(q.personaSearch, f)) } })
   if (q.situacionRevista) and.push({ codigoCargo: { in: await conBases(await codigosPorSituacion(q.situacionRevista, f)) } })
-  if (q.paraConcurso) and.push({ NOT: { OR: NO_CONCURSABLES.map((p) => ({ codigoCargo: { startsWith: p } })) } })
+  if (q.paraConcurso) {
+    and.push({ NOT: { OR: NO_CONCURSABLES.map((p) => ({ codigoCargo: { startsWith: p } })) } })
+    // EG de ejecución: solo los del Anexo II de la carrera 83 se concursan.
+    and.push({ OR: [{ NOT: { codigoCargo: { startsWith: 'EG-' } } }, { dimTipoCargo: { nombre: { in: [...ANEXO_II_83] } } }] })
+  }
   if (q.paraSuplenteGuardia) {
     const conSuplente = await prisma.$queryRaw<{ c: string }[]>(Prisma.sql`SELECT cargo_guardia_codigo AS c FROM dim_cargos WHERE cargo_guardia_codigo IS NOT NULL`)
     and.push({ codigoCargo: { startsWith: 'CPH-G-' } }, { codigoCargo: { notIn: conSuplente.map((x) => x.c) } })

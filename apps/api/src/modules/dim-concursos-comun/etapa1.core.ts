@@ -185,7 +185,7 @@ export function bloqueosEtapa1(d: DatosBloqueo): BloqueoEtapa1[] {
     b.push({ codigo: 'cerrado', mensaje: 'El concurso está finalizado o suspendido: solo lectura' })
   }
   if (esCargoNoConcursable(d.codigoCargo)) {
-    b.push({ codigo: 'no_concursable', mensaje: `El cargo ${d.codigoCargo} no se concursa (jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan)` })
+    b.push({ codigo: 'no_concursable', mensaje: `El cargo ${d.codigoCargo} no se concursa (las jefaturas ENF-J/TEC-J/SGAII-J/EG-J se designan)` })
   }
   if (d.cargoEnDim && d.cargoEnDim.estado !== 'Vigente' && d.cargoEnDim.estado !== 'En validación') {
     b.push({ codigo: 'cargo_no_vigente', mensaje: `El cargo ${d.cargoEnDim.codigoCargo} no está vigente: no puede tener concurso` })
