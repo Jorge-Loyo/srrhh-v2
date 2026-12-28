@@ -41,6 +41,8 @@ beforeEach(() => {
   prismaMock.dimPersonas.findUnique.mockResolvedValue({ apellidoNombre: 'PEREZ, ANA' })
   detalle.mockResolvedValue({
     eeConcurso: 'EX-2026-1',
+    // El nombre del efector sale del detalle (antes se pedía aparte a dim_efectores).
+    efectorRel: { sigla: 'HA', nombre: 'Hospital Argerich' },
     baja: { persona: null },
     puesto: { nombre: 'ENFERMERO' },
     cargo: null,

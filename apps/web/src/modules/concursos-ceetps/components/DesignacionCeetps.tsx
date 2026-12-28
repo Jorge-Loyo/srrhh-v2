@@ -6,10 +6,13 @@ import {
   NO_APTO,
   PASOS_DESIGNACION,
   bodyCampoDesignacion,
+  campoHabilitado,
+  fechaInvalida,
   desigFormDesde,
   fusionarFormDesignacion,
   type DesigForm,
 } from '../lib/designacionCampos'
+import { NumeroDocumentoInput } from './NumeroDocumentoInput'
 import { useHistorialDesignacionCeetps, useNoAptoCeetps } from '../hooks/useCeetpsWizard'
 
 // Etapa 5 del wizard CEETPS: las tarjetas de la designación. No hay botón
@@ -47,6 +50,7 @@ export function DesignacionCeetps({
   guardar,
   confirmar,
   onVolverAEtapa4,
+  organismo,
 }: {
   concursoId: string
   /** Concurso en la forma que usa el wizard (adaptador CPH). */
@@ -57,6 +61,8 @@ export function DesignacionCeetps({
   guardar: (campos: Record<string, unknown>) => Promise<unknown>
   confirmar: Confirmar
   onVolverAEtapa4: () => void
+  /** Sigla del efector del concurso: organismo por defecto de DI y RESOL. */
+  organismo: string
 }) {
   const { toast, ToastUI } = useToast()
   const [form, setForm] = useState<DesigForm>(() => desigFormDesde(valores))
@@ -194,6 +200,28 @@ export function DesignacionCeetps({
               )
             }
 
+            if (campo.tipo === 'documento') {
+              return (
+                <div key={campo.key} className="basis-full">
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">{campo.label}</label>
+                  <NumeroDocumentoInput
+                    value={form[campo.key] as string}
+                    organismoPorDefecto={organismo}
+                    tipoPorDefecto={campo.key === 'resolucionConvalidacion' ? 'RESFC' : 'DI'}
+                    disabled={bloqueada || !campoHabilitado(campo, form)}
+                    onChange={(valor) => {
+                      pendientes.current.add(campo.key)
+                      setForm((f) => ({ ...f, [campo.key]: valor }))
+                    }}
+                    onBlur={() => {
+                      if (form[campo.key] !== servidor[campo.key]) void guardarCampo(campo.key, form[campo.key] as string)
+                    }}
+                  />
+                  {aviso}
+                </div>
+              )
+            }
+
             return (
               <div
                 key={campo.key}
@@ -205,17 +233,22 @@ export function DesignacionCeetps({
                 <input
                   type={campo.tipo === 'fecha' ? 'date' : 'text'}
                   value={form[campo.key] as string}
-                  disabled={bloqueada}
+                  disabled={bloqueada || !campoHabilitado(campo, form)}
                   onChange={(e) => {
                     const valor = e.target.value
                     pendientes.current.add(campo.key)
                     setForm((f) => ({ ...f, [campo.key]: valor }))
-                    // La fecha se guarda al elegirla; el texto, al salir del campo.
-                    if (campo.tipo === 'fecha' && valor !== servidor[campo.key])
-                      void guardarCampo(campo.key, valor)
                   }}
-                  onBlur={() => {
-                    if (campo.tipo === 'texto' && form[campo.key] !== servidor[campo.key])
+                  // Fecha y texto se guardan al salir del campo: al tipear el año, el input de fecha
+                  // emite fechas a medias ("0002-12-28") que, guardadas al instante, pisaban lo escrito.
+                  onBlur={(e) => {
+                    const valor = form[campo.key] as string
+                    setErrores((er) => ({ ...er, [campo.key]: undefined }))
+                    if (campo.tipo === 'fecha' && (e.currentTarget.validity.badInput || fechaInvalida(valor))) {
+                      setErrores((er) => ({ ...er, [campo.key]: 'Fecha incompleta o inválida.' }))
+                      return
+                    }
+                    if (valor !== servidor[campo.key])
                       void guardarCampo(campo.key, form[campo.key] as string)
                   }}
                   className="input h-10 w-full"

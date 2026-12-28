@@ -9,6 +9,7 @@ import { esAdmin } from '../../shared/esAdmin.js'
 import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
 import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
 import { bajaImpactadaEnSemanales } from './bajaImpactada.js'
+import { cargarConcursoLectura, includeConcurso, type ConcursoCompleto } from './concursoLectura.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
 import {
   prefijoDeCodigo,
@@ -51,15 +52,6 @@ export interface PayloadEtapa1 {
   propuesta: PropuestaEtapa1
 }
 
-const includeConcurso = {
-  efectorRel: { select: { sigla: true, nombre: true } },
-  tipoCargo: { select: { id: true, nombre: true, codigoRegistro: true } },
-  especialidad: { select: { id: true, nombre: true, tipoCargoid: true } },
-  cph: true,
-  ceetps: true,
-} satisfies Prisma.DimConcursoInclude
-
-type ConcursoCompleto = Prisma.DimConcursoGetPayload<{ include: typeof includeConcurso }>
 
 function hijaDe(c: ConcursoCompleto) {
   const h = c.tipo === 'cph' ? c.cph : c.ceetps
@@ -299,10 +291,13 @@ function propuestaDeBody(b: Etapa1Body): PropuestaEtapa1 {
 // ─── GET /:id ────────────────────────────────────────────────────────────────
 
 export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
-  const c = await cargarConcurso(prisma, tipo, id)
+  const c = await cargarConcursoLectura(prisma, tipo, id)
   const hija = hijaDe(c)
   // Todo se pide en paralelo: cada consulta es un viaje a la base (Neon), y en serie el detalle tardaba segundos.
-  const [cargo, persona, bajaSemanal, carrera, gestionable, otro, ocupante, auts, vinculados] = await Promise.all([
+  const rolDelConcurso = c.motivoOrigen !== 'ampliacion' && /^\d{6,}-\d+$/.test(c.idSialRolBaja ?? '') ? c.idSialRolBaja : null
+  const literalDeRol = (rol: string) =>
+    prisma.dimPuestos.findUnique({ where: { idSialRol: rol }, select: { literalPuesto: true } }).then((p) => p?.literalPuesto ?? null)
+  const [cargo, persona, bajaSemanal, carrera, gestionable, otro, ocupante, auts, vinculados, puestoRolDelConcurso] = await Promise.all([
     c.codigoCargo
       ? prisma.dimCargos.findUnique({
           where: { codigoCargo: c.codigoCargo },
@@ -328,9 +323,10 @@ export async function getConcursoDimDetalle(tipo: TipoConcursoDim, id: string) {
       where: { OR: [{ concursoPrincipalId: id }, ...(c.concursoPrincipalId ? [{ id: c.concursoPrincipalId }, { concursoPrincipalId: c.concursoPrincipalId, id: { not: id } }] : [])] },
       select: { id: true, codigoCargo: true, eeConcurso: true, concursoPrincipalId: true },
     }),
+    rolDelConcurso ? literalDeRol(rolDelConcurso) : Promise.resolve(null),
   ])
-  const rolBaja = c.motivoOrigen !== 'ampliacion' && /^\d{6,}-\d+$/.test(c.idSialRolBaja ?? '') ? c.idSialRolBaja : (bajaSemanal.idSialRol ?? null)
-  const puestoRolBaja = rolBaja ? (await prisma.dimPuestos.findUnique({ where: { idSialRol: rolBaja }, select: { literalPuesto: true } }))?.literalPuesto ?? null : null
+  const rolBaja = rolDelConcurso ?? bajaSemanal.idSialRol ?? null
+  const puestoRolBaja = rolDelConcurso ? puestoRolDelConcurso : rolBaja ? await literalDeRol(rolBaja) : null
   const nombre = (u: { nombre: string | null; apellido: string | null; username: string } | null) =>
     u ? [u.nombre, u.apellido].filter(Boolean).join(' ') || u.username : null
   const historial = auts.map((a) => ({

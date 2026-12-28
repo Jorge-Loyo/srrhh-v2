@@ -5,14 +5,21 @@ const prismaMock = {
   dimCarreras: { findMany: vi.fn() },
   dimPersonas: { findMany: vi.fn() },
   dimActividadHechos: { findMany: vi.fn() },
+  // Relaciones de la página del listado: se piden en paralelo, no con include (cada include era un viaje en serie).
+  dimEfectores: { findMany: vi.fn() },
+  dimTiposCargos: { findMany: vi.fn() },
+  dimEspecialidades: { findMany: vi.fn() },
+  dimConcursoCph: { findMany: vi.fn() },
+  dimConcursoCeetps: { findMany: vi.fn() },
+  dimIncidencia: { findMany: vi.fn() },
+  dimEtiquetaConcurso: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 const { listDimConcursosService, getDimConcursoService, claveExpediente } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
 
 const fila = {
-  id: 'c1', codigoRegistro: '37', efector: 'HGAIP',
-  tipoCargo: { nombre: 'Médico' }, especialidad: { nombre: 'Cardiología' },
+  id: 'c1', codigoRegistro: '37', efector: 'HGAIP', tipoCargoid: 5, especialidadId: 8,
 }
 const q = (extra: Record<string, unknown> = {}) => ({ page: 1, limit: 20, ...extra }) as never
 
@@ -25,20 +32,37 @@ beforeEach(() => {
   prismaMock.dimPersonas.findMany.mockResolvedValue([])
   prismaMock.dimActividadHechos.findMany.mockResolvedValue([])
   prismaMock.$queryRaw.mockResolvedValue([])
+  prismaMock.dimEfectores.findMany.mockResolvedValue([{ sigla: 'HGAIP', nombre: 'Hospital Pirovano' }])
+  prismaMock.dimTiposCargos.findMany.mockResolvedValue([{ id: 5, nombre: 'Médico' }])
+  prismaMock.dimEspecialidades.findMany.mockResolvedValue([{ id: 8, nombre: 'Cardiología' }])
+  prismaMock.dimConcursoCph.findMany.mockResolvedValue([{ id: 'h1', concursoId: 'c1', subEstado: 'a' }])
+  prismaMock.dimConcursoCeetps.findMany.mockResolvedValue([])
+  prismaMock.dimIncidencia.findMany.mockResolvedValue([{ id: 'i1', tipo: 'baja', concursoId: 'c1' }])
+  prismaMock.dimEtiquetaConcurso.findMany.mockResolvedValue([{ etiquetaId: 'e1', concursoId: 'c1', etiqueta: { id: 'e1', nombre: 'Urgente' } }])
 })
 
 describe('listDimConcursosService (B-18)', () => {
   it('devuelve literalPuesto y especialidad como strings', async () => {
     const r = await listDimConcursosService(q())
     expect(r.rows[0]).toMatchObject({ literalPuesto: 'Médico', especialidad: 'Cardiología' })
-    expect(prismaMock.dimConcurso.findMany.mock.calls[0]![0].include).toMatchObject({
-      tipoCargo: { select: { nombre: true } },
-      especialidad: { select: { nombre: true } },
+    expect(prismaMock.dimTiposCargos.findMany.mock.calls[0]![0].where).toEqual({ id: { in: [5] } })
+  })
+
+  it('arma las relaciones con la misma forma que el include', async () => {
+    const r = await listDimConcursosService(q())
+    expect(r.rows[0]).toMatchObject({
+      efectorRel: { nombre: 'Hospital Pirovano' },
+      cph: { id: 'h1', concursoId: 'c1', subEstado: 'a' },
+      ceetps: null,
+      incidencia: { id: 'i1', tipo: 'baja' },
+      etiquetas: [{ etiquetaId: 'e1', concursoId: 'c1', etiqueta: { id: 'e1', nombre: 'Urgente' } }],
+      carreraRel: { litCodReg: 'Carrera 37' },
     })
+    expect(r.rows[0]).not.toHaveProperty('tipoCargo')
   })
 
   it('devuelve null cuando el concurso no tiene tipoCargo ni especialidad', async () => {
-    prismaMock.dimConcurso.findMany.mockResolvedValue([{ ...fila, tipoCargo: null, especialidad: null }])
+    prismaMock.dimConcurso.findMany.mockResolvedValue([{ ...fila, tipoCargoid: null, especialidadId: null }])
     const r = await listDimConcursosService(q())
     expect(r.rows[0]).toMatchObject({ literalPuesto: null, especialidad: null })
   })
@@ -126,21 +150,29 @@ describe('listDimConcursosService: buscador', () => {
 })
 
 describe('listDimConcursosService: orden y filtros', () => {
-  it('fecha de expediente: ordena por año y número de ee_concurso y pagina sobre los ids ordenados', async () => {
-    prismaMock.$queryRaw.mockResolvedValue([{ id: 'c3' }, { id: 'c1' }, { id: 'c2' }])
+  // Se ordenan solo los que cumplen el filtro (antes se ordenaba toda dim_concurso en SQL: ~700 ms).
+  const conExpediente = [
+    { id: 'c1', eeConcurso: 'EX-2025-900-GCABA-HGAP' },
+    { id: 'c2', eeConcurso: null },
+    { id: 'c3', eeConcurso: 'EX-2026-0000123- -GCABA-HGAP' },
+    { id: 'c4', eeConcurso: 'EX-2026-99-GCABA-HGAP' },
+    { id: 'c0', eeConcurso: 'EX-2026-123-GCABA-HBR' },
+  ]
+  it('fecha de expediente: año y número como enteros, sin expediente al final, empate por id, y pagina', async () => {
     prismaMock.dimConcurso.findMany
-      .mockResolvedValueOnce([{ id: 'c1' }, { id: 'c3' }])
-      .mockResolvedValueOnce([{ ...fila, id: 'c1' }, { ...fila, id: 'c3' }])
+      .mockResolvedValueOnce(conExpediente)
+      .mockImplementationOnce(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ ...fila, id })))
     const r = await listDimConcursosService(q({ ordenarPor: 'fecha_ee_concurso', orden: 'desc' }))
-    expect(r.rows.map((x) => x.id)).toEqual(['c3', 'c1'])
-    expect(r.total).toBe(2)
-    expect(prismaMock.$queryRaw.mock.calls[0]![0].sql).toContain('DESC NULLS LAST')
+    expect(r.rows.map((x) => x.id)).toEqual(['c0', 'c3', 'c4', 'c1', 'c2'])
+    expect(r.total).toBe(5)
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled()
   })
-  it('fecha de expediente ascendente', async () => {
-    prismaMock.$queryRaw.mockResolvedValue([])
-    prismaMock.dimConcurso.findMany.mockResolvedValue([])
-    await listDimConcursosService(q({ ordenarPor: 'fecha_ee_concurso', orden: 'asc' }))
-    expect(prismaMock.$queryRaw.mock.calls[0]![0].sql).toContain('ASC NULLS LAST')
+  it('fecha de expediente ascendente: sin expediente también al final', async () => {
+    prismaMock.dimConcurso.findMany
+      .mockResolvedValueOnce(conExpediente)
+      .mockImplementationOnce(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ ...fila, id })))
+    const r = await listDimConcursosService(q({ ordenarPor: 'fecha_ee_concurso', orden: 'asc' }))
+    expect(r.rows.map((x) => x.id)).toEqual(['c1', 'c4', 'c0', 'c3', 'c2'])
   })
   it('fecha de baja: ordena por la baja del hijo CPH/CEETPS con nulos al final', async () => {
     await listDimConcursosService(q({ ordenarPor: 'fecha_baja', orden: 'asc' }))
@@ -157,6 +189,7 @@ describe('listDimConcursosService: orden y filtros', () => {
 
 describe('getDimConcursoService (B-18)', () => {
   it('incluye las relaciones y aplana a strings', async () => {
+    prismaMock.dimConcurso.findUnique.mockResolvedValue({ ...fila, tipoCargo: { nombre: 'Médico' }, especialidad: { nombre: 'Cardiología' } })
     const r: any = await getDimConcursoService('c1')
     expect(prismaMock.dimConcurso.findUnique.mock.calls[0]![0].include).toMatchObject({
       tipoCargo: { select: { nombre: true } },

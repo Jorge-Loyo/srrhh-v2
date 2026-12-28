@@ -80,6 +80,8 @@ import { siguienteVisible, anteriorVisible } from '@/modules/concursos-cph/lib/e
 // etapa 1 se edita: desde Gestión de Cargos (1) se edita; desde el módulo Concursos CEETPS (2) es solo lectura.
 // No se usan los permisos concursos-cph/tab:<etapa> del original (son de CPH; los roles CEETPS no los tienen).
 import { etapa1SoloLectura, etapaPorDefecto } from '../lib/etapa1Lectura'
+import { Etapa1GestionLectura } from '../components/Etapa1GestionLectura'
+import { NumeroDocumentoInput } from '../components/NumeroDocumentoInput'
 import {
   aplicarBloqueoPorAutorizacion,
   avisoAutorizacionNuevoCargo,
@@ -1899,13 +1901,10 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                 <label className="block text-sm font-semibold text-gray-700 mb-1">
                   Disposición de desierto <span className="text-danger">*</span>
                 </label>
-                <input
-                  type="text"
+                <NumeroDocumentoInput
                   value={desiertoDisp}
-                  onChange={(e) => setDesiertoDisp(e.target.value)}
-                  placeholder="Ej: DISP-123/MSGC/26"
-                  className="input w-full"
-                  autoFocus
+                  onChange={setDesiertoDisp}
+                  organismoPorDefecto={concurso?.hospital ?? ''}
                 />
               </div>
               <div>
@@ -2733,7 +2732,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                   )
                 })()}
 
-              {etapa.estado === 'completada' && etapaActiva === 'baja' && (
+              {etapa.estado === 'completada' && etapaActiva === 'baja' && !soloLecturaEtapa1 && (
                 <div className="flex items-start gap-3 rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 text-sm">
                   <span className="text-gray-400 text-base mt-0.5">🔒</span>
                   <div>
@@ -2920,6 +2919,8 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                     <p className="text-sm text-gray-400">Sin rondas desiertas registradas.</p>
                   )}
                 </div>
+              ) : etapa.id === 'baja' && soloLecturaEtapa1 && id ? (
+                <Etapa1GestionLectura id={id} />
               ) : etapa.id === 'baja' ? (
                 <>
                   {/* ── Datos de la baja / de origen (readonly) ── */}
@@ -3387,6 +3388,14 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                             {campo.label}
                             {campo.requerido && <span className="text-danger ml-1">*</span>}
                           </label>
+                          {campo.key === 'disposicion' ? (
+                            <NumeroDocumentoInput
+                              value={campo.valor as string}
+                              dataKey={campo.key}
+                              organismoPorDefecto={concurso?.hospital ?? ''}
+                              disabled={etapa.estado === 'pendiente' || etapa.estado === 'bloqueada'}
+                            />
+                          ) : (
                           <input
                             type={campo.tipo === 'fecha' ? 'date' : 'text'}
                             defaultValue={campo.valor as string}
@@ -3394,6 +3403,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                             className="input h-10 w-full"
                             disabled={etapa.estado === 'pendiente' || etapa.estado === 'bloqueada'}
                           />
+                          )}
                         </div>
                       ))}
                   </div>
@@ -3936,6 +3946,7 @@ export function ConcursoCeetpsWizard({ desdeEtapa = 1 }: { desdeEtapa?: number }
                         guardar={(campos) => patchMutation.mutateAsync(campos)}
                         confirmar={confirm}
                         onVolverAEtapa4={() => setEtapaActiva('ifacs_insal')}
+                        organismo={concurso?.hospital ?? ''}
                       />
                     </div>
                   )
