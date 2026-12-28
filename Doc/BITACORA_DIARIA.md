@@ -338,3 +338,10 @@
 - **Por qué:** evitar confundir la pantalla vieja con la vigente (`ConcursoCeetpsWizard`).
 - **Verificación:** `tsc --noEmit` sin errores; vitest web 348/348.
 - **Pendiente:** commit y push (sin hacer, esperan OK).
+
+## 2026-12-29
+### Cargos EG con puesto del Anexo II recodificados a SGAII (Jorge con Kiro)
+- **Qué pasó:** EG-04741 (oxigenista, HIFJM) no se podía concursar por alta por baja. En la carrera 83, los puestos del Anexo II son SGAII; el mapeo nominal del MSGC (`dim_mapeo_cargo`, 01/12) les había dado código EG a 9 cargos.
+- **Qué se hizo (con OK de Jorge):** EG-04739 → SGAII-01789, EG-04740 → 01790, EG-04741 → **01791**, EG-04742 → 01792, EG-04743 → 01793, EG-04744 → 01794, EG-04746 → 01795, EG-04747 → 01796, EG-04748 → 01797. El SGAII nuevo copia el cargo (En validación · Vacante, mismo puesto); actividad, incidencias, 5 concursos, mapeo y etiquetas pasan al código nuevo; el EG queda No vigente. En `dim_concurso.codigo_cargo_mapeo` queda el código EG (el que trae el Excel de concursos). Los 5 concursos se cruzan en el Actualizador por expediente.
+- **Respaldo:** `.agents/backups/2026-12-29_eg_a_sgaii_*.csv`.
+- **Regla corregida en el código:** solo las jefaturas ENF-J, TEC-J, SGAII-J y EG-J se designan. Un EG de ejecución se concursa (CEETPS) solo si su puesto está en el Anexo II de la carrera 83 (`egFueraDeAnexoII`).
