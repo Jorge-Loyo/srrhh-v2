@@ -288,3 +288,15 @@ describe('filtros Persona del orden de mérito y Validado', () => {
     expect(dimConcursosQuerySchema.parse({})).not.toHaveProperty('personaOm', false)
   })
 })
+
+describe('filtro Fecha de carga', () => {
+  it('toma los días completos en horario de Argentina', async () => {
+    await listDimConcursosService(q({ fechaConcursoDesde: '2026-12-15', fechaConcursoHasta: '2026-12-15' }))
+    expect(whereDe().createdAt).toEqual({ gte: new Date('2026-12-15T03:00:00.000Z'), lt: new Date('2026-12-16T03:00:00.000Z') })
+  })
+
+  it('el esquema rechaza una fecha mal formada', async () => {
+    const { dimConcursosQuerySchema } = await import('../modules/dim-incidencias/dim-incidencias.schema.js')
+    expect(dimConcursosQuerySchema.safeParse({ fechaConcursoHasta: '15/12/2026' }).success).toBe(false)
+  })
+})

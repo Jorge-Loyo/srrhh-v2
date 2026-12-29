@@ -836,7 +836,7 @@ export function ConcursosListaTab({
             })
           if (fechaEeConcursoDesde || fechaEeConcursoHasta)
             chips.push({
-              label: `Fecha de expediente: ${fechaEeConcursoDesde || '…'} → ${fechaEeConcursoHasta || '…'}`,
+              label: `Fecha de carga: ${fechaEeConcursoDesde || '…'} → ${fechaEeConcursoHasta || '…'}`,
               onClear: () => {
                 resetPage(setFechaEeConcursoDesde)('')
                 setFechaEeConcursoHasta('')
@@ -1343,7 +1343,7 @@ export function ConcursosListaTab({
 
               <section>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
-                  Fecha de expediente de concurso
+                  Fecha de carga del concurso
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">

@@ -539,8 +539,10 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
   // Rangos de fecha: baja (en dim_concurso_cph.fecha_baja) y concurso (createdAt)
   const fechaBajaDesde  = q.fechaBajaDesde  ? new Date(q.fechaBajaDesde)  : null
   const fechaBajaHasta  = q.fechaBajaHasta  ? new Date(q.fechaBajaHasta)  : null
-  const fechaConcursoDesde = q.fechaConcursoDesde ? new Date(q.fechaConcursoDesde) : null
-  const fechaConcursoHasta = q.fechaConcursoHasta ? new Date(q.fechaConcursoHasta) : null
+  // created_at tiene hora: se toman días completos de Argentina (UTC-3 todo el año).
+  const inicioDelDia = (dia: string) => new Date(`${dia}T00:00:00-03:00`)
+  const fechaConcursoDesde = q.fechaConcursoDesde ? inicioDelDia(q.fechaConcursoDesde) : null
+  const fechaConcursoHasta = q.fechaConcursoHasta ? new Date(inicioDelDia(q.fechaConcursoHasta).getTime() + 86_400_000) : null
 
   const and: Prisma.DimConcursoWhereInput[] = []
   if (q.search) and.push({ OR: await condicionesBusqueda(q.search) })
@@ -573,7 +575,7 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
     ...((fechaConcursoDesde || fechaConcursoHasta) && {
       createdAt: {
         ...(fechaConcursoDesde && { gte: fechaConcursoDesde }),
-        ...(fechaConcursoHasta && { lte: fechaConcursoHasta }),
+        ...(fechaConcursoHasta && { lt: fechaConcursoHasta }),
       },
     }),
     ...(q.tipoCargoId    && { tipoCargoid:    q.tipoCargoId }),

@@ -104,8 +104,9 @@ export const dimConcursosQuerySchema = z.object({
   orden:             z.enum(['asc', 'desc']).default('desc'),
   fechaBajaDesde:    z.string().trim().min(1).optional(),
   fechaBajaHasta:    z.string().trim().min(1).optional(),
-  fechaConcursoDesde: z.string().trim().min(1).optional(),
-  fechaConcursoHasta: z.string().trim().min(1).optional(),
+  // "Fecha de carga" (created_at): días AAAA-MM-DD.
+  fechaConcursoDesde: z.string().date().optional(),
+  fechaConcursoHasta: z.string().date().optional(),
   // Solo los concursos de los efectores asignados al usuario (dim_usuario_efectores): "Mis efectores".
   misEfectores:      z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
 })

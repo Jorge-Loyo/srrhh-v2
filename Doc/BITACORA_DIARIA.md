@@ -356,3 +356,9 @@
 - **Qué cambió:** la API acepta `personaOm` y `validado` (solo CPH) y la pantalla los envía. "Con persona elegida" incluye la cargada por referencia (36 concursos sin persona del padrón). La segunda parte quedó en el commit `7c5f2895`.
 - **Verificación:** web 351 pasan y tsc OK; API 2262 pasan, 3 fallas previas, build OK. En laboratorio (solo lectura): con persona 61 + sin persona 685 = 746; validados 0 (ninguno cargado) + sin validar 746.
 - **Pendiente:** commit; fecha ("Fecha de carga" y rango); "Etiquetar varios"; Documentación faltante (falta definir). Avisar a Jorge: `dim-concursosCph.service.ts` filtra `personaOm` sin contar la referencia.
+
+### Filtros, cuarta parte: Fecha de carga
+- **Causa:** el filtro comparaba `created_at` (con hora) contra la medianoche: con el mismo día en "desde" y "hasta" no traía nada. Además el rótulo decía "Fecha de expediente", dato que `dim_*` no guarda.
+- **Qué cambió:** días completos en horario de Argentina; fecha validada como AAAA-MM-DD; rótulo "Fecha de carga". El orden "Fecha de expediente" no cambió (ordena por número de expediente). La tercera parte quedó en el commit `d5de7d5c`.
+- **Verificación:** web 351 pasan y tsc OK; API 2264 pasan, 3 fallas previas, build OK. En laboratorio (solo lectura): un solo día trae 10 (CPH) y 13 (CEETPS), antes 0.
+- **Pendiente:** commit; "Etiquetar varios"; Documentación faltante (falta definir).
