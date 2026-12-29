@@ -277,7 +277,7 @@ export function AppShell() {
           {verImportacion && (
             <NavLink to={importacionSubitems[0].to}
               className={() => `flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-colors ${
-                (location.pathname.startsWith('/carga-semanal') || location.pathname.startsWith('/actualizadores'))
+                (location.pathname.startsWith('/carga-semanal') || location.pathname.startsWith('/actualizadores') || location.pathname.startsWith('/consultas'))
                   ? 'bg-primary text-black' : 'text-gray-700 hover:bg-gray-100'
               }`}
               title={collapsed ? 'Importación' : undefined}>
