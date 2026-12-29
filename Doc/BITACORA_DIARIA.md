@@ -362,3 +362,9 @@
 - **Qué cambió:** días completos en horario de Argentina; fecha validada como AAAA-MM-DD; rótulo "Fecha de carga". El orden "Fecha de expediente" no cambió (ordena por número de expediente). La tercera parte quedó en el commit `d5de7d5c`.
 - **Verificación:** web 351 pasan y tsc OK; API 2264 pasan, 3 fallas previas, build OK. En laboratorio (solo lectura): un solo día trae 10 (CPH) y 13 (CEETPS), antes 0.
 - **Pendiente:** commit; "Etiquetar varios"; Documentación faltante (falta definir).
+
+### "Etiquetar varios" en las listas de concursos
+- **Causa:** el etiquetado masivo mandaba siempre `concurso_cph` (tabla vieja), aunque la lista es de `dim_concurso`; la fila individual sí usaba `dim_concurso`.
+- **Qué cambió:** función única `entidadEtiqueta` para los dos casos, con prueba. La cuarta parte de filtros quedó en el commit `885c173e`.
+- **Verificación:** web tsc OK y todas las pruebas pasan. No probado con escritura en laboratorio (requiere OK). Sin verificar si quedaron etiquetas puestas antes en la tabla vieja.
+- **Pendiente:** commit; probar etiquetando en laboratorio; Documentación faltante; CSV; permisos; push.

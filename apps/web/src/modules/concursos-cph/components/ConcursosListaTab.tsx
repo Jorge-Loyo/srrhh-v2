@@ -19,6 +19,7 @@ import { sinPuestoSinEspecificar } from '@/shared/lib/puestoSinEspecificar'
 import { MultiSelectDropdown } from '@/shared/components/ui/MultiSelectDropdown'
 import { useConcursosCph } from '../hooks/useConcursosCph'
 import { useEtiquetas, useAsignarEtiqueta, useCrearEtiqueta } from '@/shared/hooks/useEtiquetas'
+import { entidadEtiqueta } from '../lib/entidadEtiqueta'
 import { FlujoConcursoModal } from './FlujoConcursoModal'
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { useToast } from '@/shared/components/ui/useToast'
@@ -432,12 +433,12 @@ export function ConcursosListaTab({
       )
       const etiquetaId = existente ? existente.id : (await crearEtiqueta.mutateAsync({ nombre })).id
       let ok = 0
-      for (const concursoCphId of ids) {
+      for (const entidadId of ids) {
         try {
           await asignarEtiqueta.mutateAsync({
             etiquetaId,
-            entidad: 'concurso_cph',
-            entidadId: concursoCphId,
+            entidad: entidadEtiqueta(esDim, esCeetps),
+            entidadId,
           })
           ok++
         } catch {
@@ -1014,7 +1015,7 @@ export function ConcursosListaTab({
                           <td className="px-4 py-3 text-gray-600">{subEstadoLabel(c.subEstado)}</td>
                           <td className="px-4 py-3">
                             <EtiquetasControl
-                              entidad={esDim ? 'dim_concurso' : esCeetps ? 'concurso_ceetps' : 'concurso_cph'}
+                              entidad={entidadEtiqueta(esDim, esCeetps)}
                               entidadId={esDim ? (c.concursoId ?? c.id) : c.id}
                               asignadas={c.etiquetas ?? []}
                               variant="compacto"
