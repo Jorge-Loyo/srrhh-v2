@@ -20,6 +20,7 @@ import { MultiSelectDropdown } from '@/shared/components/ui/MultiSelectDropdown'
 import { useConcursosCph } from '../hooks/useConcursosCph'
 import { useEtiquetas, useAsignarEtiqueta, useCrearEtiqueta } from '@/shared/hooks/useEtiquetas'
 import { entidadEtiqueta } from '../lib/entidadEtiqueta'
+import { resultadoEtiquetado } from '../lib/resultadoEtiquetado'
 import { FlujoConcursoModal } from './FlujoConcursoModal'
 import { EtiquetasControl } from '@/shared/components/EtiquetasControl'
 import { useToast } from '@/shared/components/ui/useToast'
@@ -433,6 +434,7 @@ export function ConcursosListaTab({
       )
       const etiquetaId = existente ? existente.id : (await crearEtiqueta.mutateAsync({ nombre })).id
       let ok = 0
+      let status: number | undefined
       for (const entidadId of ids) {
         try {
           await asignarEtiqueta.mutateAsync({
@@ -441,12 +443,19 @@ export function ConcursosListaTab({
             entidadId,
           })
           ok++
-        } catch {
+        } catch (e) {
           // sigue con los demás
+          status = (e as { response?: { status?: number } }).response?.status
         }
       }
-      toast.success(`Etiqueta "${nombre}" aplicada a ${ok} de ${ids.length} concurso(s)`)
-      salirModoSeleccion()
+      const resultado = resultadoEtiquetado(nombre, ok, ids.length, status)
+      if (resultado.ok) {
+        toast.success(resultado.texto)
+        salirModoSeleccion()
+      } else {
+        // La selección queda, para poder reintentar.
+        toast.error(resultado.texto)
+      }
     } catch {
       toast.error('No se pudo aplicar la etiqueta')
     } finally {

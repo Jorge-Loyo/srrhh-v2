@@ -368,3 +368,14 @@
 - **Qué cambió:** función única `entidadEtiqueta` para los dos casos, con prueba. La cuarta parte de filtros quedó en el commit `885c173e`.
 - **Verificación:** web tsc OK y todas las pruebas pasan. No probado con escritura en laboratorio (requiere OK). Sin verificar si quedaron etiquetas puestas antes en la tabla vieja.
 - **Pendiente:** commit; probar etiquetando en laboratorio; Documentación faltante; CSV; permisos; push.
+
+### Prueba del etiquetado masivo en laboratorio (con OK de Agustín)
+- **Método:** foto de las tablas, etiqueta existente sobre 2 concursos CPH desde la pantalla, foto posterior (commit probado: `e98ca229`).
+- **Resultado:** el servidor respondió 403 a los dos pedidos: el usuario `admin` de laboratorio tiene rol `director` y ningún rol tiene permiso del módulo `etiquetas`; solo etiqueta el rol `admin`. No se escribió nada (0 diferencias). La pantalla muestra un tilde de éxito aunque diga "aplicada a 0 de 2".
+- **Pendiente:** probar con un usuario de rol `admin`; decidir qué roles deben poder etiquetar; mostrar error cuando falla el etiquetado masivo.
+
+### Mensaje de "Etiquetar varios" cuando falla
+- **Causa:** el aviso de éxito se mostraba siempre, aunque no se hubiera aplicado a ninguno.
+- **Qué cambió:** `resultadoEtiquetado` (con prueba): éxito solo si se aplicó a todos; si no, error con el motivo (falta de permiso o cuántos fallaron) y la selección queda para reintentar.
+- **Verificación:** web tsc OK y 356 pruebas pasan; en el navegador, con el rol `director`, sale "no tenés permiso para etiquetar" (el pedido se rechaza, no escribe).
+- **Pendiente:** commit.
