@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
 
-import { parsearMarcadorOperacion } from '../modules/solicitudes-alta/marcador-operacion.js'
+import { parsearMarcadorOperacion } from '../dominio/solicitudes/marcador-operacion.js'
 import { DIM_CARGO_ESTADO } from '../shared/dimCargoEstados.js'
 
 describe('DIM_CARGO_ESTADO', () => {

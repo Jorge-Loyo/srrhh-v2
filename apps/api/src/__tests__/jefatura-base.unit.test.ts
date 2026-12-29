@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createRequire } from 'node:module'
 // Vínculo jefatura <-> base (dim_ceetps_jefatura_base) y jefaturas que no se concursan.
 // (c) un cargo base vinculado no pasa a Vacante mientras su jefatura tiene ocupante abierto;
-// (d) no se crean concursos para ENF-J/TEC-J/SGAII-J/EG-J ni para EG; las jefaturas CPH sí se concursan.
+// (d) no se crean concursos para ENF-J/TEC-J/SGAII-J/EG-J ni para EG fuera del Anexo II; las jefaturas CPH sí se concursan.
 const require = createRequire(import.meta.url)
 const XLSX = require('xlsx') as {
   utils: { json_to_sheet: (r: unknown[]) => unknown; book_new: () => unknown; book_append_sheet: (wb: unknown, ws: unknown, n: string) => void }
@@ -31,8 +31,9 @@ vi.mock('../modules/carga-semanal/procesadores/catalogosCarga.js', async (import
 }))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({ clasificarGestionablesBulk: clasificar }))
 const { aplicarCambiosBajasSalud } = await import('../modules/carga-semanal/procesadores/bajas-salud.js')
-const { basesConJefaturaOcupada, esCargoNoConcursable } = await import('../shared/jefaturaBase.js')
-const { crearDimConcursosParaCargosTx, crearDimConcursoDesdeBaja } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
+const { basesConJefaturaOcupada, esCargoNoConcursable, egFueraDeAnexoII } = await import('../dominio/jefaturaBase.js')
+const { crearDimConcursoDesdeBaja } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
+const { crearDimConcursosParaCargosTx } = await import('../dominio/dim-incidencias/crearConcursos.js')
 const { crearConcursoDimTx } = await import('../modules/dim-incidencias/dim-concurso.helpers.js')
 const VINCULO = { codigoJefatura: 'ENF-J-00001', codigoBase: 'ENF-00001' }
 function xlsx(filas: Record<string, unknown>[]): Buffer {
@@ -102,8 +103,8 @@ describe('bajas-salud: recálculo a Vacante respeta el vínculo jefatura <-> bas
   })
 })
 describe('esCargoNoConcursable', () => {
-  it.each(['ENF-J-00001', 'TEC-J-00002', 'SGAII-J-00003', 'EG-J-00199', 'EG-00909'])('%s no se concursa', (c) => expect(esCargoNoConcursable(c)).toBe(true))
-  it.each(['CPH-J-POF-00001', 'CPH-J-POU-00001', 'ENF-00001', 'TEC-00001', 'SGAII-00001', 'EGII-00001', 'R-ENF-00001', null])('%s sí se puede concursar', (c) => expect(esCargoNoConcursable(c)).toBe(false))
+  it.each(['ENF-J-00001', 'TEC-J-00002', 'SGAII-J-00003', 'EG-J-00199'])('%s no se concursa', (c) => expect(esCargoNoConcursable(c)).toBe(true))
+  it.each(['CPH-J-POF-00001', 'CPH-J-POU-00001', 'ENF-00001', 'TEC-00001', 'SGAII-00001', 'EGII-00001', 'R-ENF-00001', 'EG-04741', null])('%s sí se puede concursar', (c) => expect(esCargoNoConcursable(c)).toBe(false))
 })
 describe('creación automática de concursos', () => {
   const codigos = ['ENF-J-00001', 'TEC-J-00001', 'SGAII-J-00001', 'EG-J-00001', 'EG-00001', 'CPH-J-POF-00001', 'ENF-00001']
@@ -145,5 +146,14 @@ describe('creación automática de concursos', () => {
     const t = tx()
     await expect(crearConcursoDimTx(t as never, { codigoCargo: 'SGAII-J-00001', motivoOrigen: 'baja' })).rejects.toMatchObject({ statusCode: 400 })
     expect(t.dimConcurso.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('EG de ejecución: se concursan solo si el puesto está en el Anexo II de la carrera 83', () => {
+  it('oxigenista (Anexo II) se concursa', () => expect(egFueraDeAnexoII('EG-04741', 'oxigenista')).toBe(false))
+  it('auxiliar administrativo (fuera del Anexo II) no se concursa', () => expect(egFueraDeAnexoII('EG-00001', 'auxiliar administrativo')).toBe(true))
+  it('solo aplica a EG de ejecución', () => {
+    expect(egFueraDeAnexoII('EG-J-00001', 'auxiliar administrativo')).toBe(false)
+    expect(egFueraDeAnexoII('SGAII-00001', 'auxiliar administrativo')).toBe(false)
   })
 })

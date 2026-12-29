@@ -2,41 +2,7 @@ import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import type { TipoTareaPendiente } from '@srrhh/types'
 import type { TareasQuery } from './tareas.schema.js'
-
-// ─── Jerarquía de roles: descendientes (función PURA, testeable sin BD) ──────
-// BFS hacia abajo sobre las aristas (rolHijoSlug → rolPadreSlug) partiendo del
-// rol raíz, devolviendo los slugs de todos los roles hijos/nietos/etc. El
-// visited-set corta ciclos y diamantes (multi-padre/multi-hijo). NO incluye la
-// raíz. Mismo patrón "función pura separada del acceso a datos" que
-// elegirSlugResolutor en autorizaciones.service.ts.
-export function descendientesDeJerarquia(
-  filas: { rolHijoSlug: string; rolPadreSlug: string }[],
-  rolSlugRaiz: string,
-): string[] {
-  // Índice padre → hijos para no recorrer todas las filas en cada paso.
-  const hijosPorPadre = new Map<string, string[]>()
-  for (const { rolHijoSlug, rolPadreSlug } of filas) {
-    const lista = hijosPorPadre.get(rolPadreSlug)
-    if (lista) lista.push(rolHijoSlug)
-    else hijosPorPadre.set(rolPadreSlug, [rolHijoSlug])
-  }
-
-  const visitados = new Set<string>()
-  const resultado: string[] = []
-  const cola: string[] = [...(hijosPorPadre.get(rolSlugRaiz) ?? [])]
-
-  while (cola.length > 0) {
-    const actual = cola.shift()!
-    if (visitados.has(actual) || actual === rolSlugRaiz) continue
-    visitados.add(actual)
-    resultado.push(actual)
-    for (const hijo of hijosPorPadre.get(actual) ?? []) {
-      if (!visitados.has(hijo)) cola.push(hijo)
-    }
-  }
-
-  return resultado
-}
+import { descendientesDeJerarquia } from '../../dominio/tareas/jerarquia.js'
 
 // Acceso a datos: carga la tabla de jerarquías y delega en la función pura.
 export async function slugsDescendientes(rolSlugRaiz: string): Promise<string[]> {
@@ -44,71 +10,6 @@ export async function slugsDescendientes(rolSlugRaiz: string): Promise<string[]>
     select: { rolHijoSlug: true, rolPadreSlug: true },
   })
   return descendientesDeJerarquia(filas, rolSlugRaiz)
-}
-
-// ─── Builder del mensaje de la tarea de rechazo (función PURA) ───────────────
-// Arma el texto de la tarea que vuelve al solicitante cuando se rechaza una
-// autorización de concurso: con observaciones adjunta el motivo, sin
-// observaciones usa el texto por defecto "corregí y reenviá". Separado del
-// acceso a datos para testearlo sin BD (patrón del repo).
-export function mensajeTareaRechazo(observaciones?: string | null): string {
-  const base = 'Autorizacion rechazada. Corregi y reenvia.'
-  return observaciones ? `${base} Motivo: ${observaciones}` : base
-}
-
-// ─── Helper: crear una tarea pendiente (con deduplicación) ───────────────────
-// Dedup por (tipo, referenciaTipo, referenciaId, usuarioDestinatarioId) sobre
-// las tareas en estado 'pendiente': si ya hay una abierta la devuelve, si no la
-// crea. Recibe el client transaccional `tx` (o prisma) para componerse dentro
-// de la $transaction del flujo que la dispara.
-export async function crearTareaPendiente(
-  tx: typeof prisma,
-  data: {
-    tipo: TipoTareaPendiente
-    usuarioDestinatarioId: string
-    referenciaTipo: string
-    referenciaId: string
-    mensaje?: string | null
-    creadaPorId?: string | null
-  },
-) {
-  const existente = await tx.tareaPendiente.findFirst({
-    where: {
-      tipo: data.tipo,
-      referenciaTipo: data.referenciaTipo,
-      referenciaId: data.referenciaId,
-      usuarioDestinatarioId: data.usuarioDestinatarioId,
-      estado: 'pendiente',
-    },
-  })
-  if (existente) return existente
-
-  return tx.tareaPendiente.create({
-    data: {
-      tipo: data.tipo,
-      usuarioDestinatarioId: data.usuarioDestinatarioId,
-      referenciaTipo: data.referenciaTipo,
-      referenciaId: data.referenciaId,
-      mensaje: data.mensaje ?? null,
-      creadaPorId: data.creadaPorId ?? null,
-    },
-  })
-}
-
-// ─── Cerrar las tareas de un concurso (idempotente) ──────────────────────────
-// updateMany sobre las tareas pendientes de rechazo de este concurso: las marca
-// resueltas. Idempotente (si no hay ninguna, no hace nada). Recibe el client
-// transaccional para correr dentro de la tx del re-pedido de autorización.
-export async function cerrarTareasDeConcurso(client: typeof prisma, concursoId: string) {
-  return client.tareaPendiente.updateMany({
-    where: {
-      tipo: 'rechazo_autorizacion_concurso',
-      referenciaTipo: 'dim_concurso',
-      referenciaId: concursoId,
-      estado: 'pendiente',
-    },
-    data: { estado: 'resuelta', resueltaAt: new Date() },
-  })
 }
 
 // ─── Visibilidad jerárquica ──────────────────────────────────────────────────

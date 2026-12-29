@@ -46,7 +46,14 @@ const crearNotificacion = vi.fn(async () => ({ id: 'notif' }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({
   crearNotificacion: (...a: unknown[]) => crearNotificacion(...(a as [])),
 }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({
+  crearNotificacion: (...a: unknown[]) => crearNotificacion(...(a as [])),
+}))
 vi.mock('../modules/tareas/tareas.service.js', () => ({
+  crearTareaPendiente: vi.fn(async () => ({ id: 'tarea' })),
+  mensajeTareaRechazo: vi.fn(() => 'motivo'),
+}))
+vi.mock('../dominio/tareas/pendientes.js', () => ({
   crearTareaPendiente: vi.fn(async () => ({ id: 'tarea' })),
   mensajeTareaRechazo: vi.fn(() => 'motivo'),
 }))

@@ -3,12 +3,12 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { calcDimConcursoCph } from './dim-concursosCph.calc.js'
+import { calcDimConcursoCph } from '../../dominio/concursos/dim-concursosCph.calc.js'
 import {
   dimAutorizacionParaCalc,
   dimEsNuevoCargoSinAutorizar,
   DIM_MENSAJE_BLOQUEO_ETAPA_2,
-} from './dim-autorizacionNuevoCargo.js'
+} from '../../dominio/concursos/dim-autorizacionNuevoCargo.js'
 import { toCalcInput } from './dim-concursos-cph.service.js'
 
 /**

@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { etapa1BodySchema, suspenderConcursoBodySchema, ifAutorizacionBodySchema } from './etapa1.schema.js'
-import { documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../dim-gestiones-concurso/dim-gestiones-concurso.schema.js'
-import type { TipoConcursoDim } from './etapa1.core.js'
+import { etapa1BodySchema, suspenderConcursoBodySchema, ifAutorizacionBodySchema } from '../../dominio/concursos/etapa1.schema.js'
+import { documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../../dominio/gestiones/dim-gestiones.schema.js'
+import type { TipoConcursoDim } from '../../dominio/concursos/etapa1.core.js'
 import { exigirEditorEtapa1, puedeEditarEtapa1, rolDeRequest } from './editorEtapa1.js'
 import {
   getConcursoDimDetalle,
@@ -12,8 +12,8 @@ import {
   guardarEtapa1Service,
   suspenderConcursoService,
   guardarIfAutorizacionService,
-} from './etapa1.service.js'
-import { armarDocumentosDeConcurso, guardarDocumentoEditadoService, borrarDocumentoEditadoService } from '../dim-gestiones-concurso/dim-gestiones-concurso.service.js'
+} from '../../dominio/concursos/etapa1.service.js'
+import { armarDocumentosDeConcurso, guardarDocumentoEditadoService, borrarDocumentoEditadoService } from '../../dominio/gestiones/documentos.js'
 
 /**
  * Rutas de la etapa 1 del wizard sobre dim_* (mismas para CPH y CEETPS). Se registran en el plugin

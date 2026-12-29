@@ -22,7 +22,7 @@ import {
   getSolicitudAltaService,
   validarSolicitudAltaService,
 } from './solicitudes-alta.service.js'
-import { generarPdfGrupoSolicitudesAltaService } from './solicitudes-alta.pdf.js'
+import { generarPdfGrupoSolicitudesAltaService } from '../../dominio/solicitudes/pdf.js'
 
 const docIdParams = z.object({ docId: z.string().uuid() })
 

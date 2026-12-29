@@ -528,7 +528,7 @@ export interface BuscarCargosDimParams {
   especialidad?: string
   situacionRevista?: string
   soloVacantes?: boolean
-  /** Alta por baja: sin jefaturas no concursables (ENF-J/TEC-J/SGAII-J/EG); en su lugar, su cargo base. */
+  /** Alta por baja: sin jefaturas no concursables (ENF-J/TEC-J/SGAII-J/EG-J); en su lugar, su cargo base. EG de ejecución solo del Anexo II. */
   paraConcurso?: boolean
   /** Cobertura con carrera 23: cargos de guardia CPH-G sin suplente SG. */
   paraSuplenteGuardia?: boolean

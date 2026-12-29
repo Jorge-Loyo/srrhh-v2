@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { EstadoConcursoCeetps, EstadoConcursoCph, TipoConcurso } from '@srrhh/types'
-import { concursosCphQuerySchema } from '../concursos-cph/concursos-cph.schema.js'
+import { concursosCphQuerySchema } from '../../dominio/concursos/concursos-cph.schema.js'
 // MotivoConcurso viene del cliente Prisma (nuevo_cargo/alta_por_baja, S14-1)
 // — no confundir con el MotivoConcurso de @srrhh/types (concepto legacy
 // distinto y sin uso: baja/ampliacion/cobertura_pou/jefatura/otro).

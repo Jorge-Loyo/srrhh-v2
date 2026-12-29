@@ -19,9 +19,9 @@ const tx = { codigoRegistro, dimGestionables, dimCargos, dimConcurso, dimConcurs
 
 vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
 
-const { crearDimConcursoDesdeBaja, crearDimConcursosParaCargosTx, resolverTipoCargoEspecialidad } =
-  await import('../modules/dim-incidencias/dim-incidencias.service.js')
-const { parsearNodoEstructura } = await import('../modules/autorizaciones/autorizaciones.service.js')
+const { crearDimConcursoDesdeBaja } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
+const { crearDimConcursosParaCargosTx, resolverTipoCargoEspecialidad } = await import('../dominio/dim-incidencias/crearConcursos.js')
+const { parsearNodoEstructura } = await import('../dominio/autorizaciones/permisos.js')
 
 const datosBase = {
   cargoId: 'c1',

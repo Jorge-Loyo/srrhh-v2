@@ -37,9 +37,9 @@ import {
   resolverEspecialidadPuestoId,
   type CatalogoPuestosCache,
 } from '../../src/modules/padron/resolverPuestoCargo.js'
-import { calcConcursoCph } from '../../src/modules/concursos-cph/concursosCph.calc.js'
-import type { ConcursoCphCalcInput } from '../../src/modules/concursos-cph/concursosCph.calc.js'
-import { calcEstadoCeetps } from '../../src/modules/concursos-ceetps/concursosCeetps.calc.js'
+import { calcConcursoCph } from '../../src/dominio/concursos/concursosCph.calc.js'
+import type { ConcursoCphCalcInput } from '../../src/dominio/concursos/concursosCph.calc.js'
+import { calcEstadoCeetps } from '../../src/dominio/concursos/concursosCeetps.calc.js'
 
 import {
   str,

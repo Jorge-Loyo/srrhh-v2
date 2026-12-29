@@ -1,15 +1,15 @@
 import type { Prisma } from '@prisma/client'
-import { AppError } from './errors/AppError.js'
-import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from './dimCargoEstados.js'
-import { prefijoDeCodigo, prefijosPermitidos, prefijoDestino } from './transformacionCargo.pure.js'
-import { esCargoNoConcursable } from './jefaturaBase.js'
-import { concursoAbiertoDeCargo } from './concursoAbierto.js'
+import { AppError } from '../../shared/errors/AppError.js'
+import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEstados.js'
+import { prefijoDeCodigo, prefijosPermitidos, prefijoDestino } from '../../shared/transformacionCargo.pure.js'
+import { esCargoNoConcursable } from '../jefaturaBase.js'
+import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
 import {
   resolverCargoOrigen,
   cargoTieneOcupante,
   darDeBajaTx,
   insertarCargoDimTx,
-} from '../modules/solicitudes-alta/operaciones-cargo.js'
+} from './operaciones-cargo.js'
 
 export { prefijoDeCodigo, prefijosPermitidos, prefijoDestino }
 

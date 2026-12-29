@@ -3,7 +3,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { esAdmin } from '../../shared/esAdmin.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { slugsDestinatariosSgrasv } from '../notificaciones/notificarSgrasv.js'
+import { slugsDestinatariosSgrasv } from '../../dominio/notificaciones/notificarSgrasv.js'
 
 let cache: { slugs: Set<string>; at: number } | null = null
 async function rolesEditoresEtapa1(): Promise<Set<string>> {

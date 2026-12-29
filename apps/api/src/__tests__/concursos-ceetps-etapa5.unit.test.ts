@@ -16,6 +16,9 @@ vi.mock('../shared/prisma.js', () => ({
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({
   crearNotificacion: vi.fn(),
 }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({
+  crearNotificacion: vi.fn(),
+}))
 vi.mock('../modules/concursos-ceetps/dim/respuestaModulo.js', async (orig) => ({
   ...(await orig<object>()),
   respuestaModulo: vi.fn(async (id: string) => ({ id })),

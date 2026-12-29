@@ -16,8 +16,8 @@ import {
 } from '../../shared/codigoCargo.js'
 import { cargoIdsOcultosPorRolRedundante } from '../../shared/cargosOcultos.js'
 import { esSituacionRetencion } from '../../shared/situacionRevista.js'
-import { normalizarCrCphId } from '../../shared/crCph.js'
-import { tipoConcursoDeCargo } from '../incidencias/incidencias.gestionable.js'
+import { normalizarCrCphId } from '../../dominio/crCph.js'
+import { tipoConcursoDeCargo } from '../../dominio/incidencias/gestionable.js'
 
 // S21: compila un grupo de la cascada de catálogo a un CargoWhereInput (AND de
 // sus campos). Devuelve null si el grupo no aporta nada. Varios grupos se

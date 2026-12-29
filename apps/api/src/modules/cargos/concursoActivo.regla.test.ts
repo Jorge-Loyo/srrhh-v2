@@ -22,8 +22,8 @@ import {
   sqlConcursoAutorizadoParaContar,
   sqlCargoTieneConcursoActivo,
   type ConcursoParaRegla,
-} from './concursoActivo.regla.js'
-import { recalcularSubEstado, tieneConcursoActivo, type SubEstadoTx } from './subEstado.repo.js'
+} from '../../dominio/cargos/concursoActivo.regla.js'
+import { recalcularSubEstado, tieneConcursoActivo, type SubEstadoTx } from '../../dominio/cargos/subEstado.repo.js'
 
 const AUTORIZADO = new Date('2026-11-12T00:00:00Z')
 const c = (over: Partial<ConcursoParaRegla>): ConcursoParaRegla => ({

@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const { crearNotificacion } = vi.hoisted(() => ({ crearNotificacion: vi.fn() }))
 vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion }))
 import {
   notificarSgrasvYHijos,
   origenKeyPorRol,
   slugsDestinatariosSgrasv,
-} from '../modules/notificaciones/notificarSgrasv.js'
+} from '../dominio/notificaciones/notificarSgrasv.js'
 function fakeTx(roles: { slug: string }[], jerarquia: { rolHijoSlug: string; rolPadreSlug: string }[]) {
   return {
     role: { findMany: vi.fn().mockResolvedValue(roles) },

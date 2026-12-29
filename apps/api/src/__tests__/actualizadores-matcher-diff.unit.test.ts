@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { resolverFilas, claveFila } from '../modules/actualizadores/concursos/matcher.js'
 import { calcularCambios, clasificarFila, validarBaja, soloSistema } from '../modules/actualizadores/concursos/diff.js'
-import type { ConcursoExistente, FilaConcursoNormalizada } from '../modules/actualizadores/concursos/tipos.js'
+import type { ConcursoExistente, FilaConcursoNormalizada } from '../dominio/actualizadores/tipos.js'
 
 const fila = (o: Partial<FilaConcursoNormalizada> = {}): FilaConcursoNormalizada => ({
   origen: 'cph', hoja: 'Base de Concursos', filaOrigen: 2, sigla: 'HGAP', motivoOrigen: 'baja', origenCrudo: 'Bajas 2025',
@@ -9,7 +9,7 @@ const fila = (o: Partial<FilaConcursoNormalizada> = {}): FilaConcursoNormalizada
   noProspera: false, subEstado: null, fechaBaja: null, escalafon: null, puestoSolicitado: null, puestoBaja: null,
   especialidadSolicitada: null, especialidadBaja: null, cambioEspecialidad: null, codigoSeguimiento: null, etapa: null,
   tipificadorObraServicio: null, ...o,
-})
+}) as FilaConcursoNormalizada
 const conc = (o: Partial<ConcursoExistente> = {}): ConcursoExistente => ({
   id: 'c1', tipo: 'cph', efector: 'HGAP', motivoOrigen: 'baja', eeBaja: null, idSialRolBaja: null, eeConcurso: null,
   codigoCargo: null, codigoCargoMapeo: null, estado: 'activo', etapa: 1, tipoCargoId: null, especialidadId: null,

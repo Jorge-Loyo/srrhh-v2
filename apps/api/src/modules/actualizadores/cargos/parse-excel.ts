@@ -2,7 +2,7 @@
 // Memoria acotada: se leen solo esas hojas, se conservan las columnas necesarias y se suelta el workbook.
 import { AppError } from '../../../shared/errors/AppError.js'
 import { claveEncabezado, XLSX } from '../concursos/hojas.js'
-import { normCuil, normTexto } from '../concursos/normalizar.js'
+import { normCuil, normTexto } from '../../../dominio/actualizadores/normalizar.js'
 import { normalizarRevista, type FilaExcelCargo, type FilaRetencion, type FilaTraza } from './tipos.js'
 
 export const HOJA_NOMINAL = 'NOMINAL DE CARGOS'

@@ -6,6 +6,12 @@
 const API = 'http://localhost:3000'
 const DOTANEITOR = 'http://localhost:5001'
 const WEB = 'http://localhost:5180'
+const ADMIN_USER = process.env.SMOKE_ADMIN_USER ?? 'admin'
+const ADMIN_PASS = process.env.SMOKE_ADMIN_PASS
+if (!ADMIN_PASS) {
+  console.error('Definí SMOKE_ADMIN_PASS (y opcionalmente SMOKE_ADMIN_USER) para correr el smoke test')
+  process.exit(1)
+}
 
 const results = []
 
@@ -49,7 +55,7 @@ await check('POST /auth/login (admin)', async () => {
   const r = await fetch(`${API}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'Admin1234!' }),
+    body: JSON.stringify({ username: ADMIN_USER, password: ADMIN_PASS }),
   })
   const body = await r.json()
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${JSON.stringify(body)}`)

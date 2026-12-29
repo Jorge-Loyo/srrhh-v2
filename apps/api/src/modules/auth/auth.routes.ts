@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { loginSchema } from './auth.schema.js'
 import { loginService, refreshService } from './auth.service.js'
-import { cookieRefreshOpts, esTokenDeRefresh, payloadRefresh, REFRESH_COOKIE } from './auth.refresh.js'
+import { cookieRefreshOpts, esTokenDeRefresh, payloadRefresh, REFRESH_COOKIE } from '../../shared/auth/refresh.js'
 import { AppError } from '../../shared/errors/AppError.js'
 
 // Parsea "7d", "30d", "1h", etc. a segundos.

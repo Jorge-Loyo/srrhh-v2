@@ -1,7 +1,7 @@
 // Reglas PURAS (sin Prisma ni IO) del salto a designación desde una orden de mérito (OM), sobre dim_*.
 // Port de concursos-cph/omElegibilidad.ts (legacy, no se importa). Las usa dim-omSalto.service.ts.
-import { dimEtapaDeSubEstado } from './dim-concursosCph.calc.js'
-import { MOTIVO_CONCURSO_NUEVO_CARGO } from '../cargos/concursoActivo.regla.js'
+import { dimEtapaDeSubEstado } from '../../dominio/concursos/dim-concursosCph.calc.js'
+import { MOTIVO_CONCURSO_NUEVO_CARGO } from '../../dominio/cargos/concursoActivo.regla.js'
 
 export type TipoGestionOm = 'centralizado' | 'descentralizado'
 

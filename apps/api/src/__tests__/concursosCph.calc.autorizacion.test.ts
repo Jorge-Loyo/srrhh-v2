@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { calcConcursoCph, type ConcursoCphCalcInput } from '../modules/concursos-cph/concursosCph.calc.js'
-import { autorizacionParaCalc } from '../modules/concursos-cph/autorizacionNuevoCargo.js'
+import { calcConcursoCph, type ConcursoCphCalcInput } from '../dominio/concursos/concursosCph.calc.js'
+import { autorizacionParaCalc } from '../dominio/concursos/autorizacionNuevoCargo.js'
 
 // Paso 2b — estado de autorización de los concursos nuevo_cargo en el calc.
 const base: ConcursoCphCalcInput = {

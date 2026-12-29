@@ -2,15 +2,9 @@ import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
-import { gestionesConcursoQuerySchema, gestionIdParamsSchema, documentoEditadoParamsSchema, documentoEditadoBodySchema } from './dim-gestiones-concurso.schema.js'
-import {
-  listGestionesConcursoService,
-  getGestionDocumentosService,
-  getGestionDocumentoSolicitudService,
-  guardarDocumentoEditadoService,
-  borrarDocumentoEditadoService,
-  concursoDeGestion,
-} from './dim-gestiones-concurso.service.js'
+import { gestionesConcursoQuerySchema, gestionIdParamsSchema, documentoEditadoParamsSchema, documentoEditadoBodySchema } from '../../dominio/gestiones/dim-gestiones.schema.js'
+import { listGestionesConcursoService, getGestionDocumentosService, getGestionDocumentoSolicitudService, concursoDeGestion } from './dim-gestiones-concurso.service.js'
+import { guardarDocumentoEditadoService, borrarDocumentoEditadoService } from '../../dominio/gestiones/documentos.js'
 
 const PERM = { modulo: 'cargos', accion: 'tab:cobertura-vacantes' }
 

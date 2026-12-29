@@ -1,5 +1,5 @@
 // Tipos y constantes de la verificación de cargos (solo lectura): Excel MSGC vs sistema.
-import { normClave } from '../concursos/normalizar.js'
+import { normClave } from '../../../dominio/actualizadores/normalizar.js'
 
 export type Revista = 'activo' | 'retencion de cargo' | 'comision'
 

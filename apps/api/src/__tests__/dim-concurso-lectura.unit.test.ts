@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { cargarConcursoLectura } from '../modules/dim-concursos-comun/concursoLectura.js'
+import { cargarConcursoLectura } from '../dominio/concursos/concursoLectura.js'
 
 // El detalle del concurso pide las relaciones en paralelo (con include, Prisma las pedía de a una: ~350 ms cada una
 // contra Neon). Tiene que devolver la misma forma que el include.

@@ -6,7 +6,7 @@ import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import { esAdmin } from '../../shared/esAdmin.js'
-import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { esCargoNoConcursable } from '../jefaturaBase.js'
 import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
 import { bajaImpactadaEnSemanales } from './bajaImpactada.js'
 import { cargarConcursoLectura, includeConcurso, type ConcursoCompleto } from './concursoLectura.js'
@@ -16,9 +16,9 @@ import {
   prefijosPermitidos,
   transformarCargoDeConcursoTx,
   dividirCargoDeConcursoTx,
-} from '../../shared/transformacionCargo.js'
-import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
-import { resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
+} from '../solicitudes/transformacionCargo.js'
+import { cerrarTareasDeConcurso } from '../tareas/pendientes.js'
+import { resolverSlugPorPermiso } from '../autorizaciones/resolutores.js'
 import {
   bloqueosEtapa1,
   estaEnEtapa1,

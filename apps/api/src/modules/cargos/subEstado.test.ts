@@ -1,4 +1,4 @@
-import { calcularSubEstado, type SubEstadoFacts } from './subEstado.js'
+import { calcularSubEstado, type SubEstadoFacts } from '../../dominio/cargos/subEstado.js'
 
 const facts = (over: Partial<SubEstadoFacts> = {}): SubEstadoFacts => ({
   estado: 'vigente',

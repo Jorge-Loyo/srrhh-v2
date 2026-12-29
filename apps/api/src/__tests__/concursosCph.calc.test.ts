@@ -4,8 +4,8 @@ import {
   etapaDeSubEstado,
   SUB_ESTADOS_POR_ETAPA,
   SUB_ESTADO_3_SQL_PG,
-} from '../modules/concursos-cph/concursosCph.calc.js'
-import type { ConcursoCphCalcInput } from '../modules/concursos-cph/concursosCph.calc.js'
+} from '../dominio/concursos/concursosCph.calc.js'
+import type { ConcursoCphCalcInput } from '../dominio/concursos/concursosCph.calc.js'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

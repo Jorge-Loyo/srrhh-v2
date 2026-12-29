@@ -2,7 +2,7 @@
 // Se archiva la ronda en dim_concurso_desierto y el concurso arranca otra limpia (etapa 1, k-desierto).
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { DIM_MENSAJE_BLOQUEO_ETAPA_2, dimEsNuevoCargoSinAutorizar } from '../dim-concursos-cph/dim-autorizacionNuevoCargo.js'
+import { DIM_MENSAJE_BLOQUEO_ETAPA_2, dimEsNuevoCargoSinAutorizar } from '../../dominio/concursos/dim-autorizacionNuevoCargo.js'
 import { cargarCeetpsDimEditable } from './dim/ceetpsDim.js'
 import { respuestaModulo } from './dim/respuestaModulo.js'
 import { armarArchivoRonda, limpiezaRonda, type DeclararDesiertoDatos } from './desierto.ronda.js'

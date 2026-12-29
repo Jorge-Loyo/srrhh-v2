@@ -6,8 +6,8 @@ import type { BajasQuery, CamposDiferidosBody, CreateBajaBody, VinculacionQuery 
 import { createConcursoTx } from '../concursos/concursos.service.js'
 import { crearDimConcursoDesdeBaja } from '../dim-incidencias/dim-incidencias.service.js'
 import { datosTrasConfirmar } from './bajas.validacion.helpers.js'
-import { recalcularSubEstado, recalcularSubEstadoCargo } from '../cargos/subEstado.repo.js'
-import { tipoConcursoDeCargo } from '../incidencias/incidencias.gestionable.js'
+import { recalcularSubEstado, recalcularSubEstadoCargo } from '../../dominio/cargos/subEstado.repo.js'
+import { tipoConcursoDeCargo } from '../../dominio/incidencias/gestionable.js'
 
 const include = {
   cargo: { include: { hospital: true, escalafon: true } },

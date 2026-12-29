@@ -4,7 +4,7 @@ import { prisma } from '../../shared/prisma.js'
 import { DIM_CARGO_ESTADO } from '../../shared/dimCargoEstados.js'
 import { contarBajasSinConcursoService, getBajasSinConcursoService } from '../dim-incidencias/dim-incidencias.service.js'
 import { bajasSinConcursoQuerySchema } from '../dim-incidencias/dim-incidencias.schema.js'
-import { SUB_ESTADO_3_SQL_PG } from '../concursos-cph/concursosCph.calc.js'
+import { SUB_ESTADO_3_SQL_PG } from '../../dominio/concursos/concursosCph.calc.js'
 import type {
   KpisConcursosCeetpsQuery,
   KpisConcursosQuery,

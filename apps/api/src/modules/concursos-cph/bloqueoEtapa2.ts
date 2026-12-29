@@ -4,7 +4,7 @@
 // (autorizacionNuevoCargo.ts). Los concursos que no son nuevo_cargo no se tocan.
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { esNuevoCargoSinAutorizar, MENSAJE_BLOQUEO_ETAPA_2 } from './autorizacionNuevoCargo.js'
+import { esNuevoCargoSinAutorizar, MENSAJE_BLOQUEO_ETAPA_2 } from '../../dominio/concursos/autorizacionNuevoCargo.js'
 
 /**
  * Lanza 409 si el ConcursoCph es nuevo_cargo sin autorizar. Si el concurso no

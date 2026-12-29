@@ -1,4 +1,4 @@
-import type { TipoCarga } from '../carga-semanal.schema.js'
+import type { TipoCarga } from '../../../dominio/padron/detectarTipo.js'
 import { TIPOS_CON_PREVIEW } from '../carga-semanal.schema.js'
 import { marcarSesionError, marcarSesionCompletada, registrarResumenParcial } from '../carga-semanal.service.js'
 import type { ResolucionesConfirmar } from '../carga-semanal.service.js'

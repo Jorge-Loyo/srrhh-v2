@@ -4,6 +4,7 @@
  * Requieren stack corriendo: API en http://localhost:3000
  */
 import { describe, it, expect, beforeAll } from 'vitest'
+import { credencialesAdminTest } from './credenciales-admin.js'
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1'])
 const BASE_URL = process.env.TEST_API_URL ?? 'http://localhost:3000'
@@ -38,8 +39,7 @@ let concursoId = ''
 
 beforeAll(async () => {
   const login = await POST('/api/v1/auth/login', {
-    username: process.env.TEST_ADMIN_USER ?? 'admin',
-    password: process.env.TEST_ADMIN_PASS ?? 'Admin1234!',
+    ...credencialesAdminTest(),
   })
   if (!login.ok) throw new Error(`Login falló: ${JSON.stringify(login.body)}`)
   token = (login.body.data as Record<string, unknown>).accessToken as string

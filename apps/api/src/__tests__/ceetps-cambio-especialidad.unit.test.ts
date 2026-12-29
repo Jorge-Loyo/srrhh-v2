@@ -22,8 +22,19 @@ vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
   crearAutorizacion: (...a: unknown[]) => crearAutorizacion(...a),
   resolverSlugPorPermiso: vi.fn(async () => 'sgrasv_x'),
 }))
+vi.mock('../dominio/autorizaciones/permisos.js', () => ({
+  crearAutorizacion: (...a: unknown[]) => crearAutorizacion(...a),
+  resolverSlugPorPermiso: vi.fn(async () => 'sgrasv_x'),
+}))
+vi.mock('../dominio/autorizaciones/resolutores.js', () => ({
+  crearAutorizacion: (...a: unknown[]) => crearAutorizacion(...a),
+  resolverSlugPorPermiso: vi.fn(async () => 'sgrasv_x'),
+}))
 const cerrarTareasDeConcurso = vi.fn()
 vi.mock('../modules/tareas/tareas.service.js', () => ({
+  cerrarTareasDeConcurso: (...a: unknown[]) => cerrarTareasDeConcurso(...a),
+}))
+vi.mock('../dominio/tareas/pendientes.js', () => ({
   cerrarTareasDeConcurso: (...a: unknown[]) => cerrarTareasDeConcurso(...a),
 }))
 vi.mock('../modules/concursos-ceetps/dim/respuestaModulo.js', async (orig) => ({
@@ -59,7 +70,7 @@ describe('cambioEspecialidadCeetpsService', () => {
   it('el doc de la tabla (500 caracteres) se recorta, el motivo completo se guarda entero', async () => {
     const largo = 'x'.repeat(900)
     await cambioEspecialidadCeetpsService('ce1', { ...body, motivo: largo }, 'u1')
-    const data = dimConcursoCeetps.update.mock.calls[0][0].data
+    const data = dimConcursoCeetps.update.mock.calls[0][0].data as Record<string, string>
     expect(data.docCambioEspecialidad).toHaveLength(500)
     expect(data.motivoCambioEspecialidad).toHaveLength(900)
   })

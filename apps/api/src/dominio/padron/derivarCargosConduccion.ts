@@ -14,12 +14,12 @@
  * (idempotente). Ver SPRINT_24_cargos_conduccion_vacantes.md y S2_analisis §1.
  */
 import { Prisma, PrismaClient } from '@prisma/client'
-import { prefijoDeCargo, siguienteCodigoCargo } from './codigoCargo.js'
+import { prefijoDeCargo, siguienteCodigoCargo } from '../../shared/codigoCargo.js'
 import {
   derivarCodigoRegistroId,
   type CrCatalogo,
-} from '../modules/padron/derivarCodigoRegistro.js'
-import { derivarRegimenId } from '../modules/padron/derivarRegimen.js'
+} from './derivarCodigoRegistro.js'
+import { derivarRegimenId } from './derivarRegimen.js'
 
 // ── Mapeo régimen_empleo del organigrama → escalafón (código canónico) ──
 const REGIMEN_A_ESCALAFON: Record<string, string> = {

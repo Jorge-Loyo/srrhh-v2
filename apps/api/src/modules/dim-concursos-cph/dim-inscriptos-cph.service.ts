@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
-import type { DimInscriptoBody, DimInscriptoPatchBody } from './dim-concursos-cph.schema.js'
+import type { DimInscriptoBody, DimInscriptoPatchBody } from '../../dominio/concursos/dim-concursos-cph.schema.js'
 import { dimAssertEtapa2Habilitada, recalcularDimConcursoCph } from './dim-recalcular.js'
 
 function toDate(v: string | null | undefined): Date | null {

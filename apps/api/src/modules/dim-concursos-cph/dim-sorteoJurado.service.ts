@@ -1,7 +1,7 @@
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { esConduccionPorPrefijo, esConduccionPorLiteral } from '../../shared/codigoCargo.js'
-import type { DimGenerarSorteoJuradoBody } from './dim-concursos-cph.schema.js'
+import type { DimGenerarSorteoJuradoBody } from '../../dominio/concursos/dim-concursos-cph.schema.js'
 import { dimAssertEtapa2Habilitada, recalcularDimConcursoCph } from './dim-recalcular.js'
 import {
   REGLAS_CENTRALIZADO,

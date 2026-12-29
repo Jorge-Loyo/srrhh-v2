@@ -1,7 +1,7 @@
 // Reglas puras de la etapa 1 del wizard de concursos dim_* (sin base ni Prisma).
-import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { esCargoNoConcursable } from '../jefaturaBase.js'
 import { prefijoDeCodigo, prefijosPermitidos } from '../../shared/transformacionCargo.pure.js'
-import { dimEtapaDeSubEstado } from '../dim-concursos-cph/dim-concursosCph.calc.js'
+import { dimEtapaDeSubEstado } from './dim-concursosCph.calc.js'
 
 export type TipoConcursoDim = 'cph' | 'ceetps'
 export type NivelAutorizacion = 'ninguna' | 'sgrasv' | 'sgrasv_director'
@@ -185,7 +185,7 @@ export function bloqueosEtapa1(d: DatosBloqueo): BloqueoEtapa1[] {
     b.push({ codigo: 'cerrado', mensaje: 'El concurso está finalizado o suspendido: solo lectura' })
   }
   if (esCargoNoConcursable(d.codigoCargo)) {
-    b.push({ codigo: 'no_concursable', mensaje: `El cargo ${d.codigoCargo} no se concursa (jefaturas ENF-J/TEC-J/SGAII-J/EG-J y EG se designan)` })
+    b.push({ codigo: 'no_concursable', mensaje: `El cargo ${d.codigoCargo} no se concursa (las jefaturas ENF-J/TEC-J/SGAII-J/EG-J se designan)` })
   }
   if (d.cargoEnDim && d.cargoEnDim.estado !== 'Vigente' && d.cargoEnDim.estado !== 'En validación') {
     b.push({ codigo: 'cargo_no_vigente', mensaje: `El cargo ${d.cargoEnDim.codigoCargo} no está vigente: no puede tener concurso` })

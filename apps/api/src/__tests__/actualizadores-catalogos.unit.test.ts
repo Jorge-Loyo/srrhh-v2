@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codigoRegistroDe, crearCatalogos } from '../modules/actualizadores/catalogos.js'
+import { codigoRegistroDe, crearCatalogos } from '../dominio/catalogos.js'
 
 const tipos = [
   { id: 1, codigoRegistro: '85', nombre: 'tecnico en laboratorio' },

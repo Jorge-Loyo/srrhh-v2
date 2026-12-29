@@ -5,7 +5,7 @@ const dim = {
   dimGestionConcurso: { count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
   dimConcurso: { findUnique: vi.fn(), findMany: vi.fn(async () => []) },
   dimPuestos: { findUnique: vi.fn(async () => null) },
-  dimCargos: { findUnique: vi.fn(async () => null) },
+  dimCargos: { findUnique: vi.fn<(...args: any[]) => any>(async () => null) },
   dimActividadHechos: { findFirst: vi.fn() },
   dimPersonas: { findUnique: vi.fn() },
   dimConcursoDocumento: { findMany: vi.fn() },
@@ -21,7 +21,7 @@ const prismaMock: Record<string, unknown> = new Proxy(dim as Record<string, unkn
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 
 const generarPdf = vi.hoisted(() => vi.fn())
-vi.mock('../modules/solicitudes-alta/solicitudes-alta.pdf.js', () => ({
+vi.mock('../dominio/solicitudes/pdf.js', () => ({
   generarPdfGrupoSolicitudesAltaService: generarPdf,
 }))
 

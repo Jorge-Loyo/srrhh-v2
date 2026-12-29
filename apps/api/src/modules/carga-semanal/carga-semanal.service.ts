@@ -3,7 +3,8 @@ import { createRequire } from 'node:module'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { type TipoCarga, type listSesionesQuerySchema, type diffsQuerySchema } from './carga-semanal.schema.js'
+import { type listSesionesQuerySchema, type diffsQuerySchema } from './carga-semanal.schema.js'
+import { type TipoCarga } from '../../dominio/padron/detectarTipo.js'
 import type { z } from 'zod'
 // xlsx es CJS — createRequire en ESM.
 const requireXlsx = createRequire(import.meta.url)

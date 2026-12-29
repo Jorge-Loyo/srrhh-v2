@@ -1,9 +1,10 @@
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import type { Prisma } from '@prisma/client'
-import { slugsDescendientes, crearTareaPendiente } from '../tareas/tareas.service.js'
-import { resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
+import { slugsDescendientes } from '../tareas/tareas.service.js'
+import { crearTareaPendiente } from '../../dominio/tareas/pendientes.js'
+import { resolverSlugPorPermiso } from '../../dominio/autorizaciones/resolutores.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
 import type { AsignarDimConcursoBody, GestionEfectorBody, CrearTareaDimBody } from './dim-kanban.schema.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

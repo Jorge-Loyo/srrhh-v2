@@ -24,6 +24,9 @@ vi.mock('../shared/prisma.js', () => ({
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({
   crearNotificacion: vi.fn(),
 }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({
+  crearNotificacion: vi.fn(),
+}))
 // La forma de la respuesta se prueba aparte: acá interesa lo que se guarda.
 vi.mock('../modules/concursos-ceetps/dim/respuestaModulo.js', async (orig) => ({
   ...(await orig<object>()),

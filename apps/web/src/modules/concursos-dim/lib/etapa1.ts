@@ -217,7 +217,7 @@ export interface PermisosEtapa1 {
 export function motivoSoloLectura(c: ConcursoDimDetalle, p: PermisosEtapa1): string | null {
   if (!p.puedeEditar) return 'No tenés permiso para editar este concurso.'
   if (esConcursoCerrado(c)) return 'El concurso está finalizado o suspendido.'
-  if (c.esNoConcursable) return `El cargo ${c.codigoCargo} no se concursa: las jefaturas ENF-J, TEC-J, SGAII-J, EG-J y los cargos EG se designan.`
+  if (c.esNoConcursable) return `El cargo ${c.codigoCargo} no se concursa: las jefaturas ENF-J, TEC-J, SGAII-J y EG-J se designan.`
   if (c.cargoNoVigente) return `El cargo ${c.codigoCargo} no está vigente: no puede tener concurso.`
   if (!c.etapa1 && c.etapaActual > 1) return 'La etapa 1 ya está completa: sus datos no se pueden modificar.'
   return null

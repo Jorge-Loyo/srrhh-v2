@@ -5,7 +5,7 @@
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { leerHoja, celda } from './concursos/hojas.js'
-import { normExpediente, normTexto } from './concursos/normalizar.js'
+import { normExpediente, normTexto } from '../../dominio/actualizadores/normalizar.js'
 
 const LOTE = 1000
 

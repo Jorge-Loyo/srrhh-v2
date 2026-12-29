@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { concursosCphQuerySchema } from '../modules/concursos-cph/concursos-cph.schema.js'
+import { concursosCphQuerySchema } from '../dominio/concursos/concursos-cph.schema.js'
 
 // Multi-sigla (efector): `hospitalIds` es un CSV de uuids que el schema
 // transforma a array (mismo patrón que `etiquetaIds`), con validación uuid

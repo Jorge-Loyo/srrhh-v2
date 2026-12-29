@@ -1,9 +1,9 @@
 // Parseo del Excel "GO CONCURSOS ENF-TEC-SERV": hojas 'ENFERMERIA 2.0', 'TECNICOS 2.0' y
 // 'SERVICIOS 2.0'. Fila 1 = grupos, fila 2 = encabezado real. Solo campos de etapa 1.
-import { etapaDeSubEstado } from '../../dim-concursos-comun/etapa1.core.js'
+import { etapaDeSubEstado } from '../../../dominio/concursos/etapa1.core.js'
 import { celda, leerHoja } from './hojas.js'
-import { normClave, normExpediente, normTexto, parseFecha, tipificadoresFormales } from './normalizar.js'
-import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from './tipos.js'
+import { normClave, normExpediente, normTexto, parseFecha, tipificadoresFormales } from '../../../dominio/actualizadores/normalizar.js'
+import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from '../../../dominio/actualizadores/tipos.js'
 
 export const HOJAS_CEETPS = ['ENFERMERIA 2.0', 'TECNICOS 2.0', 'SERVICIOS 2.0']
 

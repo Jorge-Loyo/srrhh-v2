@@ -2905,3 +2905,33 @@ model DimAlertaVencimiento {
   @@index([rolSlug])
   @@map("dim_alertas_vencimiento")
 }
+
+/// Formulario de consulta que se responde por link público (con token, sin login).
+/// La definición de las preguntas vive en el front (modules/formularios/definiciones).
+model DimFormulario {
+  slug       String                   @id @db.VarChar(80)
+  titulo     String                   @db.VarChar(300)
+  token      String                   @db.VarChar(100)
+  activo     Boolean                  @default(true)
+  createdAt  DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  respuestas DimFormularioRespuesta[]
+
+  @@map("dim_formulario")
+}
+
+model DimFormularioRespuesta {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  formularioSlug String        @map("formulario_slug") @db.VarChar(80)
+  nombre         String        @db.VarChar(200)
+  fechaRespuesta DateTime      @map("fecha_respuesta") @db.Date
+  respuestas     Json
+  archivoNombre  String?       @map("archivo_nombre") @db.VarChar(255)
+  archivoTipo    String?       @map("archivo_tipo") @db.VarChar(150)
+  archivoDatos   Bytes?        @map("archivo_datos")
+  ip             String?       @db.VarChar(64)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  formulario     DimFormulario @relation(fields: [formularioSlug], references: [slug])
+
+  @@index([formularioSlug, createdAt])
+  @@map("dim_formulario_respuesta")
+}

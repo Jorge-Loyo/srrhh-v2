@@ -40,8 +40,8 @@
 import { Prisma, type ConcursoCph } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import type { GenerarSorteoJuradoBody } from './concursos-cph.schema.js'
-import { calcConcursoCph } from './concursosCph.calc.js'
+import type { GenerarSorteoJuradoBody } from '../../dominio/concursos/concursos-cph.schema.js'
+import { calcConcursoCph } from '../../dominio/concursos/concursosCph.calc.js'
 import { esConduccionPorPrefijo, esConduccionPorLiteral } from '../../shared/codigoCargo.js'
 import { assertEtapa2Habilitada } from './bloqueoEtapa2.js'
 

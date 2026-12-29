@@ -69,10 +69,13 @@ Quedan por resolver, con la recomendación de Kiro:
 El orden va de menor a mayor riesgo. Cada bloque termina con build, tests y OK de Jorge antes del DROP.
 
 ### Bloque 0 — Base y decisiones
-- [ ] Resolver D1, D2, D4, D5, D6 y D8.
-- [ ] Recontar filas con `count(*)` de cada tabla legacy.
-- [ ] Rama Neon de respaldo con nombre fechado y export CSV de las tablas legacy con datos.
+- [ ] Resolver D1, D2, D4, D5 y D6 (D8 resuelta abajo).
+- [x] Recontar filas con `count(*)` (28/12): 54 tablas legacy, 35 con datos. Mayores: `padron_diff` 444.169, `padron_historico` 239.815, `baja_sial_registros` 94.268, `cargos` 61.675, `ocupaciones` 53.301, `personas` 49.725, `baja_sial_diffs` 31.775, `bajas` 5.259. Las 19 tablas de concursos y satélites, `tareas_pendientes`, `usuario_siglas`, `etiquetas_cargo` y `concursos_asignados` están en 0.
+- [x] **D8 (28/12):** nada escribe hoy en las tablas legacy de datos. Última escritura: `cargos` 01/12, `bajas` 26/11, `ocupaciones` 19/11, `personas` 15/11. Siguen activas `etiquetas` y `notificaciones` (categoría B: se renombran). Todavía hay código que podría escribir (`bajas.service.ts`, ABM de `puestos-cargo`, `autorizaciones`, `usuarios` → `usuario_siglas`, `cargos/subEstado.repo.ts`, `shared/derivarCargosConduccion.ts`): se saca en el bloque de cada uno.
+- [x] Respaldo (28/12): rama Neon `respaldo-pre-sprint32-20261228` (`br-wild-pine-aen9ts0c`, sin cómputo) y CSV comprimidos de las 35 tablas con datos en `.agents/backups/sprint32_2026-12-28/` (66 MB, con `_indice.txt`).
 - [ ] Avisar a Agustín: `schema.prisma` y CEETPS.
+
+**Estado del Bloque 1 al 28/12:** la web todavía llama a endpoints legacy de concursos desde 8 archivos (`useConcursosCph`, `ConcursoCphWizard`, `ConcursosListaTab`, `useConcursosCeetps`, `useCeetpsWizard`, `ConcursoCeetpsWizard`, `useBandejaGestion`, `AutorizacionesPage`). En la API, los modelos legacy de concursos se usan sobre todo en `concursos-cph/` (inscriptos 34, servicio 24, sorteo 13), `ordenes-merito` 14, `kpis` 5 y `bajas` 5. Siguen registradas las rutas `/concursos`, `/concursos-cph`, `/concursos-ceetps` y `/ordenes-merito`.
 
 ### Bloque 1 — Concursos legacy (DROP sin migrar datos)
 Tablas vacías: `concursos`, `concursos_cph`, `concursos_ceetps`, `concursos_cph_desiertos`, `sorteos_jurado`, `inscriptos_concurso`, `inscriptos_ceetps`, `ordenes_merito`, `orden_merito_integrantes`, `miembros_jurado_ceetps`, `miembros_jurado_sorteados`, `designaciones_historial_ceetps`, `etiquetas_concurso_cph`, `etiquetas_concurso_ceetps`, `etiquetas_baja`.

@@ -2,10 +2,10 @@
 // (sin depender de inscriptos.service.ts) para que liberar/rechazar de
 // inscriptos.service.ts puedan llamarlo sin import circular con omSalto.service.ts.
 import type { Prisma } from '@prisma/client'
-import { calcConcursoCph } from './concursosCph.calc.js'
-import { toCalcInput } from './recalcularCph.js'
-import { autorizacionParaCalc } from './autorizacionNuevoCargo.js'
-import { recalcularSubEstadoCargo } from '../cargos/subEstado.repo.js'
+import { calcConcursoCph } from '../../dominio/concursos/concursosCph.calc.js'
+import { toCalcInput } from '../../dominio/concursos/recalcularCph.js'
+import { autorizacionParaCalc } from '../../dominio/concursos/autorizacionNuevoCargo.js'
+import { recalcularSubEstadoCargo } from '../../dominio/cargos/subEstado.repo.js'
 
 export const AUDIT_ENTIDAD_SALTO_OM = 'concurso_cph_om'
 export const AUDIT_ACCION_SALTO_OM = 'designar_desde_om'

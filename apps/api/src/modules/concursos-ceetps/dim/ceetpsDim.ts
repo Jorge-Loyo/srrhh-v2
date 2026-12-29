@@ -7,9 +7,9 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../shared/prisma.js'
 import { AppError } from '../../../shared/errors/AppError.js'
-import { calcDimConcursoCeetps } from '../../dim-concursos-ceetps/dim-concursosCeetps.calc.js'
-import { estaEnEtapa1 } from '../../dim-concursos-comun/etapa1.core.js'
-import { calcEstadoCeetps, type CalcCeetpsResult } from '../concursosCeetps.calc.js'
+import { calcDimConcursoCeetps } from '../../../dominio/concursos/dim-concursosCeetps.calc.js'
+import { estaEnEtapa1 } from '../../../dominio/concursos/etapa1.core.js'
+import { calcEstadoCeetps, type CalcCeetpsResult } from '../../../dominio/concursos/concursosCeetps.calc.js'
 
 export type Db = Prisma.TransactionClient | typeof prisma
 

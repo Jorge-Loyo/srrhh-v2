@@ -10,7 +10,7 @@
  *   pnpm exec tsx scripts/derivar_cargos_conduccion.ts [--dry-run]
  */
 import { PrismaClient } from '@prisma/client'
-import { derivarCargosConduccionService } from '../src/shared/derivarCargosConduccion.js'
+import { derivarCargosConduccionService } from '../src/dominio/padron/derivarCargosConduccion.js'
 
 const prisma = new PrismaClient()
 const dryRun = process.argv.includes('--dry-run')

@@ -24,17 +24,28 @@ const prismaMock = vi.hoisted(() => {
 })
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: vi.fn() }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: vi.fn() }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
 vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
   crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(), usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(),
 }))
+vi.mock('../dominio/autorizaciones/permisos.js', () => ({
+  crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(), usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(),
+}))
+vi.mock('../dominio/concursos/autoAprobar.js', () => ({
+  crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(), usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(),
+}))
+vi.mock('../dominio/autorizaciones/resolutores.js', () => ({
+  crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(), usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(),
+}))
 vi.mock('../modules/tareas/tareas.service.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
+vi.mock('../dominio/tareas/pendientes.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
 
 const ins = await import('../modules/concursos-cph/inscriptos.service.js')
 const sor = await import('../modules/concursos-cph/sorteoJurado.service.js')
 const svc = await import('../modules/concursos-cph/concursos-cph.service.js')
 const salto = await import('../modules/concursos-cph/omSalto.service.js')
-const { MENSAJE_BLOQUEO_ETAPA_2 } = await import('../modules/concursos-cph/autorizacionNuevoCargo.js')
+const { MENSAJE_BLOQUEO_ETAPA_2 } = await import('../dominio/concursos/autorizacionNuevoCargo.js')
 
 const ID = 'cph1'
 const endpoints: [string, () => Promise<unknown>][] = [

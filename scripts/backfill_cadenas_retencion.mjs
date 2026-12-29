@@ -21,7 +21,11 @@
 
 import { PrismaClient } from '@prisma/client'
 
-const DB = process.env.DATABASE_URL ?? 'postgresql://srrhh_user:srrhh_pass@localhost:5432/srrhh_db'
+const DB = process.env.DATABASE_URL
+if (!DB) {
+  console.error('Definí DATABASE_URL (en el entorno o en el .env) antes de correr el backfill')
+  process.exit(1)
+}
 const p = new PrismaClient({ datasources: { db: { url: DB } } })
 
 const dryRun = process.argv.includes('--dry-run')

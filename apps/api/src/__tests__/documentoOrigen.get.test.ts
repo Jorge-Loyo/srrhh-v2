@@ -13,11 +13,14 @@ vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/concursos/corregirTipo.service.js', () => ({
   listarCorreccionesTipo: vi.fn().mockResolvedValue([]),
 }))
+vi.mock('../dominio/concursos/correcciones.js', () => ({
+  listarCorreccionesTipo: vi.fn().mockResolvedValue([]),
+}))
 
 import { getConcursoCphByIdService } from '../modules/concursos-cph/concursos-cph.service.js'
-import { calcConcursoCph, SUB_ESTADO_3_SQL_PG } from '../modules/concursos-cph/concursosCph.calc.js'
-import type { ConcursoCphCalcInput } from '../modules/concursos-cph/concursosCph.calc.js'
-import { calcEstadoCeetps } from '../modules/concursos-ceetps/concursosCeetps.calc.js'
+import { calcConcursoCph, SUB_ESTADO_3_SQL_PG } from '../dominio/concursos/concursosCph.calc.js'
+import type { ConcursoCphCalcInput } from '../dominio/concursos/concursosCph.calc.js'
+import { calcEstadoCeetps } from '../dominio/concursos/concursosCeetps.calc.js'
 
 const filaCph = (motivo: string, over: Record<string, unknown> = {}) => ({
   id: 'cph-1',

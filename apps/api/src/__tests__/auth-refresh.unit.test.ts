@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cookieRefreshOpts, esTokenDeRefresh, payloadRefresh, REFRESH_COOKIE } from '../modules/auth/auth.refresh.js'
+import { cookieRefreshOpts, esTokenDeRefresh, payloadRefresh, REFRESH_COOKIE } from '../shared/auth/refresh.js'
 
 describe('token de renovación (refresh)', () => {
   it('el payload lleva el id del usuario y la marca de refresh', () => {

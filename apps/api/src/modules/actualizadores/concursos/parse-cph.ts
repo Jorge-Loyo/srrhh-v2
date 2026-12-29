@@ -1,9 +1,9 @@
 // Parseo del Excel "Seguimiento Concursos CPH": solo la hoja 'Base de Concursos',
 // encabezado en la fila 1. Se leen solo campos de etapa 1 (decisión F).
-import { dimEtapaDeSubEstado } from '../../dim-concursos-cph/dim-concursosCph.calc.js'
+import { dimEtapaDeSubEstado } from '../../../dominio/concursos/dim-concursosCph.calc.js'
 import { celda, leerHoja } from './hojas.js'
-import { normClave, normExpediente, normTexto, parseBool, parseFecha, tipificadoresFormales } from './normalizar.js'
-import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from './tipos.js'
+import { normClave, normExpediente, normTexto, parseBool, parseFecha, tipificadoresFormales } from '../../../dominio/actualizadores/normalizar.js'
+import type { EstadoConcursoArchivo, FilaConcursoNormalizada, MotivoOrigen } from '../../../dominio/actualizadores/tipos.js'
 
 export const HOJA_CPH = 'Base de Concursos'
 

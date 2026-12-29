@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { normalizarCrCphDeCargo, normalizarCrCphId, type CargoCrCphDb } from '../shared/crCph.js'
+import { normalizarCrCphDeCargo, normalizarCrCphId, type CargoCrCphDb } from '../dominio/crCph.js'
 // CRs de prueba: 22 y 37 del mismo escalafón CPH; 87 de otra carrera.
 const CRS = [
   { id: 'cr-22', codigo: '22', escalafonId: 'esc-cph' },

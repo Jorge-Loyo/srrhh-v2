@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { normClave } from './normalizar.js'
+import { normClave } from '../../../dominio/actualizadores/normalizar.js'
 
 const require = createRequire(import.meta.url)
 export const XLSX = require('xlsx') as {

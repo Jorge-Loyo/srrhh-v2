@@ -21,11 +21,25 @@ vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
   autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
   usuarioPuedeResolverSgrasv: vi.fn(async () => false),
 }))
+vi.mock('../dominio/autorizaciones/permisos.js', () => ({
+  autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
+  usuarioPuedeResolverSgrasv: vi.fn(async () => false),
+}))
+vi.mock('../dominio/concursos/autoAprobar.js', () => ({
+  autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
+  usuarioPuedeResolverSgrasv: vi.fn(async () => false),
+}))
+vi.mock('../dominio/autorizaciones/resolutores.js', () => ({
+  autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
+  usuarioPuedeResolverSgrasv: vi.fn(async () => false),
+}))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: vi.fn() }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: vi.fn() }))
 vi.mock('../modules/tareas/tareas.service.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
-vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn() }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
-vi.mock('../modules/dim-concursos-comun/etapa1.service.js', () => ({
+vi.mock('../dominio/tareas/pendientes.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
+vi.mock('../dominio/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn() }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
+vi.mock('../dominio/concursos/etapa1.service.js', () => ({
   cargoDeSuspendidoANoVigenteTx: vi.fn(), rechazarCamposDeEtapa1: vi.fn(), CAMPOS_ETAPA1_CPH: [],
 }))
 

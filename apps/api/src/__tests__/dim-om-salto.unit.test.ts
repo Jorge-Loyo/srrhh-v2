@@ -25,10 +25,12 @@ vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({}))
 const crearNotificacion = vi.hoisted(() => vi.fn())
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion }))
 vi.mock('../modules/tareas/tareas.service.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
-vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn() }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
-vi.mock('../modules/dim-concursos-comun/etapa1.service.js', () => ({
+vi.mock('../dominio/tareas/pendientes.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
+vi.mock('../dominio/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn() }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
+vi.mock('../dominio/concursos/etapa1.service.js', () => ({
   cargoDeSuspendidoANoVigenteTx: vi.fn(), rechazarCamposDeEtapa1: vi.fn(), CAMPOS_ETAPA1_CPH: [],
 }))
 

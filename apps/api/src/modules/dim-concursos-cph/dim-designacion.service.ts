@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client'
 import type { EstadoValidacionDesignacion } from '@srrhh/types'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
 import { especialidadSialReal } from '../padron/resolverPuestoCargo.js'
 const normEsp = (s: string | null | undefined): string =>
   (s ?? '')

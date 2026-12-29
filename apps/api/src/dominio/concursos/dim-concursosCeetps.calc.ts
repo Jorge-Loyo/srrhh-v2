@@ -1,5 +1,5 @@
 // Lógica de cálculo de estado/subEstado para DimConcursoCeetps.
-import type { DimAutorizacionNuevoCargoCalc } from '../dim-concursos-cph/dim-autorizacionNuevoCargo.js'
+import type { DimAutorizacionNuevoCargoCalc } from './dim-autorizacionNuevoCargo.js'
 
 export interface DimConcursoCeetpsCalcInput {
   suspendido: boolean

@@ -20,8 +20,9 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 const crearNotificacion = vi.hoisted(() => vi.fn())
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion }))
 const detalle = vi.hoisted(() => vi.fn())
-vi.mock('../modules/dim-concursos-comun/etapa1.service.js', () => ({ getConcursoDimDetalle: detalle }))
+vi.mock('../dominio/concursos/etapa1.service.js', () => ({ getConcursoDimDetalle: detalle }))
 
 const { getConcursoCeetpsByIdService, designarConcursoCeetpsService, listConcursosCeetpsService } =
   await import('../modules/concursos-ceetps/concursos-ceetps.service.js')

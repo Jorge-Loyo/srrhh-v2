@@ -37,27 +37,40 @@ vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
   usuarioPuedeResolverSgrasv: (...a: unknown[]) => usuarioPuedeResolverSgrasv(...a),
   autoAprobarConcurso: (...a: unknown[]) => autoAprobarConcurso(...a),
 }))
+vi.mock('../dominio/autorizaciones/permisos.js', () => ({
+  usuarioPuedeResolverSgrasv: (...a: unknown[]) => usuarioPuedeResolverSgrasv(...a),
+  autoAprobarConcurso: (...a: unknown[]) => autoAprobarConcurso(...a),
+}))
+vi.mock('../dominio/concursos/autoAprobar.js', () => ({
+  usuarioPuedeResolverSgrasv: (...a: unknown[]) => usuarioPuedeResolverSgrasv(...a),
+  autoAprobarConcurso: (...a: unknown[]) => autoAprobarConcurso(...a),
+}))
+vi.mock('../dominio/autorizaciones/resolutores.js', () => ({
+  usuarioPuedeResolverSgrasv: (...a: unknown[]) => usuarioPuedeResolverSgrasv(...a),
+  autoAprobarConcurso: (...a: unknown[]) => autoAprobarConcurso(...a),
+}))
 const createConcursoTx = vi.fn()
 vi.mock('../modules/concursos/concursos.service.js', () => ({
   createConcursoTx: (...a: unknown[]) => createConcursoTx(...a),
 }))
 const recalcularCalcCph = vi.fn()
 const recalcularCalcCeetps = vi.fn()
-vi.mock('../modules/concursos-cph/recalcularCph.js', () => ({ recalcularCalcCph: (...a: unknown[]) => recalcularCalcCph(...a) }))
-vi.mock('../modules/concursos-ceetps/recalcularCeetps.js', () => ({ recalcularCalcCeetps: (...a: unknown[]) => recalcularCalcCeetps(...a) }))
+vi.mock('../dominio/concursos/recalcularCph.js', () => ({ recalcularCalcCph: (...a: unknown[]) => recalcularCalcCph(...a) }))
+vi.mock('../dominio/concursos/recalcularCeetps.js', () => ({ recalcularCalcCeetps: (...a: unknown[]) => recalcularCalcCeetps(...a) }))
 const recalcularSubEstadoCargo = vi.fn()
-vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstadoCargo: (...a: unknown[]) => recalcularSubEstadoCargo(...a) }))
+vi.mock('../dominio/cargos/subEstado.repo.js', () => ({ recalcularSubEstadoCargo: (...a: unknown[]) => recalcularSubEstadoCargo(...a) }))
 const crearNotificacion = vi.fn()
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: (...a: unknown[]) => crearNotificacion(...a) }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: (...a: unknown[]) => crearNotificacion(...a) }))
 const notificarSgrasvYHijos = vi.fn()
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: (...a: unknown[]) => notificarSgrasvYHijos(...a) }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: (...a: unknown[]) => notificarSgrasvYHijos(...a) }))
 const resolverCrPorCarrera = vi.fn()
-vi.mock('../shared/crPorCarrera.js', () => ({ resolverCrPorCarrera: (...a: unknown[]) => resolverCrPorCarrera(...a) }))
+vi.mock('../dominio/crPorCarrera.js', () => ({ resolverCrPorCarrera: (...a: unknown[]) => resolverCrPorCarrera(...a) }))
 
 const {
   corregirTipoConcursoService, mapearCphACeetps, mapearCeetpsACph, resolverCrDestino, CR_DEFECTO_POR_TIPO,
 } = await import('../modules/concursos/corregirTipo.service.js')
-const { corregirTipoSchema } = await import('../modules/concursos/corregirTipo.schema.js')
+const { corregirTipoSchema } = await import('../dominio/concursos/corregirTipo.schema.js')
 
 const CARGO_CPH = {
   id: 'cg1', codigo: 'CPH-POF-000001', escalafonId: 'esc-cph', literalPuesto: 'Médico',

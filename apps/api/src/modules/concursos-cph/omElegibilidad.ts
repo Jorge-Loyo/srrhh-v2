@@ -2,8 +2,8 @@
 // nuevo puede saltar a designación usando una persona de una orden de mérito
 // (OM) existente, y qué OM le sirven. Las usa omSalto.service.ts y se testean
 // directo, sin base.
-import { etapaDeSubEstado } from './concursosCph.calc.js'
-import { MOTIVO_CONCURSO_NUEVO_CARGO } from '../cargos/concursoActivo.regla.js'
+import { etapaDeSubEstado } from '../../dominio/concursos/concursosCph.calc.js'
+import { MOTIVO_CONCURSO_NUEVO_CARGO } from '../../dominio/cargos/concursoActivo.regla.js'
 
 export type TipoGestionOm = 'centralizado' | 'descentralizado'
 

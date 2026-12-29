@@ -1,4 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
+import { normalizarTexto } from '@srrhh/utils'
+import { ANEXO_II_83 } from './padron/derivarRegimen.js'
 
 // Vínculo jefatura <-> cargo base de CEETPS (ENF, TEC) y SGAII: el jefe tiene dos cargos activos. La jefatura (-J-)
 // lleva la actividad abierta y el cargo base queda Vigente + Ocupado, vinculado por dim_ceetps_jefatura_base.
@@ -13,10 +15,19 @@ interface DelegadoJefaturaBase {
 }
 
 /**
- * Jefaturas CEETPS/SGAII/EG y cargos EG: se designan, no se concursan (solo se concursa el base).
- * Las jefaturas CPH (CPH-J-*) sí se concursan, por eso el prefijo exige ENF-J / TEC-J / SGAII-J / EG-J / EG.
+ * Jefaturas CEETPS/SGAII/EG (ENF-J, TEC-J, SGAII-J, EG-J): se designan, no se concursan (solo se concursa el base).
+ * Las jefaturas CPH (CPH-J-*) sí se concursan. Los EG de ejecución (EG-NNNNN) sí se concursan si su puesto está
+ * en el Anexo II de la carrera 83 (ver egFueraDeAnexoII); hasta el 29/12/2026 se excluían todos por error.
  */
-const NO_CONCURSABLE_RE = /^(ENF-J|TEC-J|SGAII-J|EG-J|EG)-/i
+const NO_CONCURSABLE_RE = /^(ENF-J|TEC-J|SGAII-J|EG-J)-/i
+
+/**
+ * EG de ejecución (escalafón general, carrera 83) cuyo puesto NO está en el Anexo II: no se concursa.
+ * Los del Anexo II (p. ej. oxigenista, camillero, chofer de ambulancia) se concursan por CEETPS.
+ */
+export function egFueraDeAnexoII(codigoCargo: string | null | undefined, puesto: string | null | undefined): boolean {
+  return !!codigoCargo && /^EG-\d/i.test(codigoCargo.trim()) && !ANEXO_II_83.has(normalizarTexto(puesto ?? '') ?? '')
+}
 
 export function esCargoNoConcursable(codigoCargo: string | null | undefined): boolean {
   return !!codigoCargo && NO_CONCURSABLE_RE.test(codigoCargo.trim())

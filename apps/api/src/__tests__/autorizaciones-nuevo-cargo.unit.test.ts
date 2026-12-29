@@ -24,12 +24,20 @@ vi.mock('../shared/prisma.js', () => ({
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({
   crearNotificacion: vi.fn(async () => ({ id: 'notif' })),
 }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({
+  crearNotificacion: vi.fn(async () => ({ id: 'notif' })),
+}))
 vi.mock('../modules/tareas/tareas.service.js', () => ({
   crearTareaPendiente: vi.fn(async () => ({ id: 'tarea' })),
   mensajeTareaRechazo: vi.fn(() => 'motivo'),
 }))
-const { aprobarAutorizacionService, rechazarAutorizacionService, marcarConcursoAutorizado, usuarioPuedeResolverSgrasv, autoAprobarConcurso } =
-  await import('../modules/autorizaciones/autorizaciones.service.js')
+vi.mock('../dominio/tareas/pendientes.js', () => ({
+  crearTareaPendiente: vi.fn(async () => ({ id: 'tarea' })),
+  mensajeTareaRechazo: vi.fn(() => 'motivo'),
+}))
+const { aprobarAutorizacionService, rechazarAutorizacionService } = await import('../modules/autorizaciones/autorizaciones.service.js')
+const { marcarConcursoAutorizado, autoAprobarConcurso } = await import('../dominio/concursos/autoAprobar.js')
+const { usuarioPuedeResolverSgrasv } = await import('../dominio/autorizaciones/resolutores.js')
 
 const autSgrasv = {
   id: 'a2', tipo: 'concurso_cph', estado: 'pendiente', referenciaId: 'cph1',

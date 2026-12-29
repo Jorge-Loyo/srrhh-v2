@@ -1,5 +1,5 @@
 // Comparación PURA (sin base de datos) entre el Excel MSGC y el sistema. Solo lectura.
-import { normClave } from '../concursos/normalizar.js'
+import { normClave } from '../../../dominio/actualizadores/normalizar.js'
 import {
   acronimoDeCodigo, CATEGORIAS_CARGOS, ETIQUETAS_CATEGORIA, GRAVES,
   type ActividadSistema, type CategoriaCargos, type DatosSistema, type FilaExcelCargo, type FilaRetencion,

@@ -1,14 +1,14 @@
-import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
+import { notificarSgrasvYHijos } from '../../dominio/notificaciones/notificarSgrasv.js'
 import { TipoConcurso } from '@srrhh/types'
 import type { MotivoConcurso, Prisma } from '@prisma/client'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import type { CreateConcursoBody } from './concursos.schema.js'
-import { calcConcursoCph, type ConcursoCphCalcInput } from '../concursos-cph/concursosCph.calc.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
+import { calcConcursoCph, type ConcursoCphCalcInput } from '../../dominio/concursos/concursosCph.calc.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
 import { prefijoRemplazante, siguienteCodigoCargo } from '../../shared/codigoCargo.js'
-import { normalizarCrCphDeCargo, type CargoCrCphDb } from '../../shared/crCph.js'
-import { recalcularSubEstadoCargo, recalcularSubEstadoCargos, type SubEstadoTx } from '../cargos/subEstado.repo.js'
+import { normalizarCrCphDeCargo, type CargoCrCphDb } from '../../dominio/crCph.js'
+import { recalcularSubEstadoCargo, recalcularSubEstadoCargos, type SubEstadoTx } from '../../dominio/cargos/subEstado.repo.js'
 
 // Label legible de cada motivo para la notificación concurso_iniciado a sgrasv.
 const MOTIVO_CONCURSO_LABEL: Record<MotivoConcurso, string> = {
