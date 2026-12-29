@@ -405,3 +405,10 @@
 ### Regla de frontend modular
 - **Qué cambió:** sección "Frontend modular" en el `CLAUDE.md` personal de Agustín y recordatorio de revisar lo que hace Jorge con el Sprint 27 antes de tocar frontend.
 - **Pendiente:** ninguno en el repo.
+
+### Merge con `jorge-loyo/main` (a7b37bf8)
+
+- **Qué cambió:** se juntaron los 12 commits de Jorge del 28/12 (norma POU por versiones, Anexo I, documentos de alta de cargos) con los 8 de `cph-pestanas-dim`. Sin conflictos.
+- **Verificación:** web 366 pruebas OK, tipos y build OK. API 2270 OK y 3 fallas que ya existían (`dim-cargos-selector-operaciones`), tipos OK.
+- **Migraciones:** las 3 nuevas (20270105*) son de Jorge y ya estaban en su `main`. Mis cambios no agregan ninguna.
+- **Pendiente:** subir a `origin/main` y `jorge-loyo/main` (despliega producción), con confirmación.
