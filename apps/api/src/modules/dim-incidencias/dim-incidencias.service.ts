@@ -550,6 +550,14 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
     and.push({ OR: [{ cph: { fechaBaja: rango } }, { ceetps: { fechaBaja: rango } }] })
   }
   if (q.subEstado) and.push({ OR: [{ cph: { subEstado: q.subEstado } }, { ceetps: { subEstado: q.subEstado } }] })
+  // "Con persona" incluye la cargada por referencia (todavía no está en el padrón).
+  if (q.personaOm !== undefined) {
+    const campos = ['inscriptoReservadoId', 'personaDesignadaId', 'designadoRefCuil', 'designadoRefNombre']
+    and.push({ cph: { is: q.personaOm
+      ? { OR: campos.map((c) => ({ [c]: { not: null } })) }
+      : Object.fromEntries(campos.map((c) => [c, null])) } })
+  }
+  if (q.validado !== undefined) and.push({ cph: { is: { validado: q.validado } } })
   const where: Prisma.DimConcursoWhereInput = {
     ...(q.tipo           && { tipo:           q.tipo }),
     ...(q.estado         && { estado:         q.estado as DimEstadoConcurso }),

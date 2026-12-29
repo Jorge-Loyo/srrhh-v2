@@ -10,4 +10,9 @@ describe('paramsBandeja', () => {
     expect(paramsBandeja({ subEstado: 'f-ifacs', conduccion: false })).toMatchObject({ subEstado: 'f-ifacs', conduccion: 'false' })
     expect(paramsBandeja({})).not.toHaveProperty('conduccion')
   })
+
+  it('manda Persona del orden de mérito y Validado, también en "false"', () => {
+    expect(paramsBandeja({ personaOm: false, validado: true })).toMatchObject({ personaOm: 'false', validado: 'true' })
+    expect(paramsBandeja({})).not.toHaveProperty('validado')
+  })
 })

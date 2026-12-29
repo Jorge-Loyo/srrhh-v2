@@ -263,3 +263,28 @@ describe('filtros Sub-estado y Tipo de cargo', () => {
     expect(dimConcursosQuerySchema.parse({}).conduccion).toBeUndefined()
   })
 })
+
+describe('filtros Persona del orden de mérito y Validado', () => {
+  const CAMPOS = ['inscriptoReservadoId', 'personaDesignadaId', 'designadoRefCuil', 'designadoRefNombre']
+
+  it('con persona: vale la reservada, la designada o la cargada por referencia', async () => {
+    await listDimConcursosService(q({ personaOm: true }))
+    expect(whereDe().AND).toContainEqual({ cph: { is: { OR: CAMPOS.map((c) => ({ [c]: { not: null } })) } } })
+  })
+
+  it('sin persona: ninguno de esos datos', async () => {
+    await listDimConcursosService(q({ personaOm: false }))
+    expect(whereDe().AND).toContainEqual({ cph: { is: Object.fromEntries(CAMPOS.map((c) => [c, null])) } })
+  })
+
+  it('validado filtra por el campo del concurso CPH', async () => {
+    await listDimConcursosService(q({ validado: false }))
+    expect(whereDe().AND).toContainEqual({ cph: { is: { validado: false } } })
+  })
+
+  it('el esquema convierte ambos a booleano y sin valor no filtra', async () => {
+    const { dimConcursosQuerySchema } = await import('../modules/dim-incidencias/dim-incidencias.schema.js')
+    expect(dimConcursosQuerySchema.parse({ personaOm: 'false', validado: 'true' })).toMatchObject({ personaOm: false, validado: true })
+    expect(dimConcursosQuerySchema.parse({})).not.toHaveProperty('personaOm', false)
+  })
+})
