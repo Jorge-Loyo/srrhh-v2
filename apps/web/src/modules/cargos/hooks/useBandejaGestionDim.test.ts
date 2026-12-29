@@ -15,4 +15,8 @@ describe('paramsBandeja', () => {
     expect(paramsBandeja({ personaOm: false, validado: true })).toMatchObject({ personaOm: 'false', validado: 'true' })
     expect(paramsBandeja({})).not.toHaveProperty('validado')
   })
+
+  it('manda "Con documentación faltante"', () => {
+    expect(paramsBandeja({ conFaltantes: true })).toMatchObject({ conFaltantes: 'true' })
+  })
 })

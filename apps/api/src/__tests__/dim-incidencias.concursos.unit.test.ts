@@ -300,3 +300,30 @@ describe('filtro Fecha de carga', () => {
     expect(dimConcursosQuerySchema.safeParse({ fechaConcursoHasta: '15/12/2026' }).success).toBe(false)
   })
 })
+
+describe('filtro Con documentación faltante', () => {
+  const condicion = () => whereDe().AND.find((c: { cph?: { is?: { OR?: unknown[] } } }) => c.cph?.is?.OR)
+  const reglaDe = (campo: string) =>
+    condicion().cph.is.OR.find((r: Record<string, unknown>) => campo in r || (r.OR as object[] | undefined)?.some((x) => campo in x))
+
+  it('solo concursos en curso y no suspendidos', async () => {
+    await listDimConcursosService(q({ conFaltantes: true }))
+    expect(condicion()).toMatchObject({ estado: { in: ['no_iniciado', 'autorizado', 'activo'] }, cph: { is: { suspendido: false } } })
+  })
+
+  it('cada dato se exige desde su paso en adelante, incluido C2', async () => {
+    await listDimConcursosService(q({ conFaltantes: true }))
+    expect(reglaDe('fechaAutorizacion').subEstado.in[0]).toBe('a-autzn')
+    expect(reglaDe('disposicion').subEstado.in).toContain('c2-inscripcion ex')
+    expect(reglaDe('disposicion').subEstado.in).not.toContain('b-sorteo jur')
+    expect(reglaDe('resolucionDesignacion').subEstado.in).toEqual(['n-designado', 'o-alta sial'])
+    expect(condicion().cph.is.OR).toHaveLength(8)
+  })
+
+  it('el esquema lo acepta y sin valor no filtra', async () => {
+    const { dimConcursosQuerySchema } = await import('../modules/dim-incidencias/dim-incidencias.schema.js')
+    expect(dimConcursosQuerySchema.parse({ conFaltantes: 'true' }).conFaltantes).toBe(true)
+    await listDimConcursosService(q())
+    expect(whereDe().AND).toBeUndefined()
+  })
+})

@@ -172,6 +172,7 @@ export function paramsBandeja(filters: ConcursoCphFilters & FiltrosDim): Record<
   if (filters.etiquetaIds) params.etiquetaIds = filters.etiquetaIds
   if (filters.subEstado)   params.subEstado   = filters.subEstado
   if (filters.conduccion !== undefined) params.conduccion = String(filters.conduccion)
+  if (filters.conFaltantes) params.conFaltantes = 'true'
   if (filters.personaOm !== undefined) params.personaOm = String(filters.personaOm)
   if (filters.validado !== undefined)  params.validado  = String(filters.validado)
   return params

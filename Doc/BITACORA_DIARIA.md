@@ -379,3 +379,13 @@
 - **Qué cambió:** `resultadoEtiquetado` (con prueba): éxito solo si se aplicó a todos; si no, error con el motivo (falta de permiso o cuántos fallaron) y la selección queda para reintentar.
 - **Verificación:** web tsc OK y 356 pruebas pasan; en el navegador, con el rol `director`, sale "no tenés permiso para etiquetar" (el pedido se rechaza, no escribe).
 - **Pendiente:** commit.
+
+### Filtro "Con documentación faltante" y prueba de filtros en navegador
+- **Qué cambió:** la API acepta `conFaltantes` (regla del listado anterior sobre `dim_*`, ahora también exige datos en `c2-inscripcion ex`) y la pantalla lo envía.
+- **Verificación:** web 357 pasan y tsc OK; API 2267 pasan, 3 fallas previas, build OK. En laboratorio coincide con un cálculo aparte (729 de 746). En el navegador respondieron bien los filtros tocados en CPH y CEETPS (solo lectura).
+- **Observación:** 728 de esos 729 no tienen fecha de autorización (y ninguno fecha de orden de mérito ni de IFACS): con los datos actuales el filtro casi no distingue.
+- **Pendiente:** commit; push; "Mis efectores" sin probar (el usuario de prueba no tiene efectores); etiquetado con rol `admin`.
+
+### Regla de frontend modular
+- **Qué cambió:** sección "Frontend modular" en el `CLAUDE.md` personal de Agustín y recordatorio de revisar lo que hace Jorge con el Sprint 27 antes de tocar frontend.
+- **Pendiente:** ninguno en el repo.

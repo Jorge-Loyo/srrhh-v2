@@ -99,6 +99,8 @@ export const dimConcursosQuerySchema = z.object({
   // Solo CPH: persona elegida y validación contra el padrón.
   personaOm:         z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   validado:          z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  // Solo CPH: avanzó de paso sin cargar el dato que corresponde.
+  conFaltantes:      z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   // Orden: 'fecha_ee_concurso' = fecha de alta del concurso (created_at), 'fecha_baja' = fecha de baja del hijo CPH/CEETPS.
   ordenarPor:        z.enum(['fecha_ee_concurso', 'fecha_baja']).default('fecha_ee_concurso'),
   orden:             z.enum(['asc', 'desc']).default('desc'),

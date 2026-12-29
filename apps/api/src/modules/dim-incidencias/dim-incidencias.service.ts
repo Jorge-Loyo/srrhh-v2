@@ -393,6 +393,29 @@ export async function getAnalisisCargaService(sesionId?: string) {
   }
 }
 
+// Pasos CPH en orden: cada dato se exige desde su paso en adelante (regla del listado anterior, más C2).
+const PASOS_CPH = [
+  'a-autzn', 'b-sorteo jur', 'c-dispo de llamado', 'c2-inscripcion ex', 'd-examen publicado', 'e-orden de merito',
+  'f-ifacs', 'g-insal', 'h-tad', 'i-carga docu', 'j-apto med', 'k-ite', 'l-pycto de reso', 'm-reso a la firma',
+  'n-designado', 'o-alta sial',
+]
+function condicionFaltantes(): Prisma.DimConcursoWhereInput {
+  const desde = (paso: string) => ({ subEstado: { in: PASOS_CPH.slice(PASOS_CPH.indexOf(paso)) } })
+  return {
+    estado: { in: ['no_iniciado', 'autorizado', 'activo'] },
+    cph: { is: { suspendido: false, OR: [
+      { ...desde('a-autzn'), fechaAutorizacion: null },
+      { ...desde('c-dispo de llamado'), disposicion: null },
+      { ...desde('d-examen publicado'), OR: [{ fechaInscDesde: null }, { fechaInscHasta: null }] },
+      { ...desde('e-orden de merito'), fechaOrdenMerito: null },
+      { ...desde('f-ifacs'), fechaIfacs: null },
+      { ...desde('g-insal'), fechaInsal: null },
+      { ...desde('h-tad'), eeDesignacion: null },
+      { ...desde('n-designado'), resolucionDesignacion: null },
+    ] } },
+  }
+}
+
 // ─── Concursos ───────────────────────────────────────────────────────────────
 
 // Motivos de dim_concurso por tipo de origen: vocabulario del Actualizador y del sistema.
@@ -560,6 +583,7 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
       : Object.fromEntries(campos.map((c) => [c, null])) } })
   }
   if (q.validado !== undefined) and.push({ cph: { is: { validado: q.validado } } })
+  if (q.conFaltantes) and.push(condicionFaltantes())
   const where: Prisma.DimConcursoWhereInput = {
     ...(q.tipo           && { tipo:           q.tipo }),
     ...(q.estado         && { estado:         q.estado as DimEstadoConcurso }),
