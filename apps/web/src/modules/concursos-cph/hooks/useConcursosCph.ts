@@ -298,20 +298,6 @@ export function useRechazarIntegranteOm(id: string) {
   })
 }
 
-// Órdenes de mérito vigentes (reutilizables) — GET /concursos-cph/ordenes-merito-vigentes.
-export function useOrdenesMeritoVigentes() {
-  return useQuery({
-    queryKey: ['concursos-cph', 'ordenes-merito-vigentes'],
-    queryFn: async () => {
-      const res = await apiClient.get<{ data: OrdenMeritoVigente[] }>(
-        '/api/v1/concursos-cph/ordenes-merito-vigentes',
-      )
-      return res.data.data
-    },
-    staleTime: 60_000,
-  })
-}
-
 // Jurados confirmados vigentes (reutilizables) — GET /concursos-cph/jurados-vigentes.
 export function useJuradosVigentes() {
   return useQuery({

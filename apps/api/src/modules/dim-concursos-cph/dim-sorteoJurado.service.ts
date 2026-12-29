@@ -233,7 +233,7 @@ export async function listDimJuradosVigentesService() {
         select: {
           concursoId: true,
           especialidadSolicitada: true,
-          concurso: { select: { codigoCargo: true, efector: true, especialidad: { select: { nombre: true } } } },
+          concurso: { select: { codigoCargo: true, efector: true, efectorRel: { select: { nombre: true } }, especialidad: { select: { nombre: true } } } },
         },
       },
     },

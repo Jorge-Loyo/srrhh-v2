@@ -4,7 +4,7 @@ import { apiClient } from '@/shared/lib/api-client'
 import type { GestionDocumentosDto, SeccionDocumento } from '@/modules/cargos/lib/gestionesConcurso'
 import type { BodyEtapa1, CatalogosEtapa1, ConcursoDimDetalle, EvaluacionEtapa1, TipoDim } from '../lib/etapa1'
 import type {
-  BodyGenerarSorteo, InscriptoDim, JuradoVigenteDim, OmDisponiblesRespuesta, ResultadoImportarInscriptos, SorteoJuradoDim,
+  BodyGenerarSorteo, InscriptoDim, JuradoVigenteDim, OmDisponiblesRespuesta, OrdenMeritoVigenteDim, ResultadoImportarInscriptos, SorteoJuradoDim,
 } from '../lib/etapas2a5'
 
 const base = (tipo: TipoDim) => `/api/v1/dim-concursos-${tipo}`
@@ -167,6 +167,13 @@ export function useReutilizarJuradoDim(tipo: TipoDim, id: string) {
 }
 
 /** Actas de jurado confirmadas (con `vigente`) para reutilizar. */
+export function useOrdenesMeritoVigentesDim() {
+  return useQuery({
+    queryKey: ['concurso-dim', 'ordenes-merito-vigentes'],
+    queryFn: async () => (await apiClient.get<{ data: OrdenMeritoVigenteDim[] }>(`${base('cph')}/ordenes-merito-vigentes`)).data.data,
+  })
+}
+
 export function useJuradosVigentesDim(tipo: TipoDim, enabled = true) {
   return useQuery({
     queryKey: ['concurso-dim', 'jurados-vigentes', tipo],

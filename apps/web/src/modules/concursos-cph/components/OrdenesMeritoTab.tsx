@@ -4,8 +4,8 @@
 // expande para ver los integrantes y su estado (disponible/designado/anulado).
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { OrdenMeritoVigente, OrdenMeritoIntegrante } from '@srrhh/types'
-import { useOrdenesMeritoVigentes } from '../hooks/useConcursosCph'
+import { useOrdenesMeritoVigentesDim } from '@/modules/concursos-dim/hooks/useConcursoDim'
+import type { OrdenMeritoIntegranteDim } from '@/modules/concursos-dim/lib/etapas2a5'
 import { ComboBuscable } from '@/shared/components/selectores/ComboBuscable'
 
 function fechaCorta(iso: string | null | undefined): string {
@@ -25,7 +25,7 @@ function norm(s: string | null | undefined): string {
     .trim()
 }
 
-function IntegranteRow({ i }: { i: OrdenMeritoIntegrante }) {
+function IntegranteRow({ i }: { i: OrdenMeritoIntegranteDim }) {
   const estado = i.designado ? 'designado' : i.anulado ? 'anulado' : 'disponible'
   const estiloEstado =
     estado === 'disponible'
@@ -49,7 +49,7 @@ function IntegranteRow({ i }: { i: OrdenMeritoIntegrante }) {
 }
 
 export function OrdenesMeritoTab() {
-  const { data: ordenes = [], isLoading, isError } = useOrdenesMeritoVigentes()
+  const { data: ordenes = [], isLoading, isError } = useOrdenesMeritoVigentesDim()
   const [busqueda, setBusqueda] = useState('')
   const [especialidad, setEspecialidad] = useState('')
   const [expandido, setExpandido] = useState<string | null>(null)
@@ -67,14 +67,13 @@ export function OrdenesMeritoTab() {
     return ordenes.filter((o) => {
       if (especialidad && o.especialidad !== especialidad) return false
       if (!q) return true
-      const cargo = o.concursoCph?.concurso?.cargo
+      const cargo = o.concurso.concurso
       const texto = [
-        cargo?.codigo,
-        cargo?.literalPuesto,
+        cargo.codigoCargo,
         o.especialidad,
         o.puesto,
-        cargo?.hospital?.sigla,
-        cargo?.hospital?.nombre,
+        cargo.efector,
+        cargo.efectorRel.nombre,
         ...o.integrantes.map((i) => i.apellidoNombre),
       ]
         .map(norm)
@@ -144,17 +143,17 @@ export function OrdenesMeritoTab() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtrados.map((o) => {
-                  const cargo = o.concursoCph?.concurso?.cargo
+                  const cargo = o.concurso.concurso
                   const dias = diasRestantes(o.fechaProrroga ?? o.fechaVencimiento)
                   const abierto = expandido === o.id
                   return (
                     <Fragment key={o.id}>
                       <tr className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-gray-700">
-                          {cargo?.codigo ?? o.puesto ?? '—'}
+                          {cargo.codigoCargo ?? o.puesto ?? '—'}
                         </td>
                         <td className="px-4 py-3 text-gray-600">{o.especialidad}</td>
-                        <td className="px-4 py-3 text-gray-600">{cargo?.hospital?.sigla ?? '—'}</td>
+                        <td className="px-4 py-3 text-gray-600">{cargo.efector}</td>
                         <td className="px-4 py-3 text-gray-500">
                           {fechaCorta(o.fechaPublicacion)}
                         </td>
@@ -191,16 +190,14 @@ export function OrdenesMeritoTab() {
                                 <IntegranteRow key={i.id} i={i} />
                               ))}
                             </ul>
-                            {o.concursoCph?.id && (
-                              <div className="mt-2 text-right">
-                                <Link
-                                  to={`/concursos/cph/${o.concursoCph.id}/wizard`}
-                                  className="text-xs text-secondary hover:underline"
-                                >
-                                  Ver concurso de origen →
-                                </Link>
-                              </div>
-                            )}
+                            <div className="mt-2 text-right">
+                              <Link
+                                to={`/concursos/cph/${o.concursoId}/wizard`}
+                                className="text-xs text-secondary hover:underline"
+                              >
+                                Ver concurso de origen →
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                       )}

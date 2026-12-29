@@ -81,6 +81,29 @@ function paraOfrecer(d: DestinoDim, especialidad: string | null) {
   }
 }
 
+// ── GET /ordenes-merito-vigentes ────────────────────────────────────────────
+// Pestaña "Órdenes de mérito": vigentes (o prorrogadas) con al menos un integrante disponible.
+export async function listDimOrdenesMeritoVigentesService() {
+  const hoy = new Date()
+  hoy.setHours(0, 0, 0, 0)
+  const ordenes = await prisma.dimOrdenMeritoCph.findMany({
+    where: {
+      estado: { in: ['vigente', 'prorrogada'] },
+      OR: [{ fechaVencimiento: { gte: hoy } }, { fechaProrroga: { gte: hoy } }],
+    },
+    orderBy: [{ fechaPublicacion: 'desc' }],
+    include: {
+      integrantes: { orderBy: { posicion: 'asc' } },
+      concurso: {
+        select: { concurso: { select: { codigoCargo: true, efector: true, efectorRel: { select: { nombre: true } } } } },
+      },
+    },
+  })
+  return ordenes
+    .map((o) => ({ ...o, disponibles: o.integrantes.filter((i) => !i.designado && !i.anulado).length }))
+    .filter((o) => o.disponibles > 0)
+}
+
 // ── GET /:id/om-disponibles ─────────────────────────────────────────────────
 export async function listDimOmDisponiblesService(concursoId: string) {
   await dimAssertEtapa2Habilitada(concursoId)

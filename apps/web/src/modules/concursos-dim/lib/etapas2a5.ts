@@ -99,7 +99,27 @@ export interface JuradoVigenteDim extends SorteoJuradoDim {
   vigente: boolean
   fechaVencimiento: string
   concursoId: string
-  concurso: { concursoId: string; especialidadSolicitada: string | null; concurso: { codigoCargo: string | null; efector: string; especialidad: { nombre: string } | null } }
+  concurso: { concursoId: string; especialidadSolicitada: string | null; concurso: { codigoCargo: string | null; efector: string; efectorRel: { nombre: string | null }; especialidad: { nombre: string } | null } }
+}
+
+export interface OrdenMeritoIntegranteDim {
+  id: string
+  posicion: number
+  apellidoNombre: string
+  designado: boolean
+  anulado: boolean
+}
+export interface OrdenMeritoVigenteDim {
+  id: string
+  concursoId: string
+  especialidad: string
+  puesto: string | null
+  fechaPublicacion: string
+  fechaVencimiento: string
+  fechaProrroga: string | null
+  disponibles: number
+  integrantes: OrdenMeritoIntegranteDim[]
+  concurso: { concurso: { codigoCargo: string | null; efector: string; efectorRel: { nombre: string | null } } }
 }
 
 export interface BodyGenerarSorteo {

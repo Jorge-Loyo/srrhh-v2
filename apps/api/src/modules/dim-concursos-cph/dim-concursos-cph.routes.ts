@@ -52,7 +52,7 @@ import {
   listDimJuradosVigentesService,
 } from './dim-sorteoJurado.service.js'
 import { getDimDesignacionEstadoService, getDimPersonaDesignadaService } from './dim-designacion.service.js'
-import { listDimOmDisponiblesService, designarDimDesdeOmService } from './dim-omSalto.service.js'
+import { listDimOmDisponiblesService, listDimOrdenesMeritoVigentesService, designarDimDesdeOmService } from './dim-omSalto.service.js'
 
 // Mismo permiso real que el wizard viejo (concursos-cph.routes.ts): 'dim-concursos-cph/editar' no existe en la tabla permisos.
 const WRITE = { modulo: 'concursos-cph', accion: 'editar' }
@@ -72,6 +72,10 @@ export async function dimConcursosCphRoutes(app: FastifyInstance) {
   // GET /jurados-vigentes — actas confirmadas reutilizables (declarada antes de GET /:id de etapa 1)
   app.get('/jurados-vigentes', async (_req, reply) => {
     return reply.send({ data: await listDimJuradosVigentesService() })
+  })
+  // GET /ordenes-merito-vigentes (declarada antes de GET /:id de etapa 1)
+  app.get('/ordenes-merito-vigentes', async (_req, reply) => {
+    return reply.send({ data: await listDimOrdenesMeritoVigentesService() })
   })
   // Etapa 1 sobre dim_*: GET /catalogos, GET /:id, POST /:id/etapa1/evaluar, PUT /:id/etapa1, GET /:id/documentos
   registrarRutasEtapa1(app, 'cph')

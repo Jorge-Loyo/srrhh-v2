@@ -4,8 +4,8 @@
 // expandir para ver los miembros (titulares/suplentes).
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { JuradoVigente } from '@srrhh/types'
-import { useJuradosVigentes } from '../hooks/useConcursosCph'
+import { useJuradosVigentesDim } from '@/modules/concursos-dim/hooks/useConcursoDim'
+import type { JuradoVigenteDim } from '@/modules/concursos-dim/lib/etapas2a5'
 import { ComboBuscable } from '@/shared/components/selectores/ComboBuscable'
 
 function fechaCorta(iso: string | null | undefined): string {
@@ -25,17 +25,17 @@ function norm(s: string | null | undefined): string {
     .trim()
 }
 
-function especialidadDe(j: JuradoVigente): string {
+function especialidadDe(j: JuradoVigenteDim): string {
   return (
-    j.concursoCph?.especialidadSolicitada ??
-    j.concursoCph?.concurso?.cargo?.especialidadLegacy ??
+    j.concurso.especialidadSolicitada ??
+    j.concurso.concurso.especialidad?.nombre ??
     j.criterios?.especialidadConcurso ??
     '—'
   )
 }
 
 export function JuradosTab() {
-  const { data: jurados = [], isLoading, isError } = useJuradosVigentes()
+  const { data: jurados = [], isLoading, isError } = useJuradosVigentesDim('cph')
   const [busqueda, setBusqueda] = useState('')
   const [especialidad, setEspecialidad] = useState('')
   const [vigencia, setVigencia] = useState<'vigentes' | 'vencidos' | ''>('vigentes')
@@ -58,13 +58,12 @@ export function JuradosTab() {
       if (vigencia === 'vencidos' && j.vigente) return false
       if (especialidad && especialidadDe(j) !== especialidad) return false
       if (!q) return true
-      const cargo = j.concursoCph?.concurso?.cargo
+      const cargo = j.concurso.concurso
       const texto = [
-        cargo?.codigo,
-        cargo?.literalPuesto,
+        cargo.codigoCargo,
         especialidadDe(j),
-        cargo?.hospital?.sigla,
-        cargo?.hospital?.nombre,
+        cargo.efector,
+        cargo.efectorRel.nombre,
         ...j.miembros.map((m) => m.apellidoNombre),
       ]
         .map(norm)
@@ -143,7 +142,7 @@ export function JuradosTab() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtrados.map((j) => {
-                  const cargo = j.concursoCph?.concurso?.cargo
+                  const cargo = j.concurso.concurso
                   const dias = diasRestantes(j.fechaVencimiento)
                   const abierto = expandido === j.id
                   const titulares = j.miembros.filter((m) => m.rol === 'titular')
@@ -152,10 +151,10 @@ export function JuradosTab() {
                     <Fragment key={j.id}>
                       <tr className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-gray-700">
-                          {cargo?.codigo ?? cargo?.literalPuesto ?? '—'}
+                          {cargo.codigoCargo ?? '—'}
                         </td>
                         <td className="px-4 py-3 text-gray-600">{especialidadDe(j)}</td>
-                        <td className="px-4 py-3 text-gray-600">{cargo?.hospital?.sigla ?? '—'}</td>
+                        <td className="px-4 py-3 text-gray-600">{cargo.efector}</td>
                         <td className="px-4 py-3 text-gray-500">{fechaCorta(j.fechaSorteo)}</td>
                         <td className="px-4 py-3">
                           <span
@@ -222,16 +221,14 @@ export function JuradosTab() {
                                 </ul>
                               </div>
                             </div>
-                            {j.concursoCph?.id && (
-                              <div className="mt-2 text-right">
-                                <Link
-                                  to={`/concursos/cph/${j.concursoCph.id}/wizard`}
-                                  className="text-xs text-secondary hover:underline"
-                                >
-                                  Ver concurso de origen →
-                                </Link>
-                              </div>
-                            )}
+                            <div className="mt-2 text-right">
+                              <Link
+                                to={`/concursos/cph/${j.concursoId}/wizard`}
+                                className="text-xs text-secondary hover:underline"
+                              >
+                                Ver concurso de origen →
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                       )}

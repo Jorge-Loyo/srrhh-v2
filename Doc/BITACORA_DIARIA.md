@@ -322,3 +322,16 @@
 - **Por qué:** evitar confundir la pantalla vieja con la vigente (`ConcursoCeetpsWizard`).
 - **Verificación:** `tsc --noEmit` sin errores; vitest web 348/348.
 - **Pendiente:** commit y push (sin hacer, esperan OK).
+
+## 2026-12-29
+
+### CPH: pestañas "Jurados" y "Órdenes de mérito" leen las tablas nuevas (rama `cph-pestanas-dim`)
+- **Causa:** las dos pestañas consultaban las tablas viejas (`sorteos_jurado`, `ordenes_merito`), mientras el wizard actual guarda en `dim_*`.
+- **Qué cambió:** consulta nueva `GET /dim-concursos-cph/ordenes-merito-vigentes`; la de jurados (`dim_*`) devuelve además el nombre del hospital; `JuradosTab.tsx` y `OrdenesMeritoTab.tsx` usan esas dos consultas; se quitó el hook viejo sin uso `useOrdenesMeritoVigentes`. Prueba nueva `dim-cph-pestanas.unit.test.ts`.
+- **Verificación:** web tsc OK y 348 pruebas pasan; API build (tsc) OK y las 2 pruebas nuevas pasan; siguen 3 fallas previas de `dim-cargos-selector-operaciones` (iguales sin estos cambios). Sin migraciones ni escrituras en ninguna base.
+- **Pendiente:** ver las pestañas en el navegador (requiere reconstruir la API local); commit; botón "Importar CSV" de CPH; revisar permisos de las consultas.
+
+### Prueba en navegador de las pestañas CPH (con OK de Agustín)
+- **Qué se hizo:** API local reconstruida con `docker-compose.laboratorio.yml` (`ep-crimson-band`); inicio de sesión con `admin`; solo se abrieron las dos pestañas.
+- **Resultado:** las dos consultas nuevas responden 200 y la pantalla carga sin errores. Ambas vienen vacías: no hay jurados confirmados ni órdenes de mérito vigentes en las tablas nuevas, así que no se vieron filas con datos.
+- **Pendiente:** commit.
