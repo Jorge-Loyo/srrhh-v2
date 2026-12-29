@@ -198,3 +198,34 @@ describe('getDimConcursoService (B-18)', () => {
     expect(r).toMatchObject({ literalPuesto: 'Médico', especialidad: 'Cardiología' })
   })
 })
+
+describe('filtros Etapa y Etiquetas', () => {
+  const candidatos = [
+    { id: 'paso2', tipo: 'cph', etapa: 2, cph: { subEstado: 'b-sorteo jur' }, ceetps: null },
+    { id: 'paso3', tipo: 'cph', etapa: 2, cph: { subEstado: 'd-examen publicado' }, ceetps: null },
+    { id: 'ceetps4', tipo: 'ceetps', etapa: 4, cph: null, ceetps: { subEstado: 'a-caratulado' } },
+    { id: 'sin-paso', tipo: 'cph', etapa: 2, cph: { subEstado: 'p-suspendido' }, ceetps: null },
+  ]
+  const conCandidatos = () =>
+    prismaMock.dimConcurso.findMany.mockImplementation(async (a: { select?: { etapa?: boolean } }) => (a.select?.etapa ? candidatos : [fila]))
+  const idsFiltrados = () => prismaMock.dimConcurso.count.mock.calls[0]![0].where.AND.at(-1)
+
+  it.each([[2, ['paso2']], [3, ['paso3']], [4, ['ceetps4']]])('etapa %i usa el mismo paso que muestra la fila', async (etapa, ids) => {
+    conCandidatos()
+    await listDimConcursosService(q({ etapa }))
+    expect(idsFiltrados()).toEqual({ id: { in: ids } })
+  })
+
+  it('etiquetas: trae los concursos con cualquiera de las elegidas', async () => {
+    await listDimConcursosService(q({ etiquetaIds: ['e1', 'e2'] }))
+    expect(whereDe().etiquetas).toEqual({ some: { etiquetaId: { in: ['e1', 'e2'] } } })
+  })
+
+  it('el esquema acepta etapa y etiquetaIds separados por coma', async () => {
+    const { dimConcursosQuerySchema } = await import('../modules/dim-incidencias/dim-incidencias.schema.js')
+    const a = '11111111-1111-4111-8111-111111111111'
+    const b = '22222222-2222-4222-8222-222222222222'
+    expect(dimConcursosQuerySchema.parse({ etapa: '3', etiquetaIds: `${a},${b}` })).toMatchObject({ etapa: 3, etiquetaIds: [a, b] })
+    expect(dimConcursosQuerySchema.safeParse({ etiquetaIds: 'no-es-uuid' }).success).toBe(false)
+  })
+})

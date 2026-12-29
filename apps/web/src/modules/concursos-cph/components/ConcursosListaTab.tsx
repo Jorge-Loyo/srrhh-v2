@@ -37,6 +37,12 @@ import { useConcursosDimCatalogos, useMisEfectores, type FiltrosDim } from '@/mo
 
 export const LIMIT = 50
 
+// CEETPS lee dim_concurso: sus estados son los de esa tabla, no los del modelo viejo.
+const ESTADOS_DIM_CEETPS = ['autorizado', 'activo', 'finalizado', 'suspendido']
+function estadoLabel(e: string): string {
+  return e === 'autorizado' ? 'Autorizado' : ESTADO_LABEL[e as EstadoConcursoCph]
+}
+
 // Semáforo de estado del concurso (primera columna de la tabla). El campo
 // booleano `suspendido` puede estar activo aunque el estado calculado no sea
 // 'suspendido', así que tiene prioridad para el color rojo.
@@ -628,23 +634,18 @@ export function ConcursosListaTab({
                 {t === 'cph' ? 'CPH' : 'CEETPS'}
               </button>
             ))}
-          {(esCeetps
-            ? Object.values(EstadoConcursoCeetps)
-            : Object.values(EstadoConcursoCph)
-          ).map((e) => (
+          {(esCeetps ? ESTADOS_DIM_CEETPS : Object.values(EstadoConcursoCph)).map((e) => (
             <button
               key={e}
               type="button"
-              onClick={() => resetPage(setEstado)(estado === e ? '' : e)}
+              onClick={() => resetPage(setEstado)(estado === e ? '' : (e as EstadoConcursoCph))}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                 estado === e
                   ? 'bg-secondary text-white border-secondary'
                   : 'bg-white text-gray-600 border-gray-300 hover:border-secondary hover:text-secondary'
               }`}
             >
-              {esCeetps
-                ? ESTADO_LABEL_CEETPS[e as EstadoConcursoCeetps]
-                : ESTADO_LABEL[e as EstadoConcursoCph]}
+              {estadoLabel(e)}
             </button>
           ))}
           {/* Ordenamiento por fecha: columna + dirección (default fecha de
@@ -781,11 +782,7 @@ export function ConcursosListaTab({
           })
           if (estado)
             chips.push({
-              label: `Estado: ${
-                esCeetps
-                  ? ESTADO_LABEL_CEETPS[estado as EstadoConcursoCeetps]
-                  : ESTADO_LABEL[estado as EstadoConcursoCph]
-              }`,
+              label: `Estado: ${estadoLabel(estado)}`,
               onClear: () => resetPage(setEstado)(''),
             })
           if (subEstado)

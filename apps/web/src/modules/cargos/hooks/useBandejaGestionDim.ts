@@ -136,42 +136,49 @@ function dimToCph(c: DimConcursosResponse['rows'][number]): ConcursoCph {
   } as unknown as ConcursoCph
 }
 
+export function paramsBandeja(filters: ConcursoCphFilters & FiltrosDim): Record<string, string | number> {
+  const params: Record<string, string | number> = {
+    page:  filters.page  ?? 1,
+    limit: filters.limit ?? 50,
+  }
+
+  if (filters.search)       params.search       = filters.search
+  if (filters.estado)       params.estado       = filters.estado
+  if (filters.especialidad) params.especialidad = filters.especialidad
+  if (filters.puesto)       params.puesto       = filters.puesto
+
+  // hospitalIds: en esta bandeja son siglas de dim_efectores (CSV), tal cual las espera la API
+  if (filters.hospitalIds)    params.efectorIds     = filters.hospitalIds
+  if (filters.tipo)           params.tipo           = filters.tipo
+  if (filters.misEfectores)   params.misEfectores   = 'true'
+  if (filters.etapaDesde)     params.etapaDesde     = filters.etapaDesde
+  if (filters.carrera)        params.codigoRegistro = filters.carrera
+  if (filters.tipoCargoId)    params.tipoCargoId    = filters.tipoCargoId
+  if (filters.especialidadId) params.especialidadId = filters.especialidadId
+  if (filters.ordenarPor)     params.ordenarPor     = filters.ordenarPor
+  if (filters.orden)          params.orden          = filters.orden
+  // origen → motivoOrigen
+  // origen → tipo de origen (la API lo traduce a los motivos del Actualizador y del sistema)
+  const origen = filters.origen as string | undefined
+  if (origen === 'baja') params.tipoOrigen = 'alta_por_baja'
+  else if (origen === 'ampliacion' || origen === 'retencion' || origen === 'cobertura') params.tipoOrigen = origen
+
+  // rangos de fecha
+  if (filters.fechaBajaDesde)       params.fechaBajaDesde     = filters.fechaBajaDesde
+  if (filters.fechaBajaHasta)       params.fechaBajaHasta     = filters.fechaBajaHasta
+  if (filters.fechaEeConcursoDesde) params.fechaConcursoDesde = filters.fechaEeConcursoDesde
+  if (filters.fechaEeConcursoHasta) params.fechaConcursoHasta = filters.fechaEeConcursoHasta
+  if (filters.etapa)       params.etapa       = filters.etapa
+  if (filters.etiquetaIds) params.etiquetaIds = filters.etiquetaIds
+  // ponytail: subEstado/conduccion/personaOm/validado todavía no se mandan; falta soportarlos en la API.
+  return params
+}
+
 export function useBandejaGestionDim(filters: ConcursoCphFilters & FiltrosDim) {
   return useQuery({
     queryKey: ['bandeja-gestion-dim', filters],
     queryFn: async () => {
-      const params: Record<string, string | number> = {
-        page:  filters.page  ?? 1,
-        limit: filters.limit ?? 50,
-      }
-
-      if (filters.search)       params.search       = filters.search
-      if (filters.estado)       params.estado       = filters.estado
-      if (filters.especialidad) params.especialidad = filters.especialidad
-      if (filters.puesto)       params.puesto       = filters.puesto
-
-      // hospitalIds: en esta bandeja son siglas de dim_efectores (CSV), tal cual las espera la API
-      if (filters.hospitalIds)    params.efectorIds     = filters.hospitalIds
-      if (filters.tipo)           params.tipo           = filters.tipo
-      if (filters.misEfectores)   params.misEfectores   = 'true'
-      if (filters.etapaDesde)     params.etapaDesde     = filters.etapaDesde
-      if (filters.carrera)        params.codigoRegistro = filters.carrera
-      if (filters.tipoCargoId)    params.tipoCargoId    = filters.tipoCargoId
-      if (filters.especialidadId) params.especialidadId = filters.especialidadId
-      if (filters.ordenarPor)     params.ordenarPor     = filters.ordenarPor
-      if (filters.orden)          params.orden          = filters.orden
-      // origen → motivoOrigen
-      // origen → tipo de origen (la API lo traduce a los motivos del Actualizador y del sistema)
-      const origen = filters.origen as string | undefined
-      if (origen === 'baja') params.tipoOrigen = 'alta_por_baja'
-      else if (origen === 'ampliacion' || origen === 'retencion' || origen === 'cobertura') params.tipoOrigen = origen
-
-      // rangos de fecha
-      if (filters.fechaBajaDesde)       params.fechaBajaDesde     = filters.fechaBajaDesde
-      if (filters.fechaBajaHasta)       params.fechaBajaHasta     = filters.fechaBajaHasta
-      if (filters.fechaEeConcursoDesde) params.fechaConcursoDesde = filters.fechaEeConcursoDesde
-      if (filters.fechaEeConcursoHasta) params.fechaConcursoHasta = filters.fechaEeConcursoHasta
-      // etapa/subEstado/conduccion/personaOm/validado/etiquetaIds: no aplican a dim
+      const params = paramsBandeja(filters)
 
       const res = await apiClient.get<DimConcursosResponse>(
         '/api/v1/dim-incidencias/concursos',

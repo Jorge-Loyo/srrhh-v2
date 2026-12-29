@@ -335,3 +335,14 @@
 - **Qué se hizo:** API local reconstruida con `docker-compose.laboratorio.yml` (`ep-crimson-band`); inicio de sesión con `admin`; solo se abrieron las dos pestañas.
 - **Resultado:** las dos consultas nuevas responden 200 y la pantalla carga sin errores. Ambas vienen vacías: no hay jurados confirmados ni órdenes de mérito vigentes en las tablas nuevas, así que no se vieron filas con datos.
 - **Pendiente:** commit.
+
+### Importación CSV de concursos CPH: en pausa (decisión de Agustín)
+- **Estado:** pestañas resueltas en el commit local `02c02b26` (rama `cph-pestanas-dim`, sin push). Agustín decidió rehacer la importación sobre `dim_*` más adelante.
+- **Riesgo mientras tanto:** el botón "Importar CSV" sigue visible y escribe en las tablas viejas.
+- **Falta para diseñarla:** un ejemplo real del CSV; definir si crea concursos o solo actualiza (riesgo de duplicados).
+
+### Filtros de CPH y CEETPS, primera parte: botones de estado, Etapa y Etiquetas
+- **Causa:** el listado pasó a `dim_*` pero el panel de filtros quedó del modelo viejo: Etapa y Etiquetas no se enviaban, y tres botones de CEETPS pedían estados que no existen en `dim_concurso` (error 500).
+- **Qué cambió:** la API acepta `etapa` y `etiquetaIds`; la regla etapa/sub-estado pasó a `@srrhh/types` (la usan la fila y el filtro); `useBandejaGestionDim` los envía; CEETPS muestra Autorizado, Activo, Finalizado y Suspendido.
+- **Verificación:** web 349 pasan y tsc OK; API 2254 pasan, 3 fallas previas, build OK. En laboratorio (solo lectura): las etapas suman el total (CPH 744 + 2 sin etapa definida; CEETPS 662) y Etiquetas solo trae filas con la etiqueta.
+- **Pendiente:** Sub-estado, Persona del orden de mérito, Validado, Tipo de cargo, Documentación faltante; fecha (renombrar a "Fecha de carga" y corregir rango); commit. Encontrado, sin tocar: "Etiquetar varios" guarda como `concurso_cph` aunque la lista sea `dim_*`.

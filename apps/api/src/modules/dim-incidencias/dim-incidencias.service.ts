@@ -1,3 +1,4 @@
+import { pasoConcurso } from '@srrhh/types'
 import { Prisma, type DimEstadoConcurso, type TipoConcurso } from '@prisma/client'
 import { PREFIJOS_CONDUCCION, CR_SIEMPRE_CONDUCCION } from '../../shared/codigoCargo.js'
 import { prisma } from '../../shared/prisma.js'
@@ -567,8 +568,20 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
     }),
     ...(q.tipoCargoId    && { tipoCargoid:    q.tipoCargoId }),
     ...(q.especialidadId && { especialidadId: q.especialidadId }),
+    ...(q.etiquetaIds?.length && { etiquetas: { some: { etiquetaId: { in: q.etiquetaIds } } } }),
     // search y fecha de baja son cada uno un OR: se combinan con AND para que no se pisen
     ...(and.length && { AND: and }),
+  }
+  // La etapa no es una columna: se calcula igual que en la fila y se filtra por los ids que coinciden.
+  if (q.etapa) {
+    const candidatos = await prisma.dimConcurso.findMany({
+      where,
+      select: { id: true, tipo: true, etapa: true, cph: { select: { subEstado: true } }, ceetps: { select: { subEstado: true } } },
+    })
+    const ids = candidatos
+      .filter((c) => pasoConcurso({ tipo: c.tipo, etapa: c.etapa, subEstado: c.cph?.subEstado ?? c.ceetps?.subEstado ?? null }).paso === q.etapa)
+      .map((c) => c.id)
+    where.AND = [...and, { id: { in: ids } }]
   }
   let rows, total: number
   if (q.ordenarPor === 'fecha_ee_concurso') {
