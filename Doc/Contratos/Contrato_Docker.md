@@ -214,7 +214,7 @@ docker compose -f docker-compose.prod.yml exec api \
 
 | Usuario | Contraseña |
 |---|---|
-| `admin` | `Admin1234!` |
+| `admin` | la definida en `SEED_ADMIN_PASSWORD` (apps/api/.env) |
 
 > Cambiar la contraseña del admin inmediatamente después del primer login en producción.
 

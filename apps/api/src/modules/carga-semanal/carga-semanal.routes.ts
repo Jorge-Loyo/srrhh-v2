@@ -3,13 +3,8 @@ import multipart from '@fastify/multipart'
 import { authenticate } from '../../shared/middleware/auth.middleware.js'
 import { requirePermiso } from '../../shared/middleware/permisos.middleware.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import {
-  detectarTipo,
-  listSesionesQuerySchema,
-  diffsQuerySchema,
-  TIPOS_CON_PREVIEW,
-  type TipoCarga,
-} from './carga-semanal.schema.js'
+import { listSesionesQuerySchema, diffsQuerySchema, TIPOS_CON_PREVIEW } from './carga-semanal.schema.js'
+import { detectarTipo, type TipoCarga } from '../../dominio/padron/detectarTipo.js'
 import {
   calcularSha256,
   crearSesionMultiService,

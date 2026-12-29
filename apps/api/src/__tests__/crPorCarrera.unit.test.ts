@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 // Núcleo puro: CR deducido de la carrera según los códigos de registro del seed
 // (prisma/seed.ts) y la regla única tipoConcursoDeCargo.
-const { elegirCrPorCarrera, codigoCrDeEscalafon, resolverCrPorCarrera } = await import('../shared/crPorCarrera.js')
+const { elegirCrPorCarrera, codigoCrDeEscalafon, resolverCrPorCarrera } = await import('../dominio/crPorCarrera.js')
 const cr = (codigo: string) => ({ id: `id-${codigo}`, codigo })
 describe('elegirCrPorCarrera', () => {
   it('Nueva Carrera Profesional Hospitalaria (22 y 37) => 37, cph', () => {
@@ -57,7 +57,7 @@ describe('fallback por código de escalafón (Neon)', () => {
     expect(await resolverCrPorCarrera(fakeDb(esc, []), 'e', 'Puesto')).toMatchObject({ tipo, codigo })
   })
   it('alta nueva CPH (Neon: escalafón 22 con CR 22 y 37): siempre CR 37, nunca 22 (resolver + normalizarCrCphId)', async () => {
-    const { normalizarCrCphId } = await import('../shared/crCph.js')
+    const { normalizarCrCphId } = await import('../dominio/crCph.js')
     const propios = [{ id: 'id-22', codigo: '22', escalafonId: 'e' }, { id: 'id-37', codigo: '37', escalafonId: 'e' }]
     for (const puesto of ['Médico', 'Bioquímico', 'Puesto']) {
       const r = await resolverCrPorCarrera(fakeDb('22', propios), 'e', puesto)
@@ -75,7 +75,7 @@ describe('fallback por código de escalafón (Neon)', () => {
     }
   })
   it('alta nueva CPH en la base NUEVA (escalafón código 37 con CR 22 y 37): también CR 37, igual que con el escalafón 22', async () => {
-    const { normalizarCrCphId } = await import('../shared/crCph.js')
+    const { normalizarCrCphId } = await import('../dominio/crCph.js')
     const propios = [{ id: 'id-22', codigo: '22', escalafonId: 'e' }, { id: 'id-37', codigo: '37', escalafonId: 'e' }]
     const r = await resolverCrPorCarrera(fakeDb('37', propios), 'e', 'Médico')
     expect(r).toMatchObject({ id: 'id-37', codigo: '37', tipo: 'cph' })

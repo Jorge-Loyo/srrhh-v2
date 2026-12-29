@@ -24,7 +24,7 @@ vi.mock('../shared/prisma.js', () => ({
 }))
 
 const { generarPdfGrupoSolicitudesAltaService, getGrupoSolicitudesAltaService } =
-  await import('../modules/solicitudes-alta/solicitudes-alta.pdf.js')
+  await import('../dominio/solicitudes/pdf.js')
 
 beforeEach(() => {
   vi.clearAllMocks()

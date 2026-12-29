@@ -8,26 +8,23 @@ import type {
   DimDeclararDesiertoCeetpsBody,
   DimDesignarCeetpsBody,
 } from './dim-concursos-ceetps.schema.js'
-import { calcDimConcursoCeetps, type DimConcursoCeetpsCalcInput } from './dim-concursosCeetps.calc.js'
+import { calcDimConcursoCeetps, type DimConcursoCeetpsCalcInput } from '../../dominio/concursos/dim-concursosCeetps.calc.js'
 import {
   dimAutorizacionParaCalc,
   dimDebeSolicitarAperturaNuevoCargo,
   dimEsNuevoCargoSinAutorizar,
   dimExcluirNuevoCargoSinAutorizar,
   dimValidarBloqueoEtapa2,
-} from '../dim-concursos-cph/dim-autorizacionNuevoCargo.js'
-import {
-  autoAprobarConcurso,
-  crearAutorizacion,
-  resolverSlugPorPermiso,
-  usuarioPuedeResolverSgrasv,
-} from '../autorizaciones/autorizaciones.service.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
-import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
-import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
+} from '../../dominio/concursos/dim-autorizacionNuevoCargo.js'
+import { crearAutorizacion } from '../../dominio/autorizaciones/permisos.js'
+import { autoAprobarConcurso } from '../../dominio/concursos/autoAprobar.js'
+import { resolverSlugPorPermiso, usuarioPuedeResolverSgrasv } from '../../dominio/autorizaciones/resolutores.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
+import { cerrarTareasDeConcurso } from '../../dominio/tareas/pendientes.js'
+import { notificarSgrasvYHijos } from '../../dominio/notificaciones/notificarSgrasv.js'
 
 // ─── Include base ─────────────────────────────────────────────────────────────
-import { cargoDeSuspendidoANoVigenteTx, rechazarCamposDeEtapa1, CAMPOS_ETAPA1_CEETPS } from '../dim-concursos-comun/etapa1.service.js'
+import { cargoDeSuspendidoANoVigenteTx, rechazarCamposDeEtapa1, CAMPOS_ETAPA1_CEETPS } from '../../dominio/concursos/etapa1.service.js'
 
 const includeCeetps = {
   efectorRel: { select: { sigla: true, nombre: true } },

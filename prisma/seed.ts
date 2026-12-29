@@ -152,6 +152,12 @@ const REGIMENES = [
 ]
 
 async function main() {
+  // La password del admin no se hardcodea: se define en el .env (SEED_ADMIN_PASSWORD).
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD
+  if (!adminPassword || adminPassword.length < 8) {
+    throw new Error('Definí SEED_ADMIN_PASSWORD (mínimo 8 caracteres) en el .env antes de correr el seed')
+  }
+
   console.log('🌱 Iniciando seed...')
 
   // Hospitales
@@ -220,7 +226,7 @@ async function main() {
     throw new Error('No existe el rol "admin" — ¿corriste `prisma migrate deploy` antes del seed?')
   }
 
-  const passwordHash = await bcrypt.hash('Admin1234!', 12)
+  const passwordHash = await bcrypt.hash(adminPassword, 12)
   await prisma.usuario.upsert({
     where: { username: 'admin' },
     update: {},
@@ -232,7 +238,7 @@ async function main() {
       activo: true,
     },
   })
-  console.log('✅ Usuario admin creado (admin / Admin1234!)')
+  console.log('✅ Usuario admin creado (admin)')
 
   // S20-4: catálogo curado de puesto/especialidad — extraído de los ~48k
   // cargos reales pre-reset (2026-09-28, ver

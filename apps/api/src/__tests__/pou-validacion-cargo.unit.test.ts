@@ -4,8 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const prismaMock = { dimPouOcupacion: { findFirst: vi.fn() } }
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 
-const { perfilEspecialidadPou, validarCargoEnPouService, asegurarCargoEnPou } =
-  await import('../modules/pou/pou.service.js')
+const { validarCargoEnPouService, asegurarCargoEnPou } = await import('../modules/pou/pou.service.js')
+const { perfilEspecialidadPou } = await import('../dominio/pou/perfil.js')
 const { pouValidarCargoQuerySchema } = await import('../modules/pou/pou.schema.js')
 
 beforeEach(() => vi.clearAllMocks())

@@ -8,7 +8,7 @@ import {
   type CrInfo,
   type Fila,
 } from './cargar-concursos.js'
-import { calcConcursoCph } from '../../src/modules/concursos-cph/concursosCph.calc.js'
+import { calcConcursoCph } from '../../src/dominio/concursos/concursosCph.calc.js'
 import type { Warnings } from './helpers.js'
 
 // ─────────────────────────────────────────────────────────────────────────────

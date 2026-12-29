@@ -12,7 +12,7 @@ import {
   derivarRegimenId,
   MOTIVO_REGIMEN_NO_DERIVABLE,
   ANEXO_II_83,
-} from '../modules/padron/derivarRegimen.js'
+} from '../dominio/padron/derivarRegimen.js'
 
 describe('derivarRegimen — núcleo puro CR→régimen', () => {
   it('22/37/23 → Nueva Carrera Profesional Hospitalaria', () => {

@@ -11,7 +11,7 @@
 // El `id_sial_rol` se usa como clave de cruce y NUNCA sale en las entradas.
 // ─────────────────────────────────────────────────────────────────────────────
 import { normalizarTexto } from '@srrhh/normalizacion'
-import { concursoCuentaComoActivo } from '../../src/modules/cargos/concursoActivo.regla.js'
+import { concursoCuentaComoActivo } from '../../src/dominio/cargos/concursoActivo.regla.js'
 import { esReemplazanteExcel, type FilaNominal } from './leerNominal.js'
 import type { CatalogosCrudos } from './cargar.js'
 import { ACRONIMOS_MSGC, acronimoMsgc, recodificarCodigo } from './acronimoMsgc.js'

@@ -2,124 +2,25 @@ import { Prisma } from '@prisma/client'
 import pino from 'pino'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
-import { crearTareaPendiente, mensajeTareaRechazo } from '../tareas/tareas.service.js'
-import { resolverCrPorCarrera, type CrPorCarreraDb } from '../../shared/crPorCarrera.js'
-import { recalcularSubEstado, recalcularSubEstadoCargo, type SubEstadoTx } from '../cargos/subEstado.repo.js'
-import { esNuevoCargoSinAutorizar } from '../concursos-cph/autorizacionNuevoCargo.js'
-import { recalcularCalcCph } from '../concursos-cph/recalcularCph.js'
-import { recalcularCalcCeetps } from '../concursos-ceetps/recalcularCeetps.js'
-import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
+import { crearTareaPendiente, mensajeTareaRechazo } from '../../dominio/tareas/pendientes.js'
+import { resolverCrPorCarrera, type CrPorCarreraDb } from '../../dominio/crPorCarrera.js'
+import { recalcularSubEstado, recalcularSubEstadoCargo, type SubEstadoTx } from '../../dominio/cargos/subEstado.repo.js'
+import { esNuevoCargoSinAutorizar } from '../../dominio/concursos/autorizacionNuevoCargo.js'
+import { recalcularCalcCph } from '../../dominio/concursos/recalcularCph.js'
+import { recalcularCalcCeetps } from '../../dominio/concursos/recalcularCeetps.js'
+import { notificarSgrasvYHijos } from '../../dominio/notificaciones/notificarSgrasv.js'
 import { esAdmin } from '../../shared/esAdmin.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import type { AutorizacionesQuery } from './autorizaciones.schema.js'
-import { parsearMarcadorOperacion, type MarcadorOperacion } from '../solicitudes-alta/marcador-operacion.js'
+import { parsearMarcadorOperacion, type MarcadorOperacion } from '../../dominio/solicitudes/marcador-operacion.js'
 import {
   ejecutarOperacionCargoTx, crearAltaNuevaDimTx, resolverCargoOrigen, cargoTieneOcupante, type ResultadoOperacion,
-} from '../solicitudes-alta/operaciones-cargo.js'
-import { registrarGestionAmpliacionTx, completarGestionAmpliacionTx } from '../dim-gestiones-concurso/gestiones.registro.js'
-
-const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
-
-// ─── Gobernanza admin ────────────────────────────────────────────────────────
-// El rol `admin` (slug fijo, protegido — ver roles.service.ts) tiene control
-// total del flujo: puede resolver CUALQUIER autorización pendiente, sin importar
-// a qué rol esté dirigida (resolverPorRolSlug). El resto de los roles solo
-// resuelve lo suyo. Mantiene el mismo criterio de bypass que requirePermiso.
-
-// ─── Helper: resolver dinámicamente el slug del rol que resuelve ─────────────
-// En vez de hardcodear el slug (que en producción lleva hash, p.ej.
-// 'sgrasv_5ac494e'), se resuelve el rol que tiene asignado un permiso concreto
-// vía role_permisos → permisos. Única fuente de verdad: la matriz de permisos.
-
-type ResultadoSlugOk = { ok: true; slug: string }
-type ResultadoSlugFallo = { ok: false; motivo: 'ninguno' | 'ambiguo'; slugs: string[] }
-type ResultadoSlug = ResultadoSlugOk | ResultadoSlugFallo
-
-// Función pura (testeable sin Prisma): aplica la regla de cardinalidad.
-// NO ordena; en el caso ambiguo preserva el orden de entrada (el orden
-// determinista lo garantiza el orderBy de la query en resolverSlugPorPermiso).
-export function elegirSlugResolutor(roles: { slug: string }[]): ResultadoSlug {
-  if (roles.length === 0) return { ok: false, motivo: 'ninguno', slugs: [] }
-  if (roles.length > 1) return { ok: false, motivo: 'ambiguo', slugs: roles.map((r) => r.slug) }
-  return { ok: true, slug: roles[0]!.slug }
-}
-
-// Acceso a datos: busca los roles activos que tienen el permiso (modulo, accion)
-// con el client transaccional tx, decide con elegirSlugResolutor, y traduce el
-// fallo a un AppError.conflict (409) + logger.warn con contexto (el error
-// handler NO loguea AppError, así que se loguea acá explícitamente).
-export async function resolverSlugPorPermiso(
-  tx: Prisma.TransactionClient,
-  modulo: string,
-  accion: string,
-): Promise<string> {
-  const roles = await tx.role.findMany({
-    where: {
-      activo: true,
-      permisos: { some: { permiso: { modulo, accion } } },
-    },
-    select: { slug: true },
-    orderBy: { slug: 'asc' },
-  })
-
-  const r = elegirSlugResolutor(roles)
-
-  if (!r.ok) {
-    // Con `strict: false` (tsconfig del repo) TS no estrecha uniones discriminadas
-    // por el booleano `ok`; se referencia la variante de fallo explícitamente.
-    const fallo = r as ResultadoSlugFallo
-    if (fallo.motivo === 'ninguno') {
-      logger.warn({ modulo, accion }, 'resolverSlugPorPermiso: ningún rol con el permiso')
-      throw AppError.conflict(
-        `No hay un rol configurado para resolver esta autorización ` +
-          `(permiso ${modulo}.${accion}). Revisá la matriz de permisos.`,
-      )
-    }
-
-    // Los slugs (nombres internos de roles, con hash) quedan SOLO en el log del
-    // servidor; el 409 al cliente NO los expone.
-    logger.warn(
-      { modulo, accion, slugs: fallo.slugs },
-      'resolverSlugPorPermiso: más de un rol con el permiso',
-    )
-    throw AppError.conflict(
-      `Hay más de un rol con permiso ${modulo}.${accion}; no se puede determinar el ` +
-        `resolutor de forma unívoca. Dejá el permiso en un solo rol. ` +
-        `(Revisá los logs del servidor para ver los roles en conflicto.)`,
-    )
-  }
-
-  return (r as ResultadoSlugOk).slug
-}
-
-// ─── Helper: crear una autorización ─────────────────────────────────────────
-// Se llama desde otros services (CPH, solicitudes-alta) dentro de su propia tx.
-// tx puede ser prisma o un PrismaClient de transacción.
-export async function crearAutorizacion(
-  tx: typeof prisma,
-  data: {
-    tipo: 'concurso_cph' | 'concurso_ceetps' | 'alta_cargo' | 'baja_cargo'
-    referenciaId: string
-    referenciaTipo: string
-    solicitadoPorId: string | undefined
-    resolverPorRolSlug: string
-  },
-) {
-  const autorizacion = await tx.dimAutorizacion.create({
-    data: {
-      tipo:               data.tipo,
-      referenciaId:       data.referenciaId,
-      referenciaTipo:     data.referenciaTipo,
-      resolverPorRolSlug: data.resolverPorRolSlug,
-      solicitadoPorId:    data.solicitadoPorId ?? null,
-    },
-  })
-
-  // Sin notificación: la alerta de autorización pendiente ya avisa al rol que resuelve (decisión de Jorge, 10/12/2026).
-
-  return autorizacion
-}
+} from '../../dominio/solicitudes/operaciones-cargo.js'
+import { registrarGestionAmpliacionTx, completarGestionAmpliacionTx } from '../../dominio/gestiones/registro.js'
+import { parsearNodoEstructura } from '../../dominio/autorizaciones/permisos.js'
+import { marcarConcursoAutorizado, completarFechaAutorizacionCeetps, completarFechaAutorizacionCph } from '../../dominio/concursos/autoAprobar.js'
+import { resolverSlugPorPermiso, logger } from '../../dominio/autorizaciones/resolutores.js'
 
 // ─── GET / — pendientes del rol del usuario ──────────────────────────────────
 export async function listAutorizacionesService(rolSlug: string, query: AutorizacionesQuery) {
@@ -181,7 +82,7 @@ export async function aprobarAutorizacionService(
   if (aut.estado !== 'pendiente') throw AppError.badRequest('La autorización ya fue resuelta')
 
   if (aut.referenciaTipo === 'dim_concurso') {
-    const { aprobarEtapa1Dim } = await import('../dim-concursos-comun/etapa1.autorizacion.js')
+    const { aprobarEtapa1Dim } = await import('../../dominio/concursos/etapa1.autorizacion.js')
     return aprobarEtapa1Dim(aut, resueltoPorId, rolSlug, observaciones)
   }
   if (aut.tipo === 'concurso_cph') {
@@ -213,7 +114,7 @@ export async function rechazarAutorizacionService(
   if (!esAdmin(rolSlug) && aut.resolverPorRolSlug !== rolSlug) throw AppError.forbidden('Sin acceso a esta autorización')
   if (aut.estado !== 'pendiente') throw AppError.badRequest('La autorización ya fue resuelta')
   if (aut.referenciaTipo === 'dim_concurso') {
-    const { rechazarEtapa1Dim } = await import('../dim-concursos-comun/etapa1.autorizacion.js')
+    const { rechazarEtapa1Dim } = await import('../../dominio/concursos/etapa1.autorizacion.js')
     return rechazarEtapa1Dim(aut, resueltoPorId, observaciones)
   }
   // Paso 2a: rechazar una autorización de concurso exige un motivo, que se
@@ -346,95 +247,6 @@ export async function rechazarAutorizacionService(
 
     return autActualizada
   }, TX_OPTS_LARGA)
-}
-
-// ─── Paso 2a: marcar el concurso de cargo nuevo como autorizado ──────────────
-// Setea concursos.autorizado_at = now() SOLO si el concurso es nuevo_cargo y aún
-// no tiene autorizado_at (nunca re-fecha ni resetea uno existente: una
-// autorización estructural posterior de sigla/carrera no lo toca), y recalcula
-// el sub_estado del cargo con la misma tx. No toca fechaAutorizacion (manual de
-// la Etapa 2). Devuelve true si autorizó.
-export async function marcarConcursoAutorizado(tx: SubEstadoTx, concursoId: string): Promise<boolean> {
-  const concurso = await tx.concurso.findUnique({
-    where:  { id: concursoId },
-    select: { cargoId: true, motivoConcurso: true, autorizadoAt: true },
-  })
-  if (!esNuevoCargoSinAutorizar(concurso)) return false
-  // updateMany con autorizadoAt:null: atómico frente a una aprobación concurrente.
-  const { count } = await tx.concurso.updateMany({
-    where: { id: concursoId, autorizadoAt: null },
-    data:  { autorizadoAt: new Date() },
-  })
-  if (count === 0) return false
-  await recalcularSubEstadoCargo(tx, concurso!.cargoId)
-  return true
-}
-
-// ─── Paso 2b: permiso de SGRASV y auto-aprobación ────────────────────────────
-// Misma regla que requirePermiso: admin siempre; el resto, por role_permisos.
-export async function usuarioPuedeResolverSgrasv(
-  tx: Prisma.TransactionClient,
-  usuarioId: string,
-): Promise<boolean> {
-  const u = await tx.usuario.findUnique({
-    where:  { id: usuarioId },
-    select: { role: { select: { id: true, slug: true } } },
-  })
-  if (!u?.role) return false
-  if (esAdmin(u.role.slug)) return true
-  const fila = await tx.rolePermiso.findFirst({
-    where: { roleId: u.role.id, permiso: { modulo: 'autorizaciones', accion: 'resolver_sgrasv' } },
-  })
-  return !!fila
-}
-
-async function completarFechaAutorizacionCph(tx: Prisma.TransactionClient, cphId: string) {
-  await tx.concursoCph.updateMany({
-    where: { id: cphId, fechaAutorizacion: null },
-    data:  { fechaAutorizacion: new Date() },
-  })
-}
-
-async function completarFechaAutorizacionCeetps(tx: Prisma.TransactionClient, ceetpsId: string) {
-  await tx.concursoCeetps.updateMany({
-    where: { id: ceetpsId, fechaAutorizacion: null },
-    data:  { fechaAutorizacion: new Date() },
-  })
-}
-
-// Quien completa la Etapa 1 y puede resolver como SGRASV aprueba en el mismo acto:
-// deja una Autorizacion ya aprobada (traza), marca el concurso autorizado y
-// recalcula el sub-estado. marcarConcursoAutorizado sigue siendo la única que
-// escribe autorizado_at.
-export async function autoAprobarConcurso(
-  tx: Prisma.TransactionClient,
-  data: { tipo: 'concurso_cph' | 'concurso_ceetps'; referenciaId: string; concursoId: string | null; usuarioId: string; observaciones?: string },
-) {
-  const usuario = await tx.usuario.findUnique({
-    where:  { id: data.usuarioId },
-    select: { role: { select: { slug: true } } },
-  })
-  const autorizacion = await tx.dimAutorizacion.create({
-    data: {
-      tipo:               data.tipo,
-      referenciaId:       data.referenciaId,
-      referenciaTipo:     data.tipo,
-      estado:             'aprobada',
-      resolverPorRolSlug: usuario?.role.slug ?? 'admin',
-      solicitadoPorId:    data.usuarioId,
-      resueltoPorId:      data.usuarioId,
-      observaciones:      data.observaciones ?? 'Autorizada automáticamente por el usuario que completó la Etapa 1 (permiso de SGRASV).',
-    },
-  })
-  if (data.concursoId) await marcarConcursoAutorizado(tx, data.concursoId)
-  if (data.tipo === 'concurso_ceetps') {
-    await completarFechaAutorizacionCeetps(tx, data.referenciaId)
-    await recalcularCalcCeetps(tx, data.referenciaId, 'autorizado')
-  } else {
-    await completarFechaAutorizacionCph(tx, data.referenciaId)
-    await recalcularCalcCph(tx, data.referenciaId, 'autorizado')
-  }
-  return autorizacion
 }
 
 // ─── Lógica interna: aprobar CPH ─────────────────────────────────────────────
@@ -587,14 +399,6 @@ async function _aprobarCeetps(
 
     return tx.dimAutorizacion.findUnique({ where: { id: aut.id } })
   }, TX_OPTS_LARGA)
-}
-
-// "nodo:<sigla>|<codigoReparticion>|<path legible>[|origen:<cargoId>]" (lo arma AltaCargosPage).
-export function parsearNodoEstructura(observaciones: string | null | undefined): { sigla: string; codigoReparticion: string } | null {
-  if (!observaciones?.startsWith('nodo:')) return null
-  const partes = observaciones.slice(5).split('|')
-  if (partes.length < 3 || !partes[0] || !partes[1]) return null
-  return { sigla: partes[0], codigoReparticion: partes[1] }
 }
 
 // ─── Lógica interna: aprobar alta_cargo ──────────────────────────────────────

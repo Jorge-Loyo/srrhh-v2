@@ -1,6 +1,6 @@
 // Resolución de tipo de cargo y especialidad (port de resolver_tipo_cargo_id / resolver_especialidad_id
 // de scripts/cargar_concursos_excel.py). Puro: recibe los catálogos ya cargados.
-import { normClave } from './concursos/normalizar.js'
+import { normClave } from './actualizadores/normalizar.js'
 
 export const ESCALAFON_CR: Record<string, string> = { POF: '37', POU: '37', CAPE: '87', CEETPS: '85', CAP: '83' }
 

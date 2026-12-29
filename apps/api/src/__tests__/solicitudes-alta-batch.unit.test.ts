@@ -27,7 +27,7 @@ const etiquetaSolicitudAlta = { create: vi.fn() }
 
 const tx = { dimSolicitudAlta: solicitudAlta, etiqueta, dimEtiquetaSolicitudAlta: etiquetaSolicitudAlta }
 
-const $transaction = vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx))
+const $transaction = vi.fn(async (fn: (t: typeof tx) => unknown, _opts?: { timeout: number; maxWait: number }) => fn(tx))
 
 vi.mock('../shared/prisma.js', () => ({
   prisma: {
@@ -42,6 +42,9 @@ vi.mock('../shared/prisma.js', () => ({
 
 const crearAutorizacion = vi.fn()
 vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
+  crearAutorizacion: (...args: unknown[]) => crearAutorizacion(...args),
+}))
+vi.mock('../dominio/autorizaciones/permisos.js', () => ({
   crearAutorizacion: (...args: unknown[]) => crearAutorizacion(...args),
 }))
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   evaluarEtapa1, normalizarSigla, bloqueosEtapa1, estaEnEtapa1,
   type ContextoEvaluacion, type PropuestaEtapa1,
-} from '../modules/dim-concursos-comun/etapa1.core.js'
+} from '../dominio/concursos/etapa1.core.js'
 import { prefijosPermitidos, prefijoDeCodigo, prefijoDestino } from '../shared/transformacionCargo.pure.js'
 
 const actual = { eeConcurso: 'EX-1', ifAutorizacion: null, efector: 'HGAIP', codigoRegistro: '87', tipoCargoId: 10, especialidadId: null }

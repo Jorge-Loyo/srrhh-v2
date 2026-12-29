@@ -46,7 +46,7 @@ Tiene que mostrar `Local: http://localhost:5180/`.
 http://localhost:5180
 ```
 
-Usuario/contraseña: `admin` / `Admin1234!`
+Usuario/contraseña: `admin` / la de `SEED_ADMIN_PASSWORD` (apps/api/.env)
 
 ### Utilidades del día a día
 
@@ -131,7 +131,7 @@ docker exec -w /repo srrhh_api pnpm db:seed
 
 | Usuario | Contraseña   |
 | ------- | ------------ |
-| `admin` | `Admin1234!` |
+| `admin` | la definida en `SEED_ADMIN_PASSWORD` (apps/api/.env) |
 
 El seed es idempotente (`upsert`) — se puede repetir sin duplicar nada.
 

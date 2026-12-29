@@ -7,8 +7,8 @@ import {
   esNuevoCargoSinAutorizar,
   excluirNuevoCargoSinAutorizar,
   type ConcursoBaseAutorizable,
-} from '../concursos-cph/autorizacionNuevoCargo.js'
-import type { AutorizacionNuevoCargoCeetpsCalc } from './concursosCeetps.calc.js'
+} from '../../dominio/concursos/autorizacionNuevoCargo.js'
+import type { AutorizacionNuevoCargoCeetpsCalc } from '../../dominio/concursos/concursosCeetps.calc.js'
 import type { PatchConcursoCeetpsBody } from './concursos-ceetps.schema.js'
 
 export { MENSAJE_BLOQUEO_ETAPA_2, esNuevoCargoSinAutorizar, excluirNuevoCargoSinAutorizar }

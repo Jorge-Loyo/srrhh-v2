@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
-const { puestoParaDocumento, codigoBaseDeReemplazo } = await import('../modules/dim-gestiones-concurso/dim-gestiones-concurso.service.js')
+const { puestoParaDocumento, codigoBaseDeReemplazo } = await import('../dominio/gestiones/documentos.js')
 describe('puesto en los documentos de inicio', () => {
   it('conducción: con su nivel y la repartición', () => {
     expect(puestoParaDocumento('jefe division (04)', 'div anatomia patologica')).toBe('Jefe de División (04) - Div anatomia patologica')

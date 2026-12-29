@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { prisma } from '../src/shared/prisma.js'
-import { calcDimConcursoCeetps } from '../src/modules/dim-concursos-ceetps/dim-concursosCeetps.calc.js'
+import { calcDimConcursoCeetps } from '../src/dominio/concursos/dim-concursosCeetps.calc.js'
 
 const args = process.argv.slice(2)
 const APPLY = args.includes('--apply')

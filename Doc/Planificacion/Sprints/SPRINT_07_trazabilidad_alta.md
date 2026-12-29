@@ -2,7 +2,7 @@
 
 **Estado:** ✅ Completo — RF-11 a RF-15 implementados, historial persistente, PDF, filtrado escalafones
 **Duración:** 1 semana | **Capacidad:** 60h | **Estimado:** 56h
-**Objetivo:** Cerrar los gaps de trazabilidad del alta manual de cargos (RF-11 a RF-15 de `Doc/Contratos_Paginas/cargos_alta.md`).
+**Objetivo:** Cerrar los gaps de trazabilidad del alta manual de cargos (RF-11 a RF-15 de `Doc/Contratos/Contrato_Alta_Cargos.md`).
 
 ## Contexto
 

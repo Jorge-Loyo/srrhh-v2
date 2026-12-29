@@ -1,5 +1,5 @@
 import { prisma } from '../../../shared/prisma.js'
-import { ANEXO_II_83 } from '../../padron/derivarRegimen.js'
+import { ANEXO_II_83 } from '../../../dominio/padron/derivarRegimen.js'
 import { normalizarTexto } from '@srrhh/utils'
 
 export type TipoConcursoDim = 'CPH' | 'CEETPS'

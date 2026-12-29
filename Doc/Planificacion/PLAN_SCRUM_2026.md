@@ -1280,11 +1280,11 @@ Revisado el CSV de Alexis con 7.471 concursos CPH reales para informar el diseñ
 ### SPRINT 7 — Cargos: trazabilidad del alta manual ✅ Completado
 
 **Duración:** 1 semana | **Capacidad:** 60h | **Estimado:** 56h
-**Objetivo:** Cerrar los gaps de trazabilidad del alta manual de cargos (RF-11 a RF-15 de `Doc/Contratos_Paginas/cargos_alta.md`), de modo que **todo alta de cargo quede respaldada por su acto administrativo en BD** y sea auditable.
+**Objetivo:** Cerrar los gaps de trazabilidad del alta manual de cargos (RF-11 a RF-15 de `Doc/Contratos/Contrato_Alta_Cargos.md`), de modo que **todo alta de cargo quede respaldada por su acto administrativo en BD** y sea auditable.
 
 **Problema actual:** el frontend de `/cargos/alta` envía `expediente` y `desde` al backend, pero `createCargoService` los descarta silenciosamente porque el modelo `Cargo` no tiene esas columnas. El acto administrativo que respalda el alta se pierde (solo vive en el historial de sesión del frontend, que se borra al recargar).
 
-**Contexto — orígenes de alta de cargo:** un cargo solo puede crearse por **4 vías** en todo el sistema — Ejecución POF, Ejecución POU y Estructura (manuales, `/cargos/alta`) y el Padrón semanal SIAL (automática, al aprobar snapshot). La "alta con contrapartida de baja" **no es un origen de cargo**: el cargo estructural y su historia persisten, solo se reemplaza la persona que lo ocupa (movimiento de ocupación, flujo de bajas). Mapa completo en `Doc/Contratos_Paginas/cargos_alta.md`.
+**Contexto — orígenes de alta de cargo:** un cargo solo puede crearse por **4 vías** en todo el sistema — Ejecución POF, Ejecución POU y Estructura (manuales, `/cargos/alta`) y el Padrón semanal SIAL (automática, al aprobar snapshot). La "alta con contrapartida de baja" **no es un origen de cargo**: el cargo estructural y su historia persisten, solo se reemplaza la persona que lo ocupa (movimiento de ocupación, flujo de bajas). Mapa completo en `Doc/Contratos/Contrato_Alta_Cargos.md`.
 
 **Alcance:**
 

@@ -18,7 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { prefijoCodigoMsgc } from '../src/shared/acronimoMsgc.js'
-import { esCargoNoConcursable } from '../src/shared/jefaturaBase.js'
+import { esCargoNoConcursable } from '../src/dominio/jefaturaBase.js'
 
 const args = process.argv.slice(2)
 const APPLY = args.includes('--apply')

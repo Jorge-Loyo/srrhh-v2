@@ -1,5 +1,5 @@
 import pino from 'pino'
-import { DESEMPATE_CR_POR_ESCALAFON } from '../modules/padron/derivarCodigoRegistro.js'
+import { DESEMPATE_CR_POR_ESCALAFON } from './padron/derivarCodigoRegistro.js'
 // ─── CR duplicado del escalafón CPH (22 → 37) ────────────────────────────────
 //
 // El escalafón CPH tiene DOS códigos de registro con el mismo literal

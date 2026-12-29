@@ -4,7 +4,7 @@
 //   nodo:<sigla>|<codRep>|<path>|origen:<ref>   (Editar Estructura)
 // `<ref>` es el código de cargo de dim_cargos (o un UUID legacy).
 // `nodo:...` sin `origen:` es un alta nueva de Estructura: no es una operación (null).
-import { parsearNodoEstructura } from '../autorizaciones/autorizaciones.service.js'
+import { parsearNodoEstructura } from '../autorizaciones/permisos.js'
 
 export type OperacionCargo = 'pou_a_pof' | 'pou_eliminar' | 'pou_modificar' | 'editar_estructura'
 

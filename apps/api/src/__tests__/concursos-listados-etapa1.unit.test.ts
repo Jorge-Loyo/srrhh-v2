@@ -4,18 +4,29 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // concursos que ya pasaron la Etapa 1. Los nuevo_cargo sin autorizar quedan
 // afuera (siguen en Nuevos cargos y en la bandeja Gestión, que no se filtra).
 // =============================================================================
-const concursoCph = { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) }
+const concursoCph = { count: vi.fn<(...args: any[]) => any>(async () => 0), findMany: vi.fn<(...args: any[]) => any>(async () => []) }
 vi.mock('../shared/prisma.js', () => ({ prisma: { concursoCph, $queryRaw: vi.fn(async () => []) } }))
 vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => ({
   usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
 }))
+vi.mock('../dominio/autorizaciones/permisos.js', () => ({
+  usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
+}))
+vi.mock('../dominio/concursos/autoAprobar.js', () => ({
+  usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
+}))
+vi.mock('../dominio/autorizaciones/resolutores.js', () => ({
+  usuarioPuedeResolverSgrasv: vi.fn(), autoAprobarConcurso: vi.fn(), crearAutorizacion: vi.fn(), resolverSlugPorPermiso: vi.fn(),
+}))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: vi.fn() }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: vi.fn() }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
 vi.mock('../modules/tareas/tareas.service.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
+vi.mock('../dominio/tareas/pendientes.js', () => ({ cerrarTareasDeConcurso: vi.fn() }))
 
-const { excluirNuevoCargoSinAutorizar } = await import('../modules/concursos-cph/autorizacionNuevoCargo.js')
+const { excluirNuevoCargoSinAutorizar } = await import('../dominio/concursos/autorizacionNuevoCargo.js')
 const { listConcursosCphService } = await import('../modules/concursos-cph/concursos-cph.service.js')
-const { concursosCphQuerySchema } = await import('../modules/concursos-cph/concursos-cph.schema.js')
+const { concursosCphQuerySchema } = await import('../dominio/concursos/concursos-cph.schema.js')
 
 type CondicionMotivo = null | string | { not: string }
 type RamaConcurso = { concurso: { is: { motivoConcurso: CondicionMotivo; autorizadoAt?: { not: null } } } }

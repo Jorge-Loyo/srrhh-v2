@@ -1,6 +1,6 @@
 // Matching puro entre filas del Excel y concursos ya cargados de la BD.
-import { normExpediente, normTexto } from './normalizar.js'
-import type { ConcursoExistente, FilaConcursoNormalizada, ResultadoMatch } from './tipos.js'
+import { normExpediente, normTexto } from '../../../dominio/actualizadores/normalizar.js'
+import type { ConcursoExistente, FilaConcursoNormalizada, ResultadoMatch } from '../../../dominio/actualizadores/tipos.js'
 
 /**
  * Expediente que sirve para identificar: forma AAAA-número. Textos como "CARGO POU" o "EX A APROBACION"

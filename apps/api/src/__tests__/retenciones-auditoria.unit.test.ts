@@ -11,7 +11,7 @@ const prismaMock = {
 }
 const notificar = vi.fn()
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: notificar }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: notificar }))
 
 const { diasRestantesHasta } = await import('../shared/diasRestantes.js')
 const { esSituacionRetencion, esSituacionComision } = await import('../shared/situacionRevista.js')

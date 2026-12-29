@@ -13,7 +13,7 @@ const dimActualizadorSesion = {
 }
 const dimActualizadorArchivo = { findMany: vi.fn(), update: vi.fn() }
 const dimActualizadorItem = { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn(), updateMany: vi.fn(), update: vi.fn() }
-const dimConcurso = { findMany: vi.fn(), create: vi.fn(), update: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), delete: vi.fn() }
+const dimConcurso = { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), delete: vi.fn() }
 const dimConcursoCph = { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() }
 const dimConcursoCeetps = { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() }
 const dimEfectores = { findMany: vi.fn() }
@@ -97,7 +97,7 @@ beforeEach(() => {
   dimCargos.findUnique.mockResolvedValue(null)
   dimActualizadorPropuestaCargo.findMany.mockResolvedValue([])
   dimActualizadorPropuestaCargo.groupBy.mockResolvedValue([])
-  dimConcurso.findFirst = vi.fn().mockResolvedValue(null)
+  dimConcurso.findFirst.mockResolvedValue(null)
   siguienteCodigoCargoDim.mockResolvedValue('CPH-P-09999')
   dimConcurso.findMany.mockResolvedValue([])
   dimConcurso.createMany.mockImplementation(async () => { log.push('alta') })
@@ -418,8 +418,9 @@ describe('confirmarSesion: cargos propuestos y R-', () => {
 
   it('cargo creado para una baja sin cargo previo: queda en el mapeo y en la actividad cerrada de esa persona', async () => {
     const it1 = nuevo('n1', 1, propuestaRes)
-    it1.payload.idSialRolBaja = '001781698-1'
-    it1.payload.eeBaja = 'EX-2026-55017904'
+    const payload = it1.payload as Record<string, unknown>
+    payload.idSialRolBaja = '001781698-1'
+    payload.eeBaja = 'EX-2026-55017904'
     cargarItems([it1])
     dimActualizadorPropuestaCargo.findMany.mockResolvedValue([{ id: 'p1', itemId: 'n1', estado: 'aceptada', motivo: 'sin_cargo', prefijo: 'CPH-P', datos: datosProp }])
     await confirmarSesion('s1')

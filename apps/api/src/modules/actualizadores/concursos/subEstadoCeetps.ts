@@ -1,7 +1,7 @@
 // CEETPS: el sub-estado no viene en el Excel (la columna ESTADO CONCURSO es la etapa y SUB ESTADO está vacía).
 // Se calcula con los datos cargados del concurso (calcDimConcursoCeetps), igual que al guardar desde el sistema.
 // CPH no pasa por acá: su sub-estado sí viene en el Excel y se usa tal cual.
-import { calcDimConcursoCeetps } from '../../dim-concursos-ceetps/dim-concursosCeetps.calc.js'
+import { calcDimConcursoCeetps } from '../../../dominio/concursos/dim-concursosCeetps.calc.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export async function recalcularSubEstadoCeetpsTx(tx: any, concursoIds: string[]): Promise<number> {

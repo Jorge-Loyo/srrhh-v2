@@ -1,4 +1,4 @@
-import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
+import { notificarSgrasvYHijos } from '../../dominio/notificaciones/notificarSgrasv.js'
 import { Prisma, type ConcursoCph } from '@prisma/client'
 import { documentoOrigenDeConcurso } from '@srrhh/types'
 import { parse as parseCsv } from 'csv-parse/sync'
@@ -11,39 +11,36 @@ import type {
   DesignarCphBody,
   AsignarDesignadoCphBody,
   DeclararDesiertoBody,
-} from './concursos-cph.schema.js'
+} from '../../dominio/concursos/concursos-cph.schema.js'
 import {
   calcConcursoCph,
   SUB_ESTADO_3_SQL_PG,
   SUB_ESTADOS_POR_ETAPA,
   type ConcursoCphCalcInput,
-} from './concursosCph.calc.js'
-import { toCalcInput } from './recalcularCph.js'
-import {
-  autoAprobarConcurso,
-  crearAutorizacion,
-  resolverSlugPorPermiso,
-  usuarioPuedeResolverSgrasv,
-} from '../autorizaciones/autorizaciones.service.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
-import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
+} from '../../dominio/concursos/concursosCph.calc.js'
+import { toCalcInput } from '../../dominio/concursos/recalcularCph.js'
+import { crearAutorizacion } from '../../dominio/autorizaciones/permisos.js'
+import { autoAprobarConcurso } from '../../dominio/concursos/autoAprobar.js'
+import { resolverSlugPorPermiso, usuarioPuedeResolverSgrasv } from '../../dominio/autorizaciones/resolutores.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
+import { cerrarTareasDeConcurso } from '../../dominio/tareas/pendientes.js'
 import { especialidadSialReal } from '../padron/resolverPuestoCargo.js'
-import { recalcularSubEstado } from '../cargos/subEstado.repo.js'
+import { recalcularSubEstado } from '../../dominio/cargos/subEstado.repo.js'
 import {
   autorizacionParaCalc,
   debeSolicitarAperturaNuevoCargo,
   esNuevoCargoSinAutorizar,
   excluirNuevoCargoSinAutorizar,
   validarBloqueoEtapa2,
-} from './autorizacionNuevoCargo.js'
+} from '../../dominio/concursos/autorizacionNuevoCargo.js'
 import {
   normalizarCrCphDeCargo,
   normalizarCrCphId,
   type CargoCrCphDb,
   type CrCphDb,
-} from '../../shared/crCph.js'
+} from '../../dominio/crCph.js'
 import { assertEtapa2Habilitada } from './bloqueoEtapa2.js'
-import { listarCorreccionesTipo } from '../concursos/corregirTipo.service.js'
+import { listarCorreccionesTipo } from '../../dominio/concursos/correcciones.js'
 
 const include = {
   concurso: {

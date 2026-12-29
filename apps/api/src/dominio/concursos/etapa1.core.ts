@@ -1,7 +1,7 @@
 // Reglas puras de la etapa 1 del wizard de concursos dim_* (sin base ni Prisma).
-import { esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { esCargoNoConcursable } from '../jefaturaBase.js'
 import { prefijoDeCodigo, prefijosPermitidos } from '../../shared/transformacionCargo.pure.js'
-import { dimEtapaDeSubEstado } from '../dim-concursos-cph/dim-concursosCph.calc.js'
+import { dimEtapaDeSubEstado } from './dim-concursosCph.calc.js'
 
 export type TipoConcursoDim = 'cph' | 'ceetps'
 export type NivelAutorizacion = 'ninguna' | 'sgrasv' | 'sgrasv_director'

@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { prisma } from '../src/shared/prisma.js'
-import { etapaDeSubEstado } from '../src/modules/dim-concursos-comun/etapa1.core.js'
+import { etapaDeSubEstado } from '../src/dominio/concursos/etapa1.core.js'
 
 const args = process.argv.slice(2)
 const APPLY = args.includes('--apply')

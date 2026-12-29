@@ -16,6 +16,14 @@ build/
 !.env.example
 !.env.production.example
 
+# Claves y certificados: nunca versionar
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+!*.example
+
 # IDE
 .idea/
 .vscode/

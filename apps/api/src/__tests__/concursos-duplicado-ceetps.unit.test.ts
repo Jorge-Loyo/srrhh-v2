@@ -13,9 +13,10 @@ vi.mock('../shared/prisma.js', () => ({
     $transaction: vi.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
   },
 }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: vi.fn() }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: vi.fn() }))
-vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstadoCargo: vi.fn() }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: vi.fn() }))
+vi.mock('../dominio/cargos/subEstado.repo.js', () => ({ recalcularSubEstadoCargo: vi.fn() }))
 
 const { createConcursoService } = await import('../modules/concursos/concursos.service.js')
 

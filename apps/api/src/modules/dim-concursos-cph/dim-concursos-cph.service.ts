@@ -8,13 +8,13 @@ import type {
   DimDeclararDesiertoBody,
   DimDesignarCphBody,
   DimAsignarDesignadoCphBody,
-} from './dim-concursos-cph.schema.js'
+} from '../../dominio/concursos/dim-concursos-cph.schema.js'
 import {
   calcDimConcursoCph,
   DIM_SUB_ESTADO_3_SQL_PG,
   DIM_SUB_ESTADOS_POR_ETAPA,
   type DimConcursoCphCalcInput,
-} from './dim-concursosCph.calc.js'
+} from '../../dominio/concursos/dim-concursosCph.calc.js'
 import {
   dimAutorizacionParaCalc,
   dimDebeSolicitarAperturaNuevoCargo,
@@ -22,18 +22,15 @@ import {
   DIM_MENSAJE_BLOQUEO_ETAPA_2,
   dimExcluirNuevoCargoSinAutorizar,
   dimValidarBloqueoEtapa2,
-} from './dim-autorizacionNuevoCargo.js'
-import {
-  autoAprobarConcurso,
-  crearAutorizacion,
-  resolverSlugPorPermiso,
-  usuarioPuedeResolverSgrasv,
-} from '../autorizaciones/autorizaciones.service.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
-import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
-import { recalcularSubEstado } from '../cargos/subEstado.repo.js'
-import { notificarSgrasvYHijos } from '../notificaciones/notificarSgrasv.js'
-import { cargoDeSuspendidoANoVigenteTx, rechazarCamposDeEtapa1, CAMPOS_ETAPA1_CPH } from '../dim-concursos-comun/etapa1.service.js'
+} from '../../dominio/concursos/dim-autorizacionNuevoCargo.js'
+import { crearAutorizacion } from '../../dominio/autorizaciones/permisos.js'
+import { autoAprobarConcurso } from '../../dominio/concursos/autoAprobar.js'
+import { resolverSlugPorPermiso, usuarioPuedeResolverSgrasv } from '../../dominio/autorizaciones/resolutores.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
+import { cerrarTareasDeConcurso } from '../../dominio/tareas/pendientes.js'
+import { recalcularSubEstado } from '../../dominio/cargos/subEstado.repo.js'
+import { notificarSgrasvYHijos } from '../../dominio/notificaciones/notificarSgrasv.js'
+import { cargoDeSuspendidoANoVigenteTx, rechazarCamposDeEtapa1, CAMPOS_ETAPA1_CPH } from '../../dominio/concursos/etapa1.service.js'
 
 // ─── Include base ────────────────────────────────────────────────────────────
 const includeCph = {

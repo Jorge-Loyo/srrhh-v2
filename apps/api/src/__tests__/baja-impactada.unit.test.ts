@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
-import { bajaImpactadaEnSemanales, normalizarExpediente } from '../modules/dim-concursos-comun/bajaImpactada.js'
+import { bajaImpactadaEnSemanales, normalizarExpediente } from '../dominio/concursos/bajaImpactada.js'
 
 describe('normalizarExpediente', () => {
   it('ignora espacios, mayúsculas, guiones de relleno y ceros a la izquierda', () => {

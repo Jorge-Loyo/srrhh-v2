@@ -8,6 +8,8 @@ const db = vi.hoisted(() => ({
   hospital: { findMany: vi.fn() },
   codigoRegistro: { findMany: vi.fn() },
   puestoCargo: { findMany: vi.fn() },
+  dimPuestos: { findMany: vi.fn() },
+  $queryRaw: vi.fn(),
 }))
 vi.mock('../shared/prisma.js', () => ({ prisma: db }))
 const { listDimCargosService } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
@@ -23,6 +25,8 @@ beforeEach(() => {
   db.dimCargos.count.mockResolvedValue(1)
   db.dimActividadHechos.findMany.mockResolvedValue([])
   db.dimPersonas.findMany.mockResolvedValue([])
+  db.dimPuestos.findMany.mockResolvedValue([])
+  db.$queryRaw.mockResolvedValue([])
   db.hospital.findMany.mockResolvedValue([{ id: 'h1', sigla: 'HGAT' }])
   db.codigoRegistro.findMany.mockResolvedValue([{ codigo: '37', escalafonId: 'e1', escalafon: { nombre: 'CPH' } }])
   db.puestoCargo.findMany.mockResolvedValue([

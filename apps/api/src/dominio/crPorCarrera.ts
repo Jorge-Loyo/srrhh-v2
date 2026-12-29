@@ -1,5 +1,5 @@
 import { CR_POR_CODIGO_ESCALAFON_GESTIONADO } from '@srrhh/types'
-import { tipoConcursoDeCargo, type TipoConcurso } from '../modules/incidencias/incidencias.gestionable.js'
+import { tipoConcursoDeCargo, type TipoConcurso } from './incidencias/gestionable.js'
 
 // ─── Código de registro DEDUCIDO desde la carrera (escalafón) elegida ─────────
 //

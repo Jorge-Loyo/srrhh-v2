@@ -47,6 +47,7 @@ const hechos = (over: Partial<HechosIncidencia> = {}): HechosIncidencia => ({
 
 const facts = (over: Partial<CargoFacts> = {}): CargoFacts => ({
   estado: 'vigente',
+  tieneHistoricoOcupacion: false,
   tieneOcupanteVigente: false,
   concursoActivo: false,
   pendienteAutorizacion: false,
@@ -153,12 +154,13 @@ describe('pendiente_autorizacion', () => {
   })
 })
 describe('exclusión mutua y exhaustividad', () => {
-  const estados = ['vigente', 'validacion_vacante', 'no_vigente', 'otro']
+  const estados = ['vigente', 'validacion_vacante', 'no_vigente', 'otro'] as CargoFacts['estado'][]
   const todas: CargoFacts[] = []
   for (const estado of estados) {
     for (let mask = 0; mask < 64; mask++) {
       todas.push({
         estado,
+        tieneHistoricoOcupacion: false,
         tieneOcupanteVigente: !!(mask & 1),
         concursoActivo: !!(mask & 2),
         altaPendiente: !!(mask & 4),

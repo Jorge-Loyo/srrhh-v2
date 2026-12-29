@@ -23,7 +23,8 @@ const notifMock = vi.hoisted(() => ({ crearNotificacion: vi.fn(async () => undef
 const subEstadoMock = vi.hoisted(() => ({ recalcularSubEstadoCargo: vi.fn(async () => undefined) }))
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => notifMock)
-vi.mock('../modules/cargos/subEstado.repo.js', () => subEstadoMock)
+vi.mock('../dominio/notificaciones/crear.js', () => notifMock)
+vi.mock('../dominio/cargos/subEstado.repo.js', () => subEstadoMock)
 vi.mock('../modules/concursos-cph/concursos-cph.service.js', () => ({
   getConcursoCphByIdService: vi.fn(async (id: string) => ({ id, leidoDeNuevo: true })),
 }))
@@ -31,7 +32,7 @@ vi.mock('../modules/concursos-cph/concursos-cph.service.js', () => ({
 const { listOmDisponiblesService, designarDesdeOmService } = await import('../modules/concursos-cph/omSalto.service.js')
 const { liberarIntegranteOmService, rechazarIntegranteOmService } = await import('../modules/concursos-cph/inscriptos.service.js')
 const { requirePermiso } = await import('../shared/middleware/permisos.middleware.js')
-const { MENSAJE_BLOQUEO_ETAPA_2 } = await import('../modules/concursos-cph/autorizacionNuevoCargo.js')
+const { MENSAJE_BLOQUEO_ETAPA_2 } = await import('../dominio/concursos/autorizacionNuevoCargo.js')
 const { TX_OPTS_LARGA } = await import('../shared/txOpts.js')
 
 const futuro = new Date(Date.now() + 90 * 86_400_000)
@@ -52,7 +53,7 @@ function destinoBase(over: Record<string, unknown> = {}, concursoOver: Record<st
     fechaAutorizacion: new Date('2026-11-01'),
     sorteoJurado: new Date('2026-11-05'),
     saltoOmAt: null,
-    saltoOmIntegranteId: null,
+    saltoOmIntegranteId: null as string | null,
     resolucionDesignacion: null,
     personaDesignadaId: null,
     designadoRefCuil: null,

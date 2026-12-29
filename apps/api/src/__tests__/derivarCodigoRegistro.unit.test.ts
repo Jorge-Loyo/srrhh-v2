@@ -11,7 +11,7 @@ import {
   DESEMPATE_CR_POR_ESCALAFON,
   MOTIVO_CR_NO_DERIVABLE,
   type CrCatalogo,
-} from '../modules/padron/derivarCodigoRegistro.js'
+} from '../dominio/padron/derivarCodigoRegistro.js'
 
 const cr = (codigo: string): CrCatalogo => ({ id: `cr-${codigo}`, codigo })
 

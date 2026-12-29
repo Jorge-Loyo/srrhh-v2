@@ -19,7 +19,7 @@ vi.mock('../modules/concursos/concursos.service.js', () => ({ createConcursoTx }
 // B-17/B-24: la baja con concurso también crea el dim_concurso; acá solo se verifica que se invoque.
 const crearDimConcursoDesdeBaja = vi.fn(async () => null)
 vi.mock('../modules/dim-incidencias/dim-incidencias.service.js', () => ({ crearDimConcursoDesdeBaja }))
-vi.mock('../modules/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn(), recalcularSubEstadoCargo }))
+vi.mock('../dominio/cargos/subEstado.repo.js', () => ({ recalcularSubEstado: vi.fn(), recalcularSubEstadoCargo }))
 
 const { validarBajaContraCargo, createBajaService, updateBajaService } = await import('../modules/bajas/bajas.service.js')
 

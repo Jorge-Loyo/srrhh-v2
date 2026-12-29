@@ -1,15 +1,15 @@
 // Cargo al que va un concurso que nace de una baja (lógica pura, sin BD). Decisión de Jorge (12/2026):
 // el concurso cubre EL MISMO cargo que dejó la persona de la baja; solo si no se puede resolver se PROPONE
 // un cargo nuevo (no se crea solo). Si la persona retiene ese cargo, el concurso es del cargo de reemplazo R-.
-import { prefijoCodigoMsgc } from '../../../shared/acronimoMsgc.js'
-import { esSituacionRetencion } from '../../../shared/situacionRevista.js'
-import { normTexto, normClave } from './normalizar.js'
+import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
+import { esSituacionRetencion } from '../../shared/situacionRevista.js'
+import { normTexto, normClave } from '../actualizadores/normalizar.js'
 import { codigoRegistroDe, type CatalogosCargo } from '../catalogos.js'
-import type { DatosPropuestaCargo, FilaConcursoNormalizada, MotivoPropuestaCargo, ResolucionCargo } from './tipos.js'
+import type { DatosPropuestaCargo, FilaConcursoNormalizada, MotivoPropuestaCargo, ResolucionCargo } from '../actualizadores/tipos.js'
 
 /** Código del cargo de reemplazo de una retención (R-… o …-TTR en conducción; shared/codigoReemplazo). */
-export { codigoReemplazo } from '../../../shared/codigoReemplazo.js'
-import { codigoReemplazo } from '../../../shared/codigoReemplazo.js'
+export { codigoReemplazo } from '../../shared/codigoReemplazo.js'
+import { codigoReemplazo } from '../../shared/codigoReemplazo.js'
 
 /** Datos del puesto anterior de la persona de la baja (dim_puestos, también las bajas semanales). */
 export interface PuestoPrevio {

@@ -1,10 +1,11 @@
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { resolverCrPorCarrera, elegirCrPorCarrera, codigoCrDeEscalafon } from '../../shared/crPorCarrera.js'
-import { crearAutorizacion, resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
-import { parsearMarcadorOperacion } from './marcador-operacion.js'
-import { resolverCargoOrigen, validarPrecondicionesOperacion, concursoAbiertoDeCargo } from './operaciones-cargo.js'
+import { resolverCrPorCarrera, elegirCrPorCarrera, codigoCrDeEscalafon } from '../../dominio/crPorCarrera.js'
+import { crearAutorizacion } from '../../dominio/autorizaciones/permisos.js'
+import { resolverSlugPorPermiso } from '../../dominio/autorizaciones/resolutores.js'
+import { parsearMarcadorOperacion } from '../../dominio/solicitudes/marcador-operacion.js'
+import { resolverCargoOrigen, validarPrecondicionesOperacion, concursoAbiertoDeCargo } from '../../dominio/solicitudes/operaciones-cargo.js'
 import { violaReglaEnfermeria, MENSAJE_REGLA_ENFERMERIA } from '../../shared/especialidadesEnfermeria.js'
 import type {
   CreateSolicitudAltaBody,

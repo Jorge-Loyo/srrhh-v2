@@ -1,9 +1,9 @@
 import { Prisma, type ConcursoCeetps } from '@prisma/client'
 import { EstadoConcursoCeetps, EstadoConcursoCph } from '@srrhh/types'
 import { prisma } from '../../shared/prisma.js'
-import type { ConcursosCphQuery } from '../concursos-cph/concursos-cph.schema.js'
+import type { ConcursosCphQuery } from '../../dominio/concursos/concursos-cph.schema.js'
 import { listConcursosCphService } from '../concursos-cph/concursos-cph.service.js'
-import { etapaCeetps, whereEtapaCeetps } from '../concursos-ceetps/concursosCeetps.calc.js'
+import { etapaCeetps, whereEtapaCeetps } from '../../dominio/concursos/concursosCeetps.calc.js'
 
 // ─── PASO 1b (flujo concursos): bandeja RICA mixta CPH + CEETPS ─────────────
 // Alimenta la tabla COMPLETA mudada a /cargos/concurso ("Gestión de Concursos").

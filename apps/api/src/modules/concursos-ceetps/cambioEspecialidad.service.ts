@@ -3,9 +3,10 @@
 // deja el concurso pendiente y crea UNA autorización para SGRASV (la misma que arma CPH).
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
-import { crearAutorizacion, resolverSlugPorPermiso } from '../autorizaciones/autorizaciones.service.js'
-import { cerrarTareasDeConcurso } from '../tareas/tareas.service.js'
-import { DIM_MENSAJE_BLOQUEO_ETAPA_2, dimEsNuevoCargoSinAutorizar } from '../dim-concursos-cph/dim-autorizacionNuevoCargo.js'
+import { crearAutorizacion } from '../../dominio/autorizaciones/permisos.js'
+import { resolverSlugPorPermiso } from '../../dominio/autorizaciones/resolutores.js'
+import { cerrarTareasDeConcurso } from '../../dominio/tareas/pendientes.js'
+import { DIM_MENSAJE_BLOQUEO_ETAPA_2, dimEsNuevoCargoSinAutorizar } from '../../dominio/concursos/dim-autorizacionNuevoCargo.js'
 import { cargarCeetpsDimEditable, recalcularEstadoDimTx } from './dim/ceetpsDim.js'
 import { respuestaModulo } from './dim/respuestaModulo.js'
 

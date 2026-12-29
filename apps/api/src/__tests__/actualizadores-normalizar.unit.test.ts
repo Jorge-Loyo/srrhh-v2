@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   normTexto, normClave, normExpediente, normCuil, parseFecha, parseBool, sonIguales,
-} from '../modules/actualizadores/concursos/normalizar.js'
+} from '../dominio/actualizadores/normalizar.js'
 
 describe('normTexto', () => {
   it('recorta y colapsa espacios', () => {

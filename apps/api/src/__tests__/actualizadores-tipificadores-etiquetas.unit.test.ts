@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { tipificadoresFormales } from '../modules/actualizadores/concursos/normalizar.js'
+import { tipificadoresFormales } from '../dominio/actualizadores/normalizar.js'
 
 vi.mock('../shared/prisma.js', () => ({ prisma: {} }))
 const { asignarEtiquetasTx } = await import('../modules/actualizadores/actualizadores.service.js')

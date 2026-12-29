@@ -38,7 +38,14 @@ vi.mock('../shared/prisma.js', () => ({
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({
   crearNotificacion: vi.fn(async () => ({ id: 'notif' })),
 }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({
+  crearNotificacion: vi.fn(async () => ({ id: 'notif' })),
+}))
 vi.mock('../modules/tareas/tareas.service.js', () => ({
+  crearTareaPendiente: vi.fn(async () => ({ id: 'tarea' })),
+  mensajeTareaRechazo: vi.fn(() => 'motivo'),
+}))
+vi.mock('../dominio/tareas/pendientes.js', () => ({
   crearTareaPendiente: vi.fn(async () => ({ id: 'tarea' })),
   mensajeTareaRechazo: vi.fn(() => 'motivo'),
 }))

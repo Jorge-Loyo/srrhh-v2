@@ -18,7 +18,7 @@
 - Pruebas con escritura en el laboratorio: concurso de prueba HGAT `5b959d05-8665-4b14-a59f-4fbb3a0e4ee2`; revertir por id hasta 0 diferencias (compartido con otra persona: no restaurar globalmente).
 - No se tocan permisos (los define Agustín). Las rutas nuevas usan `WRITE_PERMISO = { modulo: 'concursos-ceetps', accion: 'editar' }`.
 - No se modifica el motor de etapa 1 de Jorge (`dim-concursos-comun/etapa1.*`, `autorizaciones.service.ts`) sin su OK.
-- Cada cambio: entrada en `Doc/BITACORA_DIARIA.md`; commits con `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. No push sin OK.
+- Cada cambio: entrada en `(bitácora eliminada)`; commits con `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. No push sin OK.
 
 ## Review Focus
 
@@ -134,7 +134,7 @@
 
 ### Task 7: Verificación del flujo de aprobación (solo lectura de código + laboratorio)
 
-**Files:** ninguno (informe en `Doc/BITACORA_DIARIA.md`).
+**Files:** ninguno (informe en `(bitácora eliminada)`).
 
 - [ ] **Step 1: Leer** `aplicarEtapa1Tx` (`dim-concursos-comun/etapa1.service.ts` ~l.635-740): sin propuesta, recalcula `cambioEspecialidad` y, en la rama CEETPS, `docCambioEspecialidad` desde el cargo. Determinar si aprobar la autorización de la Task 4 borra `cambioEspecialidad`, `docCambioEspecialidad` o `especialidadSolicitada`.
 - [ ] **Step 2: Prueba en el laboratorio (con OK, foto antes y después):** pedir el cambio en el concurso HGAT, aprobarlo como `admin` y leer las columnas. Revertir por id.
@@ -153,5 +153,5 @@
 ### Task 9: Cierre
 
 - [ ] **Step 1:** `tsc` y `vitest` completos (web y API); las 3 pruebas de `dim-cargos` ya son de Jorge.
-- [ ] **Step 2:** Actualizar `CEETPS_MODULO_SOBRE_DIM.md` y `BITACORA_DIARIA.md`.
+- [ ] **Step 2:** Actualizar `CEETPS_MODULO_SOBRE_DIM.md` y la bitácora ya no se mantiene.
 - [ ] **Step 3:** Avisar a Jorge de la migración y esperar su visto bueno antes del push (la migración ya estará aplicada y marcada; su deploy no debe fallar por `P3009`).

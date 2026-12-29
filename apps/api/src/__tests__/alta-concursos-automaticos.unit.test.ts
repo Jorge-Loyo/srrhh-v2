@@ -106,8 +106,10 @@ const prismaMock = vi.hoisted(() => ({
 }))
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: vi.fn(async () => ({})) }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: ctx.notificarSgrasv }))
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: vi.fn(async () => ({})) }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => ({ notificarSgrasvYHijos: ctx.notificarSgrasv }))
 vi.mock('../modules/tareas/tareas.service.js', () => ({ crearTareaPendiente: vi.fn(), mensajeTareaRechazo: vi.fn() }))
+vi.mock('../dominio/tareas/pendientes.js', () => ({ crearTareaPendiente: vi.fn(), mensajeTareaRechazo: vi.fn() }))
 const { TX_OPTS_LARGA } = await import('../shared/txOpts.js')
 const { aprobarAutorizacionService } = await import('../modules/autorizaciones/autorizaciones.service.js')
 function solicitud(opts: { cr: string | null; cantidad: number; literal?: string; expediente?: string | null; sinCrId?: boolean }) {

@@ -2,7 +2,7 @@
 // El wizard del módulo no cambia: recibe los mismos campos que antes (ver CEETPS_MODULO_SOBRE_DIM.md).
 import { documentoOrigenDeConcurso } from '@srrhh/types'
 import { prisma } from '../../../shared/prisma.js'
-import { getConcursoDimDetalle } from '../../dim-concursos-comun/etapa1.service.js'
+import { getConcursoDimDetalle } from '../../../dominio/concursos/etapa1.service.js'
 import { quitarTrazasEtl } from '../observaciones.js'
 import { cargarCeetpsDim, concursoDeDatos, estadoDelModulo, type ConcursoCeetpsDim } from './ceetpsDim.js'
 

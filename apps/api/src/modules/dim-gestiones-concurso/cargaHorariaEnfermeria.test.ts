@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../shared/prisma.js', () => ({ prisma: {} }))
-import { cargaHorariaEnfermeria } from './dim-gestiones-concurso.service.js'
+import { cargaHorariaEnfermeria } from '../../dominio/gestiones/documentos.js'
 const base = { codigoRegistro: '87', codigoCargo: null, puesto: 'enfermero profesional', especialidad: null }
 describe('cargaHorariaEnfermeria', () => {
   it('ENF-ATP- es ATP 18 hs', () => expect(cargaHorariaEnfermeria({ ...base, codigoCargo: 'ENF-ATP-00012' })).toEqual({ horas: 18, regimen: 'ATP' }))

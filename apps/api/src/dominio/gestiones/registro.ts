@@ -3,7 +3,7 @@
 // No importa operaciones-cargo ni autorizaciones.service (evita ciclos): la decisión de qué registrar
 // la toma el llamador.
 import type { Prisma } from '@prisma/client'
-import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../../shared/crCph.js'
+import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../crCph.js'
 
 type Tx = Prisma.TransactionClient
 

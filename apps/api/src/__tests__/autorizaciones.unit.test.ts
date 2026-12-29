@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 // lógica pura sin vi.mock.
 // =============================================================================
 
-import { elegirSlugResolutor } from '../modules/autorizaciones/autorizaciones.service.js'
+import { elegirSlugResolutor } from '../dominio/autorizaciones/resolutores.js'
 
 describe('elegirSlugResolutor — cardinalidad del rol resolutor', () => {
   it('1 rol → ok con su slug', () => {

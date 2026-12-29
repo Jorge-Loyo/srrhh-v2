@@ -12,18 +12,16 @@ import { TipoConcurso } from '@srrhh/types'
 import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import { TX_OPTS_LARGA } from '../../shared/txOpts.js'
-import { resolverCrPorCarrera, type CrPorCarreraDb } from '../../shared/crPorCarrera.js'
-import { tipoConcursoDeCargo } from '../incidencias/incidencias.gestionable.js'
+import { resolverCrPorCarrera, type CrPorCarreraDb } from '../../dominio/crPorCarrera.js'
+import { tipoConcursoDeCargo } from '../../dominio/incidencias/gestionable.js'
 import { createConcursoTx } from './concursos.service.js'
-import {
-  autoAprobarConcurso,
-  usuarioPuedeResolverSgrasv,
-} from '../autorizaciones/autorizaciones.service.js'
-import { recalcularCalcCph } from '../concursos-cph/recalcularCph.js'
-import { recalcularCalcCeetps } from '../concursos-ceetps/recalcularCeetps.js'
-import { recalcularSubEstadoCargo } from '../cargos/subEstado.repo.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
-import type { CorregirTipoBody } from './corregirTipo.schema.js'
+import { autoAprobarConcurso } from '../../dominio/concursos/autoAprobar.js'
+import { usuarioPuedeResolverSgrasv } from '../../dominio/autorizaciones/resolutores.js'
+import { recalcularCalcCph } from '../../dominio/concursos/recalcularCph.js'
+import { recalcularCalcCeetps } from '../../dominio/concursos/recalcularCeetps.js'
+import { recalcularSubEstadoCargo } from '../../dominio/cargos/subEstado.repo.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
+import type { CorregirTipoBody } from '../../dominio/concursos/corregirTipo.schema.js'
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 
@@ -466,9 +464,4 @@ async function avisarCorreccion(
   } catch (err) {
     logger.error({ err, detalleId: r.detalleId }, 'corregir tipo de concurso: falló el envío de avisos (la corrección NO se revierte)')
   }
-}
-
-// audit_logs dropeada — historial de correcciones no disponible
-export async function listarCorreccionesTipo(_detalleId: string) {
-  return []
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { calcEstadoCeetps, etapaCeetps, whereEtapaCeetps } from '../modules/concursos-ceetps/concursosCeetps.calc.js'
-import type { ConcursoCeetpsCalcInput } from '../modules/concursos-ceetps/concursosCeetps.calc.js'
+import { calcEstadoCeetps, etapaCeetps, whereEtapaCeetps } from '../dominio/concursos/concursosCeetps.calc.js'
+import type { ConcursoCeetpsCalcInput } from '../dominio/concursos/concursosCeetps.calc.js'
 
 const d = (iso: string) => new Date(iso)
 

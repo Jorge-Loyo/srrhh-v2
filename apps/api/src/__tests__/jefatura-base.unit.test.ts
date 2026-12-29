@@ -31,8 +31,9 @@ vi.mock('../modules/carga-semanal/procesadores/catalogosCarga.js', async (import
 }))
 vi.mock('../modules/carga-semanal/procesadores/gestionables.js', () => ({ clasificarGestionablesBulk: clasificar }))
 const { aplicarCambiosBajasSalud } = await import('../modules/carga-semanal/procesadores/bajas-salud.js')
-const { basesConJefaturaOcupada, esCargoNoConcursable, egFueraDeAnexoII } = await import('../shared/jefaturaBase.js')
-const { crearDimConcursosParaCargosTx, crearDimConcursoDesdeBaja } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
+const { basesConJefaturaOcupada, esCargoNoConcursable, egFueraDeAnexoII } = await import('../dominio/jefaturaBase.js')
+const { crearDimConcursoDesdeBaja } = await import('../modules/dim-incidencias/dim-incidencias.service.js')
+const { crearDimConcursosParaCargosTx } = await import('../dominio/dim-incidencias/crearConcursos.js')
 const { crearConcursoDimTx } = await import('../modules/dim-incidencias/dim-concurso.helpers.js')
 const VINCULO = { codigoJefatura: 'ENF-J-00001', codigoBase: 'ENF-00001' }
 function xlsx(filas: Record<string, unknown>[]): Buffer {

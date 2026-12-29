@@ -21,8 +21,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Prisma, PrismaClient } from '@prisma/client'
-import { prefijoPropuesta } from '../src/modules/actualizadores/concursos/cargoBaja.js'
-import { crearCatalogos } from '../src/modules/actualizadores/catalogos.js'
+import { prefijoPropuesta } from '../src/dominio/cargos/cargoBaja.js'
+import { crearCatalogos } from '../src/dominio/catalogos.js'
 import { siguienteCodigoCargoDim } from '../src/shared/codigoCargoDim.js'
 
 const apply = process.argv.includes('--apply')

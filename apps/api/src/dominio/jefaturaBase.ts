@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { normalizarTexto } from '@srrhh/utils'
-import { ANEXO_II_83 } from '../modules/padron/derivarRegimen.js'
+import { ANEXO_II_83 } from './padron/derivarRegimen.js'
 
 // Vínculo jefatura <-> cargo base de CEETPS (ENF, TEC) y SGAII: el jefe tiene dos cargos activos. La jefatura (-J-)
 // lleva la actividad abierta y el cargo base queda Vigente + Ocupado, vinculado por dim_ceetps_jefatura_base.

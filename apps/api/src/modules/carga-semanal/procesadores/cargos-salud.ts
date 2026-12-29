@@ -6,7 +6,7 @@ import type { ResolucionesConfirmar } from '../carga-semanal.service.js'
 import { normalizarTexto } from '@srrhh/utils'
 import { clasificarGestionablesBulk } from './gestionables.js'
 import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../../shared/dimCargoEstados.js'
-import { esCargoNoConcursable } from '../../../shared/jefaturaBase.js'
+import { esCargoNoConcursable } from '../../../dominio/jefaturaBase.js'
 import { parseFecha } from './fecha.js'
 import { normalizarCodRegistro } from './codRegistro.js'
 import { avisarFueraDeCatalogo, cargarCatalogosCarga, carreraConocida, siglaConocida } from './catalogosCarga.js'
@@ -608,7 +608,7 @@ export async function aplicarCambiosCargosSalud(
       const ocupados = new Set((await prisma.dimActividadHechos.findMany({
         where: { codigoCargo: { in: codigos }, fechaHasta: null }, select: { codigoCargo: true },
       })).map((a) => a.codigoCargo))
-      const { basesConJefaturaOcupada } = await import('../../../shared/jefaturaBase.js')
+      const { basesConJefaturaOcupada } = await import('../../../dominio/jefaturaBase.js')
       const protegidas = await basesConJefaturaOcupada(prisma, codigos)
       const libres = codigos.filter((c) => !ocupados.has(c) && !protegidas.has(c))
       if (libres.length) await prisma.dimCargos.updateMany({ where: { codigoCargo: { in: libres }, subEstado: DIM_CARGO_SUB_ESTADO.OCUPADO }, data: { subEstado: DIM_CARGO_SUB_ESTADO.VACANTE } })

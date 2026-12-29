@@ -10,7 +10,7 @@ import {
   debeSolicitarAperturaNuevoCargo,
   esNuevoCargoSinAutorizar,
   validarBloqueoEtapa2,
-} from '../modules/concursos-cph/autorizacionNuevoCargo.js'
+} from '../dominio/concursos/autorizacionNuevoCargo.js'
 
 // ── Mocks para patchConcursoCphService (Paso 2b) ─────────────────────────────
 // Cliente transaccional separado: permite verificar que la auto-aprobación CPH
@@ -33,9 +33,14 @@ const authMock = vi.hoisted(() => ({
 const notifMock = vi.hoisted(() => ({ notificarSgrasvYHijos: vi.fn(async () => undefined) }))
 vi.mock('../shared/prisma.js', () => ({ prisma: prismaMock }))
 vi.mock('../modules/autorizaciones/autorizaciones.service.js', () => authMock)
+vi.mock('../dominio/autorizaciones/permisos.js', () => authMock)
+vi.mock('../dominio/autorizaciones/resolutores.js', () => authMock)
+vi.mock('../dominio/concursos/autoAprobar.js', () => authMock)
 vi.mock('../modules/notificaciones/notificaciones.service.js', () => ({ crearNotificacion: vi.fn() }))
-vi.mock('../modules/notificaciones/notificarSgrasv.js', () => notifMock)
+vi.mock('../dominio/notificaciones/crear.js', () => ({ crearNotificacion: vi.fn() }))
+vi.mock('../dominio/notificaciones/notificarSgrasv.js', () => notifMock)
 vi.mock('../modules/tareas/tareas.service.js', () => ({ cerrarTareasDeConcurso: vi.fn(async () => undefined) }))
+vi.mock('../dominio/tareas/pendientes.js', () => ({ cerrarTareasDeConcurso: vi.fn(async () => undefined) }))
 const { patchConcursoCphService } = await import('../modules/concursos-cph/concursos-cph.service.js')
 
 const nuevoSinAut = { motivoConcurso: 'nuevo_cargo', autorizadoAt: null }

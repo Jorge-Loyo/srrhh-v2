@@ -18,7 +18,7 @@ import {
   dimInscriptoPatchSchema,
   dimPublicarInscripcionSchema,
   dimPublicarExamenSchema,
-} from './dim-concursos-cph.schema.js'
+} from '../../dominio/concursos/dim-concursos-cph.schema.js'
 import {
   listDimConcursosCphService,
   patchDimConcursoCphService,

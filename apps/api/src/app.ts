@@ -15,6 +15,7 @@ import { personasRoutes } from './modules/personas/personas.routes.js'
 import { cargosRoutes } from './modules/cargos/cargos.routes.js'
 import { concursosRoutes } from './modules/concursos/concursos.routes.js'
 import { concursosCphRoutes } from './modules/concursos-cph/concursos-cph.routes.js'
+import { corregirTipoCphRoutes } from './modules/concursos/corregir-tipo-cph.routes.js'
 import { concursosCeetpsRoutes } from './modules/concursos-ceetps/concursos-ceetps.routes.js'
 import { hospitalesRoutes } from './modules/hospitales/hospitales.routes.js'
 import { codigosRegistroRoutes } from './modules/codigos-registro/codigos-registro.routes.js'
@@ -52,6 +53,7 @@ import { dimConcursosCphRoutes } from './modules/dim-concursos-cph/dim-concursos
 import { dimConcursosCeetpsRoutes } from './modules/dim-concursos-ceetps/dim-concursos-ceetps.routes.js'
 import { dimGestionesConcursoRoutes } from './modules/dim-gestiones-concurso/dim-gestiones-concurso.routes.js'
 import { dimKanbanRoutes } from './modules/dim-kanban/dim-kanban.routes.js'
+import { formulariosRoutes } from './modules/formularios/formularios.routes.js'
 
 const app = Fastify({
   logger: {
@@ -120,6 +122,7 @@ await app.register(personasRoutes, { prefix: '/api/v1/personas' })
 await app.register(cargosRoutes, { prefix: '/api/v1/cargos' })
 await app.register(concursosRoutes, { prefix: '/api/v1/concursos' })
 await app.register(concursosCphRoutes, { prefix: '/api/v1/concursos-cph' })
+await app.register(corregirTipoCphRoutes, { prefix: '/api/v1/concursos-cph' })
 await app.register(concursosCeetpsRoutes, { prefix: '/api/v1/concursos-ceetps' })
 await app.register(hospitalesRoutes, { prefix: '/api/v1/hospitales' })
 await app.register(codigosRegistroRoutes, { prefix: '/api/v1/codigos-registro' })
@@ -157,6 +160,7 @@ await app.register(dimConcursosCphRoutes,   { prefix: '/api/v1/dim-concursos-cph
 await app.register(dimConcursosCeetpsRoutes, { prefix: '/api/v1/dim-concursos-ceetps' })
 await app.register(dimGestionesConcursoRoutes, { prefix: '/api/v1/dim-gestiones-concurso' })
 await app.register(dimKanbanRoutes,        { prefix: '/api/v1/dim-kanban' })
+await app.register(formulariosRoutes,      { prefix: '/api/v1/formularios' })
 
 // Start
 try {

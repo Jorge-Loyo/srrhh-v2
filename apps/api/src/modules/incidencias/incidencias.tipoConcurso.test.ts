@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { tipoConcursoDeCargo, esCargoGestionable } from './incidencias.gestionable.js'
-import { ANEXO_II_83 } from '../padron/derivarRegimen.js'
+import { tipoConcursoDeCargo, esCargoGestionable } from '../../dominio/incidencias/gestionable.js'
+import { ANEXO_II_83 } from '../../dominio/padron/derivarRegimen.js'
 
 // Un literal real del Anexo II (ya normalizado en ANEXO_II_83) para los casos CEETPS.
 const LITERAL_ANEXO_II = 'ayudante de laboratorio, hemoterapia, farmacia y drogueria'

@@ -5,7 +5,7 @@ import { DIM_CARGO_ESTADO, DIM_CARGO_SUB_ESTADO } from '../../shared/dimCargoEst
 import type { DeclararTransferenciaBody, TransferenciasQuery } from './transferencias.schema.js'
 import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
-import { detectarTipo } from '../carga-semanal/carga-semanal.schema.js'
+import { detectarTipo } from '../../dominio/padron/detectarTipo.js'
 
 // G-J1 — transferencias declaradas (dim_transferencias_declaradas).
 // declarada -> en_padron (la carga semanal cargos_salud trae el CUIL en la sigla

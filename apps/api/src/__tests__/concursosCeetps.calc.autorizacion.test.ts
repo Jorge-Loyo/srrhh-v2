@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calcEstadoCeetps, type ConcursoCeetpsCalcInput } from '../modules/concursos-ceetps/concursosCeetps.calc.js'
+import { calcEstadoCeetps, type ConcursoCeetpsCalcInput } from '../dominio/concursos/concursosCeetps.calc.js'
 
 // Paso 2b — estado de autorización SGRASV en CEETPS (nuevo_cargo).
 const base: ConcursoCeetpsCalcInput = {

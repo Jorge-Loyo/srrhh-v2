@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { resolverCargoBaja, prefijoPropuesta, claveVacante, type ContextoCargoBaja } from '../modules/actualizadores/concursos/cargoBaja.js'
-import type { FilaConcursoNormalizada } from '../modules/actualizadores/concursos/tipos.js'
+import { resolverCargoBaja, prefijoPropuesta, claveVacante, type ContextoCargoBaja } from '../dominio/cargos/cargoBaja.js'
+import type { FilaConcursoNormalizada } from '../dominio/actualizadores/tipos.js'
 
 const ROL = '001704821-2'
 function fila(extra: Partial<FilaConcursoNormalizada> = {}): FilaConcursoNormalizada {

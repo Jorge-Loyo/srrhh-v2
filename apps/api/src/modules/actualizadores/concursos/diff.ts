@@ -1,9 +1,9 @@
 // Diff y clasificación puros de filas del Excel contra concursos de la BD.
-import { parseFecha, sonIguales } from './normalizar.js'
+import { parseFecha, sonIguales } from '../../../dominio/actualizadores/normalizar.js'
 import { esCodigoReemplazo } from '../../../shared/codigoReemplazo.js'
 import type {
   CambioCampo, CategoriaItem, ConcursoExistente, FilaConcursoNormalizada, ResultadoMatch,
-} from './tipos.js'
+} from '../../../dominio/actualizadores/tipos.js'
 
 interface CampoEtapa1 {
   campo: string

@@ -12,9 +12,9 @@ import { prefijoCodigoMsgc } from '../../shared/acronimoMsgc.js'
 import { siguienteCodigoCargoDim } from '../../shared/codigoCargoDim.js'
 import { concursoAbiertoDeCargo } from '../../shared/concursoAbierto.js'
 import { esConduccionPorPrefijo, CR_SIEMPRE_CONDUCCION } from '../../shared/codigoCargo.js'
-import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../../shared/crCph.js'
-import { perfilEspecialidadPou } from '../pou/pou.service.js'
-import { crearDimConcursosParaCargosTx, resolverTipoCargoEspecialidad } from '../dim-incidencias/dim-incidencias.service.js'
+import { CR_CPH_DUPLICADO, CR_CPH_VIGENTE } from '../crCph.js'
+import { perfilEspecialidadPou } from '../pou/perfil.js'
+import { crearDimConcursosParaCargosTx, resolverTipoCargoEspecialidad } from '../dim-incidencias/crearConcursos.js'
 import type { MarcadorOperacion, OperacionCargo } from './marcador-operacion.js'
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })

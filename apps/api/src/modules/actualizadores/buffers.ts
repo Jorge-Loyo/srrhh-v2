@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { OrigenArchivo } from './concursos/tipos.js'
+import type { OrigenArchivo } from '../../dominio/actualizadores/tipos.js'
 
 const BUFFER_DIR = join(tmpdir(), 'srrhh-actualizadores-buffers')
 try { mkdirSync(BUFFER_DIR, { recursive: true }) } catch { /* ignorar */ }

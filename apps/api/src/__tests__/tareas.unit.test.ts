@@ -8,11 +8,9 @@ import { describe, it, expect } from 'vitest'
 // mensaje de la tarea de rechazo.
 // =============================================================================
 
-import {
-  descendientesDeJerarquia,
-  esVisibleParaNucleo,
-  mensajeTareaRechazo,
-} from '../modules/tareas/tareas.service.js'
+import { esVisibleParaNucleo } from '../modules/tareas/tareas.service.js'
+import { mensajeTareaRechazo } from '../dominio/tareas/pendientes.js'
+import { descendientesDeJerarquia } from '../dominio/tareas/jerarquia.js'
 
 describe('descendientesDeJerarquia — recorrido BFS de la jerarquía de roles', () => {
   it('árbol simple: padre → hijos → nietos devuelve toda la descendencia sin la raíz', () => {

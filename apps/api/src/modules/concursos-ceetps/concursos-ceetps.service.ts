@@ -17,7 +17,7 @@ import { prisma } from '../../shared/prisma.js'
 import { AppError } from '../../shared/errors/AppError.js'
 import type { ConcursosCeetpsQuery, PatchConcursoCeetpsBody, DesignarCeetpsBody, AsignarDesignadoCeetpsBody } from './concursos-ceetps.schema.js'
 import { quitarTrazasEtl } from './observaciones.js'
-import { crearNotificacion } from '../notificaciones/notificaciones.service.js'
+import { crearNotificacion } from '../../dominio/notificaciones/crear.js'
 import {
   cargarCeetpsDim,
   cargarCeetpsDimEditable,

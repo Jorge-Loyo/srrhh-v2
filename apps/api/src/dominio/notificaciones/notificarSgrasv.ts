@@ -1,9 +1,9 @@
 import type { Prisma } from '@prisma/client'
 import pino from 'pino'
 import { prisma } from '../../shared/prisma.js'
-import { elegirSlugResolutor } from '../autorizaciones/autorizaciones.service.js'
-import { descendientesDeJerarquia } from '../tareas/tareas.service.js'
-import { crearNotificacion } from './notificaciones.service.js'
+import { elegirSlugResolutor } from '../autorizaciones/resolutores.js'
+import { descendientesDeJerarquia } from '../tareas/jerarquia.js'
+import { crearNotificacion } from './crear.js'
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 type NotificacionBase = Parameters<typeof crearNotificacion>[0]
 // ─── Destinatarios de las notificaciones a SGRASV ────────────────────────────

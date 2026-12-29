@@ -1,6 +1,6 @@
 import type { Prisma, TipoConcurso } from '@prisma/client'
 import { AppError } from '../../shared/errors/AppError.js'
-import { egFueraDeAnexoII, esCargoNoConcursable } from '../../shared/jefaturaBase.js'
+import { egFueraDeAnexoII, esCargoNoConcursable } from '../../dominio/jefaturaBase.js'
 
 type Tx = Prisma.TransactionClient
 
