@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import axios from 'axios'
 import { FORMULARIOS } from '../definiciones/supervisionConcursos2026'
 import { OPCION_OTRO, SUFIJO_OTRO, type Pregunta } from '../definiciones/tipos'
@@ -66,8 +66,6 @@ function Campo({ p, r, set, error }: { p: Pregunta; r: Respuestas; set: (k: stri
 
 export function FormularioPublicoPage() {
   const { slug = '' } = useParams<{ slug: string }>()
-  const [params] = useSearchParams()
-  const token = params.get('t') ?? ''
   const def = FORMULARIOS[slug]
 
   const [estado, setEstado] = useState<Estado>('cargando')
@@ -80,11 +78,11 @@ export function FormularioPublicoPage() {
   const [enviando, setEnviando] = useState(false)
 
   useEffect(() => {
-    if (!def || !token) { setEstado('invalido'); return }
-    publico.get(`/api/v1/formularios/publico/${encodeURIComponent(slug)}`, { params: { t: token } })
+    if (!def) { setEstado('invalido'); return }
+    publico.get(`/api/v1/formularios/publico/${encodeURIComponent(slug)}`)
       .then((res) => setEstado(res.data.data.activo ? 'listo' : 'cerrado'))
       .catch(() => setEstado('invalido'))
-  }, [def, slug, token])
+  }, [def, slug])
 
   const set = (k: string, v: string) => setR((prev) => ({ ...prev, [k]: v }))
 
@@ -107,7 +105,7 @@ export function FormularioPublicoPage() {
         respuestas: respuestasParaEnviar(def, r),
         ...(archivo ? { archivo: { nombre: archivo.name, tipo: archivo.type, datos: await leerBase64(archivo) } } : {}),
       }
-      await publico.post(`/api/v1/formularios/publico/${encodeURIComponent(slug)}`, body, { params: { t: token } })
+      await publico.post(`/api/v1/formularios/publico/${encodeURIComponent(slug)}`, body)
       setEstado('enviado')
       window.scrollTo(0, 0)
     } catch (err) {

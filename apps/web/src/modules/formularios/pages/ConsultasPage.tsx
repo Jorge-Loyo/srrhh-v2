@@ -27,13 +27,13 @@ export function ConsultasPage() {
   const [copiado, setCopiado] = useState(false)
   const link = useQuery({
     queryKey: ['formularios', def.slug, 'link'],
-    queryFn: async () => (await apiClient.get(`/api/v1/formularios/${def.slug}/link`)).data.data as { token: string; activo: boolean },
+    queryFn: async () => (await apiClient.get(`/api/v1/formularios/${def.slug}/link`)).data.data as { slug: string; activo: boolean },
   })
   const respuestas = useQuery({
     queryKey: ['formularios', def.slug, 'respuestas'],
     queryFn: async () => (await apiClient.get(`/api/v1/formularios/${def.slug}/respuestas`)).data.data as Respuesta[],
   })
-  const url = link.data ? `${window.location.origin}/f/${def.slug}?t=${link.data.token}` : ''
+  const url = `${window.location.origin}/f/${def.slug}`
 
   async function copiar() {
     await navigator.clipboard.writeText(url)
