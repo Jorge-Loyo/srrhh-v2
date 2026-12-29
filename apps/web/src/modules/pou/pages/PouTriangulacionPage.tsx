@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDownIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useComparacionPou, useHospitalesPou, useDetalleCargosComparacion, type ComparacionPouRow } from '../hooks/usePou'
 import { useHospitales } from '@/shared/hooks/useCatalogos'
+import { useVersionesNormaPou } from '../hooks/usePouNorma'
 
 // Orden canónico de perfiles POU (valores normalizados en BD)
 const ORDEN_PERFIL = [
@@ -40,9 +41,14 @@ const Z = {
   sis:  { th: 'bg-emerald-100 text-emerald-900', sub: 'bg-emerald-50 text-emerald-800', td: 'bg-emerald-50/60', tdTot: 'bg-emerald-100/70', borde: 'border-l-2 border-l-emerald-300' },
   ret:  { th: 'bg-orange-100 text-orange-900',   sub: 'bg-orange-50 text-orange-800',   td: 'bg-orange-50/60',  tdTot: 'bg-orange-100/70',  borde: 'border-l-2 border-l-orange-300' },
   dif:  { th: 'bg-gray-100 text-gray-800',       sub: 'bg-gray-50 text-gray-700',       td: 'bg-white',         tdTot: 'bg-gray-100',       borde: 'border-l-2 border-l-gray-300' },
+  sem:  { th: 'bg-slate-100 text-slate-700',     sub: 'bg-slate-50 text-slate-600',     td: 'bg-slate-50/60',   tdTot: 'bg-slate-100/70',   borde: 'border-l-2 border-l-slate-300' },
   dias: { th: 'bg-amber-100 text-amber-900',     sub: 'bg-amber-50 text-amber-800',     td: 'bg-amber-50/60',   tdTot: 'bg-amber-100/70',   borde: 'border-l-2 border-l-amber-300' },
 }
-const COLUMNAS = 20 // 1 + documento 4 + sistema 5 + dif 1 + retenidos 1 + días 8
+const COLUMNAS = 22 // 1 + norma 3 + semanal 3 + sistema 5 + dif 1 + retenidos 1 + días 8
+
+// La norma semanal (Hacienda) no coincide con la norma vigente en diaria o semanal.
+const semanalDistinta = (r: ComparacionPouRow) =>
+  r.enNorma && r.semanalDiaria != null && (r.semanalDiaria !== (r.pouDiaria ?? 0) || (r.semanalSemanal ?? 0) !== (r.pouSemanal ?? 0))
 
 // Ocupados de un día contra la dotación diaria de la norma: rojo si faltan.
 function CeldaDia({ n, diaria, total, primera }: { n: number; diaria: number | null; total?: boolean; primera?: boolean }) {
@@ -210,11 +216,17 @@ function FilaEspecialidad({ row, onOpenModal }: {
           <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-100 text-purple-700">Sin norma</span>
         )}
       </td>
-      {/* Documento POU */}
-      <td className={`${td} ${Z.doc.td} ${Z.doc.borde} text-sky-800`} title={row.pouSemanal != null ? `Semanal: ${row.pouSemanal}` : undefined}>{sinNorma ? '—' : row.pouDiaria ?? '—'}</td>
+      {/* Norma vigente (resolución) */}
+      <td className={`${td} ${Z.doc.td} ${Z.doc.borde} text-sky-800`}>{sinNorma ? '—' : row.pouDiaria ?? '—'}</td>
+      <td className={`${td} ${Z.doc.td} text-sky-800`}>{sinNorma ? '—' : row.pouSemanal || '—'}</td>
       <td className={`${td} ${Z.doc.td} font-semibold text-sky-900`}>{sinNorma ? '—' : row.pouDotacion}</td>
-      <td className={`${td} ${Z.doc.td} text-sky-800`}>{sinNorma ? '—' : row.pouActivos}</td>
-      <td className={`${td} ${Z.doc.td} text-sky-800`}>{sinNorma ? '—' : row.pouVacantes}</td>
+      {/* Norma semanal (Hacienda): informativa */}
+      <td className={`${td} ${Z.sem.td} ${Z.sem.borde} ${semanalDistinta(row) ? 'bg-purple-100 text-purple-800 font-semibold' : 'text-slate-500'}`}
+        title={row.semanalDiaria != null ? `Semanal declara ${row.semanalDiaria} diaria y ${row.semanalSemanal ?? 0} semanal` : 'Sin fila en la norma semanal'}>
+        {row.semanalDotacion ?? '—'}
+      </td>
+      <td className={`${td} ${Z.sem.td} text-slate-500`}>{row.semanalDotacion != null ? row.pouActivos : '—'}</td>
+      <td className={`${td} ${Z.sem.td} text-slate-500`}>{row.semanalDotacion != null ? row.pouVacantes : '—'}</td>
       {/* Sistema */}
       <td className={`${td} ${Z.sis.td} ${Z.sis.borde}`}>
         <NumCell value={row.sistemaTotal} onClick={() => onOpenModal('sistemaTotal')} className="text-emerald-900" />
@@ -268,10 +280,12 @@ function BloquePerfilSigla({
       sistemaValidacion: acc.sistemaValidacion + r.sistemaValidacion,
       diferencia:        acc.diferencia + r.diferencia,
       pouDiaria:         acc.pouDiaria + (r.enNorma ? r.pouDiaria ?? 0 : 0),
+      pouSemanal:        acc.pouSemanal + (r.enNorma ? r.pouSemanal ?? 0 : 0),
+      semanalDotacion:   acc.semanalDotacion + (r.semanalDotacion ?? 0),
       porDia:            acc.porDia.map((n, i) => n + (r.ocupadosPorDia[i] ?? 0)),
       sinDia:            acc.sinDia + r.ocupadosSinDia,
     }),
-    { pouDiaria:0, porDia:[0,0,0,0,0,0,0], sinDia:0, pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaRetenido:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
+    { pouDiaria:0, pouSemanal:0, semanalDotacion:0, porDia:[0,0,0,0,0,0,0], sinDia:0, pouDotacion:0, pouActivos:0, pouVacantes:0, sistemaTotal:0, sistemaOcupado:0, sistemaRetenido:0, sistemaVacante:0, sistemaConcurso:0, sistemaValidacion:0, diferencia:0 }
   ), [filas])
 
   const enNorma = filas.some((f) => f.enNorma)
@@ -296,9 +310,11 @@ function BloquePerfilSigla({
           </div>
         </td>
         <td className={`${td} ${Z.doc.tdTot} ${Z.doc.borde} text-sky-900`}>{totales.pouDiaria}</td>
+        <td className={`${td} ${Z.doc.tdTot} text-sky-900`}>{totales.pouSemanal || '—'}</td>
         <td className={`${td} ${Z.doc.tdTot} text-sky-900`}>{totales.pouDotacion}</td>
-        <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouActivos}</td>
-        <td className={`${td} ${Z.doc.tdTot} text-sky-800`}>{totales.pouVacantes}</td>
+        <td className={`${td} ${Z.sem.tdTot} ${Z.sem.borde} text-slate-600`}>{totales.semanalDotacion}</td>
+        <td className={`${td} ${Z.sem.tdTot} text-slate-600`}>{totales.pouActivos}</td>
+        <td className={`${td} ${Z.sem.tdTot} text-slate-600`}>{totales.pouVacantes}</td>
         <td className={`${td} ${Z.sis.tdTot} ${Z.sis.borde} text-emerald-900`}>{totales.sistemaTotal}</td>
         <td className={`${td} ${Z.sis.tdTot} text-emerald-700`}>{totales.sistemaOcupado}</td>
         <td className={`${td} ${Z.sis.tdTot} text-orange-700`}>{totales.sistemaVacante}</td>
@@ -383,6 +399,8 @@ export function PouTriangulacionPage() {
   const { data: siglasDisponibles = [] } = useHospitalesPou()
   const { data: hospitales = [] } = useHospitales()
   const { data = [], isLoading } = useComparacionPou(siglasFiltro.length > 0 ? siglasFiltro : undefined)
+  const { data: versiones = [] } = useVersionesNormaPou()
+  const normaVigente = versiones.find((v) => v.estado === 'vigente')
 
   const nombreHospital = useMemo(() => {
     const m = new Map(hospitales.map((h) => [h.sigla, h.nombre]))
@@ -423,13 +441,13 @@ export function PouTriangulacionPage() {
       <div className="flex-shrink-0 px-4 pt-4 pb-3 border-b border-gray-200 bg-white space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="text-lg font-bold text-gray-900">Triangulación POU vs sistema</h1>
-          <span className="text-xs text-gray-500">Norma POU declarada semanalmente contra los cargos de guardia (CPH-G y CPH-J-POU). Solo efectores que declaran POU: SAME, EAIT y atención primaria van aparte.</span>
+          <span className="text-xs text-gray-500">Norma vigente (resolución) contra los cargos de guardia (CPH-G y CPH-J-POU). La norma semanal que declara Hacienda se muestra como dato informativo. Solo efectores que declaran POU: SAME, EAIT y atención primaria van aparte.</span>
         </div>
 
         {!isLoading && (
           <div className="flex flex-wrap gap-2">
             <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5">
-              <p className="text-[10px] uppercase tracking-wide text-sky-700">Norma POU</p>
+              <p className="text-[10px] uppercase tracking-wide text-sky-700">Norma vigente{normaVigente?.resolucion ? ` · ${normaVigente.resolucion}` : ''}</p>
               <p className="text-sm font-bold text-sky-900 tabular-nums">{resumen.dotacion} <span className="text-xs font-normal">dotación · {resumen.activos} activos</span></p>
             </div>
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5">
@@ -486,6 +504,7 @@ export function PouTriangulacionPage() {
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-400" />Faltan cargos</span>
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-orange-400" />Exceso de cargos</span>
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-purple-400" />Sin fila en la norma</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-purple-100 border border-purple-300" />Semanal (Hacienda) distinta a la norma vigente</span>
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-300" />Día con menos ocupados que la dotación diaria</span>
         </div>
       </div>
@@ -501,7 +520,10 @@ export function PouTriangulacionPage() {
             <thead className="sticky top-0 z-10">
               <tr>
                 <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200 bg-white min-w-[16rem]">Puesto / especialidad</th>
-                <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold ${Z.doc.th} ${Z.doc.borde} rounded-tl-md`}>📄 Documento POU (norma)</th>
+                <th colSpan={3} className={`px-3 py-2 text-center text-xs font-bold ${Z.doc.th} ${Z.doc.borde} rounded-tl-md`}
+                  title="Norma de la resolución vigente (Cargos Históricos → Norma POU · versiones)">📄 Norma vigente (resolución)</th>
+                <th colSpan={3} className={`px-3 py-2 text-center text-xs font-bold ${Z.sem.th} ${Z.sem.borde}`}
+                  title="Lo que Hacienda declara y paga cada semana (Carga Semanal). Informativo: debe encajar en la norma. En violeta, las filas donde no coincide.">🧾 Semanal (Hacienda)</th>
                 <th colSpan={5} className={`px-3 py-2 text-center text-xs font-bold ${Z.sis.th} ${Z.sis.borde}`}>💻 Sistema (cargos)</th>
                 <th rowSpan={2} className={`px-3 py-2 text-center text-xs font-bold ${Z.dif.th} ${Z.dif.borde} border-b border-gray-200`}>Dif.</th>
                 <th rowSpan={2} className={`px-3 py-2 text-center text-xs font-bold ${Z.ret.th} ${Z.ret.borde} border-b border-gray-200`}
@@ -513,9 +535,11 @@ export function PouTriangulacionPage() {
               </tr>
               <tr>
                 <th className={`${thSub} ${Z.doc.sub} ${Z.doc.borde}`}>Diaria</th>
+                <th className={`${thSub} ${Z.doc.sub}`}>Semanal</th>
                 <th className={`${thSub} ${Z.doc.sub}`}>Dotación</th>
-                <th className={`${thSub} ${Z.doc.sub}`}>Activos</th>
-                <th className={`${thSub} ${Z.doc.sub}`}>Vacantes</th>
+                <th className={`${thSub} ${Z.sem.sub} ${Z.sem.borde}`}>Dotación</th>
+                <th className={`${thSub} ${Z.sem.sub}`}>Activos</th>
+                <th className={`${thSub} ${Z.sem.sub}`}>Vacantes</th>
                 <th className={`${thSub} ${Z.sis.sub} ${Z.sis.borde}`}>Total</th>
                 <th className={`${thSub} ${Z.sis.sub}`} title="Ocupados que cubren la guardia">Ocupado</th>
                 <th className={`${thSub} ${Z.sis.sub}`}>Vacante</th>

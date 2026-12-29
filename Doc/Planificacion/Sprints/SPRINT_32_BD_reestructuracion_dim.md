@@ -1,216 +1,146 @@
-# Sprint 32 — Reestructuración BD: Migración a esquema dim_*
+# Sprint 32 — Cierre de la migración a `dim_*` (plan reestructurado)
 
-> **Prioridad:** Post-MVP (después del 18 dic)
-> **Prerequisito:** Sprint 31 completado
-> **Estado:** FASE 5 mergeada (commit `2ec355f`). Pendientes: FASE 6 (frontend) y FASE 7 (limpieza legacy).
->
-> **Avance al 11/12:** FASE 6 casi completa. CPH: wizard de etapas 1 a 5 sobre `dim_concurso` (Jorge). CEETPS: listado, wizard 1 a 5 y autorizaciones nuevas sobre `dim_*` (Agustín, 11/12; ver `CEETPS_MODULO_SOBRE_DIM.md`). Jornadas de sorteo eliminadas (pantalla y tablas). Falta para cerrar la FASE 6: las pantallas viejas que todavía leen `concursos_ceetps` (detalle de cargo y de persona, kanbans, autorizaciones viejas). FASE 7 sin empezar. Detalle en `SPRINT_32_DISENO_cierre_dim.md`, sección 0.
->
-> **Objetivo:** Migrar toda la lógica de concursos CPH y CEETPS desde las tablas legacy
-> (`concursos`, `concursos_cph`, `concursos_ceetps`) al esquema `dim_*`. Al finalizar,
-> las tablas legacy se eliminan.
+> **Estado:** plan reestructurado el 23/12/2026 (Jorge + Kiro). Reemplaza el plan del 1 al 11/12, que se escribió antes de los cambios de las últimas tres semanas.
+> **Documento de referencia:** `SPRINT_32_DISENO_cierre_dim.md` (clasificación de tablas, decisiones D1 a D7, riesgos). Sus cifras son del 1/12.
+> **Objetivo:** que en Neon quede solo `dim_*` (más `_prisma_migrations`) y que el código no lea ni escriba ninguna tabla legacy.
+> **Reglas fijas:**
+> - Todo lo legacy se descarta y todo apunta a `dim_*`. No se migra historia de concursos (las tablas están vacías).
+> - `padron_historico` y `padron_diff` se conservan como historia (D3).
+> - Antes de cada DROP o migración destructiva: rama Neon de respaldo y CSV en `.agents/backups/`. Sin OK de Jorge no se borra nada.
+> - `schema.prisma` es compartido con Agustín: avisarle antes de tocarlo.
+> - No pushear mientras corre un Actualizador o la Carga Semanal.
 
 ---
 
-## Decisiones de diseño (ya tomadas)
+## 1. Qué cambió desde que se escribió el plan
 
-| Decisión | Resolución |
+| Antes (1 al 11/12) | Hoy (23/12) |
 |---|---|
-| Datos históricos legacy | Se descartan. Las tablas dim parten vacías. |
-| Jornadas de sorteo | Funcionalidad eliminada. No se crea equivalente dim. |
-| Sorteo de jurado | Solo CPH → `dim_sorteo_jurado_cph` + `dim_miembro_jurado_cph` |
-| Jurado CEETPS | `dim_miembro_jurado_ceetps` (sin sorteo, carga manual) |
-| FK de satélites | Todas apuntan a `dim_concurso.id` |
-| FASE 7 | Solo se ejecuta cuando FASE 6 está verificada en staging |
+| Era post-MVP, "después del 18/12" | El MVP pasó. El sprint entra completo. D7 queda resuelta: se hace todo. |
+| 110 tablas, 91 migraciones | 111 tablas (56 `dim_*`, 54 legacy), 102 migraciones |
+| Tablas legacy de concursos con datos por decidir | Todas con 0 filas: se borran sin migrar nada |
+| Bajas y Retenciones por migrar | Las pantallas se eliminaron. Las reemplazan las pestañas de Incidencias. Falta sacar el código de API que las respaldaba |
+| Padrón legacy por reemplazar | Carga Semanal es la única vía. Faltan módulos `padron/*` que todavía lean `padron_*` |
+| Concursos CEETPS por reapuntar (Agustín) | Wizard 1 a 5 y listado ya sobre `dim_*`. Quedan pantallas y servicios viejos que leen `concursos_ceetps` |
+| Sin gestión de incidencias ni vencimientos | `dim_incidencias` (Bajas sin concurso, Retenciones, Vencimientos), `dim_alertas_vencimiento`, `dim_actualizador_*` |
+| Organigrama sin datos reales | Prototipo sobre `dim_organigrama`; hay 13 nodos con 2+ vacantes y 6.667 personas sin nodo |
+
+### Legacy con filas (pg_stat da conteos desactualizados; recontar con `count(*)` al empezar cada bloque)
+`padron_diff` 444k · `padron_historico` 239k · `baja_sial_registros` 94k · `baja_sial_diffs` 31k · `cargos` ~61,7k · `ocupaciones` ~53,3k · `personas` ~49,7k · `bajas` 5.259 · `padron_incidencias` 3.227 · `especialidades_puesto` 1.920 · `kpis_dotacion_snapshot` 492 · `puestos_cargo` 396 · `role_permisos` 219 · `etiquetas` 114 · `hospitales` 77 · `permisos` 54 · `cesacs` 52 · `padron_snapshots` 42 · `notificaciones` 25 · `pou_especialidad_mapeo` 18. El resto de las legacy tiene 0 filas.
+
+### Dependencias que bloquean los DROP (verificado en Neon el 23/12)
+**23 FKs de `dim_*` hacia legacy** (hay que repuntarlas antes de borrar el destino):
+- `personas` ← `dim_concurso_cph`, `dim_concurso_ceetps`, `dim_inscripto_*`, `dim_miembro_jurado_*`, `dim_orden_merito_integrante_*`.
+- `puestos_cargo` ← `dim_concurso_cph`, `dim_concurso_ceetps`, `dim_solicitudes_alta`.
+- `codigos_registro` ← `dim_concurso_cph`, `dim_solicitudes_alta`.
+- `hospitales` ← `dim_usuarios`, `dim_solicitudes_alta`.
+- `roles` ← `dim_usuarios`, `dim_alertas_vencimiento`.
+- `etiquetas` ← `dim_etiquetas_cargo`, `dim_etiquetas_concurso`, `dim_etiquetas_solicitud_alta`.
+- `escalafones`, `especialidades_puesto`, `bajas` ← `dim_solicitudes_alta`.
+
+**14 FKs de legacy hacia `dim_usuarios`** (`bajas`, `cargos`, `concursos`, `concursos_cph_desiertos`, `padron_snapshots`, `pou_cargas`, `sorteos_jurado`, `tareas_pendientes`, `usuario_siglas`, `concursos_asignados`). Desaparecen solas al borrar esas tablas.
+
+### Uso de legacy en el código (conteo aproximado de referencias `prisma.<modeloLegacy>`)
+- **API:** `concursos-cph` 86, `bajas` 39, `cargos` 20, `ordenes-merito` 15, `solicitudes-alta` 14, `puestos-cargo` 12, `kpis` 11, `concursos` 7, `shared/derivarCargosConduccion.ts` 5, `etiquetas` 5. Con 1 a 3 referencias: `notificaciones`, `concursos-ceetps`, `usuarios`, `puestos`, `hospitales`, `escalafones`, `codigos-registro`, `actualizadores`. Además, 20 archivos con SQL crudo sobre tablas legacy.
+- **Web:** 17 archivos de `cargos`, 10 de `concursos-cph`, 8 de `concursos-ceetps`, 3 de `personas`, 3 de `actualizadores`, más sueltos en `reportes`, `organigrama`, `kpis`, `dotacion`, `shared`. Hay que separar, uno por uno, los que son realmente legacy de los que ya apuntan a `dim_*` con un nombre de ruta parecido.
+- Los módulos `dim-concursos-cph` (18), `dim-concursos-ceetps` (3) y `dim-incidencias` (3) todavía tocan modelos legacy. Eso también hay que sacarlo.
 
 ---
 
-## División de trabajo
+## 2. Decisiones previas (Jorge)
 
-| Fase | Responsable | Descripción |
+Se mantienen las del 1/12: no se usa más nada legacy; `padron_historico` y `padron_diff` se conservan; Carga Semanal es la única vía de carga; las transferencias se guardan en `dim_transferencias_declaradas`.
+
+Quedan por resolver, con la recomendación de Kiro:
+
+| # | Decisión | Recomendación |
 |---|---|---|
-| FASE 1 — Schema + BD | **Jorge** | Campos faltantes en `DimConcursoCph`/`DimConcursoCeetps`, tablas satélite nuevas |
-| FASE 2 — API dim-concursos-cph | **Jorge** | Módulo completo con todos los endpoints |
-| FASE 3 — API dim-concursos-ceetps | **Jorge** | Módulo completo con todos los endpoints |
-| FASE 4 — dim-bandeja + corregir tipo | **Jorge** | Reemplazar `bandeja-gestion.service.ts` y `corregirTipo.service.ts` |
-| FASE 5 — Dependencias (padron/etiquetas/notif/tareas) | **Jorge** | ✅ Ya mergeada |
-| FASE 6 — Frontend CPH y CEETPS | **Agustín** | Reapuntar wizards y páginas a endpoints dim |
-| FASE 7 — Limpieza legacy | **Jorge + Agustín** | Eliminar módulos, tablas y tipos legacy |
-
-> Las FASES 2 y 3 pueden hacerse en paralelo si se abre una rama por fase.
-> La FASE 6 (Agustín) puede arrancar en paralelo con FASE 4 (Jorge) una vez que FASE 2 y 3 estén mergeadas.
+| D1 | Clave de las tablas `dim_*` | Claves naturales (`cuil`, `codigo_cargo`, `sigla`), como ya es hoy. Actualizar la regla 1 del contrato. |
+| D2 | Borrado lógico | `activo` / `fecha_hasta`, como hoy. Actualizar la regla 2 del contrato. |
+| D4 | `bajas`, `baja_sial_*`, `padron_incidencias`, `kpis_dotacion_snapshot` | Historia que ya no usa ninguna pantalla: exportar a CSV y borrar. Si alguna se quiere conservar, renombrarla `dim_*` como `padron_historico`. Decidir por tabla. |
+| D5 | Catálogo de puestos y especialidades | `dim_tipos_cargos` + `dim_especialidades` reemplazan a `puestos_cargo` + `especialidades_puesto`. Ya los usa el flujo nuevo. |
+| D6 | `escalafones` y `codigos_registro` | Se absorben en `dim_carreras`. |
+| D8 (nueva) | ¿Algo sigue escribiendo en `cargos`, `ocupaciones`, `personas`? | Verificarlo con la API en marcha (triggers y logs). Si nada escribe, se congelan y se borran. |
 
 ---
 
-## FASE 1 — Schema Prisma + BD (Jorge)
+## 3. Bloques de trabajo
 
-**Campos a agregar en `DimConcursoCph`:**
-`especialidadSolicitada`, `puestoSolicitado`, `puestoCargoSolicitadoId`, `sorteoJurado`, `disposicion`,
-`fechaInscDesde`, `fechaInscHasta`, `inscripcionCerrada`, `fechaCierreInscripcion`,
-`presentadosConfirmados`, `ordenMeritoConfirmado`, `fechaExamen`, `fechaOrdenMerito`,
-`fechaIfacs`, `fechaInsal`, `eeDesignacion`, `cargaDocumentacion`, `fechaAptoMedico`, `fechaIte`,
-`proyectoResolucion`, `resoALaFirma`, `resolucionDesignacion`, `fechaResolucion`,
-`cargoSial`, `dispoDesierta`, `fechaDispoDesierta`, `personaDesignadaId`,
-`suspendido`, `ifacs`, `insal`, `insalAceptado`, `insalRechazados`, `inscriptoReservadoId`,
-`validado`, `validadoAt`, `validadoIdSialRol`, `cambioEspecialidad`, `motivoCambioEspecialidad`,
-`qInscriptos`, `pendienteAutorizacion`, `aprobadoDirector`, `siglaSolicitada`,
-`codigoRegistroSolicitadoId`, `designadoRefCuil`, `designadoRefNombre`, `designadoRefIdSialRol`,
-`saltoOmAt`, `saltoOmIntegranteId`
+El orden va de menor a mayor riesgo. Cada bloque termina con build, tests y OK de Jorge antes del DROP.
 
-**Campos a agregar en `DimConcursoCeetps`:**
-`puestoSolicitado`, `puestoCargoSolicitadoId`, `dispoLlamado`, `cargaHoraria`, `apertura2x18`,
-`informeApertura`, `expedienteConcurso2`, `fechaIfacs`, `fechaInsal`, `expedienteDesignacion`,
-`dispoDesignacion`, `resolucionDesignacion`, `personaDesignadaId`, `tipificadorOrigen`,
-`cambioEspecialidad`, `docCambioEspecialidad`, `puestoDesignado`, `estadoApto`,
-`numeroAptoMedico`, `fechaProyectoDispo`, `altaSial`, `codigoSial`, `cantidadCargos`
+### Bloque 0 — Base y decisiones
+- [ ] Resolver D1, D2, D4, D5, D6 y D8.
+- [ ] Recontar filas con `count(*)` de cada tabla legacy.
+- [ ] Rama Neon de respaldo con nombre fechado y export CSV de las tablas legacy con datos.
+- [ ] Avisar a Agustín: `schema.prisma` y CEETPS.
 
-**Nuevas tablas:**
-```
-dim_concurso_desierto · dim_sorteo_jurado_cph · dim_miembro_jurado_cph
-dim_miembro_jurado_ceetps · dim_inscripto_cph · dim_inscripto_ceetps
-dim_orden_merito_cph · dim_orden_merito_integrante_cph
-dim_orden_merito_ceetps · dim_orden_merito_integrante_ceetps
-```
+### Bloque 1 — Concursos legacy (DROP sin migrar datos)
+Tablas vacías: `concursos`, `concursos_cph`, `concursos_ceetps`, `concursos_cph_desiertos`, `sorteos_jurado`, `inscriptos_concurso`, `inscriptos_ceetps`, `ordenes_merito`, `orden_merito_integrantes`, `miembros_jurado_ceetps`, `miembros_jurado_sorteados`, `designaciones_historial_ceetps`, `etiquetas_concurso_cph`, `etiquetas_concurso_ceetps`, `etiquetas_baja`.
+- [ ] Repuntar las FKs `dim_concurso_*`, `dim_inscripto_*`, `dim_miembro_jurado_*` y `dim_orden_merito_integrante_*` desde `personas` a `dim_personas.cuil` (tres migraciones: columna nueva, backfill, drop de la vieja) o dejarlas sin FK según D1. Lo mismo con `puestos_cargo` y `codigos_registro` (según D5 y D6).
+- [ ] Reapuntar la web: 18 archivos de `concursos-cph` y `concursos-ceetps` más las pantallas viejas de CEETPS (detalle de cargo y persona, kanbans, autorizaciones viejas).
+- [ ] Cinco funciones del wizard CEETPS viejo sin equivalente: importar inscriptos, documentación de inscriptos, "no apto" con historial, cantidades del jurado, corregir tipo. Decidir si se hacen en `dim-concursos-ceetps` o se descartan.
+- [ ] Borrar los módulos `concursos/`, `concursos-cph/` y `concursos-ceetps/` y sacar de `dim-*` las referencias a modelos legacy.
+- [ ] Quitar modelos del `schema.prisma`, migración `DROP TABLE` en orden de FKs, `prisma generate`.
+- [ ] Limpiar `packages/types`: `ConcursoCph`, `ConcursoCeetps`, `Concurso`, `SaltoOmConcurso` y enums legacy.
+- **Listo cuando:** `git grep` de los modelos y rutas legacy de concursos no devuelve nada, y los wizards CPH y CEETPS pasan una prueba manual en local.
 
-- [ ] `prisma/schema.prisma` actualizado
-- [ ] Script SQL `scripts/sql/migrate_fase1_dim_concurso_expand.sql`
-- [ ] `prisma generate` exitoso
+### Bloque 2 — Bajas, padrón y KPIs
+- [ ] `bajas`: sacar el servicio y rutas que quedaron sin pantalla (39 referencias). `dim_solicitudes_alta.baja_id` se repunta a la incidencia correspondiente.
+- [ ] `padron/*`, `baja_sial_*`, `padron_incidencias`, `padron_snapshots`: borrar los servicios que leen estas tablas. Conservar `padron_historico` y `padron_diff` (D3) y renombrarlos a `dim_*`.
+- [ ] `kpis`: pasar a `dim_carga_kpis_periodo` (11 referencias) y borrar `kpis_dotacion_snapshot` y `cargos-indicadores.service.ts`.
+- [ ] `ordenes-merito`: reescribir sobre `dim_orden_merito_*` o borrar si no tiene pantalla.
+- **Listo cuando:** ningún módulo de `bajas/`, `padron/`, `kpis/` ni `ordenes-merito/` nombra una tabla legacy.
 
----
+### Bloque 3 — Catálogos y personas
+- [ ] `hospitales` → `dim_efectores` (repuntar `dim_usuarios` y `dim_solicitudes_alta`).
+- [ ] `codigos_registro`, `escalafones` → `dim_carreras`.
+- [ ] `puestos_cargo`, `especialidades_puesto` → `dim_tipos_cargos`, `dim_especialidades` (módulo `puestos-cargo/`, 12 referencias).
+- [ ] `personas` → `dim_personas`.
+- [ ] `usuario_siglas` → `dim_usuario_efectores`; `etiquetas_cargo` → `dim_etiquetas_cargo`.
+- Antes de cada paso: `git grep -w <tabla>` en `apps/` y `services/` (API, web y Dotaneitor), incluido el SQL crudo.
 
-## FASE 2 — API `dim-concursos-cph` (Jorge)
+### Bloque 4 — Cargos y ocupaciones (el de mayor riesgo)
+- [ ] `cargos` → `dim_cargos`: módulo `cargos/` (20 referencias), `shared/derivarCargosConduccion.ts` y la triangulación POU, que todavía lee `cargos`.
+- [ ] `ocupaciones` → `dim_puestos` y `dim_actividad_hechos`.
+- [ ] Eliminar el puente `dim_cargos.cargo_id_sistema` y los `concurso_legacy_id`.
+- [ ] `pou_cargas` y `pou_especialidad_mapeo` → `dim_pou_decreto_*` (el mapeo tiene 18 filas: copiarlas antes).
+- **Listo cuando:** la API arranca y pasa los tests sin ningún modelo de `cargos`, `ocupaciones` ni `personas`.
 
-**Archivos a crear en** `apps/api/src/modules/dim-concursos-cph/`:
-`dim-concursos-cph.routes.ts` · `dim-concursos-cph.schema.ts` · `dim-concursos-cph.service.ts`
-`dim-concursosCph.calc.ts` · `dim-autorizacionNuevoCargo.ts` · `dim-bloqueoEtapa2.ts`
-`dim-inscriptos.service.ts` · `dim-omSalto.service.ts` · `dim-recalcularCph.ts` · `dim-sorteoJurado.service.ts`
+### Bloque 5 — Renombrar lo que se queda (sin equivalente `dim_*`)
+`etiquetas`, `roles`, `permisos`, `role_permisos`, `role_jerarquias`, `notificaciones`, `tareas_pendientes`, `concursos_asignados`, `areas_programaticas`, `cesacs`, `unidades_fijas_apayc`, `regimenes`, `jcat_cargo_jefatura` y las cinco `ref_*`.
+- [ ] Revisar primero cuáles siguen vigentes (por ejemplo `cesacs`, `unidades_fijas_apayc`, `regimenes`). Las que no, se borran.
+- [ ] `@@map("dim_x")` y migración `ALTER TABLE x RENAME TO dim_x` (no mueve datos).
+- [ ] Corregir el SQL crudo de la API y del Dotaneitor que nombra la tabla.
+- **Listo cuando:** `git grep -w <tabla_vieja>` no devuelve nada fuera de `prisma/migrations`.
 
-**Endpoints:**
-`GET/POST /dim-concursos-cph` · `GET/PATCH /dim-concursos-cph/:id`
-`GET/POST/PATCH/DELETE /dim-concursos-cph/:id/inscriptos/:inscriptoId`
-`GET/POST /dim-concursos-cph/:id/sorteo-jurado`
-`PATCH /dim-concursos-cph/:id/sorteo-jurado/:sorteoId/confirmar`
-`GET /dim-concursos-cph/:id/om-disponibles`
-`POST/DELETE /dim-concursos-cph/:id/salto-om`
-`POST /dim-concursos-cph/:id/desierto`
-`POST /dim-concursos-cph/:id/corregir-tipo`
-
-- [ ] Módulo completo con tests unitarios para `calc` y `autorizacion`
-- [ ] Rutas registradas en `app.ts`
-
----
-
-## FASE 3 — API `dim-concursos-ceetps` (Jorge)
-
-**Archivos a crear en** `apps/api/src/modules/dim-concursos-ceetps/`:
-`dim-concursos-ceetps.routes.ts` · `dim-concursos-ceetps.schema.ts` · `dim-concursos-ceetps.service.ts`
-`dim-concursosCeetps.calc.ts` · `dim-autorizacionNuevoCargo.ts` · `dim-recalcularCeetps.ts`
-
-**Endpoints:**
-`GET/POST /dim-concursos-ceetps` · `GET/PATCH /dim-concursos-ceetps/:id`
-`GET/POST/PATCH/DELETE /dim-concursos-ceetps/:id/inscriptos/:inscriptoId`
-`POST /dim-concursos-ceetps/:id/corregir-tipo`
-
-- [ ] Módulo completo
-- [ ] Rutas registradas en `app.ts`
+### Bloque 6 — Cierre
+- [ ] Rama Neon de respaldo.
+- [ ] Verificar que esta consulta devuelve solo `_prisma_migrations`:
+  ```sql
+  select tablename from pg_tables where schemaname='public' and tablename not like 'dim\_%';
+  ```
+- [ ] Documentar las `dim_*` que faltan en `ESTRUCTURA_BD.md` y `Contrato_Datos.md` (23 al 1/12, más `dim_alertas_vencimiento`, `dim_actualizador_*`, `dim_concurso_documento`, `dim_ceetps_jefatura_base`), y actualizar las reglas 1 y 2 del contrato.
+- [ ] Borrar la base `ep-damp-river`, con aprobación explícita y confirmando antes que nada la usa (`.env`, Render, Docker).
 
 ---
 
-## FASE 4 — dim-bandeja + corregir tipo (Jorge)
+## 4. Quién hace qué
+- **Jorge:** bloques 0, 2, 3, 4, 5 y 6, y la parte de API del bloque 1.
+- **Agustín:** parte web del bloque 1 (reapuntar CPH y CEETPS) y revisión de lo que toque CEETPS.
+- **Kiro (con Jorge):** ejecución de los bloques que Jorge indique, siempre con backup previo y OK antes de cada DROP.
 
-- [ ] `dim-incidencias/dim-bandeja.service.ts` — bandeja unificada CPH+CEETPS sobre `dim_concurso`
-- [ ] `dim-incidencias/dim-corregirTipo.service.ts` — corregir tipo CPH↔CEETPS
-
----
-
-## FASE 5 — Dependencias (Jorge) ✅ COMPLETADA
-
-`padron.service.ts` · `etiquetas.service.ts` · `notificaciones.service.ts` · `tareas.service.ts`
-— todos actualizados sin referencias a tablas legacy. Mergeado en commit `2ec355f`.
-
----
-
-## FASE 6 — Frontend CPH y CEETPS (Agustín)
-
-**Puede arrancar en paralelo con FASE 4 una vez que FASE 2 y 3 estén mergeadas.**
-
-**`apps/web/src/modules/concursos-cph/`:**
-- [ ] `hooks/useConcursosCph.ts` → apuntar a `/api/v1/dim-concursos-cph`
-- [ ] Eliminar `hooks/useJornadasSorteo.ts` (funcionalidad eliminada)
-- [ ] Eliminar `components/JornadasSorteoTab.tsx`
-- [ ] Actualizar tipos en componentes restantes
-
-**`apps/web/src/modules/concursos-ceetps/`:**
-- [ ] `hooks/useConcursosCeetps.ts` → apuntar a `/api/v1/dim-concursos-ceetps`
-- [ ] `hooks/useCeetpsWizard.ts` → actualizar
-
-**Módulos dependientes (Agustín):**
-- [ ] `cargos/hooks/useBandejaGestion.ts` → endpoint dim-bandeja
-- [ ] `cargos/hooks/useBandejaConcursos.ts` → ídem
-- [ ] `incidencias/hooks/useIncidencias.ts` → actualizar `referenciaTipo`
-- [ ] `tareas/hooks/useTareas.ts` → actualizar `referenciaTipo`
-- [ ] `notificaciones/` → actualizar `origenTipo`
-- [ ] `autorizaciones/` → actualizar tipos
-
-**Criterio:** wizards CPH y CEETPS funcionando sobre endpoints dim, sin referencias a endpoints legacy en web.
-
----
-
-## FASE 7 — Limpieza legacy (Jorge + Agustín)
-
-**Solo ejecutar cuando FASE 6 esté verificada en staging.**
-
-**Jorge — API:**
-- [ ] Eliminar `apps/api/src/modules/concursos/`
-- [ ] Eliminar `apps/api/src/modules/concursos-cph/`
-- [ ] Eliminar `apps/api/src/modules/concursos-ceetps/`
-- [ ] Eliminar modelos del schema Prisma: `Concurso`, `ConcursoCph`, `ConcursoCeetps`, `JornadaSorteo`, `SorteoJurado`, `MiembroJuradoSorteado`, `InscriptoConcurso`, `OrdenMerito`, `OrdenMeritoIntegrante`, `EtiquetaConcursoCph`, `EtiquetaConcursoCeetps`
-- [ ] DROP TABLE en BD (en orden por FK): `etiquetas_concurso_cph`, `etiquetas_concurso_ceetps`, `jornada_sorteo_concursos`, `jornadas_sorteo`, `miembros_jurado_sorteados`, `sorteos_jurado`, `orden_merito_integrantes`, `ordenes_merito`, `inscriptos_concurso`, `concursos_cph_desiertos`, `concursos_ceetps`, `concursos_cph`, `concursos`
-- [ ] `prisma generate` exitoso post-limpieza
-
-**Agustín — Web + Types:**
-- [ ] Eliminar `apps/web/src/modules/concursos-cph/components/JornadasSorteoTab.tsx`
-- [ ] Eliminar `apps/web/src/modules/concursos-cph/hooks/useJornadasSorteo.ts`
-- [ ] Eliminar `apps/web/src/modules/concursos-cph/lib/corregirTipo.ts`
-- [ ] Eliminar `apps/web/src/modules/concursos-ceetps/lib/ceetpsComoCph.ts`
-- [ ] `packages/types/src/index.ts` — eliminar interfaces `ConcursoCph`, `ConcursoCeetps`, `Concurso`, `SaltoOmConcurso` y enums legacy
-
----
-
-## Módulos fuera de este sprint (siguiente ciclo)
-
-| Módulo | Trabajo |
+## 5. Riesgos
+| Riesgo | Mitigación |
 |---|---|
-| `kpis.service.ts` | Reescribir queries sobre `dim_concurso` |
-| `bajas.service.ts` | Integrar con `dim-incidencias` |
-| `ordenes-merito.service.ts` | Reescribir sobre `dim_orden_merito_cph` |
-| `autorizaciones.service.ts` | Actualizar tipos |
+| Conflictos en `schema.prisma` | Avisar a Agustín, un bloque por vez, commits chicos |
+| SQL crudo y Dotaneitor que nombran tablas | `git grep -w` por tabla antes de cada rename o drop, incluido `services/` |
+| Algo escribe en `cargos` o `personas` sin que lo sepamos | D8: verificarlo antes del bloque 4 |
+| Pérdida de historia | Rama Neon + CSV de cada tabla con datos antes del DROP |
+| Cambiar las FKs de `personas` (uuid) a `cuil` | Tres migraciones: columna nueva, backfill, drop de la vieja |
+| Producción en uso durante las migraciones | No migrar durante un Actualizador ni la Carga Semanal; probar primero contra una rama Neon |
 
 ---
 
-## Migración total a `dim_*` (decisión de Agustín, 2026-12-01)
-
-**Regla:** todo lo legacy se descarta y todo debe apuntar a `dim_*`. **No se borra nada de la base por ahora** (el DROP queda en las FASES 6-7 del plan de cierre, con respaldo y OK): solo se reapunta el código. El plan de limpieza vive en `SPRINT_32_BD_reestructuracion_dim.md` y `SPRINT_32_DISENO_cierre_dim.md` (el `SPRINT_38` solo cubre las tablas `ref_*` del Dotaneitor). Decisión ya tomada allí: **las jornadas de sorteo se eliminan, sin equivalente `dim_*`**; los datos históricos legacy se descartan.
-
-### Inventario (2026-12-01)
-- **API, módulos con mayor uso de modelos legacy:** `padron` (164 refs, lo reemplaza la Carga Semanal), `concursos-cph` (145), `bajas` (56), `concursos-ceetps` (44), `cargos` (34), `concursos` (34), `retenciones` (27), `autorizaciones` (20), `kpis` (15), `ordenes-merito` (15), `solicitudes-alta` (15), `puestos-cargo` (12).
-- **Sin modelo `dim_*` donde escribir:** `bajas`, `retenciones` (cadena de remplazantes), `comisiones` y las listas de Vencimientos. Hay que diseñar el modelo antes de mover nada (D2 y D3 pasan a ser obligatorias).
-- **Web:** `concursos-cph` (~42 llamadas) y `concursos-ceetps` (~25) apuntan a la API legacy; también `cargos`, `bajas`, `retenciones`, `padron`, `kpis`, `reportes` y `personas`. Ya están sobre `dim_*`: `dim-incidencias`, `dim-kanban`, la pestaña MSGC de Dotación.
-
-### Orden de trabajo
-- **Fase A — Concursos CPH/CEETPS (FASE 6 del plan de cierre).** Reapuntar wizards y listados a `/api/v1/dim-concursos-*`, sacar jornadas de sorteo.
-- **Fase B — Lecturas:** Dotación (abrir en MSGC, sacar la pestaña Legacy), KPIs, Reportes, Personas sobre `dim_actividad_hechos` y `dim_carga_kpis_periodo`.
-- **Fase C — Escrituras sin modelo `dim_*`:** bajas, retenciones, comisiones (diseño primero).
-- **Fase D — Eliminar:** módulos legacy de API y web, y recién después el DROP (con respaldo, OK y viendo Neon producción).
-
-### Fase A — brecha del backend `dim` frente al wizard (verificado contra `*.routes.ts`)
-| | Rutas dim | Faltan (las usa el frontend hoy) |
-|---|---|---|
-| CPH | 23 | `GET :id/om-disponibles`, `GET :id/om-compatibles`, `POST :id/om/reservar|liberar|designar|rechazar`, `GET :id/candidato-om`, `GET :id/designacion-estado`, `POST importar-csv`, `POST :id/inscriptos/importar`, `POST :id/jurado/reutilizar`, `GET jurados-vigentes`, `GET ordenes-merito-vigentes`, `POST :id/examen/despublicar`, `GET deja-gestion` |
-| CEETPS | 17 | `POST :id/asignar-designado`, `GET :id/designacion/historial`, `POST :id/designacion/no-apto`, `POST :id/inscriptos/documentacion`, `POST :id/inscriptos/importar`, `PUT :id/jurado/cantidades`, `POST|DELETE :id/jurado/miembros` |
-Las rutas dim de jurado CEETPS (`POST :id/jurado`, `DELETE :id/jurado/:miembroId`) y de orden de mérito/presentados (`orden-merito/*`, `presentados/*`) existen pero el frontend no las usa todavía. Además la respuesta de dim es `DimConcurso` con `cph`/`ceetps` anidados, distinta de la forma `ConcursoCph` que esperan los componentes (hay un adaptador `dimToCph` en `useBandejaGestionDim.ts`).
-
----
 ## Pendientes heredados del Sprint 31 (nota de Agustín del 14/12, revisada el 23/12/2026)
 El archivo `SPRINT_31_PARA_JORGE_14DIC.md` se eliminó: lo demás (demo del 18/12, commits subidos, pruebas de laboratorio) ya no aplica. Quedan abiertos:
 

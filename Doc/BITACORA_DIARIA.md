@@ -280,7 +280,23 @@
 - **Respaldo:** `.agents/backups/2026-12-23_cph_g_06925_07357_antes.csv`.
 - **Documentos:** el cuadro de Autorización de la baja CPH ya no lleva el campo "Autorización" (`exportConcursoDocs.ts`).
 - **Pendiente:** el concurso de `CPH-G-06925` tiene expediente "CARGO POU" (no es un expediente real); queda para la decisión sobre concursos sin expediente.
+
 ## 2026-12-28
+### Carga Semanal del 27/12 (Jorge con Kiro)
+- **Qué pasó:** la confirmación de las 10:46 se cortó a mitad (se cerró la terminal) y quedaron dos sesiones en `procesando`; después se lanzó otra desde Render por error.
+- **Qué se hizo:** se descartaron las tres sesiones huérfanas (respaldo en `.agents/backups/2026-12-28_carga_*`) y se volvió a cargar desde local. Lo ya aplicado (51 puestos y actividades, 33 personas, 50 incidencias) quedó; la nueva sesión aplicó el resto (150 puestos modificados, 331 eliminados sin actividad). Completada 11:35, sin incidencias duplicadas.
+### Norma POU por versiones (Jorge con Kiro)
+- **Base:** tablas `dim_pou_norma_version`, `dim_pou_norma_fila`, `dim_pou_norma_accion` (migración `20270105000000`). Versión 1 vigente = RESOL-2026-3286-GCABA-MSGC (RS-2026-35826907) y su Anexo I IF-2026-35805870: 33 hospitales, 484 filas, 6.757 cargos. Encaja con la norma semanal.
+- **Modificación de la POU** (Alta de cargos): vista tipo Triangulación (norma actual / norma nueva / diferencia / ocupados por día); acciones sobre cargos (alta, baja, transferencia, pasaje a POF); se guarda «En proceso de autorización». Reemplaza las 4 operaciones anteriores. Permiso nuevo `pou/editar_norma` (Alta-Cargo, Director, Administrador).
+- **Anexo I** en Excel y PDF con el formato y los colores del IF, sin pie (lo agrega GEDO).
+- **Cargos Históricos → Norma POU · versiones:** carga de la resolución que aplica las acciones (cargos nuevos vacantes, bajas a No vigente, transferencias que conservan el código dentro de CPH-G) y deja los pasajes a POF como solicitudes pendientes. Probado en una rama de Neon (borrada).
+- **Triangulación:** compara contra la norma vigente; la semanal de Hacienda queda informativa.
+- **Ajuste compartido:** `operaciones-cargo.ts` acepta como «en la norma» un cargo vinculado por `pou_id` aunque el nombre de su especialidad no coincida.
+- Diseño y decisiones: `Doc/Planificacion/Sprints/PLAN_MODIFICACION_NORMA_POU.md`.
+### Documentos de solicitud de cargos (Jorge con Kiro)
+- Cargos Históricos → «Documentos» de cada expediente: Informe con el formato del IF-2026-38786898 (escudo, «G O B I E R N O …», destinatario DG de Administración y Desarrollo de Recursos Humanos, detalle por efector y carrera). Un expediente se divide en varios documentos; el texto es editable y lleva Observaciones. Tabla nueva `dim_solicitudes_alta_documento` (migración `20270105000200`).
+### Sprint 32
+- Plan reestructurado al estado del 23/12 (`SPRINT_32_BD_reestructuracion_dim.md`). Sin cambios en la base todavía.
 ### CEETPS: pedido de modificaciones (rama ceetps-revision-2026-12-15)
 - **Quitada la pestaña "Concursos dim"** de `/concursos/ceetps` (`ConcursosCeetpsPage.tsx`) y borrado `DimConcursosCeetpsTab.tsx`. Por qué: ya no hace falta (pedido de Agustín).
 - **Fecha de disposición / Fecha apto médico (etapa 5):** no se podía tipear. Causa: el campo guardaba en cada cambio y, al escribir el año, el input entrega fechas a medias ("0002-12-28") que se guardaban y volvían atrás. Ahora se guarda al salir del campo; una fecha incompleta o con año < 1900 muestra error y no se guarda (`DesignacionCeetps.tsx`). Revisados los demás inputs de fecha del módulo: guardan con botón o son de lectura, sin el defecto.

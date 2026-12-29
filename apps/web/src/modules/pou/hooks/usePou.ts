@@ -72,9 +72,14 @@ export interface ComparacionPouRow {
   sigla: string
   perfil: string
   especialidad: string
+  /** Norma vigente (resolución): diaria × 7 + semanal. */
   pouDotacion: number
+  /** Norma semanal (Hacienda, informativa): activos y vacantes declarados. */
   pouActivos: number
   pouVacantes: number
+  semanalDotacion: number | null
+  semanalDiaria: number | null
+  semanalSemanal: number | null
   sistemaTotal: number
   sistemaOcupado: number
   sistemaRetenido: number
