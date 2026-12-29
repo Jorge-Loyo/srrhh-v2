@@ -74,6 +74,8 @@ const UnidadFijaDetailPage = lazy(() => import('../modules/areas-programaticas/p
 const DimIncidenciasPage = lazy(() => import('../modules/dim-incidencias/pages/DimIncidenciasPage').then((m) => ({ default: m.DimIncidenciasPage })))
 const AnalisisCargaPage = lazy(() => import('../modules/dim-incidencias/pages/AnalisisCargaPage').then((m) => ({ default: m.AnalisisCargaPage })))
 const KanbanDimSgrasvPage = lazy(() => import('../modules/dim-kanban/pages/KanbanDimSgrasvPage').then((m) => ({ default: m.KanbanDimSgrasvPage })))
+const ConsultasPage = lazy(() => import('../modules/formularios/pages/ConsultasPage').then((m) => ({ default: m.ConsultasPage })))
+const FormularioPublicoPage = lazy(() => import('../modules/formularios/pages/FormularioPublicoPage').then((m) => ({ default: m.FormularioPublicoPage })))
 const PerfilPage = lazy(() => import('../modules/perfil/pages/PerfilPage').then((m) => ({ default: m.PerfilPage })))
 
 // Sin permiso de inicio: el rol de solo lectura abre en Dotación; el resto, en el tablero de KPIs.
@@ -128,6 +130,7 @@ export const router = createBrowserRouter([
                   { path: 'actualizadores', element: <ActualizadoresPage /> },
                   { path: 'actualizadores/concursos/:sesionId', element: <ActualizadorSesionPage /> },
                   { path: 'actualizadores/cargos/:sesionId', element: <CargosReportePage /> },
+                  { path: 'consultas', element: <ConsultasPage /> },
                 ],
               },
             ],
@@ -319,4 +322,10 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '/login', element: <LoginPage /> },
+  // Formularios de consulta: se entra con el link (slug + token), sin login.
+  {
+    path: '/f/:slug',
+    errorElement: <PantallaError />,
+    element: <Suspense fallback={<SuspenseFallback />}><FormularioPublicoPage /></Suspense>,
+  },
 ])

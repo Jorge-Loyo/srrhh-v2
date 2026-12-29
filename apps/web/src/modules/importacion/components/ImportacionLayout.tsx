@@ -9,6 +9,7 @@ import { can } from '@/shared/lib/can'
 const TABS = [
   { to: '/carga-semanal',     label: 'Carga Semanal',      icono: '📂', end: false, permiso: { modulo: 'carga_semanal', accion: 'ver' } },
   { to: '/actualizadores',    label: 'Actualizadores',     icono: '🔄', end: false, permiso: { modulo: 'actualizadores', accion: 'ver' } },
+  { to: '/consultas',         label: 'Consultas',          icono: '📝', end: false, permiso: { modulo: 'actualizadores', accion: 'ver' } },
 ]
 export function ImportacionLayout() {
   const { user } = useAuth()

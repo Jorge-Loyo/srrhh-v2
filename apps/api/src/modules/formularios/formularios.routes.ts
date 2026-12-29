@@ -9,24 +9,21 @@ import {
 import { enviarRespuestaSchema } from './formularios.schema.js'
 
 const slugParams = z.object({ slug: z.string().trim().min(1).max(80) })
-const tokenQuery = z.object({ t: z.string().trim().min(1).max(100) })
 const VER = { modulo: 'actualizadores', accion: 'ver' }
 
-/** Rutas públicas: se entra con el link (slug + token), sin login. */
+/** Rutas públicas: cualquiera con el slug puede responder; sin login ni token. Rate limit por IP. */
 async function publicas(app: FastifyInstance) {
   app.get('/:slug', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {
     const { slug } = slugParams.parse(request.params)
-    const { t } = tokenQuery.parse(request.query)
-    return reply.send({ data: await formularioPublicoService(slug, t) })
+    return reply.send({ data: await formularioPublicoService(slug) })
   })
   app.post('/:slug', {
     bodyLimit: 16 * 1024 * 1024,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   }, async (request, reply) => {
     const { slug } = slugParams.parse(request.params)
-    const { t } = tokenQuery.parse(request.query)
     const body = enviarRespuestaSchema.parse(request.body)
-    return reply.status(201).send({ data: await enviarRespuestaService(slug, t, body, request.ip) })
+    return reply.status(201).send({ data: await enviarRespuestaService(slug, body, request.ip) })
   })
 }
 
