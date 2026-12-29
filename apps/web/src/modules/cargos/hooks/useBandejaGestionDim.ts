@@ -170,7 +170,9 @@ export function paramsBandeja(filters: ConcursoCphFilters & FiltrosDim): Record<
   if (filters.fechaEeConcursoHasta) params.fechaConcursoHasta = filters.fechaEeConcursoHasta
   if (filters.etapa)       params.etapa       = filters.etapa
   if (filters.etiquetaIds) params.etiquetaIds = filters.etiquetaIds
-  // ponytail: subEstado/conduccion/personaOm/validado todavía no se mandan; falta soportarlos en la API.
+  if (filters.subEstado)   params.subEstado   = filters.subEstado
+  if (filters.conduccion !== undefined) params.conduccion = String(filters.conduccion)
+  // ponytail: personaOm/validado todavía no se mandan; falta soportarlos en la API.
   return params
 }
 

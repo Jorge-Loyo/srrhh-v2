@@ -1,3 +1,4 @@
+import { esConduccionPorPrefijo, esConduccionPorLiteral } from '../../shared/codigoCargo.js'
 import { pasoConcurso } from '@srrhh/types'
 import { Prisma, type DimEstadoConcurso, type TipoConcurso } from '@prisma/client'
 import { PREFIJOS_CONDUCCION, CR_SIEMPRE_CONDUCCION } from '../../shared/codigoCargo.js'
@@ -548,6 +549,7 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
     const rango = { ...(fechaBajaDesde && { gte: fechaBajaDesde }), ...(fechaBajaHasta && { lte: fechaBajaHasta }) }
     and.push({ OR: [{ cph: { fechaBaja: rango } }, { ceetps: { fechaBaja: rango } }] })
   }
+  if (q.subEstado) and.push({ OR: [{ cph: { subEstado: q.subEstado } }, { ceetps: { subEstado: q.subEstado } }] })
   const where: Prisma.DimConcursoWhereInput = {
     ...(q.tipo           && { tipo:           q.tipo }),
     ...(q.estado         && { estado:         q.estado as DimEstadoConcurso }),
@@ -572,14 +574,24 @@ export async function listDimConcursosService(q: DimConcursosQuery, usuarioId?: 
     // search y fecha de baja son cada uno un OR: se combinan con AND para que no se pisen
     ...(and.length && { AND: and }),
   }
-  // La etapa no es una columna: se calcula igual que en la fila y se filtra por los ids que coinciden.
-  if (q.etapa) {
+  // Etapa y Tipo de cargo no son columnas: se calculan acá y se filtra por los ids que coinciden.
+  if (q.etapa || q.conduccion !== undefined) {
     const candidatos = await prisma.dimConcurso.findMany({
       where,
-      select: { id: true, tipo: true, etapa: true, cph: { select: { subEstado: true } }, ceetps: { select: { subEstado: true } } },
+      select: {
+        id: true, tipo: true, etapa: true, codigoCargo: true, tipoCargo: { select: { nombre: true } },
+        cph: { select: { subEstado: true, puestoSolicitado: true } },
+        ceetps: { select: { subEstado: true, puestoSolicitado: true } },
+      },
     })
     const ids = candidatos
-      .filter((c) => pasoConcurso({ tipo: c.tipo, etapa: c.etapa, subEstado: c.cph?.subEstado ?? c.ceetps?.subEstado ?? null }).paso === q.etapa)
+      .filter((c) => {
+        const hijo = c.cph ?? c.ceetps
+        if (q.etapa && pasoConcurso({ tipo: c.tipo, etapa: c.etapa, subEstado: hijo?.subEstado ?? null }).paso !== q.etapa) return false
+        if (q.conduccion === undefined) return true
+        const esConduccion = esConduccionPorPrefijo(c.codigoCargo) || esConduccionPorLiteral(hijo?.puestoSolicitado ?? c.tipoCargo?.nombre)
+        return esConduccion === q.conduccion
+      })
       .map((c) => c.id)
     where.AND = [...and, { id: { in: ids } }]
   }

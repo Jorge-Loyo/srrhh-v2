@@ -346,3 +346,8 @@
 - **Qué cambió:** la API acepta `etapa` y `etiquetaIds`; la regla etapa/sub-estado pasó a `@srrhh/types` (la usan la fila y el filtro); `useBandejaGestionDim` los envía; CEETPS muestra Autorizado, Activo, Finalizado y Suspendido.
 - **Verificación:** web 349 pasan y tsc OK; API 2254 pasan, 3 fallas previas, build OK. En laboratorio (solo lectura): las etapas suman el total (CPH 744 + 2 sin etapa definida; CEETPS 662) y Etiquetas solo trae filas con la etiqueta.
 - **Pendiente:** Sub-estado, Persona del orden de mérito, Validado, Tipo de cargo, Documentación faltante; fecha (renombrar a "Fecha de carga" y corregir rango); commit. Encontrado, sin tocar: "Etiquetar varios" guarda como `concurso_cph` aunque la lista sea `dim_*`.
+
+### Filtros, segunda parte: Sub-estado y Tipo de cargo
+- **Qué cambió:** la API acepta `subEstado` (CPH o CEETPS) y `conduccion`; `useBandejaGestionDim` los envía. Conducción usa `esConduccionPorPrefijo`/`esConduccionPorLiteral` (el puesto solicitado manda sobre el del cargo). La primera parte quedó en el commit `0382a845`.
+- **Verificación:** web 350 pasan y tsc OK; API 2258 pasan, 3 fallas previas, build OK. En laboratorio (solo lectura): los sub-estados probados coinciden con lo guardado; conducción 88 + ejecución 658 = 746 (CPH).
+- **Pendiente:** commit; Persona del orden de mérito, Validado, Documentación faltante; fecha; "Etiquetar varios".

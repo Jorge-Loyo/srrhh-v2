@@ -93,6 +93,9 @@ export const dimConcursosQuerySchema = z.object({
   // Etapa 1..5 que muestra la fila (pasoConcurso) y etiquetas (cualquiera de las elegidas), separadas por coma.
   etapa:             z.coerce.number().int().min(1).max(5).optional(),
   etiquetaIds:       z.string().transform((v) => v.split(',').filter(Boolean)).pipe(z.array(z.string().uuid())).optional(),
+  subEstado:         z.string().trim().min(1).optional(),
+  // Tipo de cargo: 'true' = conducción, 'false' = ejecución; sin valor no filtra.
+  conduccion:        z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   // Orden: 'fecha_ee_concurso' = fecha de alta del concurso (created_at), 'fecha_baja' = fecha de baja del hijo CPH/CEETPS.
   ordenarPor:        z.enum(['fecha_ee_concurso', 'fecha_baja']).default('fecha_ee_concurso'),
   orden:             z.enum(['asc', 'desc']).default('desc'),

@@ -229,3 +229,37 @@ describe('filtros Etapa y Etiquetas', () => {
     expect(dimConcursosQuerySchema.safeParse({ etiquetaIds: 'no-es-uuid' }).success).toBe(false)
   })
 })
+
+describe('filtros Sub-estado y Tipo de cargo', () => {
+  const cand = (id: string, codigoCargo: string, puesto: string | null, solicitado: string | null = null) => ({
+    id, tipo: 'cph', etapa: 2, codigoCargo, tipoCargo: puesto ? { nombre: puesto } : null,
+    cph: { subEstado: 'b-sorteo jur', puestoSolicitado: solicitado }, ceetps: null,
+  })
+  const candidatos = [
+    cand('jefe-codigo', 'CPH-J-POF-000001', 'medico'),
+    cand('jefe-literal', 'CPH-P-000002', 'jefe seccion (06)'),
+    cand('planta', 'CPH-P-000003', 'medico de planta'),
+    cand('pide-planta', 'CPH-P-000004', 'jefe unidad (05)', 'medico de planta'),
+  ]
+  const idsFiltrados = () => prismaMock.dimConcurso.count.mock.calls[0]![0].where.AND.at(-1).id.in
+
+  it.each([
+    [true, ['jefe-codigo', 'jefe-literal']],
+    [false, ['planta', 'pide-planta']],
+  ])('conducción=%s: por prefijo del código o por el puesto (el solicitado manda)', async (conduccion, ids) => {
+    prismaMock.dimConcurso.findMany.mockImplementation(async (a: { select?: { etapa?: boolean } }) => (a.select?.etapa ? candidatos : [fila]))
+    await listDimConcursosService(q({ conduccion }))
+    expect(idsFiltrados()).toEqual(ids)
+  })
+
+  it('subEstado busca en CPH y en CEETPS', async () => {
+    await listDimConcursosService(q({ subEstado: 'b-sorteo jur' }))
+    expect(whereDe().AND).toContainEqual({ OR: [{ cph: { subEstado: 'b-sorteo jur' } }, { ceetps: { subEstado: 'b-sorteo jur' } }] })
+  })
+
+  it('el esquema acepta subEstado y conduccion, y sin conduccion no filtra', async () => {
+    const { dimConcursosQuerySchema } = await import('../modules/dim-incidencias/dim-incidencias.schema.js')
+    expect(dimConcursosQuerySchema.parse({ subEstado: 'f-ifacs', conduccion: 'false' })).toMatchObject({ subEstado: 'f-ifacs', conduccion: false })
+    expect(dimConcursosQuerySchema.parse({}).conduccion).toBeUndefined()
+  })
+})
